@@ -785,9 +785,14 @@ export async function fakeNotifyApp() {
   const base = await listen(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://notify.test')
     const id = decodeURIComponent(url.pathname.replace(/^\/live-activity\//, ''))
-    const body = JSON.parse((await bodyOf(request)) || '{}') as Record<string, unknown>
+    const text = await bodyOf(request)
+    const body = JSON.parse(text || '{}') as Record<string, unknown>
     const query = Object.fromEntries(url.searchParams)
     seen.push({ method: request.method, id, query, body })
+    // Notify!'s API takes its bodies as JSON only (its openapi.json).
+    if (text && request.headers['content-type'] !== 'application/json') {
+      return json(response, { error: 'Bad Request', message: 'Validation failed' }, 400)
+    }
     const answer = state.answers.shift()
     if (answer) {
       for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value)

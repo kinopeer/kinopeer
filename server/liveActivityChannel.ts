@@ -277,7 +277,6 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     observe,
     send: async (torrent) => {
       const activity = activities.get(torrent.hash)
-      titles.delete(torrent.hash)
       if (!activity) return 'sent'
       // Not answered: thrown, so the notifier ends it again later.
       const finished = { progress: 100, body: notifyText(activity.language, 'pushFinished') }

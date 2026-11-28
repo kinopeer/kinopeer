@@ -296,6 +296,17 @@ describe('liveActivityChannel', () => {
     expect(client.start).toHaveBeenCalledTimes(2)
   })
 
+  it('ends the activity it replaces once, when its replacement doesn’t start', async () => {
+    const { channel, client, starts, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_LIFETIME_MS - RENEW_BEFORE_MS)
+    starts.push(new NotifyAppUnavailable())
+    await channel.observe!([downloading('a')])
+    expect(client.end).toHaveBeenCalledTimes(1)
+    await channel.observe!([])
+    expect(client.end).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the title it started with, asking for it once', async () => {
     const { channel, titleOf, advance } = await setUp()
     await channel.observe!([downloading('a')])
@@ -402,6 +413,14 @@ describe('liveActivityChannel', () => {
     expect(client.end).toHaveBeenLastCalledWith({ id: other.device, token: NOTIFY_TOKEN }, 'LA000009', {}, 0, {})
   })
 
+  it('ends an activity started with a token no longer saved for the same device', async () => {
+    const { channel, client, store } = await setUp()
+    await channel.observe!([downloading('a')])
+    await store.update({ liveActivity: { ...saved, token: 'Zq7Rt1Vw4Xy8Bc2' } })
+    await channel.observe!([downloading('a')])
+    expect(client.end).toHaveBeenCalledWith(device, 'LA000001', {}, 0, {})
+  })
+
   it('ends every activity with endAll, and starts afresh after it', async () => {
     const { channel, client } = await setUp()
     await channel.observe!([downloading('a'), downloading('b')])
@@ -482,6 +501,15 @@ describe('liveActivityChannel', () => {
     expect(client.update).toHaveBeenCalledTimes(4)
   })
 
+  it('goes on updating the rest after an update refused for the device', async () => {
+    const { channel, client, updates, advance } = await setUp()
+    await channel.observe!([downloading('a'), downloading('b')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push('device')
+    await channel.observe!([downloading('a', { progress: 0.5 }), downloading('b', { progress: 0.5 })])
+    expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001', 'LA000002'])
+  })
+
   it('keeps an activity it updated, sending it the next change', async () => {
     const { channel, client, advance } = await setUp()
     advance(10 * 60_000)
@@ -531,7 +559,8 @@ describe('liveActivityChannel', () => {
     expect(log).toHaveBeenCalledWith('could not write settings.json; is the data directory writable?')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const client = { start: vi.fn(async () => Promise.reject(new NotifyAppUnavailable())), update: vi.fn(), end: vi.fn() }
-    const quiet = liveActivityChannel({ store, title: async () => undefined, client, now: () => 0 })
+    // Not at 0, so the wait is counted from the pass's own time.
+    const quiet = liveActivityChannel({ store, title: async () => undefined, client, now: () => 60_000 })
     await quiet.observe!([downloading('a')])
     expect(warn).toHaveBeenCalledWith('[kinopeer] Notify! didn’t start a Live Activity; trying again in 120 s')
     warn.mockRestore()

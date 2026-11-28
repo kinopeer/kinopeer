@@ -97,6 +97,8 @@ describe('startActivity', () => {
     ['no activity’s ID', { success: true }],
     ['an ID that isn’t a string', { success: true, activityId: 12345678 }],
     ['no JSON object', null],
+    ['a JSON string', 'LA7Q2ZKM'],
+    ['a JSON list', ['LA7Q2ZKM']],
   ])('throws NotifyAppUnavailable for a 200 with %s, which it can’t follow', async (_name, body) => {
     const notify = await answering(200, body)
     await expect(startActivity(device, content, { base: notify.base })).rejects.toBeInstanceOf(NotifyAppUnavailable)

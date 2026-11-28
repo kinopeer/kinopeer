@@ -105,8 +105,8 @@ async function call(
     // Never the fetch's own error: it may carry the URL, and with it the token.
     throw new NotifyAppUnavailable()
   }
-  const body = (await response.json().catch(() => undefined)) as unknown
-  const answer = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {}
+  // Anything but an object answers undefined for each field read.
+  const answer = ((await response.json().catch(() => undefined)) ?? {}) as Record<string, unknown>
   return { status: response.status, body: answer, retryAfterMs: waitOf(answer, response.headers.get('Retry-After')) }
 }
 

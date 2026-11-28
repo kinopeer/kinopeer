@@ -1446,6 +1446,21 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(saved_).toHaveReturnedWith(NOTIFY_TOKEN)
   })
 
+  it('starts afresh for another device saved with the same token: the old one’s activities end and its refusal goes', async () => {
+    const { send, store, notify, liveActivities } = await setUp({ ...saved, device: 'ABC12345', refused: 'device' })
+    notify.state.answers.push({ status: 200, body: { activities: [] } })
+    expect((await send('PUT', '', body)).status).toBe(200)
+    expect(store.current.liveActivity).toEqual({ device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    expect(liveActivities.endAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the activities when the new device couldn’t be saved', async () => {
+    const { send, store, liveActivities } = await setUp({ ...saved, token: 'Zq7Rt1Vw4Xy8Bc2' })
+    vi.spyOn(store, 'updateLiveActivity').mockRejectedValueOnce(new Error('read-only'))
+    expect((await send('PUT', '', body)).status).toBe(500)
+    expect(liveActivities.endAll).not.toHaveBeenCalled()
+  })
+
   it('lifts a refused token when the same one is saved again and Notify! knows it, keeping a refused device', async () => {
     const { send, store } = await setUp({ ...saved, refused: 'token' })
     await send('PUT', '', body)
@@ -1474,20 +1489,24 @@ describe('settingsMiddleware: Live Activity', () => {
   it.each([
     ['the token', 403, 'token-rejected', 'token'],
     ['the device', 409, 'device-rejected', 'device'],
-  ] as const)('says when Notify! refused %s, and keeps it', async (_name, answered, error, refused) => {
+  ] as const)('says when Notify! refused %s, and keeps it, with nothing to end', async (_name, answered, error, refused) => {
     const { send, notify, store } = await setUp(saved)
     notify.state.answers.push({ status: answered, body: { error: 'Refused' } })
     const response = await send('POST', '/test', { language: 'en' })
     expect(response.status).toBe(422)
     expect(await response.json()).toEqual({ error })
     expect(store.current.liveActivity?.refused).toBe(refused)
+    expect(notify.seen).toHaveLength(1)
   })
 
-  it('counts the test as shown once it started, when Notify! doesn’t answer its end', async () => {
+  it('counts the test as shown once it started, when Notify! doesn’t answer its end, and says so in the log', async () => {
     const { send, notify } = await setUp(saved)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     notify.state.answers.push({ status: 200, body: { success: true, activityId: 'LA7Q2ZKM', expiresAt: '2026-08-21T06:40:00.000Z' } }, { status: 503, body: { error: 'Down' } })
     const response = await send('POST', '/test', { language: 'en' })
     expect(response.status).toBe(200)
+    expect(warn).toHaveBeenCalledWith('[kinopeer] Notify! didn’t end the test Live Activity')
+    warn.mockRestore()
   })
 
   it('says how long Apple holds starts back on the device', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NOTIFY_TAG, addTags, removeTags } from '../../src/api/qbittorrent/client.ts'
 import {
   checkTelegram,
@@ -10,12 +10,18 @@ import {
   testTelegram,
 } from '../../src/api/settings/client.ts'
 import { TORRENTS } from '../../src/test/fixtures.ts'
-import { NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
+import { NOTIFY_INTERVAL_MS, NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
 import { qbittorrentBridge } from '../qbittorrent.ts'
 import { NOTIFY_DEVICE, NOTIFY_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
 
-afterEach(stopKinopeer)
+afterEach(async () => {
+  vi.useRealTimers()
+  await stopKinopeer()
+})
+
+const sendLiveActivity = (method: string, path: string, body?: unknown) =>
+  fetch(`/api/settings/live-activity${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 
 describe('notifications through /api/settings/telegram and /qbt', () => {
   it('sets up the bot in three steps, sends a test message, then offers the switch', async () => {
@@ -65,8 +71,7 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
 
   it('sets up a Live Activity device through /api/settings/live-activity, offering the switch, and turns it off', async () => {
     const { notifyApp, responses } = await startKinopeer()
-    const send = (method: string, path: string, body?: unknown) =>
-      fetch(`/api/settings/live-activity${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const send = sendLiveActivity
     const saved = await send('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
     expect(await saved.json()).toMatchObject({ liveActivity: { device: NOTIFY_DEVICE, refused: null }, notifications: true })
     expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
@@ -76,5 +81,25 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
     for (const response of responses) expect(await response.text()).not.toContain(NOTIFY_TOKEN)
 
     expect(await (await send('DELETE', '')).json()).toMatchObject({ liveActivity: { device: null }, notifications: false })
+  })
+
+  it('shows a tagged download as a Live Activity on the notifier’s pass, and ends it when turned off', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] })
+    const { notifyApp, qbittorrent, startJobs } = await startKinopeer()
+    const running = TORRENTS.find(({ state }) => state === 'downloading')!
+    await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await addTags([running.hash], [NOTIFY_TAG])
+    const stopJobs = startJobs()
+    // A pass starts only once the one before has ended, so the second's read means the first followed its start through.
+    const passes = () => qbittorrent.seen.filter(({ url }) => url?.startsWith('/api/v2/torrents/info')).length
+    await vi.waitFor(() => {
+      vi.advanceTimersByTime(NOTIFY_INTERVAL_MS)
+      expect(passes()).toBeGreaterThanOrEqual(2)
+    })
+    stopJobs()
+    const states = () => [...notifyApp.activities.values()].map(({ state }) => state)
+    expect(states()).toEqual(['active'])
+    await sendLiveActivity('DELETE', '')
+    await vi.waitFor(() => expect(states()).toEqual(['ended']))
   })
 })
