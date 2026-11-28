@@ -12,7 +12,7 @@ import {
 import { TORRENTS } from '../../src/test/fixtures.ts'
 import { NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
 import { qbittorrentBridge } from '../qbittorrent.ts'
-import { TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
+import { NOTIFY_DEVICE, NOTIFY_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
 
 afterEach(stopKinopeer)
@@ -61,5 +61,20 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
 
     await removeTags([first.hash, second.hash], [NOTIFY_TAG])
     expect((await taggedTorrents(server.get))?.map(({ hash }) => hash)).toEqual([third.hash])
+  })
+
+  it('sets up a Live Activity device through /api/settings/live-activity, offering the switch, and turns it off', async () => {
+    const { notifyApp, responses } = await startKinopeer()
+    const send = (method: string, path: string, body?: unknown) =>
+      fetch(`/api/settings/live-activity${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const saved = await send('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    expect(await saved.json()).toMatchObject({ liveActivity: { device: NOTIFY_DEVICE, refused: null }, notifications: true })
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
+    expect(notifyApp.seen.map(({ method }) => method)).toEqual(['GET', 'POST', 'DELETE'])
+    await expect(getServerSettings()).resolves.toMatchObject({ liveActivity: { device: NOTIFY_DEVICE }, notifications: true })
+    // The token never reaches the browser.
+    for (const response of responses) expect(await response.text()).not.toContain(NOTIFY_TOKEN)
+
+    expect(await (await send('DELETE', '')).json()).toMatchObject({ liveActivity: { device: null }, notifications: false })
   })
 })

@@ -749,6 +749,86 @@ export async function fakeTelegram() {
   return { base, seen, state, sent: () => seen.filter((request) => request.path.endsWith('/sendMessage')).map((request) => request.body) }
 }
 
+// Notify!
+
+/** The device ID and token of the fake Notify!'s iPhone. */
+export const NOTIFY_DEVICE = 'IOABCDEFGH234567'
+export const NOTIFY_TOKEN = 'Ab3Df6Gh9Jk2Mn5'
+
+/** What the fake Notify! saw of a request: its method, the ID in its path, its query and its JSON body. */
+export interface NotifyAppRequest {
+  method?: string
+  id: string
+  query: Record<string, string>
+  body: Record<string, unknown>
+}
+
+/** An answer the fake Notify! gives for the next call instead of its own. */
+export interface NotifyAppAnswer {
+  status: number
+  body: unknown
+  headers?: Record<string, string>
+}
+
+/**
+ * Notify!'s Live Activity API as its docs describe it (https://getnotifyapp.com/apidocs/): one
+ * device, NOTIFY_DEVICE with NOTIFY_TOKEN, and anything else 403. A POST with `new=1` to the device
+ * starts an activity (`LA` and six characters), a POST to an activity updates it, a DELETE ends it,
+ * and a GET of the device lists them. `answers` replaces the next calls' answers in order; `down`
+ * answers 503 to everything; `dismiss(id)` swipes an activity away, which its updates then answer 410.
+ */
+export async function fakeNotifyApp() {
+  const seen: NotifyAppRequest[] = []
+  const activities = new Map<string, { state: 'active' | 'ended' | 'dismissed'; content: Record<string, unknown> }>()
+  const state = { down: false, answers: [] as NotifyAppAnswer[] }
+  let next = 0
+  const base = await listen(async (request, response) => {
+    const url = new URL(request.url ?? '/', 'http://notify.test')
+    const id = decodeURIComponent(url.pathname.replace(/^\/live-activity\//, ''))
+    const body = JSON.parse((await bodyOf(request)) || '{}') as Record<string, unknown>
+    const query = Object.fromEntries(url.searchParams)
+    seen.push({ method: request.method, id, query, body })
+    const answer = state.answers.shift()
+    if (answer) {
+      for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value)
+      return json(response, answer.body, answer.status)
+    }
+    if (state.down) return json(response, { error: 'Service Unavailable', message: 'Down' }, 503)
+    const known = query.token === NOTIFY_TOKEN && (id === NOTIFY_DEVICE || activities.has(id))
+    if (!url.pathname.startsWith('/live-activity/') || !known) {
+      return json(response, { error: 'Forbidden', message: 'Invalid token or id not found' }, 403)
+    }
+    if (id === NOTIFY_DEVICE) {
+      if (request.method === 'GET') {
+        const live = [...activities].filter(([, activity]) => activity.state === 'active').map(([activityId]) => ({ activityId, state: 'active' }))
+        return json(response, { activities: live })
+      }
+      if (request.method === 'POST' && query.new === '1') {
+        const activityId = `LA${String(++next).padStart(6, '0')}`
+        activities.set(activityId, { state: 'active', content: body })
+        return json(response, { success: true, activityId, expiresAt: new Date(Date.now() + 8 * 60 * 60_000).toISOString() })
+      }
+      return json(response, { error: 'Bad Request', message: 'Not what Kinopeer sends' }, 400)
+    }
+    const activity = activities.get(id)!
+    if (request.method === 'DELETE') {
+      if (activity.state === 'active') activity.state = 'ended'
+      return json(response, { success: true, activityId: id, state: activity.state })
+    }
+    if (request.method === 'POST') {
+      if (activity.state !== 'active') return json(response, { error: 'Gone', message: `This Live Activity was ${activity.state}.` }, 410)
+      activity.content = { ...activity.content, ...body }
+      return json(response, { success: true, activityId: id })
+    }
+    json(response, { error: 'Bad Request', message: 'Not what Kinopeer sends' }, 400)
+  })
+  const dismiss = (id: string) => {
+    const activity = activities.get(id)
+    if (activity) activity.state = 'dismissed'
+  }
+  return { base, seen, state, activities, dismiss }
+}
+
 /** A browser's side of a push subscription: its keys, and what it needs to read a push. */
 export interface FakeBrowser {
   keys: Pick<PushTarget, 'p256dh' | 'auth'>

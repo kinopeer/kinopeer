@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettings } from '../src/api/settings/types.ts'
 import {
   SettingsStore,
+  TEST_ACTIVITY_KEEP_S,
   prowlarrAddress,
   prowlarrKey,
   qbittorrentAddress,
@@ -12,12 +13,13 @@ import {
   settingsMiddleware,
   tmdbKey,
   type SettingsConfig,
+  type StoredLiveActivity,
   type StoredTelegram,
 } from './settings.ts'
 import type { Container } from './container.ts'
 import type { FindSystem } from './find.ts'
 import { NO_NETWORKS } from './test/integration.ts'
-import { OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
+import { NOTIFY_DEVICE, NOTIFY_TOKEN, fakeNotifyApp, OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 let dir: string
 
@@ -207,6 +209,7 @@ describe('settingsMiddleware', () => {
       auth: { enabled: false },
       telegram: { bot: null, chat: null, refused: null },
       push: { devices: 0 },
+      liveActivity: { device: null, refused: null },
       notifications: false,
     })
 
@@ -222,6 +225,7 @@ describe('settingsMiddleware', () => {
       auth: { enabled: false },
       telegram: { bot: null, chat: null, refused: null },
       push: { devices: 0 },
+      liveActivity: { device: null, refused: null },
       notifications: false,
     })
     expect(text).not.toContain('env-key')
@@ -1355,5 +1359,165 @@ describe('settingsMiddleware: Telegram', () => {
     const { status, app } = await setUp(connected, () => true)
     expect(await status()).toEqual({ bot: 'kinopeer_home_bot', chat: { name: 'Alex', type: 'private' }, refused: null })
     expect(((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).notifications).toBe(true)
+  })
+})
+
+describe('settingsMiddleware: Live Activity', () => {
+  async function setUp(stored?: StoredLiveActivity) {
+    const notify = await fakeNotifyApp()
+    const store = new SettingsStore(dir)
+    if (stored) await store.update({ liveActivity: stored })
+    const liveActivities = { endAll: vi.fn(async () => {}) }
+    const app = await serve(settingsMiddleware({ store, notifyApp: { base: notify.base }, liveActivities }))
+    const send = (method: string, path: string, body?: unknown) =>
+      fetch(`${app}/api/settings/live-activity${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    const status = async () => ((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).liveActivity
+    return { notify, store, send, status, liveActivities }
+  }
+  const saved: StoredLiveActivity = { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'ru' }
+  const body = { device: ` ${NOTIFY_DEVICE} `, token: ` ${NOTIFY_TOKEN} `, language: 'en' }
+
+  it('checks the device and token with Notify!, saves them, and never answers with the token', async () => {
+    const { send, store, status, notify } = await setUp()
+    const response = await send('PUT', '', body)
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).not.toContain(NOTIFY_TOKEN)
+    expect((JSON.parse(text) as ServerSettings).liveActivity).toEqual({ device: NOTIFY_DEVICE, refused: null })
+    expect(store.current.liveActivity).toEqual({ device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    expect(notify.seen).toEqual([expect.objectContaining({ method: 'GET', id: NOTIFY_DEVICE })])
+    // Nothing was started by checking.
+    expect(notify.activities.size).toBe(0)
+    expect(await status()).toEqual({ device: NOTIFY_DEVICE, refused: null })
+  })
+
+  it('refuses a token Notify! doesn’t know, saving nothing', async () => {
+    const { send, store } = await setUp()
+    const response = await send('PUT', '', { ...body, token: 'Zq7Rt1Vw4Xy8Bc2' })
+    expect(response.status).toBe(422)
+    expect(await response.json()).toEqual({ error: 'invalid-key' })
+    expect(store.current.liveActivity).toBeUndefined()
+  })
+
+  it('says Notify! didn’t answer, saving nothing', async () => {
+    const { send, store, notify } = await setUp()
+    notify.state.down = true
+    const response = await send('PUT', '', body)
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: 'unreachable' })
+    expect(store.current.liveActivity).toBeUndefined()
+  })
+
+  it.each([
+    ['a device ID that would steer the path', { ...body, device: 'IO/../x' }],
+    ['a token that would add to the query', { ...body, token: 'Ab3&new=1' }],
+    ['no language', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN }],
+    ['nothing', {}],
+  ])('refuses %s, asking Notify! nothing', async (_name, sent) => {
+    const { send, notify } = await setUp()
+    const response = await send('PUT', '', sent)
+    expect(response.status).toBe(400)
+    expect(notify.seen).toEqual([])
+  })
+
+  it('keeps the activities when the same device is saved again, in another language', async () => {
+    const { send, liveActivities, store } = await setUp(saved)
+    await send('PUT', '', body)
+    expect(liveActivities.endAll).not.toHaveBeenCalled()
+    expect(store.current.liveActivity?.language).toBe('en')
+  })
+
+  it('keeps the activities when the device Notify! refused isn’t saved', async () => {
+    const { send, liveActivities } = await setUp(saved)
+    expect((await send('PUT', '', { ...body, device: 'ABC12345' })).status).toBe(422)
+    expect(liveActivities.endAll).not.toHaveBeenCalled()
+  })
+
+  it('ends the activities when a new token is saved', async () => {
+    const { send, liveActivities, store } = await setUp({ ...saved, token: 'Zq7Rt1Vw4Xy8Bc2' })
+    await send('PUT', '', body)
+    expect(liveActivities.endAll).toHaveBeenCalledTimes(1)
+    expect(store.current.liveActivity?.token).toBe(NOTIFY_TOKEN)
+  })
+
+  it('lifts a refused token when the same one is saved again and Notify! knows it, keeping a refused device', async () => {
+    const { send, store } = await setUp({ ...saved, refused: 'token' })
+    await send('PUT', '', body)
+    expect(store.current.liveActivity).toEqual({ device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await store.update({ liveActivity: { ...saved, refused: 'device' } })
+    await send('PUT', '', body)
+    expect(store.current.liveActivity).toEqual({ device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en', refused: 'device' })
+  })
+
+  it('starts a test activity in the language asked and ends it, kept on the Lock Screen a minute', async () => {
+    const { send, notify, status } = await setUp({ ...saved, refused: 'device' })
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(200)
+    expect(notify.seen.map(({ method, id }) => `${method} ${id}`)).toEqual([`POST ${NOTIFY_DEVICE}`, 'DELETE LA000001'])
+    expect(notify.seen[0].body).toEqual({
+      title: 'Kinopeer',
+      body: 'Live Activities are on. A download with Notify when finished shows its progress here.',
+      symbol: 'checkmark.circle.fill',
+      tint: '#2CC5CC',
+    })
+    expect(notify.seen[1].body).toEqual({ keepFor: TEST_ACTIVITY_KEEP_S })
+    // What Notify! answered now replaces what it answered the downloads' activities.
+    expect(await status()).toEqual({ device: NOTIFY_DEVICE, refused: null })
+  })
+
+  it.each([
+    ['the token', 403, 'token-rejected', 'token'],
+    ['the device', 409, 'device-rejected', 'device'],
+  ] as const)('says when Notify! refused %s, and keeps it', async (_name, answered, error, refused) => {
+    const { send, notify, store } = await setUp(saved)
+    notify.state.answers.push({ status: answered, body: { error: 'Refused' } })
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(422)
+    expect(await response.json()).toEqual({ error })
+    expect(store.current.liveActivity?.refused).toBe(refused)
+  })
+
+  it('says how long Apple holds starts back on the device', async () => {
+    const { send, notify, store } = await setUp(saved)
+    notify.state.answers.push({ status: 429, body: { error: 'Too Many Requests', retryAfterSeconds: 1043, unansweredStarts: 2 } })
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({ error: 'rate-limited', retryAfterMs: 1_043_000 })
+    expect(store.current.liveActivity?.refused).toBeUndefined()
+  })
+
+  it('says Notify! didn’t answer the test', async () => {
+    const { send, notify } = await setUp(saved)
+    notify.state.down = true
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: 'unreachable' })
+  })
+
+  it('has nothing to test without a device', async () => {
+    const { send } = await setUp()
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'not-configured' })
+  })
+
+  it('ends the activities and forgets the device when turned off', async () => {
+    const { send, store, liveActivities } = await setUp(saved)
+    const response = await send('DELETE', '')
+    expect(response.status).toBe(200)
+    expect(((await response.json()) as ServerSettings).liveActivity).toEqual({ device: null, refused: null })
+    expect(store.current.liveActivity).toBeUndefined()
+    expect(liveActivities.endAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets the device even when the activities couldn’t be ended', async () => {
+    const { send, store, liveActivities } = await setUp(saved)
+    liveActivities.endAll.mockRejectedValueOnce(new Error('down'))
+    expect((await send('DELETE', '')).status).toBe(200)
+    expect(store.current.liveActivity).toBeUndefined()
   })
 })

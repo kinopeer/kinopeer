@@ -6,6 +6,7 @@ import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
 import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
 import { finishedTitle } from './finishedTitle.ts'
+import { liveActivityChannel } from './liveActivityChannel.ts'
 import { MatchesStore, matchesMiddleware, qbittorrentHashes, startMatchesCleanup } from './matches.ts'
 import type { NotifyLanguage } from '../src/api/settings/types.ts'
 import { removeNotifyTag, startNotifier, taggedTorrents, type NotifyTorrent } from './notifier.ts'
@@ -143,7 +144,7 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
  * (PROWLARR_URL, QBITTORRENT_URL): a browser chose an address saved from the app. TMDB_API_URL and
  * TMDB_IMAGE_URL replace TMDB's API and image addresses (the integration and smoke tests point them
  * at a fake), TMDB_PROXY_URL replaces Kinopeer's TMDB proxy (`tmdbProxy`), and TELEGRAM_API_URL
- * Telegram's Bot API (the integration tests point it at a fake), and PUSH_TEST_ORIGIN adds a push service
+ * Telegram's Bot API and NOTIFY_APP_URL Notify!'s (the integration tests point them at fakes), and PUSH_TEST_ORIGIN adds a push service
  * besides the known ones (the integration tests' fake). KINOPEER_ALLOWED_HOSTS adds the host names it answers at
  * (`allowedHosts`). KINOPEER_AUTH=off turns Kinopeer's own login off (server/auth.ts), and throws
  * for a value it doesn't know, so the server doesn't start, as it does for a KINOPEER_PASSWORD
@@ -181,7 +182,10 @@ export function kinopeerServer(
   const telegram = env.TELEGRAM_API_URL ? { base: env.TELEGRAM_API_URL } : undefined
   const title = (torrent: NotifyTorrent, language: NotifyLanguage) =>
     finishedTitle(torrent, language, { matches: () => stores.matches.current, tmdb: (rest) => tmdbJson(tmdb, rest) })
-  const channels = [telegramChannel({ store, telegram, title }), pushChannel({ store: stores.push, title })]
+  // NOTIFY_APP_URL replaces Notify!'s API address: the integration tests point it at a fake.
+  const notifyApp = env.NOTIFY_APP_URL ? { base: env.NOTIFY_APP_URL } : undefined
+  const liveActivities = liveActivityChannel({ store, title, notifyApp })
+  const channels = [telegramChannel({ store, telegram, title }), pushChannel({ store: stores.push, title }), liveActivities]
   const settings: SettingsConfig = {
     store,
     auth: auth.status,
@@ -196,6 +200,8 @@ export function kinopeerServer(
     notifications: () => channels.some((channel) => channel.ready()),
     pushDevices: () => stores.push.subscriptions.length,
     telegram,
+    liveActivities,
+    notifyApp,
     container: inside,
     find: options.find,
   }

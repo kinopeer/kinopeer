@@ -2,5 +2,18 @@
   "finished": "Download finished: {{title}}",
   "test": "Kinopeer is connected. A message comes here when a download finishes.",
   "pushFinished": "Download finished",
-  "pushTest": "Notifications are on for this device. One comes here when a download finishes."
+  "pushTest": "Notifications are on for this device. One comes here when a download finishes.",
+  "activityDownloading": "{{speed}} · {{eta}} left",
+  "activityQueued": "Queued",
+  "activityChecking": "Checking",
+  "activityTest": "Live Activities are on. A download with Notify when finished shows its progress here.",
+  "speed": "{{value}}/s",
+  "B": "B",
+  "KB": "KB",
+  "MB": "MB",
+  "GB": "GB",
+  "TB": "TB",
+  "etaMinutes": "{{minutes}} min",
+  "etaHours": "{{hours}}h {{minutes}}m",
+  "etaDays": "{{days}}d {{hours}}h"
 }

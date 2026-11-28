@@ -50,6 +50,7 @@ describe('createApp', () => {
       auth: { enabled: false },
       telegram: { bot: null, chat: null, refused: null },
       push: { devices: 0 },
+      liveActivity: { device: null, refused: null },
       notifications: false,
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})

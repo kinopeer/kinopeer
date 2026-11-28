@@ -17,6 +17,7 @@ import type {
   TelegramFoundChat,
   TelegramTestBody,
   TelegramTokenBody,
+  LiveActivityBody,
   TmdbFallback,
   TmdbKeyBody,
 } from '../src/api/settings/types.ts'
@@ -31,6 +32,8 @@ import { checkProwlarrKey } from '../src/releases/prowlarrResults.ts'
 import { readProwlarrApiKey, type Middleware } from './prowlarr.ts'
 import { checkQbittorrent, type QbittorrentCredentials } from './qbittorrent.ts'
 import { isNotifyLanguage, notifyText } from './notifyText.ts'
+import { ACTIVITY_TINT } from './liveActivityChannel.ts'
+import { NotifyAppUnavailable, checkDevice, endActivity, isNotifyAppCredential, startActivity, type NotifyAppOptions } from './notifyApp.ts'
 import { botName, isBotToken, sendMessage, startedChats, type TelegramOptions } from './telegram.ts'
 import { TMDB_TIMEOUT_MS, checkTmdbKey } from './tmdb.ts'
 
@@ -64,6 +67,12 @@ import { TMDB_TIMEOUT_MS, checkTmdbKey } from './tmdb.ts'
  * POST /api/settings/telegram/test { language } → sends a test message, answers ServerSettings
  * GET /api/settings/telegram/check → TelegramCheck, for Settings' connection check
  * DELETE /api/settings/telegram → forgets the bot, answers ServerSettings
+ *
+ * The iPhone that shows downloads as Live Activities through Notify! (server/liveActivityChannel.ts):
+ * PUT /api/settings/live-activity { device, token, language } → checks them with Notify!, saves them,
+ *   answers ServerSettings
+ * POST /api/settings/live-activity/test → starts a test Live Activity and ends it, answers ServerSettings
+ * DELETE /api/settings/live-activity → ends the activities and forgets the device, answers ServerSettings
  */
 export interface StoredSettings {
   tmdbApiKey?: string
@@ -76,6 +85,17 @@ export interface StoredSettings {
   prowlarrUrl?: string
   downloads?: Partial<DownloadDefaults>
   telegram?: StoredTelegram
+  liveActivity?: StoredLiveActivity
+}
+
+/** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
+export interface StoredLiveActivity {
+  device: string
+  token: string
+  /** The language of the device that saved it. */
+  language: NotifyLanguage
+  /** What Notify! refused last (LiveActivityStatus.refused). */
+  refused?: 'token' | 'device'
 }
 
 /** The Telegram bot: its token (a secret), and the chat and language its messages go in. */
@@ -105,6 +125,14 @@ export class SettingsStore extends JsonFile<StoredSettings> {
     return this.change((current) => {
       const telegram = change(current.telegram)
       return telegram === current.telegram ? current : { ...current, telegram }
+    })
+  }
+
+  /** Saves what `change` makes of the Live Activities' device; undefined forgets it. */
+  updateLiveActivity(change: (current: StoredLiveActivity | undefined) => StoredLiveActivity | undefined): Promise<StoredSettings> {
+    return this.change((current) => {
+      const liveActivity = change(current.liveActivity)
+      return liveActivity === current.liveActivity ? current : { ...current, liveActivity }
     })
   }
 
@@ -154,6 +182,10 @@ export interface SettingsConfig {
   pushDevices?: () => number
   /** Telegram's Bot API and how long it may take; TELEGRAM_API and its timeout by default (tests). */
   telegram?: Omit<TelegramOptions, 'signal'>
+  /** The Live Activities (server/liveActivityChannel.ts), ended when the device is turned off or replaced. */
+  liveActivities?: { endAll: () => Promise<void> }
+  /** Notify!'s API and how long it may take; NOTIFY_APP_API and its timeout by default (tests). */
+  notifyApp?: Omit<NotifyAppOptions, 'signal'>
 }
 
 /** Whether the Telegram bot has a token and a chat, so it can send. */
@@ -318,6 +350,7 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
       refused: stored.telegram?.refused ?? null,
     },
     push: { devices: config.pushDevices?.() ?? 0 },
+    liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
   }
 }
@@ -448,8 +481,8 @@ async function saveQbittorrentLogin(config: SettingsConfig, request: IncomingMes
 /** The bot's id, the part of its token before the colon, the same for a token @BotFather renews. */
 const botId = (token: string) => token.split(':', 1)[0]
 
-/** A Telegram route's JSON body, or undefined once it has answered 400 for a body it can't read. */
-async function telegramBody<T>(request: IncomingMessage, response: ServerResponse): Promise<Partial<T> | undefined> {
+/** A route's JSON body, or undefined once it has answered 400 for a body it can't read. */
+async function jsonBody<T>(request: IncomingMessage, response: ServerResponse): Promise<Partial<T> | undefined> {
   try {
     const body = (await readJson(request, MAX_BODY_BYTES)) as Partial<T> | null
     return body ?? {}
@@ -460,7 +493,7 @@ async function telegramBody<T>(request: IncomingMessage, response: ServerRespons
 }
 
 async function saveTelegramToken(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
-  const body = await telegramBody<TelegramTokenBody>(request, response)
+  const body = await jsonBody<TelegramTokenBody>(request, response)
   if (!body) return
   const token = typeof body.token === 'string' ? body.token.trim() : ''
   if (!isBotToken(token)) return fail(response, 400, 'bad-request')
@@ -509,7 +542,7 @@ async function findTelegramChat(config: SettingsConfig, _request: IncomingMessag
  * the bot can't write to is never saved, and its name and kind are Telegram's.
  */
 async function saveTelegramChat(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
-  const body = await telegramBody<TelegramChatBody>(request, response)
+  const body = await jsonBody<TelegramChatBody>(request, response)
   if (!body) return
   const { id, language } = body
   if (!Number.isSafeInteger(id) || !isNotifyLanguage(language)) return fail(response, 400, 'bad-request')
@@ -541,7 +574,7 @@ export async function refusedPart(token: string, options: TelegramOptions = {}):
 }
 
 async function testTelegram(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
-  const body = await telegramBody<TelegramTestBody>(request, response)
+  const body = await jsonBody<TelegramTestBody>(request, response)
   if (!body) return
   if (!isNotifyLanguage(body.language)) return fail(response, 400, 'bad-request')
   const telegram = config.store.current.telegram
@@ -580,6 +613,77 @@ async function checkTelegram(config: SettingsConfig, _request: IncomingMessage, 
 
 async function forgetTelegram(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
   await save(config, response, config.store.updateTelegram(() => undefined))
+}
+
+/** How long the test Live Activity stays on the Lock Screen, in seconds. */
+export const TEST_ACTIVITY_KEEP_S = 60
+
+/** Ends the activities started on the device saved now, unless it's still `device` with `token`. */
+async function endActivitiesUnless(config: SettingsConfig, device?: string, token?: string) {
+  const current = config.store.current.liveActivity
+  if (!current || (current.device === device && current.token === token)) return
+  await config.liveActivities?.endAll().catch(() => console.warn('[kinopeer] could not end the Live Activities'))
+}
+
+async function saveLiveActivity(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
+  const body = await jsonBody<LiveActivityBody>(request, response)
+  if (!body) return
+  const device = typeof body.device === 'string' ? body.device.trim() : ''
+  const token = typeof body.token === 'string' ? body.token.trim() : ''
+  const { language } = body
+  if (!isNotifyAppCredential(device) || !isNotifyAppCredential(token) || !isNotifyLanguage(language)) {
+    return fail(response, 400, 'bad-request')
+  }
+  let checked: Awaited<ReturnType<typeof checkDevice>>
+  try {
+    checked = await checkDevice({ id: device, token }, { ...config.notifyApp, signal: abandoned(response) })
+  } catch {
+    return fail(response, 502, 'unreachable')
+  }
+  if (checked === 'token') return fail(response, 422, 'invalid-key')
+  // Another device, or a new token, starts afresh: the old one's activities end.
+  await endActivitiesUnless(config, device, token)
+  const saving = config.store.updateLiveActivity((current) =>
+    // Notify! knows the token now, so only a refusal of the device stands.
+    current?.device === device && current.token === token && current.refused === 'device' ? { device, token, language, refused: 'device' } : { device, token, language },
+  )
+  await save(config, response, saving)
+}
+
+/**
+ * Starts a Live Activity on the device and ends it at once, so the user sees one for
+ * TEST_ACTIVITY_KEEP_S; what Notify! answered replaces what it answered the downloads' activities.
+ */
+async function testLiveActivity(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
+  const body = await jsonBody<{ language: unknown }>(request, response)
+  if (!body) return
+  const stored = config.store.current.liveActivity
+  if (!stored) return fail(response, 409, 'not-configured')
+  const language = isNotifyLanguage(body.language) ? body.language : stored.language
+  const device = { id: stored.device, token: stored.token }
+  const options = { ...config.notifyApp, signal: abandoned(response) }
+  let refused: 'token' | 'device' | undefined
+  try {
+    const started = await startActivity(device, { title: 'Kinopeer', body: notifyText(language, 'activityTest'), symbol: 'checkmark.circle.fill', tint: ACTIVITY_TINT }, options)
+    if (typeof started === 'string') refused = started
+    else await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, options)
+  } catch (error) {
+    if (error instanceof NotifyAppUnavailable && error.retryAfterMs !== undefined) {
+      return fail(response, 429, 'rate-limited', { retryAfterMs: error.retryAfterMs })
+    }
+    return fail(response, 502, 'unreachable')
+  }
+  const saving = config.store.updateLiveActivity((current) =>
+    current?.device === stored.device && current.token === stored.token && current.refused !== refused ? { ...current, refused } : current,
+  )
+  if (!refused) return save(config, response, saving)
+  await saving.catch(() => {})
+  fail(response, 422, refused === 'token' ? 'token-rejected' : 'device-rejected')
+}
+
+async function forgetLiveActivity(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  await endActivitiesUnless(config)
+  await save(config, response, config.store.updateLiveActivity(() => undefined))
 }
 
 const MAX_CATEGORY_LENGTH = 256
@@ -659,6 +763,9 @@ const ROUTES: Record<string, Handler> = {
   [`PUT ${PREFIX}/telegram/chat`]: saveTelegramChat,
   [`POST ${PREFIX}/telegram/test`]: testTelegram,
   [`GET ${PREFIX}/telegram/check`]: checkTelegram,
+  [`PUT ${PREFIX}/live-activity`]: saveLiveActivity,
+  [`POST ${PREFIX}/live-activity/test`]: testLiveActivity,
+  [`DELETE ${PREFIX}/live-activity`]: forgetLiveActivity,
 }
 
 export function settingsMiddleware(config: SettingsConfig): Middleware {

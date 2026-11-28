@@ -97,6 +97,30 @@ describe('createNotifier', () => {
     expect(watcher.deps.log).not.toHaveBeenCalled()
   })
 
+  it('shows every ready channel the pass’s tagged torrents, finished or not, before it sends the finished ones', async () => {
+    const order: string[] = []
+    const live = channel('Live Activity')
+    live.notify.observe = vi.fn(async (torrents: NotifyTorrent[]) => void order.push(`observe ${torrents.map(({ hash }) => hash).join(',')}`))
+    vi.mocked(live.notify.send).mockImplementation(async (finished) => (order.push(`send ${finished.hash}`), 'sent'))
+    const off = channel('Off', [], () => false)
+    off.notify.observe = vi.fn(async () => {})
+    const watcher = notifier({ channels: [live.notify, off.notify], torrents: () => [torrent('a'), torrent('b', { progress: 0.4, state: 'downloading' })] })
+    await watcher.check()
+    expect(order).toEqual(['observe a,b', 'send a'])
+    expect(off.notify.observe).not.toHaveBeenCalled()
+  })
+
+  it('goes on with the pass when a channel can’t follow the downloads, and says so in the log', async () => {
+    const live = channel('Live Activity')
+    live.notify.observe = vi.fn(async () => Promise.reject(new Error('broken')))
+    const telegram = channel('Telegram')
+    const watcher = notifier({ channels: [live.notify, telegram.notify], torrents: () => [torrent('a')] })
+    await watcher.check()
+    expect(telegram.sent).toEqual(['a'])
+    expect(watcher.untagged).toEqual([['a']])
+    expect(watcher.deps.log).toHaveBeenCalledWith('Live Activity couldn’t follow the downloads')
+  })
+
   it('keeps the tag on a torrent a channel stopped being set up for during the pass, and sends it once set up again', async () => {
     let setUp = true
     const telegram = channel('Telegram', [], () => setUp)
@@ -345,7 +369,8 @@ describe('taggedTorrents', () => {
     const get = vi.fn(async () =>
       Response.json([
         { hash: 'a', name: 'Dune', tags: 'kinopeer:notify, tmdb:movie:438631', progress: 1, state: 'uploading', size: 1 },
-        { hash: 'b', progress: 0.2, state: 'downloading' },
+        { hash: 'b', progress: 0.2, state: 'downloading', dlspeed: 2400, eta: 720 },
+        { hash: 'e', progress: 0.2, state: 'downloading', dlspeed: '2400', eta: null },
         { name: 'no hash', progress: 1, state: 'uploading' },
         { hash: 'c', progress: '1', state: 'uploading' },
         { hash: 'd', progress: 1 },
@@ -354,7 +379,8 @@ describe('taggedTorrents', () => {
     )
     expect(await taggedTorrents(get)).toEqual([
       { hash: 'a', name: 'Dune', tags: 'kinopeer:notify, tmdb:movie:438631', progress: 1, state: 'uploading' },
-      { hash: 'b', name: 'b', tags: '', progress: 0.2, state: 'downloading' },
+      { hash: 'b', name: 'b', tags: '', progress: 0.2, state: 'downloading', dlspeed: 2400, eta: 720 },
+      { hash: 'e', name: 'e', tags: '', progress: 0.2, state: 'downloading' },
     ])
     expect(get).toHaveBeenCalledWith('/api/v2/torrents/info?tag=kinopeer%3Anotify')
   })
