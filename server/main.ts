@@ -150,12 +150,13 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
  * for a value it doesn't know, so the server doesn't start, as it does for a KINOPEER_PASSWORD
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
- * the real ones unless a test fakes them.
+ * the real ones unless a test fakes them, and how often the notifier's pass runs (`notifyIntervalMs`,
+ * NOTIFY_INTERVAL_MS unless a test shortens it).
  */
 export function kinopeerServer(
   env: Record<string, string | undefined>,
   stores: DataStores,
-  options: { container?: ContainerSystem; find?: SettingsConfig['find'] } = {},
+  options: { container?: ContainerSystem; find?: SettingsConfig['find']; notifyIntervalMs?: number } = {},
 ): KinopeerServer {
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
@@ -229,11 +230,14 @@ export function kinopeerServer(
     startJobs: () => {
       const stops = [
         startMatchesCleanup(stores.matches, () => qbittorrentHashes(qbittorrent.get)),
-        startNotifier({
-          channels,
-          tagged: () => taggedTorrents(qbittorrent.get),
-          untag: (hashes) => removeNotifyTag(qbittorrent.post, hashes),
-        }),
+        startNotifier(
+          {
+            channels,
+            tagged: () => taggedTorrents(qbittorrent.get),
+            untag: (hashes) => removeNotifyTag(qbittorrent.post, hashes),
+          },
+          options.notifyIntervalMs,
+        ),
       ]
       return () => stops.forEach((stop) => stop())
     },

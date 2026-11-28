@@ -76,6 +76,8 @@ export interface StandOptions {
    * scan, so no test sweeps the network it runs on.
    */
   find?: SettingsConfig['find']
+  /** How often the notifier's pass runs once a test starts the jobs; NOTIFY_INTERVAL_MS without it. */
+  notifyIntervalMs?: number
 }
 
 /** The real system, but no container's marks. */
@@ -172,7 +174,7 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
   const stores = dataStores(env.KINOPEER_DATA_DIR!)
   // As server/main.ts does: auth.json is read by the login itself.
   await Promise.all([stores.settings.load(), stores.matches.load(), stores.push.load()])
-  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND })
+  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND, notifyIntervalMs: options.notifyIntervalMs })
   const received: ReceivedRequest[] = []
   // The production server's chain (server/main.ts) without the static files: the routes in order,
   // then 404, as the dev server's own fallback would answer an unknown API path.

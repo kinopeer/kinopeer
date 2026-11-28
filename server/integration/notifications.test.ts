@@ -10,15 +10,12 @@ import {
   testTelegram,
 } from '../../src/api/settings/client.ts'
 import { TORRENTS } from '../../src/test/fixtures.ts'
-import { NOTIFY_INTERVAL_MS, NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
+import { NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
 import { qbittorrentBridge } from '../qbittorrent.ts'
 import { NOTIFY_DEVICE, NOTIFY_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
 
-afterEach(async () => {
-  vi.useRealTimers()
-  await stopKinopeer()
-})
+afterEach(stopKinopeer)
 
 const sendLiveActivity = (method: string, path: string, body?: unknown) =>
   fetch(`/api/settings/live-activity${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -84,18 +81,14 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
   })
 
   it('shows a tagged download as a Live Activity on the notifier’s pass, and ends it when turned off', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval'] })
-    const { notifyApp, qbittorrent, startJobs } = await startKinopeer()
+    const { notifyApp, qbittorrent, startJobs } = await startKinopeer({ notifyIntervalMs: 20 })
     const running = TORRENTS.find(({ state }) => state === 'downloading')!
     await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
     await addTags([running.hash], [NOTIFY_TAG])
     const stopJobs = startJobs()
     // A pass starts only once the one before has ended, so the second's read means the first followed its start through.
     const passes = () => qbittorrent.seen.filter(({ url }) => url?.startsWith('/api/v2/torrents/info')).length
-    await vi.waitFor(() => {
-      vi.advanceTimersByTime(NOTIFY_INTERVAL_MS)
-      expect(passes()).toBeGreaterThanOrEqual(2)
-    })
+    await vi.waitFor(() => expect(passes()).toBeGreaterThanOrEqual(2))
     stopJobs()
     const states = () => [...notifyApp.activities.values()].map(({ state }) => state)
     expect(states()).toEqual(['active'])
