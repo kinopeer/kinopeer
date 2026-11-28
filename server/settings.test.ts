@@ -1437,11 +1437,13 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(liveActivities.endAll).not.toHaveBeenCalled()
   })
 
-  it('ends the activities when a new token is saved', async () => {
+  it('ends the activities when a new token is saved, once it’s saved, so one starting meanwhile sees it and ends too', async () => {
     const { send, liveActivities, store } = await setUp({ ...saved, token: 'Zq7Rt1Vw4Xy8Bc2' })
+    const saved_ = vi.fn(() => store.current.liveActivity?.token)
+    liveActivities.endAll.mockImplementation(async () => void saved_())
     await send('PUT', '', body)
     expect(liveActivities.endAll).toHaveBeenCalledTimes(1)
-    expect(store.current.liveActivity?.token).toBe(NOTIFY_TOKEN)
+    expect(saved_).toHaveReturnedWith(NOTIFY_TOKEN)
   })
 
   it('lifts a refused token when the same one is saved again and Notify! knows it, keeping a refused device', async () => {
@@ -1481,6 +1483,13 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(store.current.liveActivity?.refused).toBe(refused)
   })
 
+  it('counts the test as shown once it started, when Notify! doesn’t answer its end', async () => {
+    const { send, notify } = await setUp(saved)
+    notify.state.answers.push({ status: 200, body: { success: true, activityId: 'LA7Q2ZKM', expiresAt: '2026-08-21T06:40:00.000Z' } }, { status: 503, body: { error: 'Down' } })
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(200)
+  })
+
   it('says how long Apple holds starts back on the device', async () => {
     const { send, notify, store } = await setUp(saved)
     notify.state.answers.push({ status: 429, body: { error: 'Too Many Requests', retryAfterSeconds: 1043, unansweredStarts: 2 } })
@@ -1505,19 +1514,56 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(await response.json()).toEqual({ error: 'not-configured' })
   })
 
-  it('ends the activities and forgets the device when turned off', async () => {
+  it('ends the activities and forgets the device when turned off, forgotten first, so one starting meanwhile ends too', async () => {
     const { send, store, liveActivities } = await setUp(saved)
+    const seen = vi.fn(() => store.current.liveActivity)
+    liveActivities.endAll.mockImplementation(async () => void seen())
     const response = await send('DELETE', '')
     expect(response.status).toBe(200)
     expect(((await response.json()) as ServerSettings).liveActivity).toEqual({ device: null, refused: null })
     expect(store.current.liveActivity).toBeUndefined()
     expect(liveActivities.endAll).toHaveBeenCalledTimes(1)
+    expect(seen).toHaveReturnedWith(undefined)
   })
 
-  it('forgets the device even when the activities couldn’t be ended', async () => {
+  it('forgets the device even when the activities couldn’t be ended, and says so in the log', async () => {
     const { send, store, liveActivities } = await setUp(saved)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     liveActivities.endAll.mockRejectedValueOnce(new Error('down'))
     expect((await send('DELETE', '')).status).toBe(200)
     expect(store.current.liveActivity).toBeUndefined()
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('[kinopeer] could not end the Live Activities'))
+    warn.mockRestore()
+  })
+
+  it('lifts a refused device when a new token is saved for it', async () => {
+    const { send, store } = await setUp({ ...saved, token: 'Zq7Rt1Vw4Xy8Bc2', refused: 'device' })
+    await send('PUT', '', body)
+    expect(store.current.liveActivity).toEqual({ device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+  })
+
+  it('writes nothing when a test answers as the last one did', async () => {
+    const { send, store } = await setUp(saved)
+    const before = store.current
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
+    expect(store.current).toBe(before)
+  })
+
+  it.each([
+    ['another token', { ...saved, token: 'Zq7Rt1Vw4Xy8Bc2' }],
+    ['another device', { ...saved, device: 'ABC12345' }],
+  ])('doesn’t keep a test’s refusal for %s saved while it was on its way', async (_name, other) => {
+    const store = new SettingsStore(dir)
+    await store.update({ liveActivity: saved })
+    const notify = await listen(async (_request, response) => {
+      await store.update({ liveActivity: other })
+      response.statusCode = 403
+      response.setHeader('Content-Type', 'application/json')
+      response.end(JSON.stringify({ error: 'Forbidden' }))
+    })
+    const app = await serve(settingsMiddleware({ store, notifyApp: { base: notify } }))
+    const response = await fetch(`${app}/api/settings/live-activity/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    expect(response.status).toBe(422)
+    expect(store.current.liveActivity).toEqual(other)
   })
 })

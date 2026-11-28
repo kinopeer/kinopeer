@@ -97,7 +97,7 @@ describe('createNotifier', () => {
     expect(watcher.deps.log).not.toHaveBeenCalled()
   })
 
-  it('shows every ready channel the pass’s tagged torrents, finished or not, before it sends the finished ones', async () => {
+  it('shows every ready channel the pass’s tagged torrents, finished or not, once it sent the finished ones', async () => {
     const order: string[] = []
     const live = channel('Live Activity')
     live.notify.observe = vi.fn(async (torrents: NotifyTorrent[]) => void order.push(`observe ${torrents.map(({ hash }) => hash).join(',')}`))
@@ -106,7 +106,8 @@ describe('createNotifier', () => {
     off.notify.observe = vi.fn(async () => {})
     const watcher = notifier({ channels: [live.notify, off.notify], torrents: () => [torrent('a'), torrent('b', { progress: 0.4, state: 'downloading' })] })
     await watcher.check()
-    expect(order).toEqual(['observe a,b', 'send a'])
+    // A Live Activity that follows slowly doesn't hold the finished ones' messages back.
+    expect(order).toEqual(['send a', 'observe a,b'])
     expect(off.notify.observe).not.toHaveBeenCalled()
   })
 

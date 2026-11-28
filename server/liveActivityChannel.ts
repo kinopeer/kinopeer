@@ -22,6 +22,9 @@ export const DEVICE_RETRY_MS = 10 * 60_000
 /** No start is tried for this long after Notify! didn't answer one, unless it asked for longer. */
 export const START_RETRY_MS = 2 * 60_000
 
+/** A pass's clock is read once qBittorrent answered, so two passes a minute apart may count a little less. */
+export const UPDATE_SLACK_MS = 5_000
+
 /** The SF Symbol a download's activity shows. */
 export const ACTIVITY_SYMBOL = 'arrow.down.circle.fill'
 
@@ -43,7 +46,7 @@ export function speedText(language: NotifyLanguage, bytesPerSecond: number): str
   }
   const digits = unit === 0 || value >= 100 ? 0 : value < 10 && unit >= 3 ? 2 : 1
   const number = new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value)
-  return notifyText(language, 'speed', { value: `${number} ${notifyText(language, SIZE_UNITS[unit])}` })
+  return notifyText(language, 'speed', { value: `${number}\u00a0${notifyText(language, SIZE_UNITS[unit])}` })
 }
 
 /** Seconds left, as the app's `eta` formatter writes them: 12 min, 1h 5m, 2d 3h; undefined when unknown. */
@@ -58,7 +61,7 @@ export function etaText(language: NotifyLanguage, seconds: number): string | und
 
 /** Downloading but not moving data: queued, or checking its files. Paused and failed ones aren't shown at all. */
 const QUEUED = new Set(['queuedDL'])
-const CHECKING = new Set(['checkingDL', 'checkingResumeData', 'moving'])
+const CHECKING = new Set(['checkingDL', 'checkingUP', 'checkingResumeData', 'moving'])
 /** A download that has stopped, by the user or by an error: its activity ends and comes back when it runs again. */
 const STOPPED = new Set(['pausedDL', 'stoppedDL', 'error', 'missingFiles', 'unknown'])
 
@@ -189,7 +192,8 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     const activity = { id: started.activityId, device, language: stored.language, expiresAt: started.expiresAt, shown: JSON.stringify(content), shownAt: at }
     if (sameDevice(device, deviceOf(config.store.current.liveActivity))) {
       activities.set(torrent.hash, activity)
-      if (stored.refused) await refuse(device, undefined)
+      // Clears a refusal kept for the device; writes nothing when there's none.
+      await refuse(device, undefined)
     } else {
       // Turned off or replaced in Settings while it started: it belongs to a device no longer set up.
       await end(activity)
@@ -201,7 +205,7 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
   const update = async (torrent: NotifyTorrent, activity: Activity, at: number): Promise<boolean> => {
     const content = activityContent(torrent, activity.language)
     const shown = JSON.stringify(content)
-    if (at - activity.shownAt < ACTIVITY_UPDATE_MS || shown === activity.shown) return true
+    if (at - activity.shownAt < ACTIVITY_UPDATE_MS - UPDATE_SLACK_MS || shown === activity.shown) return true
     let result: Awaited<ReturnType<NotifyAppClient['update']>>
     try {
       result = await client.update(activity.device, activity.id, content, options)
@@ -219,6 +223,12 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     if (result === 'token') {
       await refuse(activity.device, 'token')
       return false
+    }
+    if (result === 'device') {
+      // Live Activities turned off for Notify! meanwhile, say: a fresh one once the device can show it.
+      startsAfter = at + DEVICE_RETRY_MS
+      await refuse(activity.device, 'device')
+      return true
     }
     // Swiped away, or ended otherwise: not started again while the download keeps its tag.
     dismissed.add(torrent.hash)

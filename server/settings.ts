@@ -618,10 +618,22 @@ async function forgetTelegram(config: SettingsConfig, _request: IncomingMessage,
 /** How long the test Live Activity stays on the Lock Screen, in seconds. */
 export const TEST_ACTIVITY_KEEP_S = 60
 
-/** Ends the activities started on the device saved now, unless it's still `device` with `token`. */
-async function endActivitiesUnless(config: SettingsConfig, device?: string, token?: string) {
-  const current = config.store.current.liveActivity
-  if (!current || (current.device === device && current.token === token)) return
+/**
+ * Saves what `change` makes of the device and answers, then ends the activities started on the device
+ * saved before when it's no longer the one saved: after the save, so one starting meanwhile sees the
+ * device gone and ends itself (server/liveActivityChannel.ts).
+ */
+async function saveDevice(
+  config: SettingsConfig,
+  response: ServerResponse,
+  change: (current: StoredLiveActivity | undefined) => StoredLiveActivity | undefined,
+) {
+  const before = config.store.current.liveActivity
+  const saving = config.store.updateLiveActivity(change)
+  await save(config, response, saving)
+  const after = await saving.catch(() => undefined)
+  const now = after?.liveActivity
+  if (!after || !before || (now?.device === before.device && now.token === before.token)) return
   await config.liveActivities?.endAll().catch(() => console.warn('[kinopeer] could not end the Live Activities'))
 }
 
@@ -641,13 +653,11 @@ async function saveLiveActivity(config: SettingsConfig, request: IncomingMessage
     return fail(response, 502, 'unreachable')
   }
   if (checked === 'token') return fail(response, 422, 'invalid-key')
-  // Another device, or a new token, starts afresh: the old one's activities end.
-  await endActivitiesUnless(config, device, token)
-  const saving = config.store.updateLiveActivity((current) =>
-    // Notify! knows the token now, so only a refusal of the device stands.
+  // Another device, or a new token, starts afresh: the old one's activities end. Notify! knows the
+  // token now, so only a refusal of the device stands.
+  await saveDevice(config, response, (current) =>
     current?.device === device && current.token === token && current.refused === 'device' ? { device, token, language, refused: 'device' } : { device, token, language },
   )
-  await save(config, response, saving)
 }
 
 /**
@@ -662,16 +672,21 @@ async function testLiveActivity(config: SettingsConfig, request: IncomingMessage
   const language = isNotifyLanguage(body.language) ? body.language : stored.language
   const device = { id: stored.device, token: stored.token }
   const options = { ...config.notifyApp, signal: abandoned(response) }
-  let refused: 'token' | 'device' | undefined
+  let started: Awaited<ReturnType<typeof startActivity>>
   try {
-    const started = await startActivity(device, { title: 'Kinopeer', body: notifyText(language, 'activityTest'), symbol: 'checkmark.circle.fill', tint: ACTIVITY_TINT }, options)
-    if (typeof started === 'string') refused = started
-    else await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, options)
+    started = await startActivity(device, { title: 'Kinopeer', body: notifyText(language, 'activityTest'), symbol: 'checkmark.circle.fill', tint: ACTIVITY_TINT }, options)
   } catch (error) {
     if (error instanceof NotifyAppUnavailable && error.retryAfterMs !== undefined) {
       return fail(response, 429, 'rate-limited', { retryAfterMs: error.retryAfterMs })
     }
     return fail(response, 502, 'unreachable')
+  }
+  const refused = typeof started === 'string' ? started : undefined
+  if (typeof started !== 'string') {
+    // Shown: an end Notify! doesn't take leaves it until Apple ends it, which a Test pressed again doesn't help.
+    await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, { ...config.notifyApp }).catch(() =>
+      console.warn('[kinopeer] Notify! didn’t end the test Live Activity'),
+    )
   }
   const saving = config.store.updateLiveActivity((current) =>
     current?.device === stored.device && current.token === stored.token && current.refused !== refused ? { ...current, refused } : current,
@@ -682,8 +697,7 @@ async function testLiveActivity(config: SettingsConfig, request: IncomingMessage
 }
 
 async function forgetLiveActivity(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
-  await endActivitiesUnless(config)
-  await save(config, response, config.store.updateLiveActivity(() => undefined))
+  await saveDevice(config, response, () => undefined)
 }
 
 const MAX_CATEGORY_LENGTH = 256

@@ -29,6 +29,7 @@ describe('isNotifyAppCredential', () => {
     ['a legacy ID of eight', 'ABC12345', true],
     ['a token', NOTIFY_TOKEN, true],
     ['one with a slash, which would steer the path', 'ABC/../x', false],
+    ['one with a path after a whole ID', 'ABC12345/../x', false],
     ['one with an ampersand, which would add to the query', 'Ab3&new=1', false],
     ['one with a space', 'ABC 12345', false],
     ['an empty one', '', false],
@@ -50,6 +51,13 @@ describe('startActivity', () => {
     expect(await startActivity(device, content, { base: notify.base })).toEqual({ activityId: 'LA7Q2ZKM', expiresAt: Date.parse('2026-08-21T06:40:00.000Z') })
     notify.state.answers.push({ status: 200, body: { success: true, activityId: 'LA7Q2ZKM' } })
     expect(await startActivity(device, content, { base: notify.base, now: () => 1000 })).toEqual({ activityId: 'LA7Q2ZKM', expiresAt: 1000 + ACTIVITY_LIFETIME_MS })
+  })
+
+  it('takes any ID it can send back in a path, not only the shape Notify!’s docs give, so a tile it started isn’t left behind', async () => {
+    const notify = await answering(200, { success: true, activityId: 'LA7q2zkm', expiresAt: '2026-08-21T06:40:00.000Z' })
+    expect(await startActivity(device, content, { base: notify.base })).toMatchObject({ activityId: 'LA7q2zkm' })
+    notify.state.answers.push({ status: 200, body: { success: true, activityId: 'LA/../x' } })
+    await expect(startActivity(device, content, { base: notify.base })).rejects.toBeInstanceOf(NotifyAppUnavailable)
   })
 
   it('answers `token` for a token or ID Notify! doesn’t know', async () => {
@@ -85,8 +93,25 @@ describe('startActivity', () => {
     expect((error as NotifyAppUnavailable).retryAfterMs).toBe(wait)
   })
 
-  it('throws NotifyAppUnavailable for a 200 without an activity’s ID, which it can’t follow', async () => {
-    const notify = await answering(200, { success: true })
+  it.each([
+    ['no activity’s ID', { success: true }],
+    ['an ID that isn’t a string', { success: true, activityId: 12345678 }],
+    ['no JSON object', null],
+  ])('throws NotifyAppUnavailable for a 200 with %s, which it can’t follow', async (_name, body) => {
+    const notify = await answering(200, body)
+    await expect(startActivity(device, content, { base: notify.base })).rejects.toBeInstanceOf(NotifyAppUnavailable)
+  })
+
+  it('takes an end time only as a date written out, else eight hours from now', async () => {
+    const notify = await answering(200, { success: true, activityId: 'LA7Q2ZKM', expiresAt: 2026 })
+    expect(await startActivity(device, content, { base: notify.base, now: () => 0 })).toEqual({ activityId: 'LA7Q2ZKM', expiresAt: ACTIVITY_LIFETIME_MS })
+  })
+
+  it.each([
+    ['a 502 that doesn’t say whether it was delivered', 502, { error: 'Bad Gateway' }],
+    ['a 500 that says its delivery is unknown', 500, { error: 'Internal Server Error', deliveryState: 'unknown', activityId: 'LA7Q2XKD' }],
+  ])('throws NotifyAppUnavailable for %s', async (_name, status, body) => {
+    const notify = await answering(status, body)
     await expect(startActivity(device, content, { base: notify.base })).rejects.toBeInstanceOf(NotifyAppUnavailable)
   })
 
@@ -156,6 +181,7 @@ describe('endActivity', () => {
 
   it.each([
     [403, 'token'],
+    [400, 'device'],
     [409, 'device'],
   ] as const)('answers what Notify! refused for a %i', async (status, refused) => {
     const notify = await answering(status, { error: 'Refused' })

@@ -11,6 +11,7 @@ import {
   MAX_ACTIVITIES,
   RENEW_BEFORE_MS,
   START_RETRY_MS,
+  UPDATE_SLACK_MS,
   activityContent,
   etaText,
   liveActivityChannel,
@@ -77,10 +78,20 @@ async function setUp(stored: StoredLiveActivity | null = saved, title = async ()
 
 describe('speedText and etaText', () => {
   it('write a speed as the app does, in the language asked', () => {
-    expect(speedText('en', 2_400_000)).toBe('2.4 MB/s')
-    expect(speedText('ru', 2_400_000)).toBe('2,4 МБ/с')
-    expect(speedText('en', 850)).toBe('850 B/s')
-    expect(speedText('en', 1_234_000_000)).toBe('1.23 GB/s')
+    expect(speedText('en', 2_400_000)).toBe('2.4\u00a0MB/s')
+    expect(speedText('ru', 2_400_000)).toBe('2,4\u00a0МБ/с')
+    expect(speedText('en', 850)).toBe('850\u00a0B/s')
+    expect(speedText('en', 1_234_000_000)).toBe('1.23\u00a0GB/s')
+  })
+
+  it('takes the next unit at a thousand, with no fraction from a hundred on and two under ten from GB, and stops at TB', () => {
+    expect(speedText('en', 999)).toBe('999\u00a0B/s')
+    expect(speedText('en', 1000)).toBe('1.0\u00a0KB/s')
+    expect(speedText('en', 100_000)).toBe('100\u00a0KB/s')
+    expect(speedText('en', 99_900)).toBe('99.9\u00a0KB/s')
+    expect(speedText('en', 10_000_000)).toBe('10.0\u00a0MB/s')
+    expect(speedText('en', 10_000_000_000)).toBe('10.0\u00a0GB/s')
+    expect(speedText('en', 2_000_000_000_000_000)).toBe('2,000\u00a0TB/s')
   })
 
   it('write the time left as the app does, nothing when qBittorrent can’t tell', () => {
@@ -90,21 +101,29 @@ describe('speedText and etaText', () => {
     expect(etaText('en', 8_640_000)).toBeUndefined()
     expect(etaText('en', 0)).toBeUndefined()
   })
+
+  it('takes hours from 60 minutes and days from 24 hours', () => {
+    expect(etaText('en', 59 * 60)).toBe('59 min')
+    expect(etaText('en', 3600)).toBe('1h 0m')
+    expect(etaText('en', 23 * 3600 + 59 * 60)).toBe('23h 59m')
+    expect(etaText('en', 86_400)).toBe('1d 0h')
+  })
 })
 
 describe('activityContent', () => {
   it('shows the progress in whole percent, rounded down, and the speed and time left', () => {
-    expect(activityContent(downloading('a', { progress: 0.999 }), 'en')).toEqual({ progress: 99, body: '2.4 MB/s · 12 min left' })
-    expect(activityContent(downloading('a'), 'ru')).toEqual({ progress: 42, body: '2,4 МБ/с · осталось 12 мин' })
+    expect(activityContent(downloading('a', { progress: 0.999 }), 'en')).toEqual({ progress: 99, body: '2.4\u00a0MB/s · 12 min left' })
+    expect(activityContent(downloading('a'), 'ru')).toEqual({ progress: 42, body: '2,4\u00a0МБ/с · осталось 12 мин' })
   })
 
   it('shows the speed alone when qBittorrent can’t tell the time left', () => {
-    expect(activityContent(downloading('a', { state: 'stalledDL', dlspeed: 0, eta: 8_640_000 }), 'en').body).toBe('0 B/s')
+    expect(activityContent(downloading('a', { state: 'stalledDL', dlspeed: 0, eta: 8_640_000 }), 'en').body).toBe('0\u00a0B/s')
   })
 
   it.each([
     ['queuedDL', 'Queued'],
     ['checkingDL', 'Checking'],
+    ['checkingUP', 'Checking'],
     ['checkingResumeData', 'Checking'],
     ['moving', 'Checking'],
   ])('says why a download in %s isn’t moving', (state, body) => {
@@ -119,6 +138,7 @@ describe('showsActivity', () => {
     ['getting metadata', 'metaDL', 0, true],
     ['queued', 'queuedDL', 0, true],
     ['checking', 'checkingDL', 0.4, true],
+    ['checking once complete', 'checkingUP', 1, true],
     ['paused', 'pausedDL', 0.4, false],
     ['stopped', 'stoppedDL', 0.4, false],
     ['failed', 'error', 0.4, false],
@@ -143,7 +163,7 @@ describe('liveActivityChannel', () => {
     expect(titleOf).toHaveBeenCalledWith(expect.objectContaining({ hash: 'a' }), 'ru')
     expect(client.start).toHaveBeenCalledWith(
       device,
-      { title: 'Dune (2021)', symbol: ACTIVITY_SYMBOL, tint: ACTIVITY_TINT, progress: 42, body: '2,4 МБ/с · осталось 12 мин' },
+      { title: 'Dune (2021)', symbol: ACTIVITY_SYMBOL, tint: ACTIVITY_TINT, progress: 42, body: '2,4\u00a0МБ/с · осталось 12 мин' },
       {},
     )
   })
@@ -163,11 +183,22 @@ describe('liveActivityChannel', () => {
     expect(client.update).not.toHaveBeenCalled()
     advance(ACTIVITY_UPDATE_MS - 30_000)
     await channel.observe!([downloading('a', { progress: 0.5 })])
-    expect(client.update).toHaveBeenCalledWith(device, 'LA000001', { progress: 50, body: '2.4 MB/s · 12 min left' }, {})
+    expect(client.update).toHaveBeenCalledWith(device, 'LA000001', { progress: 50, body: '2.4\u00a0MB/s · 12 min left' }, {})
     advance(ACTIVITY_UPDATE_MS)
     await channel.observe!([downloading('a', { progress: 0.5 })])
     expect(client.update).toHaveBeenCalledTimes(1)
     expect(client.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a minute with a pass’s worth of slack, as the passes it counts between start when qBittorrent answers', async () => {
+    const { channel, client, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS - UPDATE_SLACK_MS - 1)
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.update).not.toHaveBeenCalled()
+    advance(1)
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.update).toHaveBeenCalledTimes(1)
   })
 
   it('sends a change again on the next pass when Notify! didn’t take it', async () => {
@@ -286,6 +317,22 @@ describe('liveActivityChannel', () => {
     expect(client.start).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps a device refused on an update, starting a fresh one after DEVICE_RETRY_MS rather than leaving the download without', async () => {
+    const { channel, client, store, updates, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push('device')
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(store.current.liveActivity?.refused).toBe('device')
+    advance(DEVICE_RETRY_MS - 1)
+    await channel.observe!([downloading('a', { progress: 0.6 })])
+    expect(client.start).toHaveBeenCalledTimes(1)
+    expect(client.update).toHaveBeenCalledTimes(1)
+    advance(1)
+    await channel.observe!([downloading('a', { progress: 0.6 })])
+    expect(client.start).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps a token refused on an update too', async () => {
     const { channel, store, updates, advance } = await setUp()
     await channel.observe!([downloading('a')])
@@ -371,6 +418,139 @@ describe('liveActivityChannel', () => {
     await channel.observe!([])
     expect(client.end).toHaveBeenCalledTimes(2)
     expect(log).toHaveBeenCalledWith('Notify! didn’t answer when ending a Live Activity')
+  })
+
+  it.each([
+    ['the token', 'token' as const, 'token'],
+    ['the device', 'device' as const, undefined],
+  ])('answers `rejected` when Notify! refuses %s as a finished one’s activity ends', async (_name, answered, kept) => {
+    const { channel, ends, store } = await setUp()
+    await channel.observe!([downloading('a')])
+    ends.push(answered)
+    expect(await channel.send(downloading('a', { progress: 1, state: 'uploading' }))).toBe('rejected')
+    expect(store.current.liveActivity?.refused).toBe(kept)
+  })
+
+  it('ends a finished one’s activity once, and asks for its title again when it’s tagged again', async () => {
+    const { channel, client, titleOf } = await setUp()
+    await channel.observe!([downloading('a')])
+    await channel.send(downloading('a', { progress: 1, state: 'uploading' }))
+    await channel.observe!([])
+    expect(client.end).toHaveBeenCalledTimes(1)
+    await channel.observe!([downloading('a')])
+    expect(titleOf).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends a stopped download’s activity once', async () => {
+    const { channel, client } = await setUp()
+    await channel.observe!([downloading('a')])
+    await channel.observe!([downloading('a', { state: 'pausedDL' })])
+    await channel.observe!([downloading('a', { state: 'pausedDL' })])
+    expect(client.end).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for the title again for a download that went away and came back', async () => {
+    const { channel, titleOf } = await setUp()
+    await channel.observe!([downloading('a')])
+    await channel.observe!([])
+    await channel.observe!([downloading('a')])
+    expect(titleOf).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes on to the rest of the downloads after one’s start or update Notify! didn’t take', async () => {
+    const { channel, client, starts, updates, advance } = await setUp()
+    await channel.observe!([downloading('a'), downloading('c')])
+    advance(ACTIVITY_UPDATE_MS)
+    starts.push(new NotifyAppUnavailable())
+    updates.push(new NotifyAppUnavailable())
+    await channel.observe!([downloading('b'), downloading('a', { progress: 0.5 }), downloading('c', { progress: 0.5 })])
+    expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001', 'LA000002'])
+  })
+
+  it('goes on to the rest after a refused device, an update that went through and one swiped away, and stops after a refused token', async () => {
+    const { channel, client, starts, updates, advance } = await setUp()
+    await channel.observe!([downloading('a'), downloading('c'), downloading('d')])
+    advance(ACTIVITY_UPDATE_MS)
+    starts.push('device')
+    updates.push('updated', 'gone')
+    await channel.observe!([downloading('b'), downloading('a', { progress: 0.5 }), downloading('c', { progress: 0.5 }), downloading('d', { progress: 0.5 })])
+    expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001', 'LA000002', 'LA000003'])
+
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push('token')
+    await channel.observe!([downloading('a', { progress: 0.6 }), downloading('d', { progress: 0.6 })])
+    expect(client.update).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps an activity it updated, sending it the next change', async () => {
+    const { channel, client, advance } = await setUp()
+    advance(10 * 60_000)
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    advance(30_000)
+    await channel.observe!([downloading('a', { progress: 0.6 })])
+    expect(client.update).toHaveBeenCalledTimes(1)
+    advance(30_000)
+    await channel.observe!([downloading('a', { progress: 0.6 })])
+    expect(client.update).toHaveBeenCalledTimes(2)
+    expect(client.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('throws a fault of its own rather than take it for Notify! not answering', async () => {
+    for (const call of ['start', 'update', 'end'] as const) {
+      const { channel, client, advance } = await setUp()
+      if (call !== 'start') await channel.observe!([downloading('a')])
+      advance(ACTIVITY_UPDATE_MS)
+      client[call].mockRejectedValueOnce(new TypeError('a bug'))
+      await expect(channel.observe!(call === 'end' ? [] : [downloading('a', { progress: 0.5 })]), call).rejects.toBeInstanceOf(TypeError)
+    }
+  })
+
+  it('writes the settings only when what Notify! refused changes', async () => {
+    const { channel, store, starts, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    const unchanged = store.current
+    await channel.observe!([downloading('b')])
+    expect(store.current).toBe(unchanged)
+    starts.push('device')
+    await channel.observe!([downloading('c')])
+    const refused = store.current
+    advance(DEVICE_RETRY_MS)
+    starts.push('device')
+    await channel.observe!([downloading('c')])
+    expect(store.current).toBe(refused)
+  })
+
+  it('says in the log when the settings can’t be written, and what Notify! did, by default the server’s', async () => {
+    const { channel, store, starts, log } = await setUp()
+    vi.spyOn(store, 'updateLiveActivity').mockRejectedValueOnce(new Error('read-only'))
+    starts.push('device')
+    await channel.observe!([downloading('a')])
+    expect(log).toHaveBeenCalledWith('Notify! refused a Live Activity: the device')
+    expect(log).toHaveBeenCalledWith('could not write settings.json; is the data directory writable?')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const client = { start: vi.fn(async () => Promise.reject(new NotifyAppUnavailable())), update: vi.fn(), end: vi.fn() }
+    const quiet = liveActivityChannel({ store, title: async () => undefined, client, now: () => 0 })
+    await quiet.observe!([downloading('a')])
+    expect(warn).toHaveBeenCalledWith('[kinopeer] Notify! didn’t start a Live Activity; trying again in 120 s')
+    warn.mockRestore()
+  })
+
+  it('starts afresh after endAll, the swiped-away and the titles forgotten', async () => {
+    const { channel, client, titleOf, updates, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push('gone')
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    await channel.endAll()
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.start).toHaveBeenCalledTimes(2)
+    expect(titleOf).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits 30 minutes for a finished one, 10 after a refused device, 2 after no answer, and a minute between updates', () => {
+    expect([FINISHED_KEEP_S, DEVICE_RETRY_MS, START_RETRY_MS, ACTIVITY_UPDATE_MS]).toEqual([1800, 600_000, 120_000, 60_000])
   })
 
   it('starts nothing for a finished, paused or failed download', async () => {

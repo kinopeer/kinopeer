@@ -49,7 +49,7 @@ export interface NotifyChannel {
   /** Drops what the channel keeps for a torrent it was sending again, once that torrent is gone or untagged. */
   forget?: (hash: string) => void
   /**
-   * Sees every tagged torrent of the pass, finished or not, before the finished ones are sent: the
+   * Sees every tagged torrent of the pass, finished or not, once the finished ones are sent: the
    * Live Activities show the rest's progress from it. A rejection is logged, and the pass goes on.
    */
   observe?: (torrents: NotifyTorrent[]) => Promise<void>
@@ -132,16 +132,16 @@ export function createNotifier(deps: NotifierDeps): { check: () => Promise<void>
       for (const channel of deps.channels) channel.forget?.(hash)
     }
 
-    for (const channel of ready) {
-      await channel.observe?.(torrents).catch(() => log(`${channel.id} couldn’t follow the downloads`))
-    }
-
     const notified: string[] = []
     for (const torrent of torrents.filter(isFinished)) {
       const sent = deliveries.get(torrent.hash) ?? new Map<string, Delivery>()
       deliveries.set(torrent.hash, sent)
       for (const channel of ready) await deliver(torrent, channel, sent, started)
       if (ready.every((channel) => sent.get(channel.id)?.done)) notified.push(torrent.hash)
+    }
+    // After the finished ones' messages, so a channel that follows slowly doesn't hold them back.
+    for (const channel of ready) {
+      await channel.observe?.(torrents).catch(() => log(`${channel.id} couldn’t follow the downloads`))
     }
     if (notified.length === 0) return
     try {

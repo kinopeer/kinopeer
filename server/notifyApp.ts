@@ -25,8 +25,6 @@ export const ACTIVITY_LIFETIME_MS = 8 * 60 * 60_000
  */
 const CREDENTIAL = /^[A-Za-z0-9_-]{4,128}$/
 
-/** An activity's ID as a start answers it: `LA` and six letters or digits. */
-const ACTIVITY_ID = /^LA[A-Z0-9]{6}$/
 
 export function isNotifyAppCredential(value: string): boolean {
   return CREDENTIAL.test(value)
@@ -134,7 +132,9 @@ export async function startActivity(
   const now = (options.now ?? Date.now)()
   const { activityId, expiresAt, deliveryState } = answer.body
   const started = (): Started | undefined => {
-    if (typeof activityId !== 'string' || !ACTIVITY_ID.test(activityId)) return undefined
+    // Notify!'s docs give `LA` and six capitals or digits; any ID that can go back in a path is taken,
+    // since a tile it started and Kinopeer didn't follow would stay until Apple ends it.
+    if (typeof activityId !== 'string' || !isNotifyAppCredential(activityId)) return undefined
     const ends = typeof expiresAt === 'string' ? Date.parse(expiresAt) : NaN
     return { activityId, expiresAt: Number.isFinite(ends) ? ends : now + ACTIVITY_LIFETIME_MS }
   }
