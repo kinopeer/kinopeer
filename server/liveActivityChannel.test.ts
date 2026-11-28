@@ -578,8 +578,8 @@ describe('liveActivityChannel', () => {
     expect(titleOf).toHaveBeenCalledTimes(2)
   })
 
-  it('waits 30 minutes for a finished one, 10 after a refused device, 2 after no answer, and a minute between updates', () => {
-    expect([FINISHED_KEEP_S, DEVICE_RETRY_MS, START_RETRY_MS, ACTIVITY_UPDATE_MS]).toEqual([1800, 600_000, 120_000, 60_000])
+  it('waits 30 minutes for a finished one, 10 after a refused device, 2 after no answer, a minute between updates, and renews 10 minutes before Apple ends one', () => {
+    expect([FINISHED_KEEP_S, DEVICE_RETRY_MS, START_RETRY_MS, ACTIVITY_UPDATE_MS, RENEW_BEFORE_MS]).toEqual([1800, 600_000, 120_000, 60_000, 600_000])
   })
 
   it('starts nothing for a finished, paused or failed download', async () => {
