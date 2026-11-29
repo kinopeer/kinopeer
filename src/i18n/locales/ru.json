@@ -54,7 +54,8 @@
     "qbittorrent_kinopeer": "Kinopeer не отвечает",
     "prowlarr": "Prowlarr не отвечает",
     "tmdb": "TMDB не отвечает",
-    "telegram": "Telegram не отвечает"
+    "telegram": "Telegram не отвечает",
+    "notifyApp": "Notify! не отвечает"
   },
   "failure": {
     "name": "Сервер Kinopeer не находит этот хост. Проверьте имя или укажите IP-адрес.",
@@ -790,5 +791,39 @@
     "refused": "Push-сервис отказался доставить уведомление",
     "unreachable": "Push-сервис не отвечает. Серверу Kinopeer нужен доступ к нему.",
     "serverError": "Сервер Kinopeer ответил ошибкой. Попробуйте ещё раз, а если повторится, обновите Kinopeer."
+  },
+  "liveActivity": {
+    "name": "Live Activity",
+    "notSetUp": "Не настроено. Показывает ход загрузок на экране блокировки iPhone через приложение Notify!.",
+    "edit": "Изменить Live Activity",
+    "on": "Показывает загрузки на устройстве {{device}}",
+    "tokenRejected": "Notify! больше не знает этот ID устройства и токен. Скопируйте их из приложения Notify! и сохраните снова.",
+    "deviceRefused": "iPhone сейчас не может показывать Live Activity. Откройте на нём Notify! и проверьте, что в настройках iPhone для Notify! включены Live Activity.",
+    "sheetTitle": "Live Activity на iPhone",
+    "help": "Установите на iPhone бесплатное приложение Notify! (iOS 18.5 или новее), откройте его и скопируйте сюда ID устройства и токен. Они хранятся только на сервере Kinopeer.",
+    "privacy": "Названия загрузок передаются серверам Notify!, чтобы показать их на iPhone.",
+    "deviceLabel": "ID устройства",
+    "tokenLabel": "Токен",
+    "invalid": "Notify! не знает этот ID устройства и токен. Скопируйте их из приложения Notify! ещё раз.",
+    "badFormat": "Это не ID устройства и токен из Notify!. Скопируйте их из приложения ещё раз.",
+    "connectedTo": "Пока загрузки с включённым «Уведомить о завершении» идут, они видны как Live Activity на устройстве {{device}}.",
+    "sendTest": "Показать тестовую Live Activity",
+    "testShown": "Тест будет на экране блокировки iPhone минуту",
+    "saved": "Устройство для Live Activity сохранено",
+    "changeDevice": "Другое устройство",
+    "turnedOff": "Live Activity отключены",
+    "rateLimitedMinutes_one": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} минуту.",
+    "rateLimitedMinutes_few": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} минуты.",
+    "rateLimitedMinutes_many": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} минут.",
+    "rateLimitedMinutes_other": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} минуты.",
+    "rateLimitedHours_one": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} час.",
+    "rateLimitedHours_few": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} часа.",
+    "rateLimitedHours_many": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} часов.",
+    "rateLimitedHours_other": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} часа.",
+    "unreachable": "$t(noAnswer.notifyApp). Серверу Kinopeer нужен доступ к push.getnotifyapp.com.",
+    "failedNamed": "Не удалось сохранить Live Activity. Попробуйте снова.",
+    "testFailed": "Не удалось показать тест. Попробуйте снова.",
+    "testFailedNamed": "Не удалось показать тестовую Live Activity. Попробуйте снова.",
+    "turnOffFailed": "Не удалось отключить Live Activity. Попробуйте снова."
   }
 }

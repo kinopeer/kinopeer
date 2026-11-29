@@ -18,12 +18,14 @@ export class SettingsError extends Error {
   readonly container?: { hostAddress?: string }
   /** No login sent, and qBittorrent asks for one: where it sees Kinopeer come from, for its auth bypass (#509). */
   readonly source?: SourceAddress
+  /** With `rate-limited`: how long until a Live Activity can start again on the device. */
+  readonly retryAfterMs?: number
 
   constructor(
     status: number,
     code?: SettingsErrorCode,
     failure?: ConnectionFailure,
-    hints: Pick<SettingsErrorBody, 'container' | 'source'> = {},
+    hints: Pick<SettingsErrorBody, 'container' | 'source' | 'retryAfterMs'> = {},
   ) {
     super(`Settings request failed (${code ?? status})`)
     this.name = 'SettingsError'
@@ -32,5 +34,6 @@ export class SettingsError extends Error {
     this.failure = failure
     this.container = hints.container
     this.source = hints.source
+    this.retryAfterMs = hints.retryAfterMs
   }
 }

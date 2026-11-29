@@ -3,14 +3,18 @@ import { NOTIFY_TAG, addTags, removeTags } from '../../src/api/qbittorrent/clien
 import {
   checkTelegram,
   findTelegramChat,
+  forgetLiveActivity,
   forgetTelegram,
   getServerSettings,
+  saveLiveActivity,
   saveTelegramChat,
   saveTelegramToken,
+  testLiveActivity,
   testTelegram,
 } from '../../src/api/settings/client.ts'
 import { TORRENTS } from '../../src/test/fixtures.ts'
 import { NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
+import { notifyText } from '../notifyText.ts'
 import { qbittorrentBridge } from '../qbittorrent.ts'
 import { NOTIFY_DEVICE, NOTIFY_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
@@ -78,6 +82,25 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
     for (const response of responses) expect(await response.text()).not.toContain(NOTIFY_TOKEN)
 
     expect(await (await send('DELETE', '')).json()).toMatchObject({ liveActivity: { device: null }, notifications: false })
+  })
+
+  it('sends the settings client’s device, test and turning off as the routes take them, in the language asked', async () => {
+    const { notifyApp, stores } = await startKinopeer()
+    await expect(saveLiveActivity(NOTIFY_DEVICE, NOTIFY_TOKEN, 'ru')).resolves.toMatchObject({ liveActivity: { device: NOTIFY_DEVICE }, notifications: true })
+    expect(stores.settings.current.liveActivity?.language).toBe('ru')
+    // The test's own language, not the device's.
+    await expect(testLiveActivity('en')).resolves.toMatchObject({ liveActivity: { refused: null } })
+    expect(notifyApp.seen.find(({ method }) => method === 'POST')?.body).toMatchObject({ body: notifyText('en', 'activityTest') })
+    await expect(forgetLiveActivity()).resolves.toMatchObject({ liveActivity: { device: null }, notifications: false })
+  })
+
+  it('hands Settings how long Apple holds new Live Activities back, and no wait for a Notify! that doesn’t answer', async () => {
+    const { notifyApp } = await startKinopeer()
+    await saveLiveActivity(NOTIFY_DEVICE, NOTIFY_TOKEN, 'en')
+    notifyApp.state.answers.push({ status: 429, body: { error: 'Too Many Requests', retryAfterSeconds: 90 } })
+    await expect(testLiveActivity('en')).rejects.toMatchObject({ status: 429, code: 'rate-limited', retryAfterMs: 90_000 })
+    notifyApp.state.down = true
+    await expect(testLiveActivity('en')).rejects.toMatchObject({ status: 502, code: 'unreachable', retryAfterMs: undefined })
   })
 
   it('shows a tagged download as a Live Activity on the notifier’s pass, and ends it when turned off', async () => {

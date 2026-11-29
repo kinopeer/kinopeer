@@ -92,6 +92,29 @@ test('Telegram connected, the chat refused the last message, dark, Russian', asy
   await expect(page).toHaveScreenshot('telegram-connected-dark-ru.png')
 })
 
+test('Live Activity set up, dark, Russian', async ({ page }) => {
+  await openSettings(page, { liveActivity: { device: 'IOABCDEFGH234567', refused: null } })
+  await expect(page.getByRole('status').filter({ hasText: 'Показывает загрузки на устройстве IOABCDEFGH234567' })).toBeVisible()
+  await expect(page).toHaveScreenshot('settings-live-activity-dark-ru.png', { mask: [versionValue(page)] })
+})
+
+test('setting up Live Activity: the device ID and token, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings', { liveActivity: { device: null, refused: null } })
+  await page.getByRole('button', { name: 'Настроить' }).click()
+  await expect(page.getByRole('dialog', { name: 'Live Activity на iPhone' }).getByLabel('ID устройства')).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('live-activity-device-dark-ru.png')
+})
+
+test('Live Activity set up, the iPhone refused the last one, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings', { liveActivity: { device: 'IOABCDEFGH234567', refused: 'device' } })
+  await page.getByRole('button', { name: 'Изменить Live Activity' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Live Activity на iPhone' })
+  await expect(sheet.getByRole('button', { name: 'Показать тестовую Live Activity' })).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('live-activity-connected-dark-ru.png')
+})
+
 test('qBittorrent’s folders, dark, Russian', async ({ page }) => {
   await openApp(page, '/settings')
   await page.getByRole('button', { name: /^Папки qBittorrent/ }).click()

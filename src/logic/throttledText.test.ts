@@ -19,4 +19,13 @@ describe('throttledText', () => {
     expect(throttledText(t, 21 * 60_000)).toBe('Слишком много неверных паролей. Попробуйте через 21 минуту.')
     expect(throttledText(t, 2 * 60 * 60_000)).toBe('Слишком много неверных паролей. Попробуйте через 2 часа.')
   })
+  it('says Apple’s hold on new Live Activities with the same rounding', async () => {
+    const t = i18n.t.bind(i18n)
+    expect(throttledText(t, 90_000, 'liveActivity.rateLimited')).toBe('Apple holds back new Live Activities on this iPhone for now. Try again in 2 minutes.')
+    expect(throttledText(t, 2 * 60 * 60_000, 'liveActivity.rateLimited')).toBe('Apple holds back new Live Activities on this iPhone for now. Try again in 2 hours.')
+    await i18n.changeLanguage('ru')
+    expect(throttledText(i18n.t.bind(i18n), 5 * 60_000, 'liveActivity.rateLimited')).toBe(
+      'Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через 5 минут.',
+    )
+  })
 })
