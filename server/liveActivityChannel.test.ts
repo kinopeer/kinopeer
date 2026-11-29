@@ -535,49 +535,6 @@ describe('liveActivityChannel', () => {
     expect(client.update).toHaveBeenCalledTimes(2)
   })
 
-  it('stops the pass when the device is turned off while it runs, starting nothing more on the one turned off', async () => {
-    const { channel, client, store } = await setUp()
-    client.start.mockImplementationOnce(async () => {
-      await store.updateLiveActivity(() => undefined)
-      return { activityId: 'LA000009', expiresAt: ACTIVITY_LIFETIME_MS }
-    })
-    await channel.observe!([downloading('a'), downloading('b')])
-    expect(client.start).toHaveBeenCalledTimes(1)
-    expect(client.end).toHaveBeenCalledWith(device, 'LA000009', {}, 0, {})
-  })
-
-  const other = { ...saved, device: 'IOZYXWVUT9876543' }
-
-  it.each([
-    ['refused for the device', async () => 'device' as const],
-    ['not answered', async (): Promise<never> => Promise.reject(new NotifyAppUnavailable(60 * 60_000))],
-  ])('holds no start for a device saved while the old one’s start, %s, was on its way', async (_, answer) => {
-    const { channel, client, store } = await setUp()
-    client.start.mockImplementationOnce(async () => {
-      // As the routes do: saved, then the old device's activities ended.
-      await store.update({ liveActivity: other })
-      await channel.endAll()
-      return answer()
-    })
-    await channel.observe!([downloading('a')])
-    await channel.observe!([downloading('a')])
-    expect(client.start).toHaveBeenLastCalledWith({ id: other.device, token: NOTIFY_TOKEN }, expect.anything(), {})
-  })
-
-  it('holds no start for a device saved while the old one’s update, refused for the device, was on its way', async () => {
-    const { channel, client, store, advance } = await setUp()
-    await channel.observe!([downloading('a')])
-    advance(ACTIVITY_UPDATE_MS)
-    client.update.mockImplementationOnce(async () => {
-      await store.update({ liveActivity: other })
-      await channel.endAll()
-      return 'device'
-    })
-    await channel.observe!([downloading('a', { progress: 0.5 })])
-    await channel.observe!([downloading('a', { progress: 0.5 })])
-    expect(client.start).toHaveBeenLastCalledWith({ id: other.device, token: NOTIFY_TOKEN }, expect.anything(), {})
-  })
-
   it('lifts a start’s wait once a test went through, so the downloads get theirs at once', async () => {
     const { channel, client, starts } = await setUp()
     starts.push('device')
