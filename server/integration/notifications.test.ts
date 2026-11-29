@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { NOTIFY_TAG, addTags, removeTags } from '../../src/api/qbittorrent/client.ts'
 import {
   checkTelegram,
@@ -12,10 +12,13 @@ import {
 import { TORRENTS } from '../../src/test/fixtures.ts'
 import { NOTIFY_TAG as SERVER_NOTIFY_TAG, taggedTorrents } from '../notifier.ts'
 import { qbittorrentBridge } from '../qbittorrent.ts'
-import { TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
+import { NOTIFY_DEVICE, NOTIFY_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
 
 afterEach(stopKinopeer)
+
+const sendLiveActivity = (method: string, path: string, body?: unknown) =>
+  fetch(`/api/settings/live-activity${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 
 describe('notifications through /api/settings/telegram and /qbt', () => {
   it('sets up the bot in three steps, sends a test message, then offers the switch', async () => {
@@ -61,5 +64,83 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
 
     await removeTags([first.hash, second.hash], [NOTIFY_TAG])
     expect((await taggedTorrents(server.get))?.map(({ hash }) => hash)).toEqual([third.hash])
+  })
+
+  it('sets up a Live Activity device through /api/settings/live-activity, offering the switch, and turns it off', async () => {
+    const { notifyApp, responses } = await startKinopeer()
+    const send = sendLiveActivity
+    const saved = await send('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    expect(await saved.json()).toMatchObject({ liveActivity: { device: NOTIFY_DEVICE, refused: null }, notifications: true })
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
+    expect(notifyApp.seen.map(({ method }) => method)).toEqual(['GET', 'POST', 'DELETE'])
+    await expect(getServerSettings()).resolves.toMatchObject({ liveActivity: { device: NOTIFY_DEVICE }, notifications: true })
+    // The token never reaches the browser.
+    for (const response of responses) expect(await response.text()).not.toContain(NOTIFY_TOKEN)
+
+    expect(await (await send('DELETE', '')).json()).toMatchObject({ liveActivity: { device: null }, notifications: false })
+  })
+
+  it('shows a tagged download as a Live Activity on the notifier’s pass, and ends it when turned off', async () => {
+    // Real passes, 20 ms apart, waited for with vi.waitFor's deadline: faking setInterval here set off
+    // a jsdom test's late timer in Stryker's runs (#630); once that's fixed, fake timers can drive them.
+    const { notifyApp, qbittorrent, startJobs } = await startKinopeer({ notifyIntervalMs: 20 })
+    const running = TORRENTS.find(({ state }) => state === 'downloading')!
+    await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await addTags([running.hash], [NOTIFY_TAG])
+    // Stopped however the test ends, so a failed wait doesn't leave passes running into the next tests.
+    onTestFinished(startJobs())
+    // A pass starts only once the one before has ended, so the second's read means the first followed its start through.
+    const passes = () => qbittorrent.seen.filter(({ url }) => url?.startsWith('/api/v2/torrents/info')).length
+    await vi.waitFor(() => expect(passes()).toBeGreaterThanOrEqual(2))
+    const states = () => [...notifyApp.activities.values()].map(({ state }) => state)
+    expect(states()).toEqual(['active'])
+    await sendLiveActivity('DELETE', '')
+    await vi.waitFor(() => expect(states()).toEqual(['ended']))
+  })
+
+  /** A download shown as a Live Activity on a stand whose jobs run; answers their stop and the tiles' states. */
+  const showOne = async (stopWithinMs?: number) => {
+    const stand = await startKinopeer({ notifyIntervalMs: 20, stopWithinMs })
+    const running = TORRENTS.find(({ state }) => state === 'downloading')!
+    await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await addTags([running.hash], [NOTIFY_TAG])
+    const stop = stand.startJobs()
+    onTestFinished(stop)
+    // The second pass's read means the first, which started the tile, is through (as above).
+    const passes = () => stand.qbittorrent.seen.filter(({ url }) => url?.startsWith('/api/v2/torrents/info')).length
+    await vi.waitFor(() => expect(passes()).toBeGreaterThanOrEqual(2))
+    const states = () => [...stand.notifyApp.activities.values()].map(({ state }) => state)
+    expect(states()).toEqual(['active'])
+    return { ...stand, stop, states }
+  }
+
+  it('ends the Live Activities as the server stops', async () => {
+    const { stop, states } = await showOne()
+    await stop()
+    expect(states()).toEqual(['ended'])
+  })
+
+  it('ends a tile the pass running as the server stops started, once that pass is through', async () => {
+    const { notifyApp, startJobs } = await startKinopeer({ notifyIntervalMs: 20 })
+    const running = TORRENTS.find(({ state }) => state === 'downloading')!
+    await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await addTags([running.hash], [NOTIFY_TAG])
+    let release = () => {}
+    notifyApp.state.hold = new Promise((resolve) => (release = resolve))
+    const stop = startJobs()
+    onTestFinished(stop)
+    await vi.waitFor(() => expect(notifyApp.seen.some(({ query }) => query.new === '1')).toBe(true))
+    const stopping = stop()
+    release()
+    await stopping
+    expect([...notifyApp.activities.values()].map(({ state }) => state)).toEqual(['ended'])
+  })
+
+  it('stops within its time when Notify! doesn’t answer the ends, leaving the tiles to Apple', async () => {
+    const { stop, states, notifyApp } = await showOne(50)
+    notifyApp.state.hold = new Promise(() => {})
+    await stop()
+    expect(notifyApp.seen.at(-1)).toMatchObject({ method: 'DELETE' })
+    expect(states()).toEqual(['active'])
   })
 })

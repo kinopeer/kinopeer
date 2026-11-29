@@ -7,6 +7,8 @@
  * disk: a torrent that finished while Kinopeer was down still has its tag and is notified on the
  * first pass, and one that's checked and finishes again has no tag left, so it isn't notified twice.
  *
+ * A channel may also follow the unfinished ones (`observe`): the Live Activities show their progress.
+ *
  * With no channel set up it asks qBittorrent nothing. A channel that refuses a message for good
  * (`rejected`) is done with it; one that doesn't answer is asked again after RETRY_DELAYS_MS, or
  * after the wait it asked for, and the tag stays until every channel is done.
@@ -27,10 +29,14 @@ export interface NotifyTorrent {
   tags: string
   progress: number
   state: string
+  /** Bytes a second; read for Live Activities. */
+  dlspeed?: number
+  /** Seconds left, 8640000 when qBittorrent can't tell; read for Live Activities. */
+  eta?: number
 }
 
 /**
- * A way to send a notification: Telegram or Web Push. `send` resolves `sent`, or `rejected` when the
+ * A way to send a notification: Telegram, Web Push or a Live Activity. `send` resolves `sent`, or `rejected` when the
  * channel refused it for good; it rejects when the channel didn't answer, with `retryAfterMs` on the
  * error when the channel said how long to wait.
  */
@@ -42,6 +48,12 @@ export interface NotifyChannel {
   send: (torrent: NotifyTorrent) => Promise<'sent' | 'rejected'>
   /** Drops what the channel keeps for a torrent it was sending again, once that torrent is gone or untagged. */
   forget?: (hash: string) => void
+  /**
+   * Sees every tagged torrent of the pass, finished or not, once the finished ones are sent, with the
+   * pass's start (`now()` as it began), which their sends didn't move: the Live Activities show the
+   * rest's progress from it. A rejection is logged, and the pass goes on.
+   */
+  observe?: (torrents: NotifyTorrent[], at: number) => Promise<void>
 }
 
 /**
@@ -128,6 +140,10 @@ export function createNotifier(deps: NotifierDeps): { check: () => Promise<void>
       for (const channel of ready) await deliver(torrent, channel, sent, started)
       if (ready.every((channel) => sent.get(channel.id)?.done)) notified.push(torrent.hash)
     }
+    // After the finished ones' messages, so a channel that follows slowly doesn't hold them back.
+    for (const channel of ready) {
+      await channel.observe?.(torrents, started).catch(() => log(`${channel.id} couldn’t follow the downloads`))
+    }
     if (notified.length === 0) return
     try {
       await deps.untag(notified)
@@ -153,13 +169,22 @@ export function createNotifier(deps: NotifierDeps): { check: () => Promise<void>
   }
 }
 
-/** Runs the watcher every `intervalMs`; returns a function that stops it. */
-export function startNotifier(deps: NotifierDeps, intervalMs = NOTIFY_INTERVAL_MS): () => void {
+/**
+ * Runs the watcher every `intervalMs`; returns a function that stops it, resolving once the pass
+ * that's running is through, so nothing it sends comes after what the server does as it stops.
+ */
+export function startNotifier(deps: NotifierDeps, intervalMs = NOTIFY_INTERVAL_MS): () => Promise<void> {
   const { check } = createNotifier(deps)
-  const timer = setInterval(() => void check(), intervalMs)
+  let running: Promise<void> | undefined
+  const timer = setInterval(() => {
+    running ??= check().finally(() => (running = undefined))
+  }, intervalMs)
   // Never keeps the process alive on its own (tests, `vite build`).
   timer.unref()
-  return () => clearInterval(timer)
+  return async () => {
+    clearInterval(timer)
+    await running
+  }
 }
 
 type Get = (path: string) => Promise<Response>
@@ -172,9 +197,19 @@ export async function taggedTorrents(get: Get): Promise<NotifyTorrent[] | undefi
   const torrents: unknown = await response.json()
   if (!Array.isArray(torrents)) return undefined
   return torrents.flatMap((torrent: unknown) => {
-    const { hash, name, tags, progress, state } = (torrent ?? {}) as Partial<Record<keyof NotifyTorrent, unknown>>
+    const { hash, name, tags, progress, state, dlspeed, eta } = (torrent ?? {}) as Partial<Record<keyof NotifyTorrent, unknown>>
     return typeof hash === 'string' && typeof progress === 'number' && typeof state === 'string'
-      ? [{ hash, name: typeof name === 'string' ? name : hash, tags: typeof tags === 'string' ? tags : '', progress, state }]
+      ? [
+          {
+            hash,
+            name: typeof name === 'string' ? name : hash,
+            tags: typeof tags === 'string' ? tags : '',
+            progress,
+            state,
+            ...(typeof dlspeed === 'number' && { dlspeed }),
+            ...(typeof eta === 'number' && { eta }),
+          },
+        ]
       : []
   })
 }

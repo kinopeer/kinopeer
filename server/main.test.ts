@@ -50,6 +50,7 @@ describe('createApp', () => {
       auth: { enabled: false },
       telegram: { bot: null, chat: null, refused: null },
       push: { devices: 0 },
+      liveActivity: { device: null, refused: null },
       notifications: false,
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
@@ -306,6 +307,16 @@ describe('kinopeerServer', () => {
       await new Promise((resolve) => server.close(resolve))
       await closeServers()
     }
+  })
+
+  it('stops every job it started', async () => {
+    const started = vi.spyOn(globalThis, 'setInterval')
+    const cleared = vi.spyOn(globalThis, 'clearInterval')
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'jobs'))).startJobs()
+    const timers = started.mock.results.map(({ value }) => value as unknown)
+    expect(timers).toHaveLength(2)
+    await stop()
+    expect(cleared.mock.calls.map(([timer]) => timer as unknown)).toEqual(timers)
   })
 
   it('refuses to start with a KINOPEER_AUTH it doesn’t know, so a typo neither opens nor locks it', () => {

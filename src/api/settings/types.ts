@@ -81,6 +81,8 @@ export interface ServerSettings {
   telegram?: TelegramStatus
   /** The devices that get push notifications. Servers before 1.1 don't send it: they have none. */
   push?: PushStatus
+  /** The iPhone that shows downloads as Live Activities through Notify!. Servers before 1.4 don't send it. */
+  liveActivity?: LiveActivityStatus
   /**
    * Some channel is set up to send a notification when a download finishes, so the app offers the
    * per-torrent switch. Servers before 1.1 don't send it.
@@ -118,6 +120,18 @@ export interface TelegramStatus {
   refused: 'token' | 'chat' | null
 }
 
+export interface LiveActivityStatus {
+  /** Notify!'s device ID, saved with its token; null when no device is set up. */
+  device: string | null
+  /**
+   * What Notify! refused the last time Kinopeer started or updated a Live Activity: the token (the
+   * device ID and token don't match a device of Notify!'s) or the device (it can't show Live
+   * Activities now: Notify! not opened since it was installed, Live Activities off for it, not an
+   * iPhone); null since one went through, or since the device was saved.
+   */
+  refused: 'token' | 'device' | null
+}
+
 /** Answer of GET /api/settings/telegram/check: the bot's @username, without the @. */
 export interface TelegramCheck {
   bot: string
@@ -149,6 +163,18 @@ export interface TelegramTokenBody {
 export interface TelegramChatBody {
   id: number
   language: NotifyLanguage
+}
+
+/** Body of PUT /api/settings/live-activity: Notify!'s device ID and token, and the language to write in. */
+export interface LiveActivityBody {
+  device: string
+  token: string
+  language: NotifyLanguage
+}
+
+/** Body of POST /api/settings/live-activity/test: the language its text is in, else the saved device's. */
+export interface LiveActivityTestBody {
+  language?: NotifyLanguage
 }
 
 /** Body of POST /api/settings/telegram/test. */
@@ -198,6 +224,12 @@ export interface SettingsErrorBody {
     | 'token-rejected'
     /** Telegram refused to write to the chat: the bot was blocked or removed. */
     | 'chat-rejected'
+    /** Notify!'s device can't show Live Activities now (`LiveActivityStatus.refused`). */
+    | 'device-rejected'
+    /** Apple holds back new Live Activities on the device for now; `retryAfterMs` says how long. */
+    | 'rate-limited'
+  /** With `rate-limited`: how long until a Live Activity can start again. */
+  retryAfterMs?: number
   /** With `unreachable` from qBittorrent's or Prowlarr's check: why it didn't answer, where the server could tell (#508). */
   failure?: ConnectionFailure
   /**

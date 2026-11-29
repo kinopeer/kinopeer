@@ -21,6 +21,7 @@ describe('settings client through /api/settings', () => {
       auth: { enabled: false },
       telegram: { bot: null, chat: null, refused: null },
       push: { devices: 0 },
+      liveActivity: { device: null, refused: null },
       notifications: false,
     })
     expect(await responses[0].text()).not.toMatch(/good-key|pass word/)

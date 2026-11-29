@@ -11,7 +11,7 @@ import { systemOnDisk, type ContainerSystem } from '../container.ts'
 import { systemOnDisk as findOnDisk } from '../find.ts'
 import { dataStores, kinopeerServer, type DataStores } from '../main.ts'
 import type { SettingsConfig } from '../settings.ts'
-import { closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serveTmdbProxy } from './fakes.ts'
+import { closeServers, fakeNotifyApp, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serveTmdbProxy } from './fakes.ts'
 
 /** What the Kinopeer server saw of a request from the browser. */
 export interface ReceivedRequest {
@@ -76,6 +76,10 @@ export interface StandOptions {
    * scan, so no test sweeps the network it runs on.
    */
   find?: SettingsConfig['find']
+  /** How often the notifier's pass runs once a test starts the jobs; NOTIFY_INTERVAL_MS without it. */
+  notifyIntervalMs?: number
+  /** How long the jobs' stop waits for the Live Activities to end; STOP_WITHIN_MS without it. */
+  stopWithinMs?: number
 }
 
 /** The real system, but no container's marks. */
@@ -93,6 +97,9 @@ export interface Stand {
   prowlarr: Awaited<ReturnType<typeof fakeProwlarr>>
   telegram: Awaited<ReturnType<typeof fakeTelegram>>
   push: Awaited<ReturnType<typeof fakePushService>>
+  notifyApp: Awaited<ReturnType<typeof fakeNotifyApp>>
+  /** The server's jobs (the matches cleanup, the notifier), which a test starts itself; answers their stop. */
+  startJobs: () => () => Promise<void>
   /** With `tmdbProxy`. */
   proxy?: Awaited<ReturnType<typeof serveTmdbProxy>>
   stores: DataStores
@@ -133,12 +140,13 @@ const browserFetch: typeof fetch = async (input, init) => {
  * stand is torn down by `stopKinopeer()`, which the tests call in afterEach.
  */
 export async function startKinopeer(options: StandOptions = {}): Promise<Stand> {
-  const [qbittorrent, tmdb, prowlarr, telegram, push] = await Promise.all([
+  const [qbittorrent, tmdb, prowlarr, telegram, push, notifyApp] = await Promise.all([
     fakeQbittorrent(options.qbittorrent),
     fakeTmdb(),
     fakeProwlarr(options.prowlarr),
     fakeTelegram(),
     fakePushService(),
+    fakeNotifyApp(),
   ])
   const proxyOptions = options.tmdbProxy === true ? {} : options.tmdbProxy
   const proxy = proxyOptions && (await serveTmdbProxy(tmdb.apiBase, proxyOptions.key ?? 'good-key', proxyOptions))
@@ -159,6 +167,7 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
     TMDB_PROXY_URL: proxy?.apiBase ?? '',
     TELEGRAM_API_URL: telegram.base,
     PUSH_TEST_ORIGIN: push.origin,
+    NOTIFY_APP_URL: notifyApp.base,
     KINOPEER_DATA_DIR: dataDir,
     // As on Umbrel, where a login in front is the only one; the login's own tests turn it on.
     KINOPEER_AUTH: 'off',
@@ -167,7 +176,7 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
   const stores = dataStores(env.KINOPEER_DATA_DIR!)
   // As server/main.ts does: auth.json is read by the login itself.
   await Promise.all([stores.settings.load(), stores.matches.load(), stores.push.load()])
-  const { routes } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND })
+  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND, notifyIntervalMs: options.notifyIntervalMs, stopWithinMs: options.stopWithinMs })
   const received: ReceivedRequest[] = []
   // The production server's chain (server/main.ts) without the static files: the routes in order,
   // then 404, as the dev server's own fallback would answer an unknown API path.
@@ -184,7 +193,7 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
     }
     run(0)
   })
-  current = { origin, qbittorrent, tmdb, prowlarr, telegram, push, proxy, stores, dataDir, cookies: new CookieJar(), received, responses: [] }
+  current = { origin, qbittorrent, tmdb, prowlarr, telegram, push, notifyApp, startJobs, proxy, stores, dataDir, cookies: new CookieJar(), received, responses: [] }
   vi.stubGlobal('fetch', browserFetch)
   return current
 }

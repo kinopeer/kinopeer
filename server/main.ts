@@ -6,6 +6,7 @@ import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
 import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
 import { finishedTitle } from './finishedTitle.ts'
+import { liveActivityChannel } from './liveActivityChannel.ts'
 import { MatchesStore, matchesMiddleware, qbittorrentHashes, startMatchesCleanup } from './matches.ts'
 import type { NotifyLanguage } from '../src/api/settings/types.ts'
 import { removeNotifyTag, startNotifier, taggedTorrents, type NotifyTorrent } from './notifier.ts'
@@ -75,10 +76,17 @@ export interface KinopeerServer {
   routes: Middleware[]
   /**
    * Starts the background jobs (the hourly matches cleanup, the watcher of finished downloads);
-   * returns a function that stops them.
+   * returns a function that stops them and ends the Live Activities, resolving once they're ended or
+   * STOP_WITHIN_MS has passed, never rejecting.
    */
-  startJobs: () => () => void
+  startJobs: () => () => Promise<void>
 }
+
+/**
+ * How long a stop waits for Notify! to end the Live Activities: under main's own 5 s and Docker's 10 s
+ * before it kills the server. One not ended stays on the Lock Screen until Apple ends it, within 8 hours.
+ */
+export const STOP_WITHIN_MS = 4000
 
 /** Kinopeer's TMDB proxy for released versions (tmdb-proxy/, docs/DEVELOPMENT.md → The TMDB proxy). */
 export const TMDB_PROXY = 'https://tmdb.kinopeer.com/3'
@@ -143,18 +151,20 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
  * (PROWLARR_URL, QBITTORRENT_URL): a browser chose an address saved from the app. TMDB_API_URL and
  * TMDB_IMAGE_URL replace TMDB's API and image addresses (the integration and smoke tests point them
  * at a fake), TMDB_PROXY_URL replaces Kinopeer's TMDB proxy (`tmdbProxy`), and TELEGRAM_API_URL
- * Telegram's Bot API (the integration tests point it at a fake), and PUSH_TEST_ORIGIN adds a push service
+ * Telegram's Bot API and NOTIFY_APP_URL Notify!'s (the integration tests point them at fakes), and PUSH_TEST_ORIGIN adds a push service
  * besides the known ones (the integration tests' fake). KINOPEER_ALLOWED_HOSTS adds the host names it answers at
  * (`allowedHosts`). KINOPEER_AUTH=off turns Kinopeer's own login off (server/auth.ts), and throws
  * for a value it doesn't know, so the server doesn't start, as it does for a KINOPEER_PASSWORD
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
- * the real ones unless a test fakes them.
+ * the real ones unless a test fakes them, how often the notifier's pass runs (`notifyIntervalMs`,
+ * NOTIFY_INTERVAL_MS unless a test shortens it) and how long the jobs' stop waits (`stopWithinMs`,
+ * STOP_WITHIN_MS).
  */
 export function kinopeerServer(
   env: Record<string, string | undefined>,
   stores: DataStores,
-  options: { container?: ContainerSystem; find?: SettingsConfig['find'] } = {},
+  options: { container?: ContainerSystem; find?: SettingsConfig['find']; notifyIntervalMs?: number; stopWithinMs?: number } = {},
 ): KinopeerServer {
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
@@ -181,7 +191,10 @@ export function kinopeerServer(
   const telegram = env.TELEGRAM_API_URL ? { base: env.TELEGRAM_API_URL } : undefined
   const title = (torrent: NotifyTorrent, language: NotifyLanguage) =>
     finishedTitle(torrent, language, { matches: () => stores.matches.current, tmdb: (rest) => tmdbJson(tmdb, rest) })
-  const channels = [telegramChannel({ store, telegram, title }), pushChannel({ store: stores.push, title })]
+  // NOTIFY_APP_URL replaces Notify!'s API address: the integration tests point it at a fake.
+  const notifyApp = env.NOTIFY_APP_URL ? { base: env.NOTIFY_APP_URL } : undefined
+  const liveActivities = liveActivityChannel({ store, title, notifyApp })
+  const channels = [telegramChannel({ store, telegram, title }), pushChannel({ store: stores.push, title }), liveActivities]
   const settings: SettingsConfig = {
     store,
     auth: auth.status,
@@ -196,6 +209,8 @@ export function kinopeerServer(
     notifications: () => channels.some((channel) => channel.ready()),
     pushDevices: () => stores.push.subscriptions.length,
     telegram,
+    liveActivities,
+    notifyApp,
     container: inside,
     find: options.find,
   }
@@ -221,15 +236,26 @@ export function kinopeerServer(
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
     startJobs: () => {
-      const stops = [
-        startMatchesCleanup(stores.matches, () => qbittorrentHashes(qbittorrent.get)),
-        startNotifier({
+      const stopCleanup = startMatchesCleanup(stores.matches, () => qbittorrentHashes(qbittorrent.get))
+      const stopNotifier = startNotifier(
+        {
           channels,
           tagged: () => taggedTorrents(qbittorrent.get),
           untag: (hashes) => removeNotifyTag(qbittorrent.post, hashes),
-        }),
-      ]
-      return () => stops.forEach((stop) => stop())
+        },
+        options.notifyIntervalMs,
+      )
+      return async () => {
+        stopCleanup()
+        // As the server stops, so its tiles don't stay up for hours showing a download that no longer
+        // moves; after the pass that's running, so it starts none after them.
+        // Neither rejects: a pass catches its own failures, and an end Notify! didn't answer is only logged.
+        await Promise.race([
+          stopNotifier().then(() => liveActivities.endAll()),
+          // Unref'd, so a stop that ended sooner doesn't keep a process alive for it.
+          new Promise<void>((resolve) => setTimeout(resolve, options.stopWithinMs ?? STOP_WITHIN_MS).unref()),
+        ])
+      }
     },
   }
 }
@@ -295,8 +321,8 @@ async function main() {
 
   // Docker sends SIGTERM on stop: finish open requests instead of waiting to be killed.
   const stop = () => {
-    stopJobs()
-    server.close(() => process.exit(0))
+    const ending = stopJobs()
+    server.close(() => void ending.then(() => process.exit(0)))
     server.closeIdleConnections()
     setTimeout(() => process.exit(0), 5000).unref()
   }

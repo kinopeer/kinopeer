@@ -11,7 +11,7 @@ import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLIC
 import { getWithHost } from './server/test/fakes.ts'
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from 'vitest/node'
 import { KINOPEER_PAGE_MARK } from './src/pwa/swWebui.ts'
-import { chunkFileName, inlineTouchIconPlugin, webuiPolicyPlugin } from './vite.config.ts'
+import { chunkFileName, inlineTouchIconPlugin, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
 
 /**
  * `npm run dev` and `npm run preview` from this config. loadEnv lets process.env win over
@@ -244,6 +244,40 @@ describe('vite.config.ts', () => {
 
   it('fails the build on a touch icon other than a PNG, which the data: URL would name wrong', () => {
     expect(() => transform('<link rel="apple-touch-icon" href="/icons/apple-touch-icon.webp" />')).toThrow('inlined as a PNG, not /icons/apple-touch-icon.webp')
+  })
+})
+
+describe('serverRoutesPlugin', () => {
+  type Plugin = ReturnType<typeof serverRoutesPlugin>
+  const standalone = { configFile: false, logLevel: 'silent' } as const
+  const servers: Record<'dev' | 'preview', (plugin: Plugin) => Promise<{ close: () => Promise<void> }>> = {
+    dev: async (plugin) => {
+      const server = await createServer({ ...standalone, plugins: [plugin], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
+      await server.listen()
+      return server
+    },
+    preview: async (plugin) => {
+      const outDir = join(dir, 'dist')
+      await mkdir(outDir)
+      await writeFile(join(outDir, 'index.html'), '<!doctype html>')
+      return preview({ ...standalone, plugins: [plugin], build: { outDir }, preview: listening() })
+    },
+  }
+
+  it.each(['dev', 'preview'] as const)('ends the jobs before the %s server’s close resolves, which Vite’s SIGTERM handler and `q` wait for before they exit', async (name) => {
+    const order: string[] = []
+    let stopped: Promise<void> = Promise.resolve()
+    const stop = () =>
+      (stopped = (async () => {
+        // Many turns of the microtask queue, no timer: a close that didn't wait for the stop is through by then.
+        for (let turn = 0; turn < 100; turn++) await null
+        order.push('stopped')
+      })())
+    const server = await servers[name](serverRoutesPlugin({ routes: [], startJobs: () => stop }))
+    await server.close()
+    order.push('closed')
+    await stopped
+    expect(order).toEqual(['stopped', 'closed'])
   })
 })
 
