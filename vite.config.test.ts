@@ -11,7 +11,7 @@ import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLIC
 import { getWithHost } from './server/test/fakes.ts'
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from 'vitest/node'
 import { KINOPEER_PAGE_MARK } from './src/pwa/swWebui.ts'
-import { chunkFileName, inlineTouchIconPlugin, webuiPolicyPlugin } from './vite.config.ts'
+import { chunkFileName, inlineTouchIconPlugin, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
 
 /**
  * `npm run dev` and `npm run preview` from this config. loadEnv lets process.env win over
@@ -244,6 +244,30 @@ describe('vite.config.ts', () => {
 
   it('fails the build on a touch icon other than a PNG, which the data: URL would name wrong', () => {
     expect(() => transform('<link rel="apple-touch-icon" href="/icons/apple-touch-icon.webp" />')).toThrow('inlined as a PNG, not /icons/apple-touch-icon.webp')
+  })
+})
+
+describe('serverRoutesPlugin', () => {
+  type Hook = (...args: unknown[]) => unknown
+  const call = (hook: unknown, ...args: unknown[]) => ((typeof hook === 'function' ? hook : (hook as { handler: Hook }).handler) as Hook)(...args)
+  const server = { middlewares: { use: () => {} }, httpServer: null }
+
+  it.each([
+    ['dev', 'configureServer', 'closeServer'],
+    ['preview', 'configurePreviewServer', 'closePreviewServer'],
+  ] as const)('holds the %s server’s close until the jobs’ stop is through, which Vite waits for before it exits on SIGTERM', async (_, configure, close) => {
+    let through = () => {}
+    const stop = vi.fn(() => new Promise<void>((resolve) => (through = resolve)))
+    const plugin = serverRoutesPlugin({ routes: [], startJobs: () => stop })
+    call(plugin[configure], server)
+    let closed = false
+    const closing = Promise.resolve(call(plugin[close], { reason: 'close' })).then(() => (closed = true))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(closed).toBe(false)
+    through()
+    await closing
+    expect(closed).toBe(true)
   })
 })
 

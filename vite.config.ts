@@ -47,18 +47,19 @@ const pwa = VitePWA({
  * /tmdb-img/*) and runs its jobs in `vite` and `vite preview`, as the production server
  * (server/main.ts) does. `vite preview` also sends the Content-Security-Policy, so the test stand
  * runs under it; the dev server doesn't, since its pages run Vite's inline scripts. Nothing runs
- * in `vite build`.
+ * in `vite build`. The jobs stop with the server, in Vite's `closeServer` and `closePreviewServer`,
+ * which `server.close()` waits for, as Vite's SIGTERM handler and its `q` shortcut wait for that
+ * before they exit, so the Live Activities end then too; Ctrl+C (SIGINT) ends the process at once.
  */
-function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
+export function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
   type Middleware = KinopeerServer['routes'][number]
-  const serve =
-    (first: Middleware[]) =>
-    (server: { middlewares: { use: (middleware: Middleware) => unknown }; httpServer: { once: (event: 'close', listener: () => void) => unknown } | null }) => {
-      ;[...first, ...kinopeer.routes].forEach((middleware) => server.middlewares.use(middleware))
-      const stopJobs = kinopeer.startJobs()
-      server.httpServer?.once('close', () => void stopJobs())
-    }
-  return { name: 'kinopeer-server', configureServer: serve([]), configurePreviewServer: serve([contentSecurityPolicy]) }
+  let stopJobs: (() => Promise<void>) | undefined
+  const serve = (first: Middleware[]) => (server: { middlewares: { use: (middleware: Middleware) => unknown } }) => {
+    ;[...first, ...kinopeer.routes].forEach((middleware) => server.middlewares.use(middleware))
+    stopJobs = kinopeer.startJobs()
+  }
+  const stop = () => stopJobs?.()
+  return { name: 'kinopeer-server', configureServer: serve([]), configurePreviewServer: serve([contentSecurityPolicy]), closeServer: stop, closePreviewServer: stop }
 }
 
 /** Where the interface's texts are, one file per language (src/i18n/locales/). */
