@@ -201,12 +201,13 @@ describe('LiveActivityForm: set up', () => {
 
   // As the card marks them: a refused token is an error, a device that can't show them now a warning.
   it.each([
-    ['token', TOKEN_REJECTED, 'alert'],
-    ['device', DEVICE_REFUSED, 'status'],
-  ] as const)('shows the %s Notify! refused before, until a test says something else', async (refused, message, role) => {
+    ['token', TOKEN_REJECTED, 'alert', DEVICE_REFUSED],
+    ['device', DEVICE_REFUSED, 'status', TOKEN_REJECTED],
+  ] as const)('shows the %s Notify! refused before, and not the other, until a test says something else', async (refused, message, role, other) => {
     vi.mocked(serverSettings.testLiveActivity).mockRejectedValue(error(502, 'unreachable'))
     renderForm({ device: DEVICE, refused })
     expect(screen.getByRole(role, { name: saying(message) })).toBeInTheDocument()
+    expect(screen.queryByText(other)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
     expect(await screen.findByRole('alert', { name: saying(UNREACHABLE) })).toBeInTheDocument()
     expect(screen.queryByRole(role, { name: saying(message) })).not.toBeInTheDocument()
