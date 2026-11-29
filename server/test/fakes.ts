@@ -771,8 +771,8 @@ export interface NotifyAppAnswer {
 }
 
 /**
- * Notify!'s Live Activity API as its docs describe it (https://getnotifyapp.com/apidocs/): one
- * device, NOTIFY_DEVICE with NOTIFY_TOKEN, and anything else 403. A POST with `new=1` to the device
+ * Notify!'s Live Activity API as its docs describe it (https://getnotifyapp.com/apidocs/), and its
+ * OpenAPI document (`openapi.json`, "Notify! Gateway API" 1.0.0, read 2026-11-28): one device, NOTIFY_DEVICE with NOTIFY_TOKEN, and anything else 403. A POST with `new=1` to the device
  * starts an activity (`LA` and six characters), a POST to an activity updates it, a DELETE ends it,
  * and a GET of the device lists them. `answers` replaces the next calls' answers in order; `down`
  * answers 503 to everything; `dismiss(id)` swipes an activity away, which its updates then answer 410.

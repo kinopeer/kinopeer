@@ -9,7 +9,7 @@ import {
   updateActivity,
   type NotifyAppDevice,
 } from './notifyApp.ts'
-import { CLOSED_ADDRESS, NOTIFY_DEVICE, NOTIFY_TOKEN, closeServers, fakeNotifyApp, silentService } from './test/fakes.ts'
+import { CLOSED_ADDRESS, NOTIFY_DEVICE, NOTIFY_TOKEN, closeServers, fakeNotifyApp, listen, settlesWithin, silentService } from './test/fakes.ts'
 
 afterEach(closeServers)
 
@@ -33,6 +33,10 @@ describe('isNotifyAppCredential', () => {
     ['one with an ampersand, which would add to the query', 'Ab3&new=1', false],
     ['one with a space', 'ABC 12345', false],
     ['an empty one', '', false],
+    ['one of three', 'ABC', false],
+    ['one of four', 'ABCD', true],
+    ['one of 128', 'A'.repeat(128), true],
+    ['one of 129', 'A'.repeat(129), false],
   ])('%s: %s', (_name, value, valid) => {
     expect(isNotifyAppCredential(value)).toBe(valid)
   })
@@ -121,6 +125,27 @@ describe('startActivity', () => {
     const error = (await startActivity(device, content, { base: CLOSED_ADDRESS }).catch((thrown: unknown) => thrown)) as Error
     expect(error).toBeInstanceOf(NotifyAppUnavailable)
     expect(`${error.message} ${error.stack} ${String(error.cause)}`).not.toContain(NOTIFY_TOKEN)
+  })
+
+  it('gives up when its caller does, closing the request', async () => {
+    const silent = await silentService()
+    const controller = new AbortController()
+    const starting = startActivity(device, content, { base: silent.base, signal: controller.signal })
+    await silent.received
+    controller.abort()
+    await expect(starting).rejects.toBeInstanceOf(NotifyAppUnavailable)
+    expect(await settlesWithin(silent.closed, 1000)).toBe(true)
+  })
+
+  it('follows no redirect, which would take the token in its query elsewhere', async () => {
+    const elsewhere = await fakeNotifyApp()
+    const redirecting = await listen((_request, response) => {
+      response.statusCode = 302
+      response.setHeader('Location', `${elsewhere.base}/live-activity/${NOTIFY_DEVICE}?token=${NOTIFY_TOKEN}&new=1`)
+      response.end()
+    })
+    await expect(startActivity(device, content, { base: redirecting })).rejects.toBeInstanceOf(NotifyAppUnavailable)
+    expect(elsewhere.seen).toEqual([])
   })
 
   it('gives up after its time limit', async () => {

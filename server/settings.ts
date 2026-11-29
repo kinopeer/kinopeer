@@ -18,6 +18,7 @@ import type {
   TelegramTestBody,
   TelegramTokenBody,
   LiveActivityBody,
+  LiveActivityTestBody,
   TmdbFallback,
   TmdbKeyBody,
 } from '../src/api/settings/types.ts'
@@ -71,7 +72,8 @@ import { TMDB_TIMEOUT_MS, checkTmdbKey } from './tmdb.ts'
  * The iPhone that shows downloads as Live Activities through Notify! (server/liveActivityChannel.ts):
  * PUT /api/settings/live-activity { device, token, language } → checks them with Notify!, saves them,
  *   answers ServerSettings
- * POST /api/settings/live-activity/test → starts a test Live Activity and ends it, answers ServerSettings
+ * POST /api/settings/live-activity/test { language } → starts a test Live Activity and ends it, answers
+ *   ServerSettings
  * DELETE /api/settings/live-activity → ends the activities and forgets the device, answers ServerSettings
  */
 export interface StoredSettings {
@@ -665,13 +667,14 @@ async function saveLiveActivity(config: SettingsConfig, request: IncomingMessage
  * TEST_ACTIVITY_KEEP_S; what Notify! answered replaces what it answered the downloads' activities.
  */
 async function testLiveActivity(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
-  const body = await jsonBody<{ language: unknown }>(request, response)
+  const body = await jsonBody<LiveActivityTestBody>(request, response)
   if (!body) return
   const stored = config.store.current.liveActivity
   if (!stored) return fail(response, 409, 'not-configured')
   const language = isNotifyLanguage(body.language) ? body.language : stored.language
   const device = { id: stored.device, token: stored.token }
-  const options = { ...config.notifyApp, signal: abandoned(response) }
+  // Not given up with the browser: a tile Notify! started for an answer no one read would stay up to 8 hours.
+  const options = { ...config.notifyApp }
   let started: Awaited<ReturnType<typeof startActivity>>
   try {
     started = await startActivity(device, { title: 'Kinopeer', body: notifyText(language, 'activityTest'), symbol: 'checkmark.circle.fill', tint: ACTIVITY_TINT }, options)
@@ -684,7 +687,7 @@ async function testLiveActivity(config: SettingsConfig, request: IncomingMessage
   const refused = typeof started === 'string' ? started : undefined
   if (typeof started !== 'string') {
     // Shown: an end Notify! doesn't take leaves it until Apple ends it, which a Test pressed again doesn't help.
-    await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, { ...config.notifyApp }).catch(() =>
+    await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, options).catch(() =>
       console.warn('[kinopeer] Notify! didn’t end the test Live Activity'),
     )
   }

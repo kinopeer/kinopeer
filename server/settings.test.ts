@@ -1424,6 +1424,42 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(notify.seen).toEqual([])
   })
 
+  it('gives up checking the device with Notify! when the browser gives up on saving it', async () => {
+    const silent = await silentService()
+    const app = await serve(settingsMiddleware({ store: new SettingsStore(dir), notifyApp: { base: silent.base } }))
+    await abandon(`${app}/api/settings/live-activity`, silent.received, saving(body))
+    expect(await settlesWithin(silent.closed, 1000)).toBe(true)
+  })
+
+  it('ends the test’s activity even when the browser leaves before Notify! answers its start', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ liveActivity: saved })
+    let answer!: () => void
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    let receive!: () => void
+    const received = new Promise<void>((resolve) => (receive = resolve))
+    const methods: (string | undefined)[] = []
+    const notify = await listen(async (request, response) => {
+      methods.push(request.method)
+      if (request.method === 'POST') {
+        receive()
+        await held
+      }
+      response.setHeader('Content-Type', 'application/json')
+      response.end(JSON.stringify({ success: true, activityId: 'LA7Q2ZKM' }))
+    })
+    const app = await serve(settingsMiddleware({ store, notifyApp: { base: notify } }))
+    await abandon(`${app}/api/settings/live-activity/test`, received, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: 'en' }) })
+    answer()
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'DELETE']))
+  })
+
+  it('writes the test in the saved device’s language when none is asked', async () => {
+    const { send, notify } = await setUp(saved)
+    expect((await send('POST', '/test', {})).status).toBe(200)
+    expect(notify.seen[0].body.body).toBe('Live Activity включены. Здесь будет виден ход загрузки, для которой включено «Уведомить о завершении».')
+  })
+
   it('keeps the activities when the same device is saved again, in another language', async () => {
     const { send, liveActivities, store } = await setUp(saved)
     await send('PUT', '', body)
@@ -1506,7 +1542,6 @@ describe('settingsMiddleware: Live Activity', () => {
     const response = await send('POST', '/test', { language: 'en' })
     expect(response.status).toBe(200)
     expect(warn).toHaveBeenCalledWith('[kinopeer] Notify! didn’t end the test Live Activity')
-    warn.mockRestore()
   })
 
   it('says how long Apple holds starts back on the device', async () => {
@@ -1552,7 +1587,6 @@ describe('settingsMiddleware: Live Activity', () => {
     expect((await send('DELETE', '')).status).toBe(200)
     expect(store.current.liveActivity).toBeUndefined()
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('[kinopeer] could not end the Live Activities'))
-    warn.mockRestore()
   })
 
   it('lifts a refused device when a new token is saved for it', async () => {

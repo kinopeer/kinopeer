@@ -81,6 +81,8 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
   })
 
   it('shows a tagged download as a Live Activity on the notifier’s pass, and ends it when turned off', async () => {
+    // Real passes, 20 ms apart, waited for with vi.waitFor's deadline: faking setInterval here set off
+    // a jsdom test's late timer in Stryker's runs (#630); once that's fixed, fake timers can drive them.
     const { notifyApp, qbittorrent, startJobs } = await startKinopeer({ notifyIntervalMs: 20 })
     const running = TORRENTS.find(({ state }) => state === 'downloading')!
     await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })

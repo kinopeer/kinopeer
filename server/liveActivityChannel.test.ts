@@ -100,6 +100,8 @@ describe('speedText and etaText', () => {
     expect(etaText('en', 2 * 86_400 + 3 * 3600)).toBe('2d 3h')
     expect(etaText('en', 8_640_000)).toBeUndefined()
     expect(etaText('en', 0)).toBeUndefined()
+    // Under half a minute left still reads as a minute, never "0 min".
+    expect(etaText('en', 10)).toBe('1 min')
   })
 
   it('takes hours from 60 minutes and days from 24 hours', () => {
@@ -143,6 +145,7 @@ describe('showsActivity', () => {
     ['stopped', 'stoppedDL', 0.4, false],
     ['failed', 'error', 0.4, false],
     ['missing its files', 'missingFiles', 0.4, false],
+    ['in a state qBittorrent can’t tell', 'unknown', 0.4, false],
     ['finished', 'stalledUP', 1, false],
   ])('%s: %s', (_name, state, progress, shows) => {
     expect(showsActivity({ state, progress })).toBe(shows)
@@ -433,6 +436,15 @@ describe('liveActivityChannel', () => {
     expect(client.end).toHaveBeenCalledWith(device, 'LA000001', {}, 0, {})
   })
 
+  it('lifts a start’s wait with endAll, so a device saved next starts at once', async () => {
+    const { channel, client, starts } = await setUp()
+    starts.push('device')
+    await channel.observe!([downloading('a')])
+    await channel.endAll()
+    await channel.observe!([downloading('a')])
+    expect(client.start).toHaveBeenCalledTimes(2)
+  })
+
   it('ends every activity with endAll, and starts afresh after it', async () => {
     const { channel, client } = await setUp()
     await channel.observe!([downloading('a'), downloading('b')])
@@ -575,7 +587,6 @@ describe('liveActivityChannel', () => {
     const quiet = liveActivityChannel({ store, title: async () => undefined, client, now: () => 60_000 })
     await quiet.observe!([downloading('a')])
     expect(warn).toHaveBeenCalledWith('[kinopeer] Notify! didn’t start a Live Activity; trying again in 120 s')
-    warn.mockRestore()
   })
 
   it('starts afresh after endAll, the swiped-away and the titles forgotten', async () => {
@@ -590,7 +601,7 @@ describe('liveActivityChannel', () => {
     expect(titleOf).toHaveBeenCalledTimes(2)
   })
 
-  it('waits 30 minutes for a finished one, 10 after a refused device, 2 after no answer, a minute between updates, and renews 10 minutes before Apple ends one', () => {
+  it('sets FINISHED_KEEP_S to 1800, DEVICE_RETRY_MS to 600 000, START_RETRY_MS to 120 000, ACTIVITY_UPDATE_MS to 60 000 and RENEW_BEFORE_MS to 600 000', () => {
     expect([FINISHED_KEEP_S, DEVICE_RETRY_MS, START_RETRY_MS, ACTIVITY_UPDATE_MS, RENEW_BEFORE_MS]).toEqual([1800, 600_000, 120_000, 60_000, 600_000])
   })
 
