@@ -309,6 +309,16 @@ describe('kinopeerServer', () => {
     }
   })
 
+  it('stops every job it started', async () => {
+    const started = vi.spyOn(globalThis, 'setInterval')
+    const cleared = vi.spyOn(globalThis, 'clearInterval')
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'jobs'))).startJobs()
+    const timers = started.mock.results.map(({ value }) => value as unknown)
+    expect(timers).toHaveLength(2)
+    await stop()
+    expect(cleared.mock.calls.map(([timer]) => timer as unknown)).toEqual(timers)
+  })
+
   it('refuses to start with a KINOPEER_AUTH it doesn’t know, so a typo neither opens nor locks it', () => {
     expect(() => kinopeerServer({ KINOPEER_AUTH: 'of' }, dataStores(join(root, 'typo')))).toThrow('KINOPEER_AUTH must be "on" or "off", not "of"')
     expect(() => kinopeerServer({ KINOPEER_AUTH: ' OFF ' }, dataStores(join(root, 'typo')))).not.toThrow()

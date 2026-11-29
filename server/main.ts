@@ -249,15 +249,12 @@ export function kinopeerServer(
         stopCleanup()
         // As the server stops, so its tiles don't stay up for hours showing a download that no longer
         // moves; after the pass that's running, so it starts none after them.
-        const ending = stopNotifier()
-          .then(() => liveActivities.endAll())
-          .catch(() => console.warn('[kinopeer] could not end the Live Activities'))
-        let deadline: ReturnType<typeof setTimeout> | undefined
+        // Neither rejects: a pass catches its own failures, and an end Notify! didn't answer is only logged.
         await Promise.race([
-          ending,
-          new Promise<void>((resolve) => (deadline = setTimeout(resolve, options.stopWithinMs ?? STOP_WITHIN_MS))),
+          stopNotifier().then(() => liveActivities.endAll()),
+          // Unref'd, so a stop that ended sooner doesn't keep a process alive for it.
+          new Promise<void>((resolve) => setTimeout(resolve, options.stopWithinMs ?? STOP_WITHIN_MS).unref()),
         ])
-        clearTimeout(deadline)
       }
     },
   }

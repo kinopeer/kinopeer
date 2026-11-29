@@ -521,6 +521,15 @@ describe('liveActivityChannel', () => {
     expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001', 'LA000001', 'LA000002'])
   })
 
+  it('starts a download’s activity in the pass after an update Notify! didn’t answer', async () => {
+    const { channel, client, updates, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push(new NotifyAppUnavailable())
+    await channel.observe!([downloading('a', { progress: 0.5 }), downloading('b')])
+    expect(client.start).toHaveBeenCalledTimes(2)
+  })
+
   it('holds updates for the wait Notify! asked for', async () => {
     const { channel, client, updates, advance } = await setUp()
     await channel.observe!([downloading('a')])
