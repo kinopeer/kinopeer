@@ -51,8 +51,9 @@ const pwa = VitePWA({
  * which `server.close()` waits for, as Vite's SIGTERM handler and its `q` shortcut wait for that
  * before they exit, so the Live Activities end then too; Ctrl+C (SIGINT) ends the process at once.
  * Nothing runs in the server Vitest builds from this config either, in mode `test`: its jobs would
- * run against a clone's .env.local and ./data for as long as `npm test` does, sending real
- * notifications and taking the notify tag off real torrents, and nothing would stop them (#631).
+ * run against a clone's .env.local and ./data while the tests run, sending real notifications and
+ * taking the notify tag off real torrents, and their stop as Vitest closes would end real Live
+ * Activities (#631).
  * `vitest --mode` with another mode would turn them back on; no script passes one.
  */
 export function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {

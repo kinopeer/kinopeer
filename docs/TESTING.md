@@ -47,7 +47,7 @@ npm run test:requests       # layer 6: each screen's requests on opening and eac
 
 Layers 1–5 run on every `npm test` in two Vitest projects (`vite.config.ts`): `app` is jsdom with
 `src/test-setup.ts` (jest-dom matchers, both languages' texts, which the app loads one at a time, the interface language reset to English, Testing Library's
-cleanup, a no-op `window.scrollTo` since jsdom only logs "not implemented" for it); `server` is
+cleanup and then a wait on a real timer of no delay, so one of no delay that an unmount leaves runs while the file's jsdom is still there (#630), a no-op `window.scrollTo` since jsdom only logs "not implemented" for it); `server` is
 plain Node for the tests its `include` there names: the server's, the integration tests included,
 the TMDB proxy's, the scripts' and those at the root. Tests sit next to the code as
 `*.test.ts(x)` and query by role and accessible name. Three kinds of test don't follow the table's
