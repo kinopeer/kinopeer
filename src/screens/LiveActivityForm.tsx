@@ -92,9 +92,11 @@ function formError(e: unknown, kind: Request): FormError {
 export function LiveActivityForm({ liveActivity, onTurnedOff, onRefused }: LiveActivityFormProps) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
-  // Opened while another device is being saved, the sheet starts at the form that sent it.
-  const [opened] = useState(() => (saves.getSnapshot().get(saveKey(LIVE_ACTIVITY_SAVES, DEVICE)) as Sent | undefined)?.kind)
-  const [changing, setChanging] = useState(() => opened === 'device' && liveActivity.device !== null)
+  // Opened while a device is being saved, the sheet starts at the form that sent it (with Cancel
+  // only when there's a device to go back to).
+  const [changing, setChanging] = useState(
+    () => (saves.getSnapshot().get(saveKey(LIVE_ACTIVITY_SAVES, DEVICE)) as Sent | undefined)?.kind === 'device',
+  )
   const editing = changing || liveActivity.device === null
   const [device, setDevice] = useState('')
   const [token, setToken] = useState('')
