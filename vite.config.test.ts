@@ -162,6 +162,13 @@ describe('vite.config.ts', () => {
     }
   })
 
+  // Vitest builds its server from this config in mode `test` (serverRoutesPlugin's own test pins that).
+  it('leaves the server’s routes and jobs out in mode test only', async () => {
+    const plugins = async (mode: string) => (await resolveConfig({ ...options }, 'serve', mode)).plugins.map(({ name }) => name)
+    expect(await plugins('test')).not.toContain('kinopeer-server')
+    expect(await plugins('development')).toContain('kinopeer-server')
+  })
+
   // The dev server's list takes the place of Vite's own, which keeps .env.local and the keys and certificates out.
   it('keeps every file Vite refuses by default refused on the dev server', async () => {
     const [ours, vites] = await Promise.all([resolveConfig({ ...options }, 'serve'), resolveConfig({ configFile: false, logLevel: 'silent' }, 'serve')])
@@ -278,6 +285,19 @@ describe('serverRoutesPlugin', () => {
     order.push('closed')
     await stopped
     expect(order).toEqual(['stopped', 'closed'])
+  })
+
+  // The jobs still start in `vite` and `vite preview`: the test above sees them stop there.
+  it('starts no jobs in a server in mode test, the one Vitest builds from this config, so `npm test` runs none against a clone’s .env.local and data', async () => {
+    // The mode Vitest gives the Vite server it builds from this config, and this test file's too. Read
+    // through a cast, since vite/client's types would give the server's code an import.meta.env that
+    // plain Node doesn't have.
+    expect((import.meta as ImportMeta & { env: { MODE: string } }).env.MODE).toBe('test')
+    const startJobs = vi.fn(() => async () => {})
+    const server = await createServer({ ...standalone, mode: 'test', plugins: [serverRoutesPlugin({ routes: [], startJobs })], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
+    closers.push(() => server.close())
+    await server.listen()
+    expect(startJobs).not.toHaveBeenCalled()
   })
 })
 
