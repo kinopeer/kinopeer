@@ -795,7 +795,6 @@
   "liveActivity": {
     "name": "Live Activity",
     "notSetUp": "Не настроено. Показывает ход загрузок на экране блокировки iPhone через приложение Notify!.",
-    "setUp": "Настроить",
     "edit": "Изменить Live Activity",
     "on": "Показывает загрузки на устройстве {{device}}",
     "tokenRejected": "Notify! больше не знает этот ID устройства и токен. Скопируйте их из приложения Notify! и сохраните снова.",
@@ -812,7 +811,6 @@
     "testShown": "Тест будет на экране блокировки iPhone минуту",
     "saved": "Устройство для Live Activity сохранено",
     "changeDevice": "Другое устройство",
-    "turnOff": "Отключить",
     "turnedOff": "Live Activity отключены",
     "rateLimitedMinutes_one": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} минуту.",
     "rateLimitedMinutes_few": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} минуты.",

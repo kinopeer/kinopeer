@@ -752,7 +752,6 @@
   "liveActivity": {
     "name": "Live Activity",
     "notSetUp": "Not set up. Shows the downloads’ progress on an iPhone’s Lock Screen, through the Notify! app.",
-    "setUp": "Set up",
     "edit": "Change Live Activity",
     "on": "Shows downloads on device {{device}}",
     "tokenRejected": "Notify! doesn’t know this device ID and token any more. Copy them from the Notify! app and save them again.",
@@ -769,7 +768,6 @@
     "testShown": "The test shows on the iPhone’s Lock Screen for a minute",
     "saved": "Device saved for Live Activities",
     "changeDevice": "Use another device",
-    "turnOff": "Turn off",
     "turnedOff": "Live Activities are off",
     "rateLimitedMinutes_one": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} minute.",
     "rateLimitedMinutes_other": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} minutes.",

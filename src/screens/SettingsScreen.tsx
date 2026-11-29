@@ -498,7 +498,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
               editLabel={t('liveActivity.edit')}
               editIcon="settings"
               onEdit={() => setEditingLiveActivity(true)}
-              {...(!liveActivity.device && { setUpLabel: t('liveActivity.setUp') })}
+              {...(!liveActivity.device && { setUpLabel: t('telegram.setUp') })}
             />
           )}
         </ul>

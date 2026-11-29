@@ -94,7 +94,7 @@ test('Telegram connected, the chat refused the last message, dark, Russian', asy
 
 test('Live Activity set up, dark, Russian', async ({ page }) => {
   await openSettings(page, { liveActivity: { device: 'IOABCDEFGH234567', refused: null } })
-  await expect(page.getByText('Показывает загрузки на устройстве IOABCDEFGH234567')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Показывает загрузки на устройстве IOABCDEFGH234567' })).toBeVisible()
   await expect(page).toHaveScreenshot('settings-live-activity-dark-ru.png', { mask: [versionValue(page)] })
 })
 

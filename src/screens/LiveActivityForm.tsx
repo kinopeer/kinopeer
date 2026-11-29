@@ -169,7 +169,8 @@ export function LiveActivityForm({ liveActivity, onTurnedOff, onRefused }: LiveA
   }
   // The ID and token's refusals go under the token's field; the rest over the form.
   const fieldError = error?.failure === 'invalid' || error?.failure === 'bad-format' ? errorText(error) : undefined
-  const banner = error && !fieldError ? <Banner tone="error">{errorText(error)}</Banner> : null
+  // A refused device is a warning, as the card and the refusal the server keeps show it.
+  const banner = error && !fieldError ? <Banner tone={error.failure === 'device-rejected' ? 'warning' : 'error'}>{errorText(error)}</Banner> : null
 
   if (editing) {
     return (
@@ -212,7 +213,8 @@ export function LiveActivityForm({ liveActivity, onTurnedOff, onRefused }: LiveA
           <Button type="submit" size="lg" block loading={busy === 'device'}>
             {t('common.save')}
           </Button>
-          {changing && (
+          {/* Turned off elsewhere meanwhile, there's no device to go back to. */}
+          {changing && liveActivity.device !== null && (
             <Button type="button" variant="secondary" size="lg" block disabled={busy !== null} onClick={() => goTo(false)}>
               {t('common.cancel')}
             </Button>
@@ -249,7 +251,7 @@ export function LiveActivityForm({ liveActivity, onTurnedOff, onRefused }: LiveA
           disabled={busy !== null && busy !== 'off'}
           onClick={() => void run({ kind: 'off', device: liveActivity.device }, forgetLiveActivity)}
         >
-          {t('liveActivity.turnOff')}
+          {t('telegram.turnOff')}
         </Button>
       </div>
     </div>

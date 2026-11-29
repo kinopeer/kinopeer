@@ -124,10 +124,11 @@ describe('LiveActivityForm: the device', () => {
     expect(screen.queryByRole('alert', { name: saying(UNREACHABLE) })).not.toBeInTheDocument()
   })
 
-  it('takes the ID and token without spell checking, and submits without leaving the page', () => {
+  it('takes the ID and token without spell checking or autocorrect, and submits without leaving the page', () => {
     renderForm(NONE)
     for (const label of ['Device ID', 'Token']) {
       expect(screen.getByLabelText(label)).toHaveAttribute('spellcheck', 'false')
+      expect(screen.getByLabelText(label)).toHaveAttribute('autocorrect', 'off')
       expect(screen.getByLabelText(label)).toHaveAttribute('autocomplete', 'off')
     }
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
@@ -172,14 +173,15 @@ describe('LiveActivityForm: set up', () => {
     expect(await screen.findByRole('status', { name: saying(TEST_SHOWN) })).toBeInTheDocument()
   })
 
+  // As the refusal the server keeps shows: a refused token is an error, a device that can't show them now a warning.
   it.each([
-    ['token-rejected', 'token', TOKEN_REJECTED],
-    ['device-rejected', 'device', DEVICE_REFUSED],
-  ] as const)('says a test refused for %s and hands what was refused on', async (code, refused, message) => {
+    ['token-rejected', 'token', TOKEN_REJECTED, 'alert'],
+    ['device-rejected', 'device', DEVICE_REFUSED, 'status'],
+  ] as const)('says a test refused for %s and hands what was refused on', async (code, refused, message, role) => {
     vi.mocked(serverSettings.testLiveActivity).mockRejectedValue(error(422, code))
     const { onRefused } = renderForm(CONNECTED)
     await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
-    expect(await screen.findByRole('alert', { name: saying(message) })).toBeInTheDocument()
+    expect(await screen.findByRole(role, { name: saying(message) })).toBeInTheDocument()
     expect(onRefused).toHaveBeenCalledWith(refused, DEVICE)
   })
 
@@ -223,6 +225,16 @@ describe('LiveActivityForm: set up', () => {
     expect(screen.getByLabelText('Device ID')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: 'Show a test Live Activity' })).toBeInTheDocument()
+  })
+
+  it('offers no Cancel once the device was turned off elsewhere while another was being typed', async () => {
+    const { rerender } = renderForm(CONNECTED)
+    await userEvent.click(screen.getByRole('button', { name: 'Use another device' }))
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    // Another browser turned it off, which this page learned from another request's answer.
+    rerender(NONE)
+    expect(screen.getByLabelText('Device ID')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
   })
 
   it('says turning off failed as turning off, not a save', async () => {
