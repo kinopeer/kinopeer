@@ -55,6 +55,9 @@ vi.mock('../api/settings', async (importOriginal) => ({
   forgetTelegram: vi.fn(),
   findTelegramChat: vi.fn(),
   saveTelegramChat: vi.fn(),
+  saveLiveActivity: vi.fn(),
+  testLiveActivity: vi.fn(),
+  forgetLiveActivity: vi.fn(),
 }))
 vi.mock('../pwa/push', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../pwa/push')>()),
@@ -1626,6 +1629,106 @@ describe('SettingsScreen: push notifications', () => {
   })
 })
 
+describe('SettingsScreen: Live Activity', () => {
+  const DEVICE = 'IOABCDEFGH234567'
+  const SHOWS = `Shows downloads on device ${DEVICE}`
+  const NOT_SET_UP = 'Not set up. Shows the downloads’ progress on an iPhone’s Lock Screen, through the Notify! app.'
+  const TOKEN_REJECTED = 'Notify! doesn’t know this device ID and token any more. Copy them from the Notify! app and save them again.'
+  const DEVICE_REFUSED =
+    'The iPhone can’t show Live Activities now. Open Notify! on it, and check that Live Activities are on for Notify! in the iPhone’s settings.'
+  const NONE: serverSettings.LiveActivityStatus = { device: null, refused: null }
+  const CONNECTED: serverSettings.LiveActivityStatus = { device: DEVICE, refused: null }
+  const settings = (liveActivity?: serverSettings.LiveActivityStatus): serverSettings.ServerSettings => ({
+    tmdb: { configured: true, source: 'saved', fallback: null },
+    prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+    qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
+    downloads: null,
+    liveActivity,
+    // The server offers the switch while some channel is set up, a device among them.
+    notifications: Boolean(liveActivity?.device),
+  })
+  const card = () => connection('Live Activity')
+  const notifySwitches = () => within(screen.getByRole('region', { name: 'Download defaults' })).queryAllByRole('switch', { name: 'Notify when finished' })
+  const openSheet = async (button: string) => {
+    await userEvent.click(await waitFor(() => within(card()).getByRole('button', { name: button })))
+    return screen.getByRole('dialog', { name: 'Live Activity on iPhone' })
+  }
+
+  it('has no card for a server before Live Activities', async () => {
+    renderScreen()
+    await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })
+    expect(within(screen.getByRole('region', { name: 'Connections' })).queryByText('Live Activity')).not.toBeInTheDocument()
+  })
+
+  it('offers to set it up, then saves a device from its sheet, which offers Notify when finished among the defaults', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(NONE))
+    vi.mocked(serverSettings.saveLiveActivity).mockImplementation(keeps(settings(CONNECTED)))
+    renderScreen()
+    expect(await within(await waitFor(card)).findByRole('status', { name: saying(NOT_SET_UP) })).toBeInTheDocument()
+    expect(within(card()).queryByRole('button', { name: 'Test' })).not.toBeInTheDocument()
+    expect(notifySwitches()).toHaveLength(0)
+
+    const sheet = await openSheet('Set up')
+    await userEvent.type(within(sheet).getByLabelText('Device ID'), DEVICE)
+    await userEvent.type(within(sheet).getByLabelText('Token'), 'Ab3Df6Gh9Jk2Mn5')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(serverSettings.saveLiveActivity).toHaveBeenCalledWith(DEVICE, 'Ab3Df6Gh9Jk2Mn5', 'en')
+    expect(await within(sheet).findByRole('button', { name: 'Show a test Live Activity' })).toBeInTheDocument()
+    expect(within(card()).getByRole('status', { name: saying(SHOWS) })).toBeInTheDocument()
+    expect(within(card()).getByRole('button', { name: 'Change Live Activity' })).toBeInTheDocument()
+    expect(notifySwitches()).toHaveLength(1)
+  })
+
+  it.each([
+    ['the device and token Notify! no longer knows as an error', { device: DEVICE, refused: 'token' as const }, TOKEN_REJECTED, 'c-err'],
+    ['a device that can’t show them as a warning', { device: DEVICE, refused: 'device' as const }, DEVICE_REFUSED, 'c-warn'],
+    ['a device that shows them as working', CONNECTED, SHOWS, 'c2'],
+  ])('marks %s, asking Notify! nothing', async (_name, liveActivity, message, tone) => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(liveActivity))
+    renderScreen()
+    // The message's class is what colors it (MESSAGE_CLASS); jsdom has no colors to read.
+    expect(await waitFor(() => within(card()).getByRole('status', { name: saying(message) }))).toHaveClass(tone)
+    expect(serverSettings.testLiveActivity).not.toHaveBeenCalled()
+  })
+
+  it('keeps what Notify! refused a test for in the page’s settings, beside a save that came in meanwhile', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    const test = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.testLiveActivity).mockReturnValue(kept(test.promise))
+    renderScreen()
+    const sheet = await openSheet('Change Live Activity')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
+    const meanwhile = { ...settings(CONNECTED), downloads: { notify: true } }
+    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, meanwhile)
+    await act(async () => test.reject(new serverSettings.SettingsError(422, 'device-rejected')))
+    expect(await within(card()).findByRole('status', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual({ ...meanwhile, liveActivity: { device: DEVICE, refused: 'device' } })
+  })
+
+  it('lifts a refusal from the card once a test goes through', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings({ device: DEVICE, refused: 'device' }))
+    vi.mocked(serverSettings.testLiveActivity).mockImplementation(keeps(settings(CONNECTED)))
+    renderScreen()
+    const sheet = await openSheet('Change Live Activity')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
+    expect(await within(card()).findByRole('status', { name: saying(SHOWS) })).toBeInTheDocument()
+  })
+
+  it('turns Live Activities off from the sheet: the sheet closes, a toast says so, and the card and the switch follow', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    vi.mocked(serverSettings.forgetLiveActivity).mockImplementation(keeps(settings(NONE)))
+    renderScreen()
+    const sheet = await openSheet('Change Live Activity')
+    expect(notifySwitches()).toHaveLength(1)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Turn off' }))
+    expect(await findToastOnPage('Live Activities are off')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Live Activity on iPhone' })).not.toBeInTheDocument()
+    expect(within(card()).getByRole('status', { name: saying(NOT_SET_UP) })).toBeInTheDocument()
+    expect(within(card()).getByRole('button', { name: 'Set up' })).toBeInTheDocument()
+    expect(notifySwitches()).toHaveLength(0)
+  })
+})
+
 describe('SettingsScreen in the WebUI build', () => {
   it("offers qBittorrent's own interface in About, after a confirmation", async () => {
     vi.stubGlobal('__WEBUI__', true)
@@ -1649,6 +1752,7 @@ describe('SettingsScreen in the WebUI build', () => {
       auth: { enabled: true, source: 'saved' },
       telegram: { bot: 'kinopeer_home_bot', chat: { name: 'Alex', type: 'private' }, refused: null },
       push: { devices: 1 },
+      liveActivity: { device: 'IOABCDEFGH234567', refused: null },
       notifications: true,
     })
     renderScreen()
@@ -1658,6 +1762,7 @@ describe('SettingsScreen in the WebUI build', () => {
     await waitFor(() => expect(serverSettings.getServerSettings).toHaveBeenCalled())
     expect(within(connections).queryByText('Telegram')).not.toBeInTheDocument()
     expect(within(connections).queryByText('Push notifications')).not.toBeInTheDocument()
+    expect(within(connections).queryByText('Live Activity')).not.toBeInTheDocument()
     expect(within(connections).queryByRole('button', { name: 'Change qBittorrent address and login' })).not.toBeInTheDocument()
     expect(within(connections).queryByText(/Kinopeer server/)).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Sign-in' })).not.toBeInTheDocument()

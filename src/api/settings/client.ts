@@ -1,6 +1,8 @@
 import type {
   DownloadDefaultsBody,
   FoundAddresses,
+  LiveActivityBody,
+  LiveActivityTestBody,
   NotifyLanguage,
   ProwlarrKeyBody,
   QbittorrentLoginBody,
@@ -34,6 +36,7 @@ async function errorFor(response: Response): Promise<SettingsError> {
   return new SettingsError(response.status, body.error, knownFailure(body.failure), {
     container: isContainerHint(body.container) ? body.container : undefined,
     source: isSourceAddress(body.source) ? body.source : undefined,
+    retryAfterMs: typeof body.retryAfterMs === 'number' && body.retryAfterMs > 0 ? body.retryAfterMs : undefined,
   })
 }
 
@@ -221,4 +224,28 @@ export function checkTelegram(signal?: AbortSignal): Promise<TelegramCheck> {
 /** Forgets the Telegram bot: no more notifications through it. */
 export function forgetTelegram(): Promise<ServerSettings> {
   return forget('telegram')
+}
+
+/**
+ * Saves Notify!'s device ID and token on the server, which checks them with Notify! first, and has
+ * it write the Live Activities in `language`. Rejects with a SettingsError: code 'invalid-key' when
+ * Notify! knows no such device and token, 'bad-request' when either isn't an ID or a token,
+ * 'unreachable' when Notify! doesn't answer.
+ */
+export function saveLiveActivity(device: string, token: string, language: NotifyLanguage): Promise<ServerSettings> {
+  return send<LiveActivityBody>('PUT', 'live-activity', { device, token, language })
+}
+
+/**
+ * Shows a test Live Activity on the device, in `language`, for a minute. Rejects with code
+ * 'token-rejected' or 'device-rejected' when Notify! refused it, 'rate-limited' with `retryAfterMs`
+ * when Apple holds new ones back on the device, 'unreachable' when Notify! didn't answer.
+ */
+export function testLiveActivity(language: NotifyLanguage): Promise<ServerSettings> {
+  return send<LiveActivityTestBody>('POST', 'live-activity/test', { language })
+}
+
+/** Forgets the device: its Live Activities end, and no more are shown. */
+export function forgetLiveActivity(): Promise<ServerSettings> {
+  return forget('live-activity')
 }

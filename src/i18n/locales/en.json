@@ -54,7 +54,8 @@
     "qbittorrent_kinopeer": "Kinopeer isn’t answering",
     "prowlarr": "Prowlarr isn’t answering",
     "tmdb": "TMDB isn’t answering",
-    "telegram": "Telegram isn’t answering"
+    "telegram": "Telegram isn’t answering",
+    "notifyApp": "Notify! isn’t answering"
   },
   "failure": {
     "name": "Kinopeer’s server can’t find this host. Check the name, or use the IP address.",
@@ -747,5 +748,34 @@
     "refused": "The push service refused the notification",
     "unreachable": "The push service isn’t answering. Kinopeer’s server needs to reach it.",
     "serverError": "Kinopeer’s server answered with an error. Try again, and if it happens again, update Kinopeer."
+  },
+  "liveActivity": {
+    "name": "Live Activity",
+    "notSetUp": "Not set up. Shows the downloads’ progress on an iPhone’s Lock Screen, through the Notify! app.",
+    "setUp": "Set up",
+    "edit": "Change Live Activity",
+    "on": "Shows downloads on device {{device}}",
+    "tokenRejected": "Notify! doesn’t know this device ID and token any more. Copy them from the Notify! app and save them again.",
+    "deviceRefused": "The iPhone can’t show Live Activities now. Open Notify! on it, and check that Live Activities are on for Notify! in the iPhone’s settings.",
+    "sheetTitle": "Live Activity on iPhone",
+    "help": "Install the free Notify! app on the iPhone (iOS 18.5 or later), open it, and copy its device ID and token here. They stay on Kinopeer’s server.",
+    "privacy": "The downloads’ titles go to Notify!’s servers, which show them on the iPhone.",
+    "deviceLabel": "Device ID",
+    "tokenLabel": "Token",
+    "invalid": "Notify! doesn’t know this device ID and token. Copy them from the Notify! app again.",
+    "badFormat": "These aren’t a device ID and token from Notify!. Copy them from the app again.",
+    "connectedTo": "While they run, downloads with “Notify when finished” on show as Live Activities on device {{device}}.",
+    "sendTest": "Show a test Live Activity",
+    "testShown": "The test shows on the iPhone’s Lock Screen for a minute",
+    "saved": "Device saved for Live Activities",
+    "changeDevice": "Use another device",
+    "turnOff": "Turn off",
+    "turnedOff": "Live Activities are off",
+    "rateLimitedMinutes_one": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} minute.",
+    "rateLimitedMinutes_other": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} minutes.",
+    "rateLimitedHours_one": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} hour.",
+    "rateLimitedHours_other": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} hours.",
+    "unreachable": "$t(noAnswer.notifyApp). Kinopeer’s server needs to reach push.getnotifyapp.com.",
+    "failedNamed": "Couldn’t save Live Activity. Try again."
   }
 }

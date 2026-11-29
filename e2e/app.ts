@@ -17,7 +17,7 @@ import {
 import { expect } from './test.ts'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type { Release } from '../src/api/prowlarr/types.ts'
-import type { TelegramFoundChat, TelegramStatus } from '../src/api/settings/types.ts'
+import type { LiveActivityStatus, TelegramFoundChat, TelegramStatus } from '../src/api/settings/types.ts'
 import type { Torrent } from '../src/api/qbittorrent/types.ts'
 
 export interface AppOptions {
@@ -65,6 +65,8 @@ export interface AppOptions {
    * `device` the card says push needs HTTPS, as with no worker.
    */
   push?: { device?: 'on' | 'off' }
+  /** Notify!'s device as /api/settings says it (1.4 and later), which notifies once set up; without it, no card. */
+  liveActivity?: LiveActivityStatus
   /** qBittorrent's and Prowlarr's addresses were saved from the app, not set in the server's environment. */
   addressesFromApp?: boolean
   /** Prowlarr doesn't answer the server's connection check. */
@@ -201,8 +203,10 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         },
         downloads: null,
         auth: options.auth ?? { enabled: false },
-        ...(telegram && { telegram, notifications: telegram.chat !== null }),
+        ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
+        ...(options.liveActivity && { liveActivity: options.liveActivity }),
+        ...((telegram || options.liveActivity) && { notifications: Boolean(telegram?.chat) || Boolean(options.liveActivity?.device) }),
       }),
   )
   if (telegram) {

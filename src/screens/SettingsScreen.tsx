@@ -41,6 +41,7 @@ import { unreachableText } from '../lib/unreachable'
 import { ChangePasswordForm } from './ChangePasswordForm'
 import { FoldersSheet } from './FoldersSheet'
 import { InstallSheet } from './InstallSheet'
+import { LiveActivityForm } from './LiveActivityForm'
 import { ProwlarrKeyForm } from './ProwlarrKeyForm'
 import { QbittorrentInterfaceDialog } from './QbittorrentInterfaceDialog'
 import { QbittorrentLoginForm } from './QbittorrentLoginForm'
@@ -236,6 +237,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const [changingPassword, setChangingPassword] = useState(false)
   const [switchingInterface, setSwitchingInterface] = useState(false)
   const [editingTelegram, setEditingTelegram] = useState(false)
+  const [editingLiveActivity, setEditingLiveActivity] = useState(false)
   // Bumped on each token saved from the sheet, so the card checks again: a renewed token of the same bot keeps its name.
   const [telegramVersion, setTelegramVersion] = useState(0)
   const [editingFolders, setEditingFolders] = useState(false)
@@ -330,6 +332,18 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
       (error) =>
         error instanceof SettingsError && error.code === 'token-rejected' ? t('telegram.tokenRejected') : noAnswer(error, 'telegram'),
     )
+  }
+
+  // Only where the server shows Live Activities (1.4 and later). Asks Notify! nothing as Settings opens:
+  // the card says what the server last heard from it, and the sheet's test shows one on the iPhone.
+  const liveActivity = __WEBUI__ ? undefined : server?.liveActivity
+
+  /** The Live Activity card: the device, or what Notify! refused the last time the server sent one. */
+  const liveActivityStatus = (): ConnectionStatus => {
+    if (!liveActivity?.device) return { state: 'off', message: t('liveActivity.notSetUp') }
+    if (liveActivity.refused === 'token') return { state: 'error', message: t('liveActivity.tokenRejected') }
+    if (liveActivity.refused === 'device') return { state: 'warn', message: t('liveActivity.deviceRefused') }
+    return { state: 'ok', message: t('liveActivity.on', { device: liveActivity.device }) }
   }
 
   // Read from this browser, asking the server nothing; only where the server sends push (1.1 and later).
@@ -474,6 +488,17 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
                   : push.state?.kind === 'install'
                     ? { setUpLabel: t('install.action'), onEdit: () => setInstallSteps('ios') }
                     : {})}
+            />
+          )}
+          {liveActivity && (
+            <ConnectionRow
+              name={t('liveActivity.name')}
+              icon="bell"
+              status={liveActivityStatus()}
+              editLabel={t('liveActivity.edit')}
+              editIcon="settings"
+              onEdit={() => setEditingLiveActivity(true)}
+              {...(!liveActivity.device && { setUpLabel: t('liveActivity.setUp') })}
             />
           )}
         </ul>
@@ -663,6 +688,25 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             onTurnedOff={() => {
               setEditingTelegram(false)
               toast.show(t('telegram.turnedOff'))
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet open={editingLiveActivity} onClose={() => setEditingLiveActivity(false)} title={t('liveActivity.sheetTitle')}>
+        {liveActivity && (
+          <LiveActivityForm
+            liveActivity={liveActivity}
+            onRefused={(refused) => {
+              const latest = latestServer()
+              // Always there: the sheet is open only with the device's status, which every answer since has too.
+              if (latest?.liveActivity) {
+                // The refusal's 422 carries no settings, so the page's shared answer learns it here.
+                keepServer({ ...latest, liveActivity: { ...latest.liveActivity, refused } })
+              }
+            }}
+            onTurnedOff={() => {
+              setEditingLiveActivity(false)
+              toast.show(t('liveActivity.turnedOff'))
             }}
           />
         )}
