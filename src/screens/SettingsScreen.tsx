@@ -696,10 +696,10 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         {liveActivity && (
           <LiveActivityForm
             liveActivity={liveActivity}
-            onRefused={(refused) => {
+            onRefused={(refused, device) => {
               const latest = latestServer()
-              // Always there: the sheet is open only with the device's status, which every answer since has too.
-              if (latest?.liveActivity) {
+              // Only for the device tested: another saved meanwhile (from another browser, say) wasn't refused.
+              if (latest?.liveActivity && latest.liveActivity.device === device) {
                 // The refusal's 422 carries no settings, so the page's shared answer learns it here.
                 keepServer({ ...latest, liveActivity: { ...latest.liveActivity, refused } })
               }

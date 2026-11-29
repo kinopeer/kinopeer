@@ -776,6 +776,9 @@
     "rateLimitedHours_one": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} hour.",
     "rateLimitedHours_other": "Apple holds back new Live Activities on this iPhone for now. Try again in {{count}} hours.",
     "unreachable": "$t(noAnswer.notifyApp). Kinopeer’s server needs to reach push.getnotifyapp.com.",
-    "failedNamed": "Couldn’t save Live Activity. Try again."
+    "failedNamed": "Couldn’t save Live Activity. Try again.",
+    "testFailed": "Couldn’t show the test. Try again.",
+    "testFailedNamed": "Couldn’t show the test Live Activity. Try again.",
+    "turnOffFailed": "Couldn’t turn Live Activities off. Try again."
   }
 }

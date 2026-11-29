@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ProxySignInError, SignInRequiredError } from '../api/fetchKinopeer'
 import * as serverSettings from '../api/settings'
 import type { LiveActivityStatus, ServerSettings } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
@@ -39,6 +40,7 @@ const UNREACHABLE = 'Notify! isn’t answering. Kinopeer’s server needs to rea
 const STORAGE = 'The Kinopeer server couldn’t save the change. Check that its data folder is writable.'
 const KINOPEER = 'Kinopeer isn’t answering'
 const TEST_SHOWN = 'The test shows on the iPhone’s Lock Screen for a minute'
+const TEST_FAILED = 'Couldn’t show the test. Try again.'
 const pending = () => new Promise<never>(() => {})
 const error = (status: number, code?: serverSettings.SettingsErrorBody['error'], retryAfterMs?: number) =>
   new serverSettings.SettingsError(status, code, undefined, { retryAfterMs })
@@ -75,9 +77,9 @@ describe('LiveActivityForm: the device', () => {
   })
 
   it.each([
-    [error(422, 'invalid-key'), INVALID],
-    [error(400, 'bad-request'), BAD_FORMAT],
-  ])('marks the token when the server refuses the pair (%s), until either is edited', async (failure, message) => {
+    [error(422, 'invalid-key'), INVALID, 'Device ID'],
+    [error(400, 'bad-request'), BAD_FORMAT, 'Token'],
+  ])('marks the token when the server refuses the pair (%s), until the %s is edited', async (failure, message, edited) => {
     vi.mocked(serverSettings.saveLiveActivity).mockRejectedValue(failure)
     renderForm(NONE)
     await typeDevice()
@@ -86,7 +88,7 @@ describe('LiveActivityForm: the device', () => {
     await vi.waitFor(() => expect(field).toHaveAccessibleDescription(message))
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(screen.queryByRole('alert', { name: saying(message) })).not.toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Device ID'), 'x')
+    await userEvent.type(screen.getByLabelText(edited), 'x')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
   })
 
@@ -96,6 +98,9 @@ describe('LiveActivityForm: the device', () => {
     // A proxy's page in front of the server, or no answer at all.
     [error(502), KINOPEER],
     [new TypeError('Failed to fetch'), KINOPEER],
+    [new ProxySignInError(), KINOPEER],
+    // Kinopeer answered, its login asking for a sign-in: not that it didn't answer.
+    [new SignInRequiredError('sign-in'), FAILED],
     [error(409, 'not-configured'), FAILED],
   ])('says why it couldn’t save: %s', async (failure, message) => {
     vi.mocked(serverSettings.saveLiveActivity).mockRejectedValue(failure)
@@ -103,9 +108,20 @@ describe('LiveActivityForm: the device', () => {
     await typeDevice()
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert', { name: saying(message) })).toBeInTheDocument()
-    // Typing doesn't take away what didn't concern the fields.
+    // Typing in either field doesn't take away what didn't concern the fields.
+    await userEvent.type(screen.getByLabelText('Device ID'), 'x')
     await userEvent.type(screen.getByLabelText('Token'), 'x')
     expect(screen.getByRole('alert', { name: saying(message) })).toBeInTheDocument()
+  })
+
+  it('clears a failure when the save is sent again', async () => {
+    vi.mocked(serverSettings.saveLiveActivity).mockRejectedValueOnce(error(502, 'unreachable')).mockReturnValueOnce(pending())
+    renderForm(NONE)
+    await typeDevice()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert', { name: saying(UNREACHABLE) })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.queryByRole('alert', { name: saying(UNREACHABLE) })).not.toBeInTheDocument()
   })
 
   it('takes the ID and token without spell checking, and submits without leaving the page', () => {
@@ -123,6 +139,7 @@ describe('LiveActivityForm: the device', () => {
     renderForm(CONNECTED)
     await userEvent.click(screen.getByRole('button', { name: 'Use another device' }))
     await typeDevice()
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-busy')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true')
@@ -163,15 +180,17 @@ describe('LiveActivityForm: set up', () => {
     const { onRefused } = renderForm(CONNECTED)
     await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
     expect(await screen.findByRole('alert', { name: saying(message) })).toBeInTheDocument()
-    expect(onRefused).toHaveBeenCalledWith(refused)
+    expect(onRefused).toHaveBeenCalledWith(refused, DEVICE)
   })
 
   it.each([
     [error(429, 'rate-limited', 150_000), 'Apple holds back new Live Activities on this iPhone for now. Try again in 3 minutes.'],
     [error(502, 'unreachable'), UNREACHABLE],
     // The server's own refusals of the ID and token concern only a save.
-    [error(422, 'invalid-key'), FAILED],
-    [error(400, 'bad-request'), FAILED],
+    [error(422, 'invalid-key'), TEST_FAILED],
+    [error(400, 'bad-request'), TEST_FAILED],
+    // The device turned off from another device meanwhile.
+    [error(409, 'not-configured'), TEST_FAILED],
   ])('says why a test failed, handing nothing on: %s', async (failure, message) => {
     vi.mocked(serverSettings.testLiveActivity).mockRejectedValue(failure)
     const { onRefused } = renderForm(CONNECTED)
@@ -180,16 +199,17 @@ describe('LiveActivityForm: set up', () => {
     expect(onRefused).not.toHaveBeenCalled()
   })
 
+  // As the card marks them: a refused token is an error, a device that can't show them now a warning.
   it.each([
-    ['token', TOKEN_REJECTED],
-    ['device', DEVICE_REFUSED],
-  ] as const)('shows the %s Notify! refused before, until a test says something else', async (refused, message) => {
+    ['token', TOKEN_REJECTED, 'alert'],
+    ['device', DEVICE_REFUSED, 'status'],
+  ] as const)('shows the %s Notify! refused before, until a test says something else', async (refused, message, role) => {
     vi.mocked(serverSettings.testLiveActivity).mockRejectedValue(error(502, 'unreachable'))
     renderForm({ device: DEVICE, refused })
-    expect(screen.getByRole('alert', { name: saying(message) })).toBeInTheDocument()
+    expect(screen.getByRole(role, { name: saying(message) })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
     expect(await screen.findByRole('alert', { name: saying(UNREACHABLE) })).toBeInTheDocument()
-    expect(screen.queryByRole('alert', { name: saying(message) })).not.toBeInTheDocument()
+    expect(screen.queryByRole(role, { name: saying(message) })).not.toBeInTheDocument()
   })
 
   it('goes to another device and back with Cancel, leaving a failure behind', async () => {
@@ -202,6 +222,16 @@ describe('LiveActivityForm: set up', () => {
     expect(screen.getByLabelText('Device ID')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: 'Show a test Live Activity' })).toBeInTheDocument()
+  })
+
+  it('says turning off failed as turning off, not a save', async () => {
+    vi.mocked(serverSettings.forgetLiveActivity).mockRejectedValue(error(500))
+    renderForm(CONNECTED)
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(await screen.findByRole('alert', { name: saying(KINOPEER) })).toBeInTheDocument()
+    vi.mocked(serverSettings.forgetLiveActivity).mockRejectedValue(error(409, 'not-configured'))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(await screen.findByRole('alert', { name: saying('Couldn’t turn Live Activities off. Try again.') })).toBeInTheDocument()
   })
 
   it('turns Live Activities off', async () => {
@@ -268,6 +298,16 @@ describe('LiveActivityForm: a request that settles after the sheet closed', () =
     expect(await findToastOnPage(TEST_SHOWN)).toBeInTheDocument()
   })
 
+  it('names the test in the toast for a test that failed', async () => {
+    const test = held<ServerSettings>()
+    vi.mocked(serverSettings.testLiveActivity).mockReturnValue(test.promise)
+    const { toggle } = renderClosable(CONNECTED)
+    await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
+    await toggle()
+    await act(async () => test.reject(error(409, 'not-configured')))
+    expect(await findToastOnPage('Couldn’t show the test Live Activity. Try again.')).toBeInTheDocument()
+  })
+
   it('hands turning off on, which says it itself', async () => {
     const off = held<ServerSettings>()
     vi.mocked(serverSettings.forgetLiveActivity).mockReturnValue(off.promise)
@@ -286,12 +326,12 @@ describe('LiveActivityForm: a request that settles after the sheet closed', () =
     await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
     await toggle()
     await act(async () => test.reject(error(422, 'device-rejected')))
-    expect(onRefused).toHaveBeenCalledWith('device')
+    expect(onRefused).toHaveBeenCalledWith('device', DEVICE)
     expect(await findToastOnPage(DEVICE_REFUSED)).toBeInTheDocument()
   })
 
   it.each([
-    [new Error('network'), KINOPEER],
+    [new TypeError('Failed to fetch'), KINOPEER],
     [error(409, 'not-configured'), 'Couldn’t save Live Activity. Try again.'],
     [error(422, 'invalid-key'), INVALID],
   ])('says a failed save in a toast, naming Live Activity where the sheet wouldn’t: %s', async (failure, message) => {
@@ -335,6 +375,17 @@ describe('LiveActivityForm: a request that settles after the sheet closed', () =
     await act(async () => save.reject(error(422, 'invalid-key')))
     expect(screen.getByLabelText('Token')).toHaveAccessibleDescription(INVALID)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('opens again at the first device on its way with nothing to cancel to', async () => {
+    vi.mocked(serverSettings.saveLiveActivity).mockReturnValue(pending())
+    const { toggle } = renderClosable(NONE)
+    await typeDevice()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await toggle()
+    await toggle()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
   })
 
   it('opens again at the device when a test is on its way', async () => {

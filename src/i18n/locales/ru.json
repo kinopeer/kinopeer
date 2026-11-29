@@ -823,6 +823,9 @@
     "rateLimitedHours_many": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} часов.",
     "rateLimitedHours_other": "Apple пока придерживает новые Live Activity на этом iPhone. Попробуйте через {{count}} часа.",
     "unreachable": "$t(noAnswer.notifyApp). Серверу Kinopeer нужен доступ к push.getnotifyapp.com.",
-    "failedNamed": "Не удалось сохранить Live Activity. Попробуйте снова."
+    "failedNamed": "Не удалось сохранить Live Activity. Попробуйте снова.",
+    "testFailed": "Не удалось показать тест. Попробуйте снова.",
+    "testFailedNamed": "Не удалось показать тестовую Live Activity. Попробуйте снова.",
+    "turnOffFailed": "Не удалось отключить Live Activity. Попробуйте снова."
   }
 }

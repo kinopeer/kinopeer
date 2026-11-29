@@ -1677,6 +1677,8 @@ describe('SettingsScreen: Live Activity', () => {
     expect(within(card()).getByRole('status', { name: saying(SHOWS) })).toBeInTheDocument()
     expect(within(card()).getByRole('button', { name: 'Change Live Activity' })).toBeInTheDocument()
     expect(notifySwitches()).toHaveLength(1)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Live Activity on iPhone' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1705,13 +1707,36 @@ describe('SettingsScreen: Live Activity', () => {
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual({ ...meanwhile, liveActivity: { device: DEVICE, refused: 'device' } })
   })
 
-  it('lifts a refusal from the card once a test goes through', async () => {
-    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings({ device: DEVICE, refused: 'device' }))
-    vi.mocked(serverSettings.testLiveActivity).mockImplementation(keeps(settings(CONNECTED)))
+  it('keeps no refusal for another device saved while the test was on its way', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    const test = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.testLiveActivity).mockReturnValue(test.promise)
     renderScreen()
     const sheet = await openSheet('Change Live Activity')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
-    expect(await within(card()).findByRole('status', { name: saying(SHOWS) })).toBeInTheDocument()
+    // Another browser saved another device, which this page has heard of since.
+    const another = settings({ device: 'IOZZZZZZZZ234567', refused: null })
+    act(() => sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, another))
+    await act(async () => test.reject(new serverSettings.SettingsError(422, 'token-rejected')))
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(another)
+    expect(within(card()).getByRole('status', { name: saying('Shows downloads on device IOZZZZZZZZ234567') })).toBeInTheDocument()
+  })
+
+  it('leaves a refusal to the settings’ next answer when they’re being asked for again as Notify! refuses a test', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    const test = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.testLiveActivity).mockReturnValue(test.promise)
+    renderScreen()
+    const sheet = await openSheet('Change Live Activity')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
+    // The page's settings asked for again (Settings opened again after a minute, say): none kept meanwhile.
+    const asked = held<serverSettings.ServerSettings>()
+    sharedRequests.clear()
+    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
+    await act(async () => test.reject(new serverSettings.SettingsError(422, 'device-rejected')))
+    expect(await within(sheet).findByRole('alert', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
+    await act(async () => asked.resolve(settings({ device: DEVICE, refused: 'device' })))
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(settings({ device: DEVICE, refused: 'device' }))
   })
 
   it('turns Live Activities off from the sheet: the sheet closes, a toast says so, and the card and the switch follow', async () => {

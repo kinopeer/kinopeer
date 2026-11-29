@@ -36,7 +36,7 @@ async function errorFor(response: Response): Promise<SettingsError> {
   return new SettingsError(response.status, body.error, knownFailure(body.failure), {
     container: isContainerHint(body.container) ? body.container : undefined,
     source: isSourceAddress(body.source) ? body.source : undefined,
-    retryAfterMs: typeof body.retryAfterMs === 'number' && body.retryAfterMs > 0 ? body.retryAfterMs : undefined,
+    retryAfterMs: body.retryAfterMs,
   })
 }
 

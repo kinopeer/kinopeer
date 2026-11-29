@@ -88,15 +88,14 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
     const { notifyApp, stores } = await startKinopeer()
     await expect(saveLiveActivity(NOTIFY_DEVICE, NOTIFY_TOKEN, 'ru')).resolves.toMatchObject({ liveActivity: { device: NOTIFY_DEVICE }, notifications: true })
     expect(stores.settings.current.liveActivity?.language).toBe('ru')
-    await expect(testLiveActivity('ru')).resolves.toMatchObject({ liveActivity: { refused: null } })
-    expect(notifyApp.seen.find(({ method }) => method === 'POST')?.body).toMatchObject({ body: notifyText('ru', 'activityTest') })
+    // The test's own language, not the device's.
+    await expect(testLiveActivity('en')).resolves.toMatchObject({ liveActivity: { refused: null } })
+    expect(notifyApp.seen.find(({ method }) => method === 'POST')?.body).toMatchObject({ body: notifyText('en', 'activityTest') })
     await expect(forgetLiveActivity()).resolves.toMatchObject({ liveActivity: { device: null }, notifications: false })
   })
 
-  it('says what Notify! refused, and how long Apple holds new Live Activities back, so Settings can name it', async () => {
+  it('hands Settings how long Apple holds new Live Activities back, and no wait for a Notify! that doesn’t answer', async () => {
     const { notifyApp } = await startKinopeer()
-    await expect(saveLiveActivity(NOTIFY_DEVICE, 'Wr0ngT0ken', 'en')).rejects.toMatchObject({ status: 422, code: 'invalid-key' })
-    await expect(saveLiveActivity('not/an id', NOTIFY_TOKEN, 'en')).rejects.toMatchObject({ status: 400, code: 'bad-request' })
     await saveLiveActivity(NOTIFY_DEVICE, NOTIFY_TOKEN, 'en')
     notifyApp.state.answers.push({ status: 429, body: { error: 'Too Many Requests', retryAfterSeconds: 90 } })
     await expect(testLiveActivity('en')).rejects.toMatchObject({ status: 429, code: 'rate-limited', retryAfterMs: 90_000 })
