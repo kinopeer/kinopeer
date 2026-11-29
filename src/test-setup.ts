@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
-import { afterEach, beforeEach } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 import { setSignInNeed } from './api/auth/signInNeed'
 import i18n from './i18n'
 import { saves } from './logic/saves'
@@ -25,8 +25,14 @@ beforeEach(async () => {
   await i18n.changeLanguage('en')
 })
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // What an unmount leaves for the next turn of the event loop, as the shared poll's stop once its
+  // last screen leaves (useMainData.ts), runs now, while the file's jsdom is still there: after the
+  // file's last test it would run once jsdom is gone, and throw where the process lives on, as
+  // Stryker's runner does (#630). Not under fake timers: what was set then is on their clock, which
+  // drops it, and waiting on that clock would hold the hook up.
+  if (!vi.isFakeTimers()) await new Promise((resolve) => setTimeout(resolve, 0))
   // Answers one test's mocks gave aren't kept for the next.
   sharedRequests.clear()
   // A save one test left in flight doesn't hold the next test's sheet busy.
