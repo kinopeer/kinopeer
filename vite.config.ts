@@ -50,6 +50,9 @@ const pwa = VitePWA({
  * in `vite build`. The jobs stop with the server, in Vite's `closeServer` and `closePreviewServer`,
  * which `server.close()` waits for, as Vite's SIGTERM handler and its `q` shortcut wait for that
  * before they exit, so the Live Activities end then too; Ctrl+C (SIGINT) ends the process at once.
+ * Nothing runs in the server Vitest builds from this config either, in mode `test`: its jobs would
+ * run against a clone's .env.local and ./data for as long as `npm test` does, sending real
+ * notifications and taking the notify tag off real torrents, and nothing would stop them (#631).
  */
 export function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
   type Middleware = KinopeerServer['routes'][number]
@@ -59,7 +62,7 @@ export function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
     stopJobs = kinopeer.startJobs()
   }
   const stop = () => stopJobs?.()
-  return { name: 'kinopeer-server', configureServer: serve([]), configurePreviewServer: serve([contentSecurityPolicy]), closeServer: stop, closePreviewServer: stop }
+  return { name: 'kinopeer-server', apply: (_config, { mode }) => mode !== 'test', configureServer: serve([]), configurePreviewServer: serve([contentSecurityPolicy]), closeServer: stop, closePreviewServer: stop }
 }
 
 /** Where the interface's texts are, one file per language (src/i18n/locales/). */
