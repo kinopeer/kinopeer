@@ -780,8 +780,8 @@ export interface NotifyAppAnswer {
 export async function fakeNotifyApp() {
   const seen: NotifyAppRequest[] = []
   const activities = new Map<string, { state: 'active' | 'ended' | 'dismissed'; content: Record<string, unknown> }>()
-  // `hold` leaves every request unanswered, as a Notify! that hangs.
-  const state = { down: false, hold: false, answers: [] as NotifyAppAnswer[] }
+  // `hold` keeps every request waiting until it settles, as a Notify! that hangs (one that never does).
+  const state = { down: false, hold: undefined as Promise<void> | undefined, answers: [] as NotifyAppAnswer[] }
   let next = 0
   const base = await listen(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://notify.test')
@@ -790,7 +790,7 @@ export async function fakeNotifyApp() {
     const body = JSON.parse(text || '{}') as Record<string, unknown>
     const query = Object.fromEntries(url.searchParams)
     seen.push({ method: request.method, id, query, body })
-    if (state.hold) return
+    await state.hold
     // Notify!'s API takes its bodies as JSON only (its openapi.json).
     if (text && request.headers['content-type'] !== 'application/json') {
       return json(response, { error: 'Bad Request', message: 'Validation failed' }, 400)

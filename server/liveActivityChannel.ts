@@ -114,7 +114,7 @@ export interface LiveActivityChannel extends NotifyChannel {
   observe: (torrents: NotifyTorrent[], at?: number) => Promise<void>
   /** Ends every activity it started, as the device is turned off or replaced in Settings, or the server stops. */
   endAll: () => Promise<void>
-  /** Lets the downloads' activities start at once, as a test that went through shows the device can show them. */
+  /** Lets the downloads' activities start and update at once, as a test that went through shows Notify! and the device take them. */
   liftWait: () => void
 }
 
@@ -309,6 +309,7 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     },
     liftWait: () => {
       startsAfter = 0
+      updatesAfter = 0
     },
   }
 }

@@ -236,23 +236,25 @@ export function kinopeerServer(
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
     startJobs: () => {
-      const stops = [
-        startMatchesCleanup(stores.matches, () => qbittorrentHashes(qbittorrent.get)),
-        startNotifier(
-          {
-            channels,
-            tagged: () => taggedTorrents(qbittorrent.get),
-            untag: (hashes) => removeNotifyTag(qbittorrent.post, hashes),
-          },
-          options.notifyIntervalMs,
-        ),
-      ]
+      const stopCleanup = startMatchesCleanup(stores.matches, () => qbittorrentHashes(qbittorrent.get))
+      const stopNotifier = startNotifier(
+        {
+          channels,
+          tagged: () => taggedTorrents(qbittorrent.get),
+          untag: (hashes) => removeNotifyTag(qbittorrent.post, hashes),
+        },
+        options.notifyIntervalMs,
+      )
       return async () => {
-        stops.forEach((stop) => stop())
-        // As the server stops, so its tiles don't stay up for hours showing a download that no longer moves.
+        stopCleanup()
+        // As the server stops, so its tiles don't stay up for hours showing a download that no longer
+        // moves; after the pass that's running, so it starts none after them.
+        const ending = stopNotifier()
+          .then(() => liveActivities.endAll())
+          .catch(() => console.warn('[kinopeer] could not end the Live Activities'))
         let deadline: ReturnType<typeof setTimeout> | undefined
         await Promise.race([
-          liveActivities.endAll().catch(() => console.warn('[kinopeer] could not end the Live Activities')),
+          ending,
           new Promise<void>((resolve) => (deadline = setTimeout(resolve, options.stopWithinMs ?? STOP_WITHIN_MS))),
         ])
         clearTimeout(deadline)

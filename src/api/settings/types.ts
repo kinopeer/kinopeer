@@ -174,7 +174,7 @@ export interface LiveActivityBody {
 
 /** Body of POST /api/settings/live-activity/test: the language its text is in, else the saved device's. */
 export interface LiveActivityTestBody {
-  language: NotifyLanguage
+  language?: NotifyLanguage
 }
 
 /** Body of POST /api/settings/telegram/test. */

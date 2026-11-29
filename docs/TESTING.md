@@ -685,7 +685,7 @@ it uses next to itself.
   `NOTIFY_TOKEN`, 403 for any other: a `GET` on the device lists its activities, a start (`new=1`)
   gives `LA000001`, `LA000002`… with Apple's 8 hours, an update merges what's sent (410 once ended or
   swiped away, which `dismiss(id)` does) and a `DELETE` ends one; it refuses a body sent without `Content-Type: application/json`
-  (400), `down` answers every call with a 503, `hold` answers none, `answers` queues the next answers whatever was asked,
+  (400), `down` answers every call with a 503, `hold` keeps every request waiting until the promise it's set to settles, `answers` queues the next answers whatever was asked,
   `activities` holds each one's state and content, and `seen` lists the requests. A service that never answers is `silentService()`; a test that needs
   one to misbehave in another specific way (an answer that isn't a `.torrent`, a body that comes
   in parts) writes that handler inline with `listen`.

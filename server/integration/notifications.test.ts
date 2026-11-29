@@ -120,9 +120,25 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
     expect(states()).toEqual(['ended'])
   })
 
+  it('ends a tile the pass running as the server stops started, once that pass is through', async () => {
+    const { notifyApp, startJobs } = await startKinopeer({ notifyIntervalMs: 20 })
+    const running = TORRENTS.find(({ state }) => state === 'downloading')!
+    await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await addTags([running.hash], [NOTIFY_TAG])
+    let release = () => {}
+    notifyApp.state.hold = new Promise((resolve) => (release = resolve))
+    const stop = startJobs()
+    onTestFinished(stop)
+    await vi.waitFor(() => expect(notifyApp.seen.some(({ query }) => query.new === '1')).toBe(true))
+    const stopping = stop()
+    release()
+    await stopping
+    expect([...notifyApp.activities.values()].map(({ state }) => state)).toEqual(['ended'])
+  })
+
   it('stops within its time when Notify! doesn’t answer the ends, leaving the tiles to Apple', async () => {
     const { stop, states, notifyApp } = await showOne(50)
-    notifyApp.state.hold = true
+    notifyApp.state.hold = new Promise(() => {})
     await stop()
     expect(notifyApp.seen.at(-1)).toMatchObject({ method: 'DELETE' })
     expect(states()).toEqual(['active'])

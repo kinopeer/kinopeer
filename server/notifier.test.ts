@@ -361,6 +361,36 @@ describe('startNotifier', () => {
     expect(tagged).toHaveBeenCalledTimes(1)
   })
 
+  it('checks again on the next interval once a pass is through, and skips one while a pass runs', async () => {
+    vi.useFakeTimers()
+    let answer: (torrents: NotifyTorrent[]) => void = () => {}
+    const tagged = vi.fn(() => new Promise<NotifyTorrent[]>((resolve) => (answer = resolve)))
+    const stop = startNotifier({ channels: [channel('Telegram').notify], tagged, untag: async () => {} }, 1000)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(tagged).toHaveBeenCalledTimes(1)
+    answer([])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(tagged).toHaveBeenCalledTimes(2)
+    answer([])
+    await stop()
+  })
+
+  it('stops once the pass that’s running is through, so nothing it sends comes after what the server does as it stops', async () => {
+    vi.useFakeTimers()
+    let answer: (torrents: NotifyTorrent[]) => void = () => {}
+    const tagged = vi.fn(() => new Promise<NotifyTorrent[]>((resolve) => (answer = resolve)))
+    const stop = startNotifier({ channels: [channel('Telegram').notify], tagged, untag: async () => {} }, 1000)
+    await vi.advanceTimersByTimeAsync(1000)
+    let stopped = false
+    const stopping = stop().then(() => (stopped = true))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(stopped).toBe(false)
+    expect(tagged).toHaveBeenCalledTimes(1)
+    answer([])
+    await stopping
+    expect(stopped).toBe(true)
+  })
+
   it('never keeps the server’s process alive on its own', () => {
     const interval = vi.spyOn(globalThis, 'setInterval')
     const stop = startNotifier({ channels: [], tagged: async () => [], untag: async () => {} }, 60_000)

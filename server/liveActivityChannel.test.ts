@@ -544,6 +544,17 @@ describe('liveActivityChannel', () => {
     expect(client.start).toHaveBeenCalledTimes(2)
   })
 
+  it('lifts the updates’ wait too once a test went through, so the tiles shown catch up at once', async () => {
+    const { channel, client, updates, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push(new NotifyAppUnavailable(10 * 60_000))
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    channel.liftWait()
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.update).toHaveBeenCalledTimes(2)
+  })
+
   it('ends with the token saved since for the same device, which Notify! may have renewed the old one into', async () => {
     const { channel, client, store } = await setUp()
     await channel.observe!([downloading('a')])

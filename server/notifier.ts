@@ -169,13 +169,22 @@ export function createNotifier(deps: NotifierDeps): { check: () => Promise<void>
   }
 }
 
-/** Runs the watcher every `intervalMs`; returns a function that stops it. */
-export function startNotifier(deps: NotifierDeps, intervalMs = NOTIFY_INTERVAL_MS): () => void {
+/**
+ * Runs the watcher every `intervalMs`; returns a function that stops it, resolving once the pass
+ * that's running is through, so nothing it sends comes after what the server does as it stops.
+ */
+export function startNotifier(deps: NotifierDeps, intervalMs = NOTIFY_INTERVAL_MS): () => Promise<void> {
   const { check } = createNotifier(deps)
-  const timer = setInterval(() => void check(), intervalMs)
+  let running: Promise<void> | undefined
+  const timer = setInterval(() => {
+    running ??= check().finally(() => (running = undefined))
+  }, intervalMs)
   // Never keeps the process alive on its own (tests, `vite build`).
   timer.unref()
-  return () => clearInterval(timer)
+  return async () => {
+    clearInterval(timer)
+    await running
+  }
 }
 
 type Get = (path: string) => Promise<Response>
