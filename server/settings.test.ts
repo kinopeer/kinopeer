@@ -1570,6 +1570,21 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(await response.json()).toEqual({ error: 'unreachable' })
   })
 
+  it('says Notify! didn’t answer the test when Apple holds it back without saying for how long', async () => {
+    const { send, notify } = await setUp(saved)
+    notify.state.answers.push({ status: 429, body: { error: 'Too Many Requests' } })
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: 'unreachable' })
+  })
+
+  it('logs nothing when the test’s activity ends as asked', async () => {
+    const { send } = await setUp(saved)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('says in the log when Notify! refuses to end the test’s activity', async () => {
     const { send, notify } = await setUp(saved)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

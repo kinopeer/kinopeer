@@ -177,10 +177,9 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     const device = { id: stored.device, token: stored.token }
     let title = titles.get(torrent.hash)
     if (title === undefined) {
-      // By characters, so an emoji at the cut isn't split into half a pair Notify! may refuse.
-      title = Array.from((await config.title(torrent, stored.language).catch(() => undefined)) ?? torrent.name)
-        .slice(0, 120)
-        .join('')
+      title = ((await config.title(torrent, stored.language).catch(() => undefined)) ?? torrent.name).slice(0, 120)
+      // Never half a character (an emoji's pair cut at the 120th unit), which Notify! may refuse.
+      if (/[\uD800-\uDBFF]$/.test(title)) title = title.slice(0, -1)
       titles.set(torrent.hash, title)
     }
     const content = activityContent(torrent, stored.language)

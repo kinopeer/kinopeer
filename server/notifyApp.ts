@@ -51,7 +51,7 @@ export interface ActivityContent {
 /**
  * Notify! didn't answer, or answered that it can't now; `retryAfterMs` when it said how long to wait,
  * `heldByApple` when a start was refused because Apple holds new ones back on the device (a 429, or
- * Apple's 502 with a wait), not because Notify! itself can't answer.
+ * a 502 for a start Apple didn't deliver, with a wait), not because Notify! itself can't answer.
  */
 export class NotifyAppUnavailable extends Error {
   readonly retryAfterMs?: number
@@ -117,8 +117,8 @@ async function call(
 }
 
 /** Throws for an answer that says Notify! can't now: a 5xx (a start's 502 aside), a 429. */
-function unavailable(answer: Answer, heldByApple = false): never {
-  throw new NotifyAppUnavailable(answer.retryAfterMs, heldByApple)
+function unavailable(answer: Answer): never {
+  throw new NotifyAppUnavailable(answer.retryAfterMs)
 }
 
 export type Started = { activityId: string; expiresAt: number }
@@ -151,9 +151,11 @@ export async function startActivity(
     if (deliveryState === 'unknown') return started() ?? unavailable(answer)
     // Apple refused it: with a wait, it's worth starting again after it; without one, not.
     if (answer.retryAfterMs === undefined && deliveryState === 'not-delivered') return 'device'
-    return unavailable(answer, true)
+    // Apple's own only when Notify! says Apple didn't deliver it, not a gateway's in front of Notify!.
+    throw new NotifyAppUnavailable(answer.retryAfterMs, deliveryState === 'not-delivered')
   }
-  return unavailable(answer, answer.status === 429)
+  if (answer.status === 429) throw new NotifyAppUnavailable(answer.retryAfterMs, true)
+  return unavailable(answer)
 }
 
 /** Updates an activity with what changed; `gone` when it was swiped away or ended. */

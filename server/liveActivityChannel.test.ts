@@ -454,12 +454,12 @@ describe('liveActivityChannel', () => {
     expect(client.start).toHaveBeenCalledTimes(3)
   })
 
-  it('says in the log when Notify! refuses to end an activity', async () => {
+  it('says in the log when Notify! refuses to end an activity, and nothing for one it ended', async () => {
     const { channel, ends, log } = await setUp()
-    await channel.observe!([downloading('a')])
-    ends.push('device')
+    await channel.observe!([downloading('a'), downloading('b')])
+    ends.push('ended', 'device')
     await channel.observe!([])
-    expect(log).toHaveBeenCalledWith('Notify! refused to end a Live Activity: the device')
+    expect(log.mock.calls).toEqual([['Notify! refused to end a Live Activity: the device']])
   })
 
   it('clears a device refusal once an update goes through, as a Test refused while five are shown leaves one', async () => {
@@ -472,10 +472,14 @@ describe('liveActivityChannel', () => {
     expect(store.current.liveActivity?.refused).toBeUndefined()
   })
 
-  it('cuts a long title between characters, never inside one', async () => {
-    const { channel, client } = await setUp(saved, async () => `${'a'.repeat(119)}🎬 and more`)
-    await channel.observe!([downloading('a')])
-    expect(client.start.mock.calls[0][1].title).toBe(`${'a'.repeat(119)}🎬`)
+  it('cuts a long title at 120 code units, never inside a character', async () => {
+    const titled = async (title: string) => {
+      const { channel, client } = await setUp(saved, async () => title)
+      await channel.observe!([downloading('a')])
+      return client.start.mock.calls[0][1].title
+    }
+    expect(await titled(`${'a'.repeat(119)}🎬 and more`)).toBe('a'.repeat(119))
+    expect(await titled(`${'a'.repeat(118)}🎬 and more`)).toBe(`${'a'.repeat(118)}🎬`)
   })
 
   it('goes on ending the rest when Notify! doesn’t answer one end', async () => {
