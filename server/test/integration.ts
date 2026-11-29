@@ -78,6 +78,8 @@ export interface StandOptions {
   find?: SettingsConfig['find']
   /** How often the notifier's pass runs once a test starts the jobs; NOTIFY_INTERVAL_MS without it. */
   notifyIntervalMs?: number
+  /** How long the jobs' stop waits for the Live Activities to end; STOP_WITHIN_MS without it. */
+  stopWithinMs?: number
 }
 
 /** The real system, but no container's marks. */
@@ -97,7 +99,7 @@ export interface Stand {
   push: Awaited<ReturnType<typeof fakePushService>>
   notifyApp: Awaited<ReturnType<typeof fakeNotifyApp>>
   /** The server's jobs (the matches cleanup, the notifier), which a test starts itself; answers their stop. */
-  startJobs: () => () => void
+  startJobs: () => () => Promise<void>
   /** With `tmdbProxy`. */
   proxy?: Awaited<ReturnType<typeof serveTmdbProxy>>
   stores: DataStores
@@ -174,7 +176,7 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
   const stores = dataStores(env.KINOPEER_DATA_DIR!)
   // As server/main.ts does: auth.json is read by the login itself.
   await Promise.all([stores.settings.load(), stores.matches.load(), stores.push.load()])
-  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND, notifyIntervalMs: options.notifyIntervalMs })
+  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND, notifyIntervalMs: options.notifyIntervalMs, stopWithinMs: options.stopWithinMs })
   const received: ReceivedRequest[] = []
   // The production server's chain (server/main.ts) without the static files: the routes in order,
   // then 404, as the dev server's own fallback would answer an unknown API path.

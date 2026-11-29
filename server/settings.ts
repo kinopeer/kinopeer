@@ -184,8 +184,11 @@ export interface SettingsConfig {
   pushDevices?: () => number
   /** Telegram's Bot API and how long it may take; TELEGRAM_API and its timeout by default (tests). */
   telegram?: Omit<TelegramOptions, 'signal'>
-  /** The Live Activities (server/liveActivityChannel.ts), ended when the device is turned off or replaced. */
-  liveActivities?: { endAll: () => Promise<void> }
+  /**
+   * The Live Activities (server/liveActivityChannel.ts), ended when the device is turned off or replaced,
+   * and let start at once when a test went through.
+   */
+  liveActivities?: { endAll: () => Promise<void>; liftWait: () => void }
   /** Notify!'s API and how long it may take; NOTIFY_APP_API and its timeout by default (tests). */
   notifyApp?: Omit<NotifyAppOptions, 'signal'>
 }
@@ -686,6 +689,8 @@ async function testLiveActivity(config: SettingsConfig, request: IncomingMessage
   }
   const refused = typeof started === 'string' ? started : undefined
   if (typeof started !== 'string') {
+    // The device shows them again: the downloads' activities needn't wait out a refusal's retry.
+    config.liveActivities?.liftWait()
     // Shown: an end Notify! doesn't take leaves it until Apple ends it, which a Test pressed again doesn't help.
     await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, options).catch(() =>
       console.warn('[kinopeer] Notify! didn’t end the test Live Activity'),

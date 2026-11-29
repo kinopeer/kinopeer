@@ -112,8 +112,10 @@ export interface LiveActivityChannelConfig {
 export interface LiveActivityChannel extends NotifyChannel {
   /** The notifier's pass, at its start; the channel's own clock when a caller doesn't say. */
   observe: (torrents: NotifyTorrent[], at?: number) => Promise<void>
-  /** Ends every activity it started, as the device is turned off or replaced in Settings. */
+  /** Ends every activity it started, as the device is turned off or replaced in Settings, or the server stops. */
   endAll: () => Promise<void>
+  /** Lets the downloads' activities start at once, as a test that went through shows the device can show them. */
+  liftWait: () => void
 }
 
 /** The device as Settings saved it, or undefined when none is. */
@@ -147,6 +149,11 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
   /** The titles activities are started with, kept while the download is shown. */
   const titles = new Map<string, string>()
   let startsAfter = 0
+  /** No update is sent before then: Notify! didn't answer one. */
+  let updatesAfter = 0
+
+  /** Whether the device is still the one saved: a wait or a refusal for one saved over since isn't kept. */
+  const isCurrent = (device: NotifyAppDevice) => sameDevice(device, deviceOf(config.store.current.liveActivity))
 
   /** Keeps what Notify! refused, for the device it was sent to, not for one saved since. */
   const refuse = async (device: NotifyAppDevice, refused: StoredLiveActivity['refused']) => {
@@ -181,18 +188,19 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
       started = await client.start(device, { title, symbol: ACTIVITY_SYMBOL, tint: ACTIVITY_TINT, ...content }, options)
     } catch (error) {
       if (!(error instanceof NotifyAppUnavailable)) throw error
-      startsAfter = at + (error.retryAfterMs ?? START_RETRY_MS)
-      log(`Notify! didn’t start a Live Activity; trying again in ${Math.round((startsAfter - at) / 1000)} s`)
+      const wait = error.retryAfterMs ?? START_RETRY_MS
+      if (isCurrent(device)) startsAfter = at + wait
+      log(`Notify! didn’t start a Live Activity; trying again in ${Math.round(wait / 1000)} s`)
       return true
     }
     if (started === 'token' || started === 'device') {
-      if (started === 'device') startsAfter = at + DEVICE_RETRY_MS
+      if (started === 'device' && isCurrent(device)) startsAfter = at + DEVICE_RETRY_MS
       log(`Notify! refused a Live Activity: the ${started}`)
       await refuse(device, started)
       return started === 'device'
     }
     const activity = { id: started.activityId, device, language: stored.language, expiresAt: started.expiresAt, shown: JSON.stringify(content), shownAt: at }
-    if (sameDevice(device, deviceOf(config.store.current.liveActivity))) {
+    if (isCurrent(device)) {
       activities.set(torrent.hash, activity)
       // Clears a refusal kept for the device; writes nothing when there's none.
       await refuse(device, undefined)
@@ -212,8 +220,10 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     try {
       result = await client.update(activity.device, activity.id, content, options)
     } catch (error) {
-      // Tried again on the next pass.
       if (!(error instanceof NotifyAppUnavailable)) throw error
+      // The pass's other updates wait too, so a Notify! that's down costs one wait a pass, not one per
+      // download; the next pass sends them, unless Notify! asked for longer.
+      updatesAfter = Math.max(updatesAfter, at + (error.retryAfterMs ?? 1))
       return true
     }
     if (result === 'updated') {
@@ -229,7 +239,7 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     if (result === 'device') {
       // Live Activities turned off for Notify! meanwhile, say: a fresh one once the device can show it.
       // Ended, since a 400 for its content leaves it showing, and counting among the device's five.
-      startsAfter = at + DEVICE_RETRY_MS
+      if (isCurrent(activity.device)) startsAfter = at + DEVICE_RETRY_MS
       await refuse(activity.device, 'device')
       await end(activity)
       return true
@@ -259,9 +269,12 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     if (!stored || stored.refused === 'token') return
 
     for (const torrent of torrents) {
+      // Turned off or replaced in Settings while the pass ran: nothing more for the device it began with.
+      if (!isCurrent(device!)) return
       if (!showsActivity(torrent) || dismissed.has(torrent.hash)) continue
       const activity = activities.get(torrent.hash)
       if (activity && at < activity.expiresAt - RENEW_BEFORE_MS) {
+        if (at < updatesAfter) continue
         if (!(await update(torrent, activity, at))) return
         continue
       }
@@ -295,7 +308,13 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
       dismissed.clear()
       titles.clear()
       startsAfter = 0
-      await Promise.all(ending.map((activity) => end(activity)))
+      updatesAfter = 0
+      // The device saved again with a token Notify! renewed: the old one may no longer be taken.
+      const saved = deviceOf(config.store.current.liveActivity)
+      await Promise.all(ending.map((activity) => end(saved?.id === activity.device.id ? { ...activity, device: saved } : activity)))
+    },
+    liftWait: () => {
+      startsAfter = 0
     },
   }
 }

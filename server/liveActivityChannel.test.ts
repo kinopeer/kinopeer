@@ -500,14 +500,99 @@ describe('liveActivityChannel', () => {
     expect(titleOf).toHaveBeenCalledTimes(2)
   })
 
-  it('goes on to the rest of the downloads after one’s start or update Notify! didn’t take', async () => {
-    const { channel, client, starts, updates, advance } = await setUp()
+  it('goes on to the rest of the downloads’ updates after a start Notify! didn’t take', async () => {
+    const { channel, client, starts, advance } = await setUp()
     await channel.observe!([downloading('a'), downloading('c')])
     advance(ACTIVITY_UPDATE_MS)
     starts.push(new NotifyAppUnavailable())
-    updates.push(new NotifyAppUnavailable())
     await channel.observe!([downloading('b'), downloading('a', { progress: 0.5 }), downloading('c', { progress: 0.5 })])
     expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001', 'LA000002'])
+  })
+
+  it('holds the pass’s other updates after one Notify! didn’t answer, so a Notify! that’s down costs one wait a pass, and sends them on the next', async () => {
+    const { channel, client, updates, advance } = await setUp()
+    await channel.observe!([downloading('a'), downloading('b')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push(new NotifyAppUnavailable())
+    await channel.observe!([downloading('a', { progress: 0.5 }), downloading('b', { progress: 0.5 })])
+    expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001'])
+    advance(30_000)
+    await channel.observe!([downloading('a', { progress: 0.5 }), downloading('b', { progress: 0.5 })])
+    expect(client.update.mock.calls.map(([, id]) => id)).toEqual(['LA000001', 'LA000001', 'LA000002'])
+  })
+
+  it('holds updates for the wait Notify! asked for', async () => {
+    const { channel, client, updates, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    updates.push(new NotifyAppUnavailable(5 * 60_000))
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    advance(5 * 60_000 - 1)
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.update).toHaveBeenCalledTimes(1)
+    advance(1)
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.update).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops the pass when the device is turned off while it runs, starting nothing more on the one turned off', async () => {
+    const { channel, client, store } = await setUp()
+    client.start.mockImplementationOnce(async () => {
+      await store.updateLiveActivity(() => undefined)
+      return { activityId: 'LA000009', expiresAt: ACTIVITY_LIFETIME_MS }
+    })
+    await channel.observe!([downloading('a'), downloading('b')])
+    expect(client.start).toHaveBeenCalledTimes(1)
+    expect(client.end).toHaveBeenCalledWith(device, 'LA000009', {}, 0, {})
+  })
+
+  const other = { ...saved, device: 'IOZYXWVUT9876543' }
+
+  it.each([
+    ['refused for the device', async () => 'device' as const],
+    ['not answered', async (): Promise<never> => Promise.reject(new NotifyAppUnavailable(60 * 60_000))],
+  ])('holds no start for a device saved while the old one’s start, %s, was on its way', async (_, answer) => {
+    const { channel, client, store } = await setUp()
+    client.start.mockImplementationOnce(async () => {
+      // As the routes do: saved, then the old device's activities ended.
+      await store.update({ liveActivity: other })
+      await channel.endAll()
+      return answer()
+    })
+    await channel.observe!([downloading('a')])
+    await channel.observe!([downloading('a')])
+    expect(client.start).toHaveBeenLastCalledWith({ id: other.device, token: NOTIFY_TOKEN }, expect.anything(), {})
+  })
+
+  it('holds no start for a device saved while the old one’s update, refused for the device, was on its way', async () => {
+    const { channel, client, store, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    advance(ACTIVITY_UPDATE_MS)
+    client.update.mockImplementationOnce(async () => {
+      await store.update({ liveActivity: other })
+      await channel.endAll()
+      return 'device'
+    })
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(client.start).toHaveBeenLastCalledWith({ id: other.device, token: NOTIFY_TOKEN }, expect.anything(), {})
+  })
+
+  it('lifts a start’s wait once a test went through, so the downloads get theirs at once', async () => {
+    const { channel, client, starts } = await setUp()
+    starts.push('device')
+    await channel.observe!([downloading('a')])
+    channel.liftWait()
+    await channel.observe!([downloading('a')])
+    expect(client.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends with the token saved since for the same device, which Notify! may have renewed the old one into', async () => {
+    const { channel, client, store } = await setUp()
+    await channel.observe!([downloading('a')])
+    await store.update({ liveActivity: { ...saved, token: 'Zq7Rt1Vw4Xy8Bc2' } })
+    await channel.endAll()
+    expect(client.end).toHaveBeenCalledWith({ id: NOTIFY_DEVICE, token: 'Zq7Rt1Vw4Xy8Bc2' }, 'LA000001', {}, 0, {})
   })
 
   it('goes on to the rest after a refused device, an update that went through and one swiped away, and stops after a refused token', async () => {

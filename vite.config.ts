@@ -56,7 +56,7 @@ function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
     (server: { middlewares: { use: (middleware: Middleware) => unknown }; httpServer: { once: (event: 'close', listener: () => void) => unknown } | null }) => {
       ;[...first, ...kinopeer.routes].forEach((middleware) => server.middlewares.use(middleware))
       const stopJobs = kinopeer.startJobs()
-      server.httpServer?.once('close', stopJobs)
+      server.httpServer?.once('close', () => void stopJobs())
     }
   return { name: 'kinopeer-server', configureServer: serve([]), configurePreviewServer: serve([contentSecurityPolicy]) }
 }

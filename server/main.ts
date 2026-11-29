@@ -76,10 +76,17 @@ export interface KinopeerServer {
   routes: Middleware[]
   /**
    * Starts the background jobs (the hourly matches cleanup, the watcher of finished downloads);
-   * returns a function that stops them.
+   * returns a function that stops them and ends the Live Activities, resolving once they're ended or
+   * STOP_WITHIN_MS has passed, never rejecting.
    */
-  startJobs: () => () => void
+  startJobs: () => () => Promise<void>
 }
+
+/**
+ * How long a stop waits for Notify! to end the Live Activities: under main's own 5 s and Docker's 10 s
+ * before it kills the server. One not ended stays on the Lock Screen until Apple ends it, within 8 hours.
+ */
+export const STOP_WITHIN_MS = 4000
 
 /** Kinopeer's TMDB proxy for released versions (tmdb-proxy/, docs/DEVELOPMENT.md → The TMDB proxy). */
 export const TMDB_PROXY = 'https://tmdb.kinopeer.com/3'
@@ -150,13 +157,14 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
  * for a value it doesn't know, so the server doesn't start, as it does for a KINOPEER_PASSWORD
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
- * the real ones unless a test fakes them, and how often the notifier's pass runs (`notifyIntervalMs`,
- * NOTIFY_INTERVAL_MS unless a test shortens it).
+ * the real ones unless a test fakes them, how often the notifier's pass runs (`notifyIntervalMs`,
+ * NOTIFY_INTERVAL_MS unless a test shortens it) and how long the jobs' stop waits (`stopWithinMs`,
+ * STOP_WITHIN_MS).
  */
 export function kinopeerServer(
   env: Record<string, string | undefined>,
   stores: DataStores,
-  options: { container?: ContainerSystem; find?: SettingsConfig['find']; notifyIntervalMs?: number } = {},
+  options: { container?: ContainerSystem; find?: SettingsConfig['find']; notifyIntervalMs?: number; stopWithinMs?: number } = {},
 ): KinopeerServer {
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
@@ -239,7 +247,16 @@ export function kinopeerServer(
           options.notifyIntervalMs,
         ),
       ]
-      return () => stops.forEach((stop) => stop())
+      return async () => {
+        stops.forEach((stop) => stop())
+        // As the server stops, so its tiles don't stay up for hours showing a download that no longer moves.
+        let deadline: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          liveActivities.endAll().catch(() => console.warn('[kinopeer] could not end the Live Activities')),
+          new Promise<void>((resolve) => (deadline = setTimeout(resolve, options.stopWithinMs ?? STOP_WITHIN_MS))),
+        ])
+        clearTimeout(deadline)
+      }
     },
   }
 }
@@ -305,8 +322,8 @@ async function main() {
 
   // Docker sends SIGTERM on stop: finish open requests instead of waiting to be killed.
   const stop = () => {
-    stopJobs()
-    server.close(() => process.exit(0))
+    const ending = stopJobs()
+    server.close(() => void ending.then(() => process.exit(0)))
     server.closeIdleConnections()
     setTimeout(() => process.exit(0), 5000).unref()
   }

@@ -1367,7 +1367,7 @@ describe('settingsMiddleware: Live Activity', () => {
     const notify = await fakeNotifyApp()
     const store = new SettingsStore(dir)
     if (stored) await store.update({ liveActivity: stored })
-    const liveActivities = { endAll: vi.fn(async () => {}) }
+    const liveActivities = { endAll: vi.fn(async () => {}), liftWait: vi.fn() }
     const app = await serve(settingsMiddleware({ store, notifyApp: { base: notify.base }, liveActivities }))
     const send = (method: string, path: string, body?: unknown) =>
       fetch(`${app}/api/settings/live-activity${path}`, {
@@ -1452,6 +1452,15 @@ describe('settingsMiddleware: Live Activity', () => {
     await abandon(`${app}/api/settings/live-activity/test`, received, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: 'en' }) })
     answer()
     await vi.waitFor(() => expect(methods).toEqual(['POST', 'DELETE']))
+  })
+
+  it('lifts the downloads’ start wait once a test goes through, and not when Notify! refused it', async () => {
+    const { send, notify, liveActivities } = await setUp(saved)
+    notify.state.answers.push({ status: 409, body: { error: 'Conflict' } })
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(422)
+    expect(liveActivities.liftWait).not.toHaveBeenCalled()
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
+    expect(liveActivities.liftWait).toHaveBeenCalledTimes(1)
   })
 
   it('writes the test in the saved device’s language when none is asked', async () => {

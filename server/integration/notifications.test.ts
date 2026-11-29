@@ -97,4 +97,34 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
     await sendLiveActivity('DELETE', '')
     await vi.waitFor(() => expect(states()).toEqual(['ended']))
   })
+
+  /** A download shown as a Live Activity on a stand whose jobs run; answers their stop and the tiles' states. */
+  const showOne = async (stopWithinMs?: number) => {
+    const stand = await startKinopeer({ notifyIntervalMs: 20, stopWithinMs })
+    const running = TORRENTS.find(({ state }) => state === 'downloading')!
+    await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
+    await addTags([running.hash], [NOTIFY_TAG])
+    const stop = stand.startJobs()
+    onTestFinished(stop)
+    // The second pass's read means the first, which started the tile, is through (as above).
+    const passes = () => stand.qbittorrent.seen.filter(({ url }) => url?.startsWith('/api/v2/torrents/info')).length
+    await vi.waitFor(() => expect(passes()).toBeGreaterThanOrEqual(2))
+    const states = () => [...stand.notifyApp.activities.values()].map(({ state }) => state)
+    expect(states()).toEqual(['active'])
+    return { ...stand, stop, states }
+  }
+
+  it('ends the Live Activities as the server stops', async () => {
+    const { stop, states } = await showOne()
+    await stop()
+    expect(states()).toEqual(['ended'])
+  })
+
+  it('stops within its time when Notify! doesn’t answer the ends, leaving the tiles to Apple', async () => {
+    const { stop, states, notifyApp } = await showOne(50)
+    notifyApp.state.hold = true
+    await stop()
+    expect(notifyApp.seen.at(-1)).toMatchObject({ method: 'DELETE' })
+    expect(states()).toEqual(['active'])
+  })
 })
