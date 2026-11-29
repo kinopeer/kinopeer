@@ -162,6 +162,13 @@ describe('vite.config.ts', () => {
     }
   })
 
+  // Vitest builds its server from this config in mode `test` (serverRoutesPlugin's own test pins that).
+  it('leaves the server’s routes and jobs out in mode test only', async () => {
+    const plugins = async (mode: string) => (await resolveConfig({ ...options }, 'serve', mode)).plugins.map(({ name }) => name)
+    expect(await plugins('test')).not.toContain('kinopeer-server')
+    expect(await plugins('development')).toContain('kinopeer-server')
+  })
+
   // The dev server's list takes the place of Vite's own, which keeps .env.local and the keys and certificates out.
   it('keeps every file Vite refuses by default refused on the dev server', async () => {
     const [ours, vites] = await Promise.all([resolveConfig({ ...options }, 'serve'), resolveConfig({ configFile: false, logLevel: 'silent' }, 'serve')])

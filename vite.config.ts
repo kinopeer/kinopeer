@@ -53,6 +53,7 @@ const pwa = VitePWA({
  * Nothing runs in the server Vitest builds from this config either, in mode `test`: its jobs would
  * run against a clone's .env.local and ./data for as long as `npm test` does, sending real
  * notifications and taking the notify tag off real torrents, and nothing would stop them (#631).
+ * `vitest --mode` with another mode would turn them back on; no script passes one.
  */
 export function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
   type Middleware = KinopeerServer['routes'][number]
