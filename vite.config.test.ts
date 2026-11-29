@@ -280,12 +280,7 @@ describe('serverRoutesPlugin', () => {
     expect(order).toEqual(['stopped', 'closed'])
   })
 
-  it.each(['dev', 'preview'] as const)('starts the jobs in the %s server', async (name) => {
-    const startJobs = vi.fn(() => async () => {})
-    closers.push((await servers[name](serverRoutesPlugin({ routes: [], startJobs }))).close)
-    expect(startJobs).toHaveBeenCalledOnce()
-  })
-
+  // The jobs still start in `vite` and `vite preview`: the test above sees them stop there.
   it('starts no jobs in a server in mode test, the one Vitest builds from this config, so `npm test` runs none against a clone’s .env.local and data', async () => {
     // The mode Vitest gives the Vite server it builds from this config, and this test file's too. Read
     // through a cast, since vite/client's types would give the server's code an import.meta.env that
