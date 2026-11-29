@@ -105,9 +105,13 @@ describe('createNotifier', () => {
     const off = channel('Off', [], () => false)
     off.notify.observe = vi.fn(async () => {})
     const watcher = notifier({ channels: [live.notify, off.notify], torrents: () => [torrent('a'), torrent('b', { progress: 0.4, state: 'downloading' })] })
+    watcher.advance(1000)
+    vi.mocked(live.notify.send).mockImplementationOnce(async (finished) => (order.push(`send ${finished.hash}`), watcher.advance(14_000), 'sent'))
     await watcher.check()
-    // A Live Activity that follows slowly doesn't hold the finished ones' messages back.
+    // A Live Activity that follows slowly doesn't hold the finished ones' messages back, and counts
+    // from the pass's start, however long those took.
     expect(order).toEqual(['send a', 'observe a,b'])
+    expect(live.notify.observe).toHaveBeenCalledWith(expect.any(Array), 1000)
     expect(off.notify.observe).not.toHaveBeenCalled()
   })
 

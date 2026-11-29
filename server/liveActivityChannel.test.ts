@@ -201,6 +201,16 @@ describe('liveActivityChannel', () => {
     expect(client.update).toHaveBeenCalledTimes(1)
   })
 
+  it('counts a minute from the start of the pass that hands it the downloads, not from when its turn came', async () => {
+    const { channel, client, advance } = await setUp()
+    // The first pass's finished ones took 14 s to send before it was the channel's turn.
+    advance(14_000)
+    await channel.observe!([downloading('a')], 0)
+    advance(ACTIVITY_UPDATE_MS - 14_000)
+    await channel.observe!([downloading('a', { progress: 0.5 })], ACTIVITY_UPDATE_MS)
+    expect(client.update).toHaveBeenCalledTimes(1)
+  })
+
   it('sends a change again on the next pass when Notify! didn’t take it', async () => {
     const { channel, client, updates, advance } = await setUp()
     await channel.observe!([downloading('a')])
@@ -328,13 +338,15 @@ describe('liveActivityChannel', () => {
     expect(client.start).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps a device refused on an update, starting a fresh one after DEVICE_RETRY_MS rather than leaving the download without', async () => {
+  it('keeps a device refused on an update, ending that activity and starting a fresh one after DEVICE_RETRY_MS rather than leaving the download without', async () => {
     const { channel, client, store, updates, advance } = await setUp()
     await channel.observe!([downloading('a')])
     advance(ACTIVITY_UPDATE_MS)
     updates.push('device')
     await channel.observe!([downloading('a', { progress: 0.5 })])
     expect(store.current.liveActivity?.refused).toBe('device')
+    // A 400 for its content leaves the tile showing, and counting among Notify!'s five.
+    expect(client.end).toHaveBeenCalledWith(device, 'LA000001', {}, 0, {})
     advance(DEVICE_RETRY_MS - 1)
     await channel.observe!([downloading('a', { progress: 0.6 })])
     expect(client.start).toHaveBeenCalledTimes(1)

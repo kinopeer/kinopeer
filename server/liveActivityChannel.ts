@@ -22,7 +22,7 @@ export const DEVICE_RETRY_MS = 10 * 60_000
 /** No start is tried for this long after Notify! didn't answer one, unless it asked for longer. */
 export const START_RETRY_MS = 2 * 60_000
 
-/** A pass's clock is read once qBittorrent answered, so two passes a minute apart may count a little less. */
+/** Passes start on a timer that may fire late, so two passes a minute apart may count a little less. */
 export const UPDATE_SLACK_MS = 5_000
 
 /** The SF Symbol a download's activity shows. */
@@ -110,6 +110,8 @@ export interface LiveActivityChannelConfig {
 }
 
 export interface LiveActivityChannel extends NotifyChannel {
+  /** The notifier's pass, at its start; the channel's own clock when a caller doesn't say. */
+  observe: (torrents: NotifyTorrent[], at?: number) => Promise<void>
   /** Ends every activity it started, as the device is turned off or replaced in Settings. */
   endAll: () => Promise<void>
 }
@@ -226,8 +228,10 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     }
     if (result === 'device') {
       // Live Activities turned off for Notify! meanwhile, say: a fresh one once the device can show it.
+      // Ended, since a 400 for its content leaves it showing, and counting among the device's five.
       startsAfter = at + DEVICE_RETRY_MS
       await refuse(activity.device, 'device')
+      await end(activity)
       return true
     }
     // Swiped away, or ended otherwise: not started again while the download keeps its tag.
@@ -235,10 +239,9 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     return true
   }
 
-  const observe = async (torrents: NotifyTorrent[]) => {
+  const observe = async (torrents: NotifyTorrent[], at = now()) => {
     const stored = config.store.current.liveActivity
     const device = deviceOf(stored)
-    const at = now()
     const present = new Map(torrents.map((torrent) => [torrent.hash, torrent]))
     for (const hash of [...dismissed, ...titles.keys()]) {
       if (present.has(hash)) continue

@@ -49,10 +49,11 @@ export interface NotifyChannel {
   /** Drops what the channel keeps for a torrent it was sending again, once that torrent is gone or untagged. */
   forget?: (hash: string) => void
   /**
-   * Sees every tagged torrent of the pass, finished or not, once the finished ones are sent: the
-   * Live Activities show the rest's progress from it. A rejection is logged, and the pass goes on.
+   * Sees every tagged torrent of the pass, finished or not, once the finished ones are sent, with the
+   * pass's start (`now()` as it began), which their sends didn't move: the Live Activities show the
+   * rest's progress from it. A rejection is logged, and the pass goes on.
    */
-  observe?: (torrents: NotifyTorrent[]) => Promise<void>
+  observe?: (torrents: NotifyTorrent[], at: number) => Promise<void>
 }
 
 /**
@@ -141,7 +142,7 @@ export function createNotifier(deps: NotifierDeps): { check: () => Promise<void>
     }
     // After the finished ones' messages, so a channel that follows slowly doesn't hold them back.
     for (const channel of ready) {
-      await channel.observe?.(torrents).catch(() => log(`${channel.id} couldn’t follow the downloads`))
+      await channel.observe?.(torrents, started).catch(() => log(`${channel.id} couldn’t follow the downloads`))
     }
     if (notified.length === 0) return
     try {

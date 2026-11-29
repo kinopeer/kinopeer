@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { NOTIFY_TAG, addTags, removeTags } from '../../src/api/qbittorrent/client.ts'
 import {
   checkTelegram,
@@ -85,11 +85,11 @@ describe('notifications through /api/settings/telegram and /qbt', () => {
     const running = TORRENTS.find(({ state }) => state === 'downloading')!
     await sendLiveActivity('PUT', '', { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'en' })
     await addTags([running.hash], [NOTIFY_TAG])
-    const stopJobs = startJobs()
+    // Stopped however the test ends, so a failed wait doesn't leave passes running into the next tests.
+    onTestFinished(startJobs())
     // A pass starts only once the one before has ended, so the second's read means the first followed its start through.
     const passes = () => qbittorrent.seen.filter(({ url }) => url?.startsWith('/api/v2/torrents/info')).length
     await vi.waitFor(() => expect(passes()).toBeGreaterThanOrEqual(2))
-    stopJobs()
     const states = () => [...notifyApp.activities.values()].map(({ state }) => state)
     expect(states()).toEqual(['active'])
     await sendLiveActivity('DELETE', '')
