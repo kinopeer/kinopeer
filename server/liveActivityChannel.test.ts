@@ -454,6 +454,30 @@ describe('liveActivityChannel', () => {
     expect(client.start).toHaveBeenCalledTimes(3)
   })
 
+  it('says in the log when Notify! refuses to end an activity', async () => {
+    const { channel, ends, log } = await setUp()
+    await channel.observe!([downloading('a')])
+    ends.push('device')
+    await channel.observe!([])
+    expect(log).toHaveBeenCalledWith('Notify! refused to end a Live Activity: the device')
+  })
+
+  it('clears a device refusal once an update goes through, as a Test refused while five are shown leaves one', async () => {
+    const { channel, store, advance } = await setUp()
+    await channel.observe!([downloading('a')])
+    // The routes keep a test's refusal: Notify! takes no sixth tile on the device.
+    await store.updateLiveActivity((current) => current && { ...current, refused: 'device' })
+    advance(ACTIVITY_UPDATE_MS)
+    await channel.observe!([downloading('a', { progress: 0.5 })])
+    expect(store.current.liveActivity?.refused).toBeUndefined()
+  })
+
+  it('cuts a long title between characters, never inside one', async () => {
+    const { channel, client } = await setUp(saved, async () => `${'a'.repeat(119)}🎬 and more`)
+    await channel.observe!([downloading('a')])
+    expect(client.start.mock.calls[0][1].title).toBe(`${'a'.repeat(119)}🎬`)
+  })
+
   it('goes on ending the rest when Notify! doesn’t answer one end', async () => {
     const { channel, client, ends, log } = await setUp()
     await channel.observe!([downloading('a'), downloading('b')])

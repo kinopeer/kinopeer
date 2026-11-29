@@ -682,7 +682,7 @@ async function testLiveActivity(config: SettingsConfig, request: IncomingMessage
   try {
     started = await startActivity(device, { title: 'Kinopeer', body: notifyText(language, 'activityTest'), symbol: 'checkmark.circle.fill', tint: ACTIVITY_TINT }, options)
   } catch (error) {
-    if (error instanceof NotifyAppUnavailable && error.retryAfterMs !== undefined) {
+    if (error instanceof NotifyAppUnavailable && error.heldByApple && error.retryAfterMs !== undefined) {
       return fail(response, 429, 'rate-limited', { retryAfterMs: error.retryAfterMs })
     }
     return fail(response, 502, 'unreachable')
@@ -692,8 +692,9 @@ async function testLiveActivity(config: SettingsConfig, request: IncomingMessage
     // The device shows them again: the downloads' activities needn't wait out a refusal's retry.
     config.liveActivities?.liftWait()
     // Shown: an end Notify! doesn't take leaves it until Apple ends it, which a Test pressed again doesn't help.
-    await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, options).catch(() =>
-      console.warn('[kinopeer] Notify! didn’t end the test Live Activity'),
+    await endActivity(device, started.activityId, {}, TEST_ACTIVITY_KEEP_S, options).then(
+      (ended) => ended === 'ended' || console.warn(`[kinopeer] Notify! refused to end the test Live Activity: the ${ended}`),
+      () => console.warn('[kinopeer] Notify! didn’t end the test Live Activity'),
     )
   }
   const saving = config.store.updateLiveActivity((current) =>

@@ -248,26 +248,36 @@ describe('vite.config.ts', () => {
 })
 
 describe('serverRoutesPlugin', () => {
-  type Hook = (...args: unknown[]) => unknown
-  const call = (hook: unknown, ...args: unknown[]) => ((typeof hook === 'function' ? hook : (hook as { handler: Hook }).handler) as Hook)(...args)
-  const server = { middlewares: { use: () => {} }, httpServer: null }
+  type Plugin = ReturnType<typeof serverRoutesPlugin>
+  const standalone = { configFile: false, logLevel: 'silent' } as const
+  const servers: Record<'dev' | 'preview', (plugin: Plugin) => Promise<{ close: () => Promise<void> }>> = {
+    dev: async (plugin) => {
+      const server = await createServer({ ...standalone, plugins: [plugin], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
+      await server.listen()
+      return server
+    },
+    preview: async (plugin) => {
+      const outDir = join(dir, 'dist')
+      await mkdir(outDir)
+      await writeFile(join(outDir, 'index.html'), '<!doctype html>')
+      return preview({ ...standalone, plugins: [plugin], build: { outDir }, preview: listening() })
+    },
+  }
 
-  it.each([
-    ['dev', 'configureServer', 'closeServer'],
-    ['preview', 'configurePreviewServer', 'closePreviewServer'],
-  ] as const)('holds the %s server’s close until the jobs’ stop is through, which Vite waits for before it exits on SIGTERM', async (_, configure, close) => {
-    let through = () => {}
-    const stop = vi.fn(() => new Promise<void>((resolve) => (through = resolve)))
-    const plugin = serverRoutesPlugin({ routes: [], startJobs: () => stop })
-    call(plugin[configure], server)
-    let closed = false
-    const closing = Promise.resolve(call(plugin[close], { reason: 'close' })).then(() => (closed = true))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(stop).toHaveBeenCalledTimes(1)
-    expect(closed).toBe(false)
-    through()
-    await closing
-    expect(closed).toBe(true)
+  it.each(['dev', 'preview'] as const)('ends the jobs before the %s server’s close resolves, which Vite’s SIGTERM handler and `q` wait for before they exit', async (name) => {
+    const order: string[] = []
+    let stopped: Promise<void> = Promise.resolve()
+    const stop = () =>
+      (stopped = (async () => {
+        // Many turns of the microtask queue, no timer: a close that didn't wait for the stop is through by then.
+        for (let turn = 0; turn < 100; turn++) await null
+        order.push('stopped')
+      })())
+    const server = await servers[name](serverRoutesPlugin({ routes: [], startJobs: () => stop }))
+    await server.close()
+    order.push('closed')
+    await stopped
+    expect(order).toEqual(['stopped', 'closed'])
   })
 })
 

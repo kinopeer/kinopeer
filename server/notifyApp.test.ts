@@ -85,6 +85,17 @@ describe('startActivity', () => {
   })
 
   it.each([
+    ['a 429', 429, { error: 'Too Many Requests', retryAfterSeconds: 1043 }, {}, true],
+    ['a 502 Apple asked to wait for', 502, { error: 'Bad Gateway', deliveryState: 'not-delivered', retryAfterSeconds: 900 }, {}, true],
+    ['a 503 with Retry-After, Notify!’s own', 503, { error: 'Service Unavailable' }, { 'Retry-After': '30' }, false],
+    ['a 500', 500, { error: 'Internal Server Error' }, {}, false],
+  ])('says whether Apple holds the start back on the device, for %s', async (_name, status, body, headers, held) => {
+    const notify = await answering(status, body, headers)
+    const error = await startActivity(device, content, { base: notify.base }).catch((thrown: unknown) => thrown)
+    expect((error as NotifyAppUnavailable).heldByApple).toBe(held)
+  })
+
+  it.each([
     ['a 429, from its body', 429, { error: 'Too Many Requests', retryAfterSeconds: 1043, unansweredStarts: 2 }, {}, 1_043_000],
     ['a 429, from Retry-After', 429, { error: 'Too Many Requests' }, { 'Retry-After': '60' }, 60_000],
     ['a 502 Apple asked to wait for', 502, { error: 'Bad Gateway', deliveryState: 'not-delivered', retryAfterSeconds: 900 }, {}, 900_000],

@@ -164,7 +164,8 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
   /** Ends an activity, taking it off the Lock Screen; one Notify! doesn't answer stays until Apple ends it. */
   const end = async (activity: Activity, content: ActivityContent = {}, keepForS = 0) => {
     try {
-      await client.end(activity.device, activity.id, content, keepForS, options)
+      const result = await client.end(activity.device, activity.id, content, keepForS, options)
+      if (result !== 'ended') log(`Notify! refused to end a Live Activity: the ${result}`)
     } catch (error) {
       if (!(error instanceof NotifyAppUnavailable)) throw error
       log('Notify! didn’t answer when ending a Live Activity')
@@ -176,7 +177,10 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     const device = { id: stored.device, token: stored.token }
     let title = titles.get(torrent.hash)
     if (title === undefined) {
-      title = ((await config.title(torrent, stored.language).catch(() => undefined)) ?? torrent.name).slice(0, 120)
+      // By characters, so an emoji at the cut isn't split into half a pair Notify! may refuse.
+      title = Array.from((await config.title(torrent, stored.language).catch(() => undefined)) ?? torrent.name)
+        .slice(0, 120)
+        .join('')
       titles.set(torrent.hash, title)
     }
     const content = activityContent(torrent, stored.language)
@@ -225,6 +229,8 @@ export function liveActivityChannel(config: LiveActivityChannelConfig): LiveActi
     if (result === 'updated') {
       activity.shown = shown
       activity.shownAt = at
+      // The device shows them: a refusal kept for it (a Test Notify! refused while five were shown) goes.
+      await refuse(activity.device, undefined)
       return true
     }
     activities.delete(torrent.hash)

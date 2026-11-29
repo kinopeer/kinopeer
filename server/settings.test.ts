@@ -1562,6 +1562,22 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(store.current.liveActivity?.refused).toBeUndefined()
   })
 
+  it('says Notify! didn’t answer the test when Notify! itself asks to wait, not that Apple holds starts back', async () => {
+    const { send, notify } = await setUp(saved)
+    notify.state.answers.push({ status: 503, body: { error: 'Service Unavailable' }, headers: { 'Retry-After': '30' } })
+    const response = await send('POST', '/test', { language: 'en' })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: 'unreachable' })
+  })
+
+  it('says in the log when Notify! refuses to end the test’s activity', async () => {
+    const { send, notify } = await setUp(saved)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    notify.state.answers.push({ status: 200, body: { success: true, activityId: 'LA7Q2ZKM', expiresAt: '2026-08-21T06:40:00.000Z' } }, { status: 409, body: { error: 'Conflict' } })
+    expect((await send('POST', '/test', { language: 'en' })).status).toBe(200)
+    expect(warn).toHaveBeenCalledWith('[kinopeer] Notify! refused to end the test Live Activity: the device')
+  })
+
   it('says Notify! didn’t answer the test', async () => {
     const { send, notify } = await setUp(saved)
     notify.state.down = true
