@@ -2,9 +2,11 @@
 // modules the server imports for more than their types, each by name (ARCHITECTURE → The
 // production server). A module the server imports at runtime that the Dockerfile doesn't copy
 // stops the image at start, which only CI's docker job would otherwise show. The imports are read
-// from each module's syntax tree, so an import in a comment or a type-only one isn't counted.
+// from each module's syntax tree, so an import in a comment or a type-only one isn't counted: static
+// imports and re-exports, JSON ones among them, and `import()` of a literal path. An `import()` of a
+// computed path, which no syntax tree can resolve, is left unread.
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, normalize, relative } from 'node:path'
+import { basename, dirname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseSync } from 'vite'
 import { describe, expect, it } from 'vitest'
@@ -13,7 +15,23 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 type Node = { type: string; [key: string]: unknown }
 
-/** The relative modules a source imports or re-exports at runtime: not `import type`, nor one of only type specifiers. */
+/** Every `import()` of a literal path in a syntax tree, at any depth. */
+function dynamicImports(node: unknown, found: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const child of node) dynamicImports(child, found)
+  } else if (node && typeof node === 'object') {
+    const { type, source } = node as Node
+    const path = (source as { type?: string; value?: unknown } | undefined)
+    if (type === 'ImportExpression' && path?.type === 'Literal' && typeof path.value === 'string') found.push(path.value)
+    for (const child of Object.values(node)) dynamicImports(child, found)
+  }
+  return found
+}
+
+/**
+ * The relative modules a source imports or re-exports at runtime, JSON ones included: not `import type`,
+ * nor one of only type specifiers. An `import()` counts when its path is a literal.
+ */
 function runtimeImports(source: string): string[] {
   const { program, errors } = parseSync('module.ts', source)
   expect(errors).toEqual([])
@@ -21,19 +39,20 @@ function runtimeImports(source: string): string[] {
   for (const node of (program as unknown as { body: Node[] }).body) {
     if (!['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type)) continue
     const from = (node.source as { value?: string } | null)?.value
-    if (!from?.startsWith('.')) continue
+    if (!from) continue
     if (node.importKind === 'type' || node.exportKind === 'type') continue
     const specifiers = (node.specifiers as Node[] | undefined) ?? []
     const typeOnly = specifiers.length > 0 && specifiers.every((specifier) => specifier.importKind === 'type' || specifier.exportKind === 'type')
     if (!typeOnly) imports.push(from)
   }
-  return imports
+  imports.push(...dynamicImports(program))
+  return imports.filter((from) => from.startsWith('.'))
 }
 
 /** Every module, relative to the repository, that the server's runtime code reaches from `server/`. */
 function serverModules(): Set<string> {
   const start = readdirSync(join(ROOT, 'server'), { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.startsWith('test') && !file.startsWith('integration'))
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.startsWith('test/') && !file.startsWith('integration/'))
     .map((file) => join('server', file))
   const seen = new Set<string>()
   const queue = [...start]
@@ -41,18 +60,29 @@ function serverModules(): Set<string> {
     const file = queue.pop() as string
     if (seen.has(file)) continue
     seen.add(file)
-    for (const from of runtimeImports(readFileSync(join(ROOT, file), 'utf8'))) {
-      if (from.endsWith('.json')) continue
-      queue.push(normalize(join(dirname(file), from)))
-    }
+    // A JSON module is copied like any other but imports nothing.
+    if (file.endsWith('.json')) continue
+    for (const from of runtimeImports(readFileSync(join(ROOT, file), 'utf8'))) queue.push(normalize(join(dirname(file), from)))
   }
   return seen
 }
 
-/** The paths the Dockerfile's runtime stage copies from the build stage, relative to /app. */
-function copied(): string[] {
-  const runtime = readFileSync(join(ROOT, 'Dockerfile'), 'utf8').split(/^FROM /m).at(-1) ?? ''
-  return [...runtime.matchAll(/^COPY --from=build (?:--chown=\S+ )?\/app\/(\S+) /gm)].map((match) => match[1] as string)
+/**
+ * Each path the Dockerfile's runtime stage copies from the build stage, relative to /app, with where
+ * it lands relative to the runtime stage's /app: a destination ending in `/` takes the source's name.
+ */
+function copied(dockerfile: string): { from: string; to: string }[] {
+  const runtime = dockerfile.split(/^FROM /m).at(-1) ?? ''
+  expect(runtime).toMatch(/^WORKDIR \/app$/m)
+  return [...runtime.matchAll(/^COPY --from=build (?:--chown=\S+ )?\/app\/(\S+) (\S+)$/gm)].map(([, from, to]) => ({
+    from: from as string,
+    to: normalize((to as string).endsWith('/') ? join(to as string, basename(from as string)) : (to as string)),
+  }))
+}
+
+/** Whether the runtime stage has a file at the same path under /app as in the repository. */
+function inImage(file: string, copies: { from: string; to: string }[]): boolean {
+  return copies.some(({ from, to }) => from === to && (file === from || file.startsWith(`${from}/`)))
 }
 
 describe('runtimeImports', () => {
@@ -62,6 +92,11 @@ describe('runtimeImports', () => {
     ["import { type A, b } from './a.ts'", ['./a.ts']],
     ["export { a } from './a.ts'", ['./a.ts']],
     ["export * from './a.ts'", ['./a.ts']],
+    ["import pkg from '../package.json' with { type: 'json' }", ['../package.json']],
+    ["const a = await import('./a.ts')", ['./a.ts']],
+    ["function f() { return import('../src/a.ts') }", ['../src/a.ts']],
+    ["const a = await import(`./${name}.ts`)", []],
+    ["const a = await import('node:fs')", []],
     ["import type { A } from './a.ts'", []],
     ["import { type A } from './a.ts'", []],
     ["export type { A } from './a.ts'", []],
@@ -73,11 +108,24 @@ describe('runtimeImports', () => {
 })
 
 describe('The image', () => {
-  it('copies every module of src/ the server imports at runtime', () => {
-    const copies = copied()
-    expect(copies).toContain('server')
-    const outside = [...serverModules()].filter((file) => !file.startsWith(`server/`)).map((file) => relative(ROOT, join(ROOT, file)))
-    expect(outside.length).toBeGreaterThan(0)
-    for (const file of outside) expect(copies, file).toContain(file)
+  it('copies every module outside server/ the server imports at runtime, to the same path', () => {
+    const copies = copied(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'))
+    expect(inImage('server/main.ts', copies)).toBe(true)
+    const outside = [...serverModules()].filter((file) => !file.startsWith('server/'))
+    expect(outside).toContain('package.json')
+    expect(outside.some((file) => file.startsWith('src/'))).toBe(true)
+    for (const file of outside) expect(inImage(file, copies), file).toBe(true)
+  })
+
+  it.each([
+    ['COPY --from=build /app/src/a.ts ./src/a.ts', 'src/a.ts', true],
+    ['COPY --from=build /app/package.json ./', 'package.json', true],
+    ['COPY --from=build /app/server ./server', 'server/main.ts', true],
+    ['COPY --from=build /app/src/a.ts ./a.ts', 'src/a.ts', false],
+    ['COPY --from=build /app/src/a.ts ./src/', 'src/a.ts', true],
+    ['COPY --from=build /app/server ./srv', 'server/main.ts', false],
+    ['COPY --from=build /app/src/a ./src/a', 'src/ab.ts', false],
+  ])('%s has %s in place: %s', (line, file, expected) => {
+    expect(inImage(file, copied(`FROM build AS build\nFROM runtime\nWORKDIR /app\n${line}\n`))).toBe(expected)
   })
 })
