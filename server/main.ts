@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
+import { errorReporter, reportUncaught, serverVersion, type ErrorReporter } from './errorReports.ts'
 import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
 import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
 import { finishedTitle } from './finishedTitle.ts'
@@ -44,8 +45,8 @@ import { VERSION } from './version.ts'
  * listens and what it serves; KINOPEER_DATA_DIR (default ./data) is where settings saved from the
  * app, torrent-to-title matches and the devices' push subscriptions are kept.
  */
-export function createApp(root: string, kinopeer: KinopeerServer) {
-  return createServer(chain([contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })]))
+export function createApp(root: string, kinopeer: KinopeerServer, errors?: ErrorReporter) {
+  return createServer(chain([contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })], errors))
 }
 
 /** What the server keeps in its data directory. */
@@ -275,16 +276,17 @@ export function kinopeerServer(
   }
 }
 
-function chain(middlewares: Middleware[]) {
+/** The routes in order, each passing to the next; one that throws answers 500, and the error is reported. */
+export function chain(middlewares: Middleware[], errors?: ErrorReporter) {
   return (request: IncomingMessage, response: ServerResponse) => {
-
     const run = (index: number) => {
       const middleware = middlewares[index]
       if (!middleware) return notFound(response)
       try {
         middleware(request, response, () => run(index + 1))
-      } catch {
+      } catch (error) {
         if (!response.headersSent) internalError(response)
+        void errors?.report(error, { mechanism: 'route', handled: true, path: request.url })
       }
     }
     run(0)
@@ -319,7 +321,15 @@ async function main() {
   const stores = dataStores(resolve(env.KINOPEER_DATA_DIR || 'data'))
   await loadStores(stores)
   const kinopeer = kinopeerServer(env, stores)
-  const server = createApp(root, kinopeer)
+  // Only the production server reports errors: neither the dev server of a checkout nor the tests.
+  const errors = errorReporter({
+    // Nothing is sent until the error reports switch (#641) and the install ID (#642) are wired in.
+    consent: () => undefined,
+    installId: () => null,
+    version: serverVersion(VERSION, env.KINOPEER_COMMIT),
+  })
+  reportUncaught(errors, process)
+  const server = createApp(root, kinopeer, errors)
   const stopJobs = kinopeer.startJobs()
 
   server.listen(port, host, () => {

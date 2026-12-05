@@ -1,0 +1,178 @@
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
+import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, reportUncaught, serverVersion, type ErrorReporterDeps } from './errorReports.ts'
+
+const ENVELOPE_URL = 'https://o1.ingest.de.sentry.test/api/42/envelope/'
+const WHERE = { mechanism: 'route', handled: true, path: '/api/settings/telegram?token=x' } as const
+
+/** A reporter over a fake Sentry that answers `answer`, with the calls it got. */
+function setup(deps: Partial<ErrorReporterDeps> = {}, answer = () => new Response('{}', { status: 200 })) {
+  const sentry = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => answer())
+  let at = Date.UTC(2026, 11, 5, 12)
+  const reporter = errorReporter({
+    consent: () => ({ errors: true }),
+    installId: () => 'install-1',
+    version: '1.3.0',
+    dsn: TELEMETRY_PROJECTS.sentryDsn,
+    projects: TELEMETRY_PROJECTS,
+    fetch: sentry as typeof fetch,
+    now: () => at,
+    ...deps,
+  })
+  const events = () => sentry.mock.calls.map(([, init]) => JSON.parse(new TextDecoder().decode(init?.body as Uint8Array).split('\n')[2]) as Record<string, unknown>)
+  return { reporter, sentry, events, later: (ms: number) => (at += ms) }
+}
+
+describe('errorReporter', () => {
+  it("sends the error to Kinopeer's Sentry project through the relay's checks, as an event of the server", async () => {
+    const { reporter, sentry, events } = setup()
+    await reporter.report(new TypeError('fetch failed'), WHERE)
+    expect(sentry).toHaveBeenCalledOnce()
+    expect(String(sentry.mock.calls[0][0])).toBe(ENVELOPE_URL)
+    expect(events()[0]).toMatchObject({
+      platform: 'node',
+      release: '1.3.0',
+      environment: 'production',
+      transaction: '/api/settings/telegram',
+      tags: { build: 'server' },
+      user: { id: 'install-1' },
+      exception: { values: [{ type: 'TypeError', value: 'fetch failed', mechanism: { type: 'route', handled: true } }] },
+    })
+  })
+
+  it('sends nothing without a DSN, until Kinopeer’s Sentry project exists', async () => {
+    const { reporter, sentry } = setup({ dsn: '' })
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['while the switch isn’t known', undefined],
+    ['with error reports off', { errors: false }],
+  ])('sends nothing %s', async (_, consent) => {
+    const { reporter, sentry } = setup({ consent: () => consent })
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).not.toHaveBeenCalled()
+  })
+
+  it('reads the switch and the install ID for every error, so turning reports off stops the next one', async () => {
+    let consent = { errors: true }
+    let installId: string | null = 'install-1'
+    const { reporter, sentry, events } = setup({ consent: () => consent, installId: () => installId })
+    await reporter.report(new Error('x'), WHERE)
+    installId = null
+    await reporter.report(new Error('x'), WHERE)
+    consent = { errors: false }
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(2)
+    expect(events()[0].user).toEqual({ id: 'install-1' })
+    expect(events()[1]).not.toHaveProperty('user')
+  })
+
+  it(`sends at most ${MAX_REPORTS_PER_MINUTE} a minute, and again after it`, async () => {
+    const { reporter, sentry, later } = setup()
+    for (let i = 0; i < MAX_REPORTS_PER_MINUTE + 3; i++) await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(MAX_REPORTS_PER_MINUTE)
+    later(59_999)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(MAX_REPORTS_PER_MINUTE)
+    later(1)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(MAX_REPORTS_PER_MINUTE + 1)
+  })
+
+  it('waits as long as Sentry’s 429 asks before sending again', async () => {
+    const { reporter, sentry, later } = setup({}, () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }))
+    await reporter.report(new Error('x'), WHERE)
+    later(119_999)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledOnce()
+    later(1)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits a minute after a 429 that names no wait', async () => {
+    const { reporter, sentry, later } = setup({}, () => new Response(null, { status: 429 }))
+    await reporter.report(new Error('x'), WHERE)
+    later(59_999)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledOnce()
+    later(1)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(2)
+  })
+
+  it('resolves when Sentry can’t be reached, so a report never takes the server down', async () => {
+    const { reporter } = setup({ fetch: async () => Promise.reject(new TypeError('fetch failed')) })
+    await expect(reporter.report(new Error('x'), WHERE)).resolves.toBeUndefined()
+  })
+
+  it('resolves when the event can’t be made', async () => {
+    const { reporter, sentry } = setup({
+      installId: () => {
+        throw new Error('unreadable')
+      },
+    })
+    await expect(reporter.report(new Error('x'), WHERE)).resolves.toBeUndefined()
+    expect(sentry).not.toHaveBeenCalled()
+  })
+})
+
+describe('serverVersion', () => {
+  it('names the commit an edge image was built from after the version', () => {
+    expect(serverVersion('1.3.0', 'abc1234')).toBe('1.3.0+abc1234')
+    expect(serverVersion('1.3.0', ' abc1234 ')).toBe('1.3.0+abc1234')
+  })
+
+  it.each([undefined, '', '  '])('is the version alone for a release, whose commit is %j', (commit) => {
+    expect(serverVersion('1.3.0', commit)).toBe('1.3.0')
+  })
+})
+
+describe('reportUncaught', () => {
+  /** A process whose `uncaughtException` listener the test calls, with its exits. */
+  function fakeProcess() {
+    let listener: ((error: Error) => void) | undefined
+    const exit = vi.fn()
+    const on = vi.fn((event: string, handler: (error: Error) => void) => {
+      if (event === 'uncaughtException') listener = handler
+    })
+    return { process: { on, exit } as never, exit, raise: (error: Error) => listener?.(error) }
+  }
+
+  it('logs the error, reports it, then exits with 1, as Node would', async () => {
+    const { process, exit, raise } = fakeProcess()
+    const report = vi.fn(async () => {})
+    const log = vi.fn()
+    reportUncaught({ report }, process, log)
+    const error = new Error('x')
+    raise(error)
+    expect(log).toHaveBeenCalledWith(error)
+    expect(report).toHaveBeenCalledWith(error, { mechanism: 'uncaught', handled: false })
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+  })
+
+  it(`exits after ${FLUSH_MS} ms when the report hangs`, async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const { process, exit, raise } = fakeProcess()
+    reportUncaught({ report: () => new Promise(() => {}) }, process, () => {})
+    raise(new Error('x'))
+    await vi.advanceTimersByTimeAsync(FLUSH_MS - 1)
+    expect(exit).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(exit).toHaveBeenCalledWith(1)
+  })
+
+  it('logs but doesn’t report a second error raised while the first is reported', async () => {
+    const { process, raise } = fakeProcess()
+    const report = vi.fn(() => new Promise<void>(() => {}))
+    const log = vi.fn()
+    reportUncaught({ report }, process, log)
+    raise(new Error('first'))
+    raise(new Error('second'))
+    expect(report).toHaveBeenCalledOnce()
+    expect(log).toHaveBeenCalledTimes(2)
+  })
+})
