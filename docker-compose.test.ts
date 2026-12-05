@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
+import { installWarning } from './server/main.ts'
+import { installMethod } from './src/logic/installMethod.ts'
 
 const ROOT = dirname(fileURLToPath(import.meta.url))
 
@@ -219,6 +221,11 @@ describe('Kinopeer’s environment', () => {
 
     expect(environment.PROWLARR_CONFIG_XML).toBe('/prowlarr/config.xml')
     expect(service('kinopeer').volumes).toContain(`${configVolume}:/prowlarr:ro`)
+  })
+
+  it('says the install is Compose, a value the server knows', () => {
+    expect(installMethod(environment.KINOPEER_INSTALL)).toBe('compose')
+    expect(installWarning(environment)).toBeUndefined()
   })
 })
 

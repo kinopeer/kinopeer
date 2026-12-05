@@ -12,6 +12,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Changed
 
+- `docker-compose.yml` says Kinopeer was installed with Compose (`KINOPEER_INSTALL: compose`), and the Unraid template says Unraid (`unraid`, under Show more settings), for a coming version's usage statistics. The image on its own leaves the variable unset; the server warns at startup about a value it doesn't know. A Compose install takes the variable by downloading the file again (README → Install with Docker Compose → Updating). ([#649](https://github.com/kinopeer/kinopeer/issues/649))
 - Kinopeer's server names itself and its version to TMDB and to Kinopeer's TMDB proxy (`User-Agent: Kinopeer/1.4.0`, say), so Cloudflare's request counts for the proxy show which versions still call it; nothing about your install goes with it. ([#627](https://github.com/kinopeer/kinopeer/pull/627))
 
 ### Fixed

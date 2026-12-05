@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
-import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
+import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, installWarning, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
@@ -125,6 +125,15 @@ describe('loginWarning', () => {
     expect(loginWarning({ KINOPEER_AUTH: 'off' })).toBe('own login off (KINOPEER_AUTH=off): keep a login in front of Kinopeer')
     expect(loginWarning({ KINOPEER_AUTH: 'on' })).toBeUndefined()
     expect(loginWarning({})).toBeUndefined()
+  })
+})
+
+describe('installWarning', () => {
+  it('warns about an install method the server doesn’t know, which the heartbeat reports as other, and only then', () => {
+    expect(installWarning({ KINOPEER_INSTALL: 'umbrell' })).toBe('KINOPEER_INSTALL is none of compose, umbrel, truenas, unraid; leave it unset for the image on its own')
+    expect(installWarning({ KINOPEER_INSTALL: 'umbrel' })).toBeUndefined()
+    expect(installWarning({ KINOPEER_INSTALL: '' })).toBeUndefined()
+    expect(installWarning({})).toBeUndefined()
   })
 })
 
