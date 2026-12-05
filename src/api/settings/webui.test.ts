@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { sharedRequests } from '../../logic/sharedRequests'
 import { SERVER_SETTINGS_KEY, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
 import { telemetryConsent } from './telemetry'
+import { telemetryStatus } from './telemetryState'
 import { UnauthorizedError } from '../qbittorrent/errors'
 import { KEY_CHECK_TIMEOUT_MS } from '../tmdb/direct'
 import { SettingsError } from './errors'
@@ -244,7 +245,8 @@ describe('the settings in qBittorrent', () => {
     const answer = await saveTelemetry({ usage: false })
     expect(stored()).toEqual([{ 'kinopeer.telemetry.usage': false }])
     expect(answer.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' } })
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    // Once qBittorrent, asked again, says it.
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false }))
     // Another device's switch stays.
     kept['kinopeer.telemetry.errors'] = false
     await saveTelemetry({ usage: true })
@@ -266,9 +268,34 @@ describe('the settings in qBittorrent', () => {
       String(url).endsWith('/clientdata/store') ? Promise.resolve(new Response('Total web client data must not be larger than 1048576 bytes', { status: 409 })) : store(url, init),
     )
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'store-full' })
-    // Off for the senders until qBittorrent, asked again, says nothing was stored.
-    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    // Put back, with the senders off until qBittorrent, asked again, says nothing was stored.
+    expect(telemetryStatus()?.errors.on).toBe(true)
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
     await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+  })
+
+  it('keeps an earlier switch off while a later save is stored first, qBittorrent answering without the earlier one, until it says both (#641)', async () => {
+    await getServerSettings()
+    const store = fetchMock.getMockImplementation()!
+    let release = () => {}
+    let held = false
+    fetchMock.mockImplementation((url, init) => {
+      if (!String(url).endsWith('/clientdata/store') || held) return store(url, init)
+      held = true
+      return new Promise<Response>((resolve) => (release = () => resolve(store(url, init))))
+    })
+    const errorsOff = saveTelemetry({ errors: false })
+    await vi.waitFor(() => expect(held).toBe(true))
+    await saveTelemetry({ usage: true })
+    // qBittorrent hasn't stored the earlier one yet, so the later save's answer, and qBittorrent asked
+    // after it, say errors on.
+    await vi.waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toMatch(/clientdata\/load/))
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(telemetryStatus()?.errors.on).toBe(false)
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
+    release()
+    await errorsOff
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
   })
 
   it("keeps a category picked automatically as a value, so a device that had picked one doesn't send it back", async () => {

@@ -2,10 +2,10 @@ import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import * as settingsApi from '../api/settings'
-import { SERVER_SETTINGS_KEY, SettingsError, type ServerSettings, type TelemetryStatus } from '../api/settings'
+import { SettingsError, type TelemetryStatus } from '../api/settings'
 import { telemetryConsent } from '../api/settings/telemetry'
+import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { PRIVACY_URL } from '../lib/links'
-import { sharedRequests } from '../logic/sharedRequests'
 import { findToastOnPage, renderWithRouter } from '../test/render'
 import { TelemetrySettings } from './TelemetrySettings'
 
@@ -24,17 +24,8 @@ beforeEach(() => {
 
 const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null } }
 
-/** The page's settings, as an answer of the server keeps them, with only what this reads. */
-const said = (telemetry: TelemetryStatus) =>
-  act(() =>
-    sharedRequests.set(SERVER_SETTINGS_KEY, {
-      tmdb: { configured: true, source: 'shared', fallback: 'shared' },
-      prowlarr: { configured: false, source: null, serverKey: false, address: { source: null } },
-      qbittorrent: { configured: true, source: null, address: { source: 'env' } },
-      downloads: null,
-      telemetry,
-    } satisfies ServerSettings),
-  )
+/** The switches as an answer of the settings says them, taken as `getServerSettings` takes one. */
+const said = (telemetry: TelemetryStatus) => act(() => takeTelemetry(telemetry, telemetryEpoch()))
 
 const errorReports = () => screen.getByRole('switch', { name: 'Error reports' })
 const usageStatistics = () => screen.getByRole('switch', { name: 'Usage statistics' })
@@ -51,14 +42,14 @@ describe('TelemetrySettings', () => {
     expect(usageStatistics()).toBeChecked()
   })
 
-  it('turns a switch off at once, telling the senders before the server answers, and sends only it', async () => {
+  it('turns a switch off at once, stopping the senders before the server answers, and sends only it', async () => {
     let respond: (response: Response) => void = () => {}
     fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
     renderWithRouter(<TelemetrySettings />)
     said(ON)
     await userEvent.click(usageStatistics())
     expect(usageStatistics()).not.toBeChecked()
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
     expect(settingsApi.saveTelemetry).toHaveBeenCalledWith({ usage: false })
     respond(Response.json({ error: 'failed' }, { status: 502 }))
     expect(await findToastOnPage('Kinopeer didn’t save the setting. Try again.')).toBeInTheDocument()

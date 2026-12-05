@@ -27,50 +27,69 @@ const settings = (telemetry?: TelemetryStatus) =>
 
 const answer = (body: unknown, status = 200) => Response.json(body, { status })
 
+/** The page asks the settings, which say these switches. */
+async function knowing(telemetry?: TelemetryStatus) {
+  fetchMock.mockResolvedValueOnce(answer(settings(telemetry)))
+  await getServerSettings()
+}
+
+/** Holds every request until the test answers it, by its place in `responses`. */
+function holdingRequests() {
+  const responses: ((response: Response) => void)[] = []
+  fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+  return responses
+}
+
+const OFF = { errors: false, usage: false }
+
+/** Lets an answer handed over be read and taken (or not) before the test looks. */
+const flushed = () => new Promise((resolve) => setTimeout(resolve))
+
 describe('the telemetry consent the senders read (#641)', () => {
   it('knows nothing until an answer of the settings says the switches, so nothing is sent before', async () => {
     expect(telemetryConsent()).toBeUndefined()
-    fetchMock.mockResolvedValueOnce(answer(settings(status(true, false))))
-    await getServerSettings()
+    await knowing(status(true, false))
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
   })
 
-  it('learns nothing from a server too old to say them, nor forgets what an answer said', async () => {
-    fetchMock.mockResolvedValueOnce(answer(settings()))
-    await getServerSettings()
+  it('forgets the switches when an answer doesn’t say them, as while the server can’t read settings.json, telling a follower', async () => {
+    await knowing(status(true, true))
+    const seen: unknown[] = []
+    followTelemetryConsent((consent) => seen.push(consent))
+    await knowing(undefined)
     expect(telemetryConsent()).toBeUndefined()
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings())
-    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    expect(telemetryStatus()).toBeUndefined()
+    await knowing(undefined)
+    expect(seen).toEqual([undefined])
   })
 
-  it('learns from an answer kept as the page’s elsewhere, such as Settings keeping a refusal', () => {
+  it('learns nothing from an answer kept as the page’s, a save’s or a copy Settings keeps, which may be from before a telemetry save', () => {
     sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
-    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    expect(telemetryConsent()).toBeUndefined()
   })
 
-  it('tells a follower each change, and only a change, until it stops following', () => {
+  it('tells a follower each change, and only a change, until it stops following', async () => {
     const seen: unknown[] = []
     const stop = followTelemetryConsent((consent) => seen.push(consent))
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, true)))
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, true)))
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, false)))
+    await knowing(status(true, true))
+    await knowing(status(true, true))
+    await knowing(status(true, false))
     stop()
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, false)))
+    await knowing(status(false, false))
     expect(seen).toEqual([
       { errors: true, usage: true },
       { errors: true, usage: false },
     ])
   })
 
-  it('tells Settings each answer of the switches until it stops following', () => {
+  it('tells Settings each answer of the switches until it stops following', async () => {
     const calls = vi.fn()
     const stop = followTelemetryStatus(calls)
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, false)))
+    await knowing(status(true, false))
     expect(calls).toHaveBeenCalledOnce()
     expect(telemetryStatus()).toMatchObject({ errors: { on: true }, usage: { on: false } })
     stop()
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, false)))
+    await knowing(status(false, false))
     expect(calls).toHaveBeenCalledOnce()
   })
 
@@ -96,22 +115,27 @@ describe('the telemetry consent the senders read (#641)', () => {
 })
 
 describe('saveTelemetry', () => {
-  beforeEach(() => sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, true))))
+  beforeEach(() => knowing(status(true, true)))
 
-  it('stops the senders the moment a switch goes off, before the server answers, and sends only that switch', async () => {
-    let respond: (response: Response) => void = () => {}
-    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
+  it('stops the senders the moment a save starts, shows the switch at once, sends only it, and sends again once the settings asked after it answer', async () => {
+    const responses = holdingRequests()
     const seen: unknown[] = []
     followTelemetryConsent((consent) => seen.push(consent))
     const saving = saveTelemetry({ errors: false })
-    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    expect(telemetryConsent()).toEqual(OFF)
     expect(telemetryStatus()?.errors).toEqual({ on: false, source: null })
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/settings/telemetry')
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PATCH', body: '{"errors":false}' })
-    respond(answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })))
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: '{"errors":false}' })
+    responses[0](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })))
     await saving
+    // Its own answer may be from before another save: the settings are asked afresh.
+    expect(telemetryConsent()).toEqual(OFF)
+    expect(telemetryStatus()?.errors.on).toBe(false)
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
+    responses[1](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
     expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'saved' })
-    expect(seen).toEqual([{ errors: false, usage: true }])
+    expect(seen).toEqual([OFF, { errors: false, usage: true }])
   })
 
   it('holds only the switches a change gives a value', async () => {
@@ -120,51 +144,58 @@ describe('saveTelemetry', () => {
     expect(telemetryStatus()?.usage).toEqual({ on: true, source: 'saved' })
   })
 
-  it('starts sending again only once the server has saved a switch turned on', async () => {
-    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
-    let respond: (response: Response) => void = () => {}
-    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
+  it('starts sending a switch turned on only once the settings asked after its save say it', async () => {
+    await knowing(status(false, true))
+    const responses = holdingRequests()
     const saving = saveTelemetry({ errors: true })
-    // Settings shows it on at once; the senders wait for the save.
+    // Settings shows it on at once; the senders wait.
     expect(telemetryStatus()?.errors.on).toBe(true)
-    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
-    respond(answer(settings(status(true, true))))
+    expect(telemetryConsent()).toEqual(OFF)
+    responses[0](answer(settings(status(true, true))))
     await saving
+    expect(telemetryConsent()).toEqual(OFF)
+    responses[1](answer(settings(status(true, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+  })
+
+  it('puts back a switch it failed to change, keeps the senders off until the settings asked after it answer, as it may have reached the server', async () => {
+    const responses = holdingRequests()
+    const saving = saveTelemetry({ usage: false })
+    const errorsOff = saveTelemetry({ errors: false })
+    responses[0](answer({ error: 'storage' }, 500))
+    await expect(saving).rejects.toThrow()
+    expect(telemetryStatus()?.usage.on).toBe(true)
+    // Another save's switch, still on its way, stays as it sent it.
+    expect(telemetryStatus()?.errors.on).toBe(false)
+    expect(telemetryConsent()).toEqual(OFF)
+    expect(fetchMock.mock.calls[3][0]).toBe('/api/settings')
+    responses[1](answer(settings(status(false, true))))
+    await errorsOff
+    responses[3](answer(settings(status(false, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+  })
+
+  it('shows what the settings asked after a save say, which another device may have changed since', async () => {
+    const responses = holdingRequests()
+    const saving = saveTelemetry({ usage: false })
+    responses[0](answer(settings(status(true, false))))
+    await saving
+    responses[1](answer(settings(status(true, true))))
+    await vi.waitFor(() => expect(telemetryStatus()?.usage.on).toBe(true))
     expect(telemetryConsent()).toEqual({ errors: true, usage: true })
   })
 
-  it('keeps a switch it failed to turn off off for the senders, and asks the settings afresh, as the save may have reached the server', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    let respond: (response: Response) => void = () => {}
-    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
-    const seen: unknown[] = []
-    followTelemetryConsent((consent) => seen.push(consent))
-    await expect(saveTelemetry({ usage: false })).rejects.toThrow()
-    // Settings shows what the settings said; the senders stay stopped until they're known.
-    expect(telemetryStatus()?.usage.on).toBe(true)
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings')
-    respond(answer(settings(status(true, true))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
-    expect(seen).toEqual([
-      { errors: true, usage: false },
-      { errors: true, usage: true },
-    ])
-  })
-
-  it('takes no switches from a copy of the page’s answer from before a save that failed, which Settings keeps later', async () => {
-    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true))))
-    await sharedRequests.get(SERVER_SETTINGS_KEY, getServerSettings, { freshFor: 0, renew: true })
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    fetchMock.mockResolvedValueOnce(answer(settings(status(true, false))))
-    await expect(saveTelemetry({ usage: false })).rejects.toThrow()
-    // The save reached the server with its answer lost; the fresh answer says so.
-    await vi.waitFor(() => expect(telemetryStatus()?.usage.on).toBe(false))
-    // Later Settings keeps a copy of the page's answer, still from before the save, with one part
-    // changed (a Live Activity refused, Kinopeer's login turned off).
-    const kept = sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
-    expect(kept?.telemetry?.usage.on).toBe(true)
-    sharedRequests.set(SERVER_SETTINGS_KEY, { ...kept, downloads: null })
+  it('keeps the senders off while the settings asked after a save don’t answer, until an answer asked later does', async () => {
+    const responses = holdingRequests()
+    const saving = saveTelemetry({ usage: false })
+    responses[0](answer(settings(status(true, false))))
+    await saving
+    responses[1](answer({ error: 'unreachable' }, 502))
+    await flushed()
+    expect(telemetryConsent()).toEqual(OFF)
+    const later = getServerSettings()
+    responses[2](answer(settings(status(true, false))))
+    await later
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
   })
 
@@ -175,72 +206,64 @@ describe('saveTelemetry', () => {
     await vi.waitFor(() => expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'env' }))
   })
 
-  it('takes no answer of the settings asked for before a save settled, which may be from before it', async () => {
-    const responses: ((response: Response) => void)[] = []
-    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
-    const asked = getServerSettings()
+  it('takes no answer of the settings asked while a save was on its way, which may be from before it', async () => {
+    const responses = holdingRequests()
     const saving = saveTelemetry({ errors: false })
-    responses[1](answer(settings(status(false, true))))
+    const asked = getServerSettings()
+    responses[0](answer(settings(status(false, true))))
     await saving
-    // The settings asked for before, read by the server before the save.
-    responses[0](answer(settings(status(true, true))))
+    responses[1](answer(settings(status(true, true))))
     await asked
-    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
     expect(telemetryStatus()?.errors.on).toBe(false)
+    expect(telemetryConsent()).toEqual(OFF)
+    responses[2](answer(settings(status(false, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+  })
+
+  it('keeps an earlier save’s switch off while a later save answered first, its answers without the earlier one, until the settings asked after both say it', async () => {
+    const responses = holdingRequests()
+    const errorsOff = saveTelemetry({ errors: false })
+    const usageOn = saveTelemetry({ usage: true })
+    // The later save is answered first, written before the earlier one was, and so is the settings'
+    // answer asked after it.
+    responses[1](answer(settings(status(true, true))))
+    await usageOn
+    responses[2](answer(settings(status(true, true))))
+    await flushed()
+    expect(telemetryStatus()?.errors.on).toBe(false)
+    expect(telemetryConsent()).toEqual(OFF)
+    responses[0](answer(settings(status(false, true))))
+    await errorsOff
+    expect(telemetryConsent()).toEqual(OFF)
+    responses[3](answer(settings(status(false, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
   })
 
   it('keeps a later change of the same switch while it’s on its way, though an earlier save settles first', async () => {
-    const responses: ((response: Response) => void)[] = []
-    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+    const responses = holdingRequests()
     const off = saveTelemetry({ usage: false })
     const on = saveTelemetry({ usage: true })
-    // The first one's answer, from before the second reached the server.
     responses[0](answer(settings(status(true, false))))
     await off
     expect(telemetryStatus()?.usage.on).toBe(true)
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
     responses[1](answer(settings(status(true, true))))
     await on
-    // Its answer came after the first save settled, so the settings are asked afresh.
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    responses[2](answer(settings(status(true, true))))
+    responses[3](answer(settings(status(true, true))))
     await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
   })
 
-  it('takes no answer of a save sent before a telemetry save settled, which may be from before it, and asks afresh after its own', async () => {
-    const responses: ((response: Response) => void)[] = []
-    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
-    const errorsOff = saveTelemetry({ errors: false })
-    const usageOff = saveTelemetry({ usage: false })
-    // The later save answers first, after both were written.
-    responses[1](answer(settings(status(false, false))))
-    await usageOff
-    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
-    // The earlier one's answer, from before the later one was written.
-    responses[0](answer(settings(status(false, true))))
-    await errorsOff
-    expect(telemetryStatus()?.usage.on).toBe(false)
-    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
-  })
-
-  it('takes no switches from another save’s answer sent before a telemetry save settled', async () => {
-    const responses: ((response: Response) => void)[] = []
-    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+  it('takes no switches from another save’s answer, which may be from before a telemetry save', async () => {
+    const responses = holdingRequests()
     const downloads = saveDownloadDefaults({ sequential: true })
     const usageOff = saveTelemetry({ usage: false })
     responses[1](answer(settings(status(true, false))))
     await usageOff
-    // Snapshotted before the telemetry save was written.
+    responses[2](answer(settings(status(true, false))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false }))
+    // Written before the telemetry save was.
     responses[0](answer(settings(status(true, true))))
     await downloads
     expect(telemetryStatus()?.usage.on).toBe(false)
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
-    // Settings keeps a copy of the page's answer with one part changed (a refused Telegram chat).
-    const stale = sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
-    expect(stale?.telemetry?.usage.on).toBe(true)
-    sharedRequests.set(SERVER_SETTINGS_KEY, { ...stale, downloads: null })
-    expect(telemetryStatus()?.usage.on).toBe(false)
   })
 })
