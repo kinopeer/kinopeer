@@ -7,7 +7,8 @@ import { relay, RELAY_PROJECTS, type RelayProjects } from './telemetryRelay.ts'
  * The server's error reports to Sentry (#643): an uncaught exception, which ends the server, and an
  * error a route threw, which the server answers with a 500. Our own small reporter rather than
  * Sentry's Node SDK, so the image stays without `node_modules` (SPEC's decision log, 2026-12-05): each
- * error becomes the event `errorEvent` makes in pure logic, which the browser builds make too, and
+ * error becomes the event `errorEvent` makes in pure logic, by the rules the browser builds' scrubber
+ * keeps too, and
  * goes through the relay's own checks (`relay` in ./telemetryRelay.ts), so it reaches only
  * Kinopeer's Sentry project, by the same path the browser's envelopes take.
  */

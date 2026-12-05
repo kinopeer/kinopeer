@@ -173,6 +173,16 @@ What the relay passes is a contract with every released WebUI build, as the TMDB
 
 To try the worker locally, run `npx wrangler dev` in `telemetry-relay/` with the Wrangler in `tmdb-proxy/node_modules` (`../tmdb-proxy/node_modules/.bin/wrangler dev`, after `npm ci` there). With the projects still empty, everything it's sent gets a 403 or a 404.
 
+## Sentry
+
+Error reports (`.claude/rules/architecture/errors.md`) go to Kinopeer's Sentry project; until its DSN is in `SENTRY_DSN` (`src/logic/telemetryConfig.ts`, public by design), neither the builds nor the server start reporting, and the relay passes no envelope. The project is the owner's to set up, once:
+
+1. An organization in Sentry's EU region (Frankfurt), which can't be moved later, and a project for the browser (JavaScript, React), whose DSN goes into `SENTRY_DSN` in a PR. The server's events go to the same project as `platform: node`, `build: server`.
+2. In the project's Security & Privacy settings, storing IP addresses turned off, and an Advanced Data Scrubbing rule that removes anything from `$user.geo.**`. Every event already tells Sentry not to infer an IP address (`infer_ip: never`), so neither should find anything: they're the second line, should an event come without that setting. Sentry's docs say the location is derived from the IP address even with storing it turned off, so the rule is needed beside the setting.
+3. Events come in two environments, `production` for releases and `edge` for edge builds, whose version carries the commit (`1.3.0+abc1234`): the server's from `KINOPEER_COMMIT`, which an edge image keeps in its environment (`Dockerfile`).
+
+Only the builds and the production server report: neither the dev server nor the tests start the SDK or the server's reporter, so working on a checkout sends nothing. The builds' source maps aren't uploaded yet (SPEC's decision log, 2026-12-05), so their stacks show minified names.
+
 ## Design
 
 The canvas with every screen and the design system live in Claude Design (links in CLAUDE.md). Colors, type and spacing come from the design system's tokens. The canvas is a reference as of 0.4.0 and is no longer kept in sync; the app is the reference for screens.
