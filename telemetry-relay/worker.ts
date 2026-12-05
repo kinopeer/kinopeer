@@ -20,7 +20,7 @@
  * that needs one (docs/SPEC.md's decision log, 2026-12-05).
  */
 import { isPrivateOrigin } from '../src/logic/privateOrigin.ts'
-import { fail, isRelayPath, relay, type RelayDeps } from '../server/telemetryRelay.ts'
+import { fail, isRelayTarget, relay, type RelayDeps } from '../server/telemetryRelay.ts'
 import { limitKey, type RateLimiter } from '../tmdb-proxy/worker.ts'
 
 /** The worker's bindings (wrangler.jsonc). */
@@ -55,8 +55,8 @@ export async function handle(request: Request, env: Env, deps: Omit<RelayDeps, '
   const origin = request.headers.get('Origin')
   if (request.method === 'OPTIONS') {
     // Answered without the limit or the vendors: a preflight only asks what the POST may send, and
-    // is admitted only on a path the relay answers.
-    if (!isRelayPath(new URL(request.url).pathname)) return withCors(fail(404, 'Not found'), origin, false)
+    // is admitted only on a path the relay forwards.
+    if (!isRelayTarget(new URL(request.url).pathname)) return withCors(fail(404, 'Not found'), origin, false)
     return withCors(new Response(null, { status: 204, headers: { Allow: 'POST, OPTIONS', 'Cache-Control': 'no-store' } }), origin, true)
   }
   // A worker deployed without its environment has no limiter; it mustn't read as "no limit".

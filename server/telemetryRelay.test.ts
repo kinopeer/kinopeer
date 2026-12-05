@@ -469,6 +469,7 @@ describe('telemetryRelayMiddleware', () => {
       expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
       // Nor the vendor's waits, which would make the SDK back off for a call that failed.
       expect(response.headers.get('retry-after')).toBeNull()
+      expect(response.headers.get('cache-control')).toBe('no-store')
       expect(await response.text()).toBe('The service could not be reached')
     } finally {
       await new Promise((resolve) => broken.close(resolve))

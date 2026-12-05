@@ -57,7 +57,16 @@ export interface RelayDeps {
   projects?: RelayProjects
   /** Aborts the call to the vendor: the browser's request is gone. */
   signal?: AbortSignal
-  timeoutMs?: number
+}
+
+/** Whether `relay` forwards a call to `path`: Sentry's, or one of PostHog's capture paths. */
+export function isRelayTarget(path: string): boolean {
+  return path === RELAY_PATHS.sentry || (path.startsWith(`${RELAY_PATHS.posthog}/`) && isCapturePath(path.slice(RELAY_PATHS.posthog.length)))
+}
+
+/** Whether `path` (after the PostHog prefix) is a capture path, with or without its trailing slash. */
+function isCapturePath(path: string): boolean {
+  return POSTHOG_PATHS.has(path.replace(/\/$/, ''))
 }
 
 /** Whether `path` is the relay's, which `relay` answers whatever it is. */
@@ -95,7 +104,7 @@ export async function relay(request: Request, deps: RelayDeps = {}): Promise<Res
   const timeout = setTimeout(() => {
     timedOut = true
     timer.abort()
-  }, deps.timeoutMs ?? RELAY_TIMEOUT_MS)
+  }, RELAY_TIMEOUT_MS)
   let upstream: Response
   try {
     upstream = await (deps.fetch ?? fetch)(target.url, {
@@ -198,7 +207,7 @@ export function sentryTarget(body: Uint8Array, allowedDsn: string): Target | 403
  * last digits, and a client sends such ids as strings.
  */
 function posthogTarget(path: string, body: Uint8Array, projects: RelayProjects): Target | 400 | 403 | 404 {
-  if (!POSTHOG_PATHS.has(path.replace(/\/$/, ''))) return 404
+  if (!isCapturePath(path)) return 404
   const payload = parseJson(new TextDecoder().decode(body))
   const keys = keysOf(payload)
   if (!projects.posthogKey || !keys?.length || keys.some((key) => key !== projects.posthogKey)) return 403
@@ -273,9 +282,10 @@ export function telemetryRelayMiddleware(deps: Omit<RelayDeps, 'signal'> = {}): 
       if (!body) response.setHeader('Connection', 'close')
       response.end(sent)
     })().catch(() => {
+      const unreached = 'The service could not be reached'
       response.statusCode = 502
-      response.setHeader('Content-Type', 'text/plain; charset=utf-8')
-      response.end('The service could not be reached')
+      fail(502, unreached).headers.forEach((value, name) => response.setHeader(name, value))
+      response.end(unreached)
     })
   }
 }

@@ -60,10 +60,10 @@ describe('telemetry relay worker', () => {
     expect(response.headers.get('vary')).toBe('Origin')
   })
 
-  it('answers a private page’s preflight for a JSON POST without the limit or the vendors', async () => {
+  it.each([RELAY_PATHS.sentry, `${RELAY_PATHS.posthog}/batch/`])('answers a private page’s preflight for a JSON POST to %s without the limit or the vendors', async (path) => {
     const env = { LIMITER: limiter() }
     const { call, vendor } = setup(env)
-    const response = await call(`${RELAY_PATHS.posthog}/batch/`, { method: 'OPTIONS', headers: { Origin: LAN_PAGE, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } })
+    const response = await call(path, { method: 'OPTIONS', headers: { Origin: LAN_PAGE, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } })
 
     expect(response.status).toBe(204)
     expect(response.headers.get('access-control-allow-origin')).toBe(LAN_PAGE)
@@ -76,9 +76,9 @@ describe('telemetry relay worker', () => {
     expect(vendor).not.toHaveBeenCalled()
   })
 
-  it('admits no preflight for a path the relay doesn’t answer', async () => {
+  it.each(['/other', `${RELAY_PATHS.posthog}/flags/`])('admits no preflight for %s, which the relay doesn’t pass', async (path) => {
     const { call } = setup()
-    const response = await call('/other', { method: 'OPTIONS', headers: { Origin: LAN_PAGE, 'Access-Control-Request-Method': 'POST' } })
+    const response = await call(path, { method: 'OPTIONS', headers: { Origin: LAN_PAGE, 'Access-Control-Request-Method': 'POST' } })
 
     expect(response.status).toBe(404)
     expect(response.headers.get('access-control-allow-methods')).toBeNull()
