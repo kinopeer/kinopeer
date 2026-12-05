@@ -26,18 +26,17 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
   const change = (kind: TelemetryKind, on: boolean) =>
     void saveTelemetry({ [kind]: on }).catch((error: unknown) => {
       const code = error instanceof SettingsError ? error.code : undefined
+      // The environment set the switch meanwhile: the line its row then shows, naming the variable.
+      if (code === 'env-telemetry') return toast.show(t('telemetry.fromEnv', { name: TELEMETRY_ENV_NAMES[kind] }), { icon: 'alert' })
       // Who didn't save it: Kinopeer's server, which may not write its data folder, or in the WebUI
       // build qBittorrent, whose store may be full.
-      const message =
-        code === 'env-telemetry'
-          ? 'telemetry.setOnServer'
-          : !__WEBUI__
-            ? code === 'storage'
-              ? 'keyForm.storage'
-              : 'telemetry.notSaved'
-            : code === 'store-full'
-              ? 'webui.telemetryStoreFull'
-              : 'webui.telemetryNotSaved'
+      const message = !__WEBUI__
+        ? code === 'storage'
+          ? 'keyForm.storage'
+          : 'telemetry.notSaved'
+        : code === 'store-full'
+          ? 'webui.telemetryStoreFull'
+          : 'webui.telemetryNotSaved'
       toast.show(t(message), { icon: 'alert' })
     })
 

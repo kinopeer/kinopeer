@@ -101,12 +101,12 @@ describe('TelemetrySettings', () => {
     expect(usageStatistics()).not.toHaveAccessibleDescription()
   })
 
-  it('says a switch the environment set meanwhile is set on the server', async () => {
+  it('says a switch the environment set meanwhile is set on the server, naming its variable', async () => {
     vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new SettingsError(409, 'env-telemetry'))
     renderWithRouter(<TelemetrySettings />)
     said(ON)
-    await userEvent.click(errorReports())
-    expect(await findToastOnPage('This setting is set on the server, so it’s changed there.')).toBeInTheDocument()
+    await userEvent.click(usageStatistics())
+    expect(await findToastOnPage('Set on the server (KINOPEER_USAGE_STATISTICS), so it’s changed there.')).toBeInTheDocument()
   })
 
   it('links to what’s sent and where, in a new tab', () => {

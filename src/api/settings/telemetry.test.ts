@@ -152,6 +152,22 @@ describe('saveTelemetry', () => {
     ])
   })
 
+  it('takes no switches from a copy of the page’s answer from before a save that failed, which Settings keeps later', async () => {
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true))))
+    await sharedRequests.get(SERVER_SETTINGS_KEY, getServerSettings, { freshFor: 0, renew: true })
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, false))))
+    await expect(saveTelemetry({ usage: false })).rejects.toThrow()
+    // The save reached the server with its answer lost; the fresh answer says so.
+    await vi.waitFor(() => expect(telemetryStatus()?.usage.on).toBe(false))
+    // Later Settings keeps a copy of the page's answer, still from before the save, with one part
+    // changed (a Live Activity refused, Kinopeer's login turned off).
+    const kept = sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
+    expect(kept?.telemetry?.usage.on).toBe(true)
+    sharedRequests.set(SERVER_SETTINGS_KEY, { ...kept, downloads: null })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+  })
+
   it('learns why a switch it failed to change can’t be, such as the environment having set it meanwhile', async () => {
     fetchMock.mockResolvedValueOnce(answer({ error: 'env-telemetry' }, 409))
     fetchMock.mockResolvedValueOnce(answer(settings({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })))
