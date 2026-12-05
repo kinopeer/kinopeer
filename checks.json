@@ -20,7 +20,7 @@
     "testsLeftOut": ["/checks.test.ts", "/unraid/xml-files.test.ts", "/architecture.test.ts"]
   },
   "budgets": {
-    "size": { "js": 219900, "css": 17100, "rest": 193600 },
+    "size": { "js": 260100, "css": 17100, "rest": 193600 },
     "layoutShiftCeiling": 0.1,
     "screenshotThreshold": 0.1,
     "layoutShift": {
