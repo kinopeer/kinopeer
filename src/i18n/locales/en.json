@@ -788,6 +788,7 @@
     "errorsHint": "When something breaks, Kinopeer sends what went wrong and how long screens and requests took, so it can be fixed. Never titles, searches, release names, file paths, addresses or keys.",
     "usageHint": "Kinopeer counts its installs and sends how each is set up and which features are used, to know what to improve. Never titles, searches, release names, file paths, addresses or keys.",
     "hint": "Neither tells what you search for or download.",
+    "unreadable": "Kinopeer can’t read its settings file, so it sends nothing until it can.",
     "whatsSent": "What’s sent and where",
     "fromEnv": "Set on the server ({{name}}), so it’s changed there.",
     "setOnServer": "This setting is set on the server, so it’s changed there.",

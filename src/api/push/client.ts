@@ -1,8 +1,7 @@
 import type { ServerSettings } from '../settings/types'
 import type { PushEndpointBody, PushErrorBody, PushKey, PushSubscriptionBody } from './types'
-import { SERVER_SETTINGS_KEY } from '../settings/client'
+import { keepServerSettings } from '../settings/client'
 import { fetchKinopeer } from '../fetchKinopeer'
-import { sharedRequests } from '../../logic/sharedRequests'
 
 /** The devices' push subscriptions on the Kinopeer server (server/push.ts). */
 export const PUSH_BASE = '/api/push'
@@ -39,21 +38,19 @@ export async function getPushKey(): Promise<string> {
   return ((await response.json()) as PushKey).publicKey
 }
 
-/** Keeps a change's answer as the page's settings, so the torrent page's switch follows. */
-async function saved(response: Response): Promise<ServerSettings> {
-  const settings = (await response.json()) as ServerSettings
-  sharedRequests.set(SERVER_SETTINGS_KEY, settings)
-  return settings
+/** A change's answer: the settings, which `keepServerSettings` keeps as the page's, so the torrent page's switch follows. */
+async function settingsOf(response: Response): Promise<ServerSettings> {
+  return (await response.json()) as ServerSettings
 }
 
 /** Saves this device, so it gets notifications. Rejects with code 'invalid-endpoint' for a push service the server doesn't send to. */
-export async function savePushSubscription(body: PushSubscriptionBody): Promise<ServerSettings> {
-  return saved(await call('PUT', 'subscription', body))
+export function savePushSubscription(body: PushSubscriptionBody): Promise<ServerSettings> {
+  return keepServerSettings(async () => settingsOf(await call('PUT', 'subscription', body)))
 }
 
 /** Forgets this device: no more notifications to it. */
-export async function forgetPushSubscription(endpoint: string): Promise<ServerSettings> {
-  return saved(await call('DELETE', 'subscription', { endpoint } satisfies PushEndpointBody))
+export function forgetPushSubscription(endpoint: string): Promise<ServerSettings> {
+  return keepServerSettings(async () => settingsOf(await call('DELETE', 'subscription', { endpoint } satisfies PushEndpointBody)))
 }
 
 /**

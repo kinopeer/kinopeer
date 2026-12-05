@@ -15,9 +15,10 @@ const KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
  * opens what it sends under it, on a tap as well as a click. The page's switches as the settings last
  * said them (`telemetryStatus`), changed at once on a tap; a save that fails puts the switch back and
  * says so. Shown from the first render, off and disabled until the settings say them, so nothing
- * moves when they do.
+ * moves when they do. `unreadable`: the settings answered without the switches, as a server that
+ * can't read settings.json does, so the hint says it sends nothing until it can.
  */
-export function TelemetrySettings() {
+export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean }) {
   const { t } = useTranslation()
   const toast = useToast()
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
@@ -48,7 +49,7 @@ export function TelemetrySettings() {
         ))}
       </div>
       <p className="t-cap c3 settings-hint">
-        {t('telemetry.hint')}{' '}
+        {t(unreadable ? 'telemetry.unreadable' : 'telemetry.hint')}{' '}
         <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
           {t('telemetry.whatsSent')}
           <span className="sr-only"> {t('settings.opensInNewTab')}</span>

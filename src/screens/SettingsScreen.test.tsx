@@ -71,7 +71,7 @@ vi.mock('../api/tmdb', async (importOriginal) => ({
   checkTmdb: vi.fn(),
 }))
 
-/** An answer kept as the page's settings as it comes, as the settings client keeps a save's (`saved`). */
+/** An answer kept as the page's settings as it comes, as the settings client keeps a save's (`keepServerSettings`). */
 function kept(answer: Promise<serverSettings.ServerSettings>) {
   return answer.then((settings) => {
     sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings)
@@ -843,6 +843,29 @@ describe('SettingsScreen', () => {
     expect(about).toHaveTextContent('Данные о фильмах и сериалах и постеры берутся из TMDB.')
     // The notice's wording is locales.test.ts's; here, that it's marked as English for screen readers.
     expect(within(about).getByText(i18n.t('settings.tmdbNotice'))).toHaveAttribute('lang', 'en')
+  })
+
+  it('says in Privacy that nothing is sent while the server answers without the switches, as it does when it can’t read settings.json', async () => {
+    renderScreen()
+    const privacy = screen.getByRole('region', { name: 'Privacy' })
+    expect(await within(privacy).findByText(/^Kinopeer can’t read its settings file/)).toBeInTheDocument()
+  })
+
+  it('says no such thing in Privacy before the settings answer, nor once they say the switches', async () => {
+    const answer = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.getServerSettings).mockReturnValue(answer.promise)
+    renderScreen()
+    const privacy = screen.getByRole('region', { name: 'Privacy' })
+    expect(within(privacy).getByText(/^Neither tells what you search for/)).toBeInTheDocument()
+    await act(async () => answer.resolve({
+      tmdb: { configured: true, source: 'saved', fallback: null },
+      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+      qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
+      downloads: null,
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
+    }))
+    expect(within(privacy).getByText(/^Neither tells what you search for/)).toBeInTheDocument()
+    expect(within(privacy).queryByText(/can’t read its settings file/)).not.toBeInTheDocument()
   })
 
   it('has no install row where the app can\'t be installed', () => {

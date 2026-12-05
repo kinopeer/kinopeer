@@ -594,7 +594,8 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
       )}
 
       <Section id="settings-privacy" title={t('telemetry.title')}>
-        <TelemetrySettings />
+        {/* An answer without the switches: the server can't read settings.json and sends nothing (#641). */}
+        <TelemetrySettings unreadable={serverLoad.data !== undefined && !serverLoad.data.telemetry} />
       </Section>
 
       <Section id="settings-about" title={t('settings.about')}>

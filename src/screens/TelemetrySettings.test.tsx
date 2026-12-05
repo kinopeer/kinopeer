@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import * as settingsApi from '../api/settings'
@@ -115,6 +115,16 @@ describe('TelemetrySettings', () => {
     expect(PRIVACY_URL).toBe('https://github.com/kinopeer/kinopeer#privacy-and-security')
   })
 
+  it('says it sends nothing while the server can’t read its settings file, in place of the hint', () => {
+    const { unmount } = renderWithRouter(<TelemetrySettings unreadable />)
+    expect(screen.getByText(/^Kinopeer can’t read its settings file, so it sends nothing until it can\./)).toBeInTheDocument()
+    expect(screen.queryByText(/^Neither tells what you search for/)).not.toBeInTheDocument()
+    unmount()
+    renderWithRouter(<TelemetrySettings />)
+    expect(screen.getByText(/^Neither tells what you search for/)).toBeInTheDocument()
+    expect(screen.queryByText(/can’t read its settings file/)).not.toBeInTheDocument()
+  })
+
   describe('in the WebUI build', () => {
     beforeEach(() => vi.stubGlobal('__WEBUI__', true))
 
@@ -126,7 +136,7 @@ describe('TelemetrySettings', () => {
       expect(await findToastOnPage(/^The setting wasn’t saved\. qBittorrent’s store for web interfaces is full/)).toBeInTheDocument()
       vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new Error('offline'))
       await userEvent.click(usageStatistics())
-      await waitFor(async () => expect(await findToastOnPage('qBittorrent didn’t save the setting. Try again.')).toBeInTheDocument())
+      expect(await findToastOnPage('qBittorrent didn’t save the setting. Try again.')).toBeInTheDocument()
     })
   })
 })

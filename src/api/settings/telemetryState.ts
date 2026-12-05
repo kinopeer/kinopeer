@@ -43,12 +43,25 @@ function update(): void {
   if (next && !same) listeners.forEach((listener) => listener(next))
 }
 
+/** The epoch each answer's switches were asked for at, kept with the object wherever the answer goes. */
+const askedAt = new WeakMap<TelemetryStatus, number>()
+
+/**
+ * Marks an answer's switches with the epoch its request was sent at (`telemetryEpoch`, read before
+ * it), so `takeTelemetry` tells it wherever the answer is kept: the page's settings answer carries
+ * the same object, and a copy of it (`{ ...settings }`) too.
+ */
+export function stampTelemetry(status: TelemetryStatus | undefined, asked: number): void {
+  if (status) askedAt.set(status, asked)
+}
+
 /**
  * Takes the switches an answer of the settings says; an answer without them (an older server)
- * changes nothing, nor one asked for at an `epoch` a save has moved on from, which may be from
- * before the save.
+ * changes nothing, nor one asked for at an `epoch` a save has moved on from (`stampTelemetry`),
+ * which may be from before the save.
  */
-export function takeTelemetry(status: TelemetryStatus | undefined, asked?: number): void {
+export function takeTelemetry(status: TelemetryStatus | undefined): void {
+  const asked = status && askedAt.get(status)
   if (!status || (asked !== undefined && asked !== epoch)) return
   known = status
   doubted.clear()

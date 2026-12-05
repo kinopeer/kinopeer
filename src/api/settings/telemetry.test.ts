@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { TELEMETRY_ENV } from '../../../server/telemetry'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, getServerSettings, saveTelemetry } from './client'
+import { SERVER_SETTINGS_KEY, getServerSettings, saveDownloadDefaults, saveTelemetry } from './client'
 import { TELEMETRY_ENV_NAMES, followTelemetryConsent, loadTelemetryConsent, telemetryConsent } from './telemetry'
 import { followTelemetryStatus, telemetryStatus } from './telemetryState'
 import type { ServerSettings, TelemetryStatus } from './types'
@@ -185,6 +185,41 @@ describe('saveTelemetry', () => {
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
     responses[1](answer(settings(status(true, true))))
     await on
-    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    // Its answer came after the first save settled, so the settings are asked afresh.
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    responses[2](answer(settings(status(true, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+  })
+
+  it('takes no answer of a save sent before a telemetry save settled, which may be from before it, and asks afresh after its own', async () => {
+    const responses: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+    const errorsOff = saveTelemetry({ errors: false })
+    const usageOff = saveTelemetry({ usage: false })
+    // The later save answers first, after both were written.
+    responses[1](answer(settings(status(false, false))))
+    await usageOff
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
+    // The earlier one's answer, from before the later one was written.
+    responses[0](answer(settings(status(false, true))))
+    await errorsOff
+    expect(telemetryStatus()?.usage.on).toBe(false)
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
+  })
+
+  it('takes no switches from another save’s answer sent before a telemetry save settled', async () => {
+    const responses: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+    const downloads = saveDownloadDefaults({ sequential: true })
+    const usageOff = saveTelemetry({ usage: false })
+    responses[1](answer(settings(status(true, false))))
+    await usageOff
+    // Snapshotted before the telemetry save was written.
+    responses[0](answer(settings(status(true, true))))
+    await downloads
+    expect(telemetryStatus()?.usage.on).toBe(false)
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
   })
 })

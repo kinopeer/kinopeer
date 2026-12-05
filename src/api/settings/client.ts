@@ -21,7 +21,7 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { holdTelemetry, takeTelemetry, telemetryEpoch } from './telemetryState'
+import { holdTelemetry, stampTelemetry, takeTelemetry, telemetryEpoch } from './telemetryState'
 import {
   findWebuiProwlarr,
   forgetWebuiTmdbKey,
@@ -61,7 +61,8 @@ export async function getServerSettings(signal?: AbortSignal): Promise<ServerSet
   const settings = await loadServerSettings(signal)
   // Every answer tells the senders of telemetry the switches (./telemetry.ts), unless a telemetry
   // save settled meanwhile: the server may have read them before it.
-  takeTelemetry(settings.telemetry, asked)
+  stampTelemetry(settings.telemetry, asked)
+  takeTelemetry(settings.telemetry)
   return settings
 }
 
@@ -79,7 +80,8 @@ async function loadServerSettings(signal?: AbortSignal): Promise<ServerSettings>
  */
 export const SERVER_SETTINGS_KEY = 'api|settings'
 
-// Every answer kept as the page's (a save's, push's, Settings' own) tells the senders of telemetry too.
+// Every answer kept as the page's (a save's, push's, Settings' own) tells the senders of telemetry too,
+// unless a telemetry save settled after its request was sent (`keepServerSettings`).
 sharedRequests.follow<ServerSettings>(SERVER_SETTINGS_KEY, (settings) => takeTelemetry(settings.telemetry))
 
 /**
@@ -90,21 +92,30 @@ sharedRequests.follow<ServerSettings>(SERVER_SETTINGS_KEY, (settings) => takeTel
  */
 export const SERVER_SETTINGS_FRESH_MS = 60_000
 
-/** Keeps a save's answer as the page's settings, so no one reads the settings from before it. */
-function saved(settings: ServerSettings): ServerSettings {
+/**
+ * Runs a change and keeps its answer as the page's settings, so no one reads the settings from
+ * before it; its switches are marked with the epoch read before the change was sent, so a telemetry
+ * save settled meanwhile isn't undone by them (`takeTelemetry`).
+ */
+export async function keepServerSettings(change: () => Promise<ServerSettings>): Promise<ServerSettings> {
+  const asked = telemetryEpoch()
+  const settings = await change()
+  stampTelemetry(settings.telemetry, asked)
   sharedRequests.set(SERVER_SETTINGS_KEY, settings)
   return settings
 }
 
-async function send<T>(method: 'PUT' | 'PATCH' | 'POST', path: string, body: T): Promise<ServerSettings> {
-  const response = await fetchKinopeer(`${SETTINGS_BASE}/${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    // A field left undefined (an address not sent) isn't in the JSON at all.
-    body: JSON.stringify(body),
+function send<T>(method: 'PUT' | 'PATCH' | 'POST', path: string, body: T): Promise<ServerSettings> {
+  return keepServerSettings(async () => {
+    const response = await fetchKinopeer(`${SETTINGS_BASE}/${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      // A field left undefined (an address not sent) isn't in the JSON at all.
+      body: JSON.stringify(body),
+    })
+    if (!response.ok || !isJson(response)) throw await errorFor(response)
+    return (await response.json()) as ServerSettings
   })
-  if (!response.ok || !isJson(response)) throw await errorFor(response)
-  return saved((await response.json()) as ServerSettings)
 }
 
 /**
@@ -112,7 +123,7 @@ async function send<T>(method: 'PUT' | 'PATCH' | 'POST', path: string, body: T):
  * code 'invalid-key' when TMDB refuses it, 'unreachable' when TMDB doesn't answer.
  */
 export function saveTmdbKey(apiKey: string): Promise<ServerSettings> {
-  if (__WEBUI__) return saveWebuiTmdbKey(apiKey).then(saved)
+  if (__WEBUI__) return keepServerSettings(() => saveWebuiTmdbKey(apiKey))
   return send<TmdbKeyBody>('PUT', 'tmdb', { apiKey })
 }
 
@@ -125,7 +136,7 @@ export function saveTmdbKey(apiKey: string): Promise<ServerSettings> {
  * 'env-address' or 'auth-off' (`ProwlarrKeyBody`).
  */
 export function saveProwlarrKey(apiKey: string, url?: string): Promise<ServerSettings> {
-  if (__WEBUI__) return saveWebuiProwlarr(apiKey, url).then(saved)
+  if (__WEBUI__) return keepServerSettings(() => saveWebuiProwlarr(apiKey, url))
   return send<ProwlarrKeyBody>('PUT', 'prowlarr', { apiKey, url })
 }
 
@@ -148,14 +159,16 @@ export async function findAddresses(service: 'qbittorrent' | 'prowlarr', signal?
   return Array.isArray(addresses) ? addresses.filter((address) => typeof address === 'string') : []
 }
 
-async function forget(path: string): Promise<ServerSettings> {
-  // The JSON content type, as on every request that changes something (server/json.ts).
-  const response = await fetchKinopeer(`${SETTINGS_BASE}/${path}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+function forget(path: string): Promise<ServerSettings> {
+  return keepServerSettings(async () => {
+    // The JSON content type, as on every request that changes something (server/json.ts).
+    const response = await fetchKinopeer(`${SETTINGS_BASE}/${path}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+    })
+    if (!response.ok || !isJson(response)) throw await errorFor(response)
+    return (await response.json()) as ServerSettings
   })
-  if (!response.ok || !isJson(response)) throw await errorFor(response)
-  return saved((await response.json()) as ServerSettings)
 }
 
 /**
@@ -163,7 +176,7 @@ async function forget(path: string): Promise<ServerSettings> {
  * with code 'no-server-key' when neither would.
  */
 export function forgetTmdbKey(): Promise<ServerSettings> {
-  if (__WEBUI__) return forgetWebuiTmdbKey().then(saved)
+  if (__WEBUI__) return keepServerSettings(forgetWebuiTmdbKey)
   return forget('tmdb')
 }
 
@@ -190,7 +203,7 @@ export function saveQbittorrentLogin(username: string, password: string, url?: s
 
 /** Saves some of the download defaults on the server; the others stay as they are. */
 export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<ServerSettings> {
-  if (__WEBUI__) return saveWebuiDownloadDefaults(changes).then(saved)
+  if (__WEBUI__) return keepServerSettings(() => saveWebuiDownloadDefaults(changes))
   return send<DownloadDefaultsBody>('PATCH', 'downloads', changes)
 }
 
@@ -203,10 +216,15 @@ export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<Ser
  * store has no room.
  */
 export async function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
+  const asked = telemetryEpoch()
   const release = holdTelemetry(changes)
   try {
-    const settings = __WEBUI__ ? saved(await saveWebuiTelemetry(changes)) : await send<TelemetryBody>('PATCH', 'telemetry', changes)
+    const settings = __WEBUI__ ? await keepServerSettings(() => saveWebuiTelemetry(changes)) : await send<TelemetryBody>('PATCH', 'telemetry', changes)
+    // Another telemetry save settled while this one was on its way, so its answer, which may be from
+    // before that one, wasn't taken: what the server has now is asked afresh.
+    const overtaken = telemetryEpoch() !== asked
     release(false)
+    if (overtaken) getServerSettings().catch(() => {})
     return settings
   } catch (error) {
     release(true)
