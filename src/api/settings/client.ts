@@ -8,6 +8,7 @@ import type {
   QbittorrentLoginBody,
   ServerSettings,
   SettingsErrorBody,
+  TelemetryBody,
   TelegramChatBody,
   TelegramCheck,
   TelegramFoundChat,
@@ -20,7 +21,16 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { findWebuiProwlarr, forgetWebuiTmdbKey, loadWebuiServerSettings, saveWebuiDownloadDefaults, saveWebuiProwlarr, saveWebuiTmdbKey } from './webui'
+import { holdTelemetry, takeTelemetry } from './telemetryState'
+import {
+  findWebuiProwlarr,
+  forgetWebuiTmdbKey,
+  loadWebuiServerSettings,
+  saveWebuiDownloadDefaults,
+  saveWebuiProwlarr,
+  saveWebuiTelemetry,
+  saveWebuiTmdbKey,
+} from './webui'
 
 /** Settings the Kinopeer server keeps (server/settings.ts). */
 export const SETTINGS_BASE = '/api/settings'
@@ -47,6 +57,13 @@ async function errorFor(response: Response): Promise<SettingsError> {
  * literal, so the other way is dropped from its bundle.
  */
 export async function getServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
+  const settings = await loadServerSettings(signal)
+  // Every answer tells the senders of telemetry the switches (./telemetry.ts).
+  takeTelemetry(settings.telemetry)
+  return settings
+}
+
+async function loadServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
   if (__WEBUI__) return loadWebuiServerSettings(signal)
   const response = await fetchKinopeer(SETTINGS_BASE, { signal })
   // No JSON: a server without /api/settings (the SPA fallback answered).
@@ -59,6 +76,9 @@ export async function getServerSettings(signal?: AbortSignal): Promise<ServerSet
  * app saves answers with the new settings, which replace the kept answer.
  */
 export const SERVER_SETTINGS_KEY = 'api|settings'
+
+// Every answer kept as the page's (a save's, push's, Settings' own) tells the senders of telemetry too.
+sharedRequests.follow<ServerSettings>(SERVER_SETTINGS_KEY, (settings) => takeTelemetry(settings.telemetry))
 
 /**
  * How long the page takes the server's settings it has instead of asking again: a minute, so the
@@ -170,6 +190,22 @@ export function saveQbittorrentLogin(username: string, password: string, url?: s
 export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<ServerSettings> {
   if (__WEBUI__) return saveWebuiDownloadDefaults(changes).then(saved)
   return send<DownloadDefaultsBody>('PATCH', 'downloads', changes)
+}
+
+/**
+ * Changes the telemetry switches in `changes` (#641), the other staying as it is. The page's senders
+ * take the change at once, before the answer, so turning a switch off stops them at once; a save that
+ * fails puts back what the settings say. Rejects with code 'env-telemetry' for a switch the server's
+ * environment sets, and in the WebUI build 'store-full' when qBittorrent's store has no room.
+ */
+export async function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
+  const release = holdTelemetry(changes)
+  try {
+    if (__WEBUI__) return saved(await saveWebuiTelemetry(changes))
+    return await send<TelemetryBody>('PATCH', 'telemetry', changes)
+  } finally {
+    release()
+  }
 }
 
 /** A GET of one of the Telegram routes that answers something else than the settings. */

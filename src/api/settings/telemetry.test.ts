@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { TELEMETRY_ENV } from '../../../server/telemetry'
+import { sharedRequests } from '../../logic/sharedRequests'
+import { SERVER_SETTINGS_KEY, getServerSettings, saveTelemetry } from './client'
+import { TELEMETRY_ENV_NAMES, followTelemetryConsent, loadTelemetryConsent, telemetryConsent } from './telemetry'
+import { telemetryStatus } from './telemetryState'
+import type { ServerSettings, TelemetryStatus } from './types'
+
+let fetchMock: Mock<typeof fetch>
+
+beforeEach(() => {
+  fetchMock = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+const status = (errors: boolean, usage: boolean): TelemetryStatus => ({ errors: { on: errors, source: null }, usage: { on: usage, source: 'saved' } })
+
+/** The server's settings, with only what these tests read. */
+const settings = (telemetry?: TelemetryStatus) =>
+  ({
+    tmdb: { configured: true, source: 'shared', fallback: 'shared' },
+    prowlarr: { configured: false, source: null, serverKey: false, address: { source: null } },
+    qbittorrent: { configured: true, source: null, address: { source: 'env' } },
+    downloads: null,
+    ...(telemetry && { telemetry }),
+  }) as ServerSettings
+
+const answer = (body: unknown, status = 200) => Response.json(body, { status })
+
+describe('the telemetry consent the senders read (#641)', () => {
+  it('knows nothing until an answer of the settings says the switches, so nothing is sent before', async () => {
+    expect(telemetryConsent()).toBeUndefined()
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, false))))
+    await getServerSettings()
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+  })
+
+  it('learns nothing from a server too old to say them', async () => {
+    fetchMock.mockResolvedValueOnce(answer(settings()))
+    await getServerSettings()
+    expect(telemetryConsent()).toBeUndefined()
+  })
+
+  it('learns from an answer kept as the page’s elsewhere, such as Settings keeping a refusal', () => {
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
+    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+  })
+
+  it('tells a follower each change, and only a change, until it stops following', () => {
+    const seen: unknown[] = []
+    const stop = followTelemetryConsent((consent) => seen.push(consent))
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, true)))
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, true)))
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, false)))
+    stop()
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, false)))
+    expect(seen).toEqual([
+      { errors: true, usage: true },
+      { errors: true, usage: false },
+    ])
+  })
+
+  it('loads the switches through the page’s shared answer, asking nothing when the app has asked already', async () => {
+    fetchMock.mockResolvedValue(answer(settings(status(true, true))))
+    loadTelemetryConsent()
+    loadTelemetryConsent()
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays unknown when the settings can’t be read yet (Kinopeer’s sign-in), without a rejection left unhandled', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'X-Kinopeer-Auth': 'sign-in' } }))
+    loadTelemetryConsent()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await Promise.resolve()
+    expect(telemetryConsent()).toBeUndefined()
+  })
+
+  it('names the same variables as the server', () => {
+    expect(TELEMETRY_ENV_NAMES).toEqual(TELEMETRY_ENV)
+  })
+})
+
+describe('saveTelemetry', () => {
+  beforeEach(() => sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, true))))
+
+  it('stops the senders the moment a switch goes off, before the server answers, and sends only that switch', async () => {
+    let respond: (response: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
+    const seen: unknown[] = []
+    followTelemetryConsent((consent) => seen.push(consent))
+    const saving = saveTelemetry({ errors: false })
+    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    expect(telemetryStatus()?.errors).toEqual({ on: false, source: null })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/settings/telemetry')
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PATCH', body: '{"errors":false}' })
+    respond(answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })))
+    await saving
+    expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'saved' })
+    expect(seen).toEqual([{ errors: false, usage: true }])
+  })
+
+  it('puts back what the settings say when the save fails, telling the followers', async () => {
+    fetchMock.mockResolvedValueOnce(answer({ error: 'storage' }, 500))
+    const seen: unknown[] = []
+    followTelemetryConsent((consent) => seen.push(consent))
+    await expect(saveTelemetry({ usage: false })).rejects.toMatchObject({ code: 'storage' })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    expect(seen).toEqual([
+      { errors: true, usage: false },
+      { errors: true, usage: true },
+    ])
+  })
+
+  it('keeps a later change of the same switch while it’s on its way, though an earlier save settles first', async () => {
+    const responses: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+    const off = saveTelemetry({ usage: false })
+    const on = saveTelemetry({ usage: true })
+    // The first one's answer, from before the second reached the server.
+    responses[0](answer(settings(status(true, false))))
+    await off
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    responses[1](answer(settings(status(true, true))))
+    await on
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+  })
+})

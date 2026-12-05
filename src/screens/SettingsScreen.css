@@ -169,6 +169,13 @@
   flex: 1;
 }
 
+/* A telemetry switch, with what it sends under it once its (i) is opened. */
+.settings-telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .settings-rows {
   list-style: none;
   margin: 0;
@@ -214,7 +221,8 @@
 
 /*
  * Desktop: connections across the top, then two columns, download defaults on the left and
- * Appearance on the right, with Sign-in under it when Kinopeer's own login is on, then About across
+ * Appearance on the right, with Sign-in under it when Kinopeer's own login is on and Privacy (the
+ * telemetry switches) under those, then About across
  * both, its two cards side by side and TMDB's notice under them. The visual order follows the DOM
  * order the phone keeps.
  */
@@ -228,6 +236,7 @@
       'title title'
       'connections connections'
       'defaults appearance'
+      'defaults privacy'
       'about about';
     align-items: start;
     gap: var(--space-6);
@@ -258,11 +267,16 @@
       'connections connections'
       'defaults appearance'
       'defaults sign-in'
+      'defaults privacy'
       'about about';
   }
 
   .settings-sign-in {
     grid-area: sign-in;
+  }
+
+  .settings-privacy {
+    grid-area: privacy;
   }
 
   .settings-about {

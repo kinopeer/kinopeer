@@ -1,0 +1,102 @@
+import { useId, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { SettingsError, saveTelemetry, type TelemetryKind } from '../api/settings'
+import { TELEMETRY_ENV_NAMES } from '../api/settings/telemetry'
+import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
+import { IconButton } from '../components/IconButton'
+import { useToast } from '../components/Toast'
+import { Toggle } from '../components/Toggle'
+import { PRIVACY_URL } from '../lib/links'
+
+const KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
+
+/**
+ * Settings' telemetry switches (#641): error reports and usage statistics, each with an (i) that
+ * opens what it sends under it, on a tap as well as a click. The page's switches as the settings last
+ * said them (`telemetryStatus`), changed at once on a tap; a save that fails puts the switch back and
+ * says so. Shown from the first render, off and disabled until the settings say them, so nothing
+ * moves when they do.
+ */
+export function TelemetrySettings() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
+
+  const change = (kind: TelemetryKind, on: boolean) =>
+    void saveTelemetry({ [kind]: on }).catch((error: unknown) => {
+      const code = error instanceof SettingsError ? error.code : undefined
+      // Who didn't save it: Kinopeer's server, or in the WebUI build qBittorrent, whose store may be full.
+      const message =
+        code === 'env-telemetry'
+          ? 'telemetry.setOnServer'
+          : !__WEBUI__
+            ? 'telemetry.notSaved'
+            : code === 'store-full'
+              ? 'webui.telemetryStoreFull'
+              : 'webui.telemetryNotSaved'
+      toast.show(t(message), { icon: 'alert' })
+    })
+
+  return (
+    <>
+      <div className="ks-card settings-card">
+        {KINDS.map((kind) => (
+          <TelemetryRow key={kind} kind={kind} on={status?.[kind].on} env={status?.[kind].source === 'env'} onChange={(on) => change(kind, on)} />
+        ))}
+      </div>
+      <p className="t-cap c3 settings-hint">
+        {t('telemetry.hint')}{' '}
+        <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
+          {t('telemetry.whatsSent')}
+          <span className="sr-only"> {t('settings.opensInNewTab')}</span>
+        </a>
+      </p>
+    </>
+  )
+}
+
+interface TelemetryRowProps {
+  kind: TelemetryKind
+  /** Undefined while the settings haven't said it. */
+  on: boolean | undefined
+  /** The server's environment sets it, so it isn't changed here. */
+  env: boolean
+  onChange: (on: boolean) => void
+}
+
+function TelemetryRow({ kind, on, env, onChange }: TelemetryRowProps) {
+  const { t } = useTranslation()
+  const [explained, setExplained] = useState(false)
+  const hintId = useId()
+  const envId = useId()
+  const label = t(`telemetry.${kind}`)
+  return (
+    <div className="settings-telemetry">
+      <div className="settings-toggle">
+        <span className="t-body">{label}</span>
+        <IconButton
+          icon="info"
+          label={t(`telemetry.${kind}Info`)}
+          aria-expanded={explained}
+          aria-controls={hintId}
+          onClick={() => setExplained((open) => !open)}
+        />
+        <Toggle
+          label={label}
+          checked={on ?? false}
+          disabled={on === undefined || env}
+          aria-describedby={env ? envId : undefined}
+          onChange={onChange}
+        />
+      </div>
+      <p id={hintId} className="t-cap c2" hidden={!explained}>
+        {t(`telemetry.${kind}Hint`)}
+      </p>
+      {env && (
+        <p id={envId} className="t-cap c3">
+          {t('telemetry.fromEnv', { name: TELEMETRY_ENV_NAMES[kind] })}
+        </p>
+      )}
+    </div>
+  )
+}

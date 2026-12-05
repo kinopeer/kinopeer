@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveProwlarrKey, saveTmdbKey } from './client'
+import { SERVER_SETTINGS_KEY, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
+import { telemetryConsent } from './telemetry'
 import { UnauthorizedError } from '../qbittorrent/errors'
 import { KEY_CHECK_TIMEOUT_MS } from '../tmdb/direct'
 import { SettingsError } from './errors'
@@ -91,11 +92,13 @@ describe('readSettings', () => {
         'kinopeer.downloads.sequential': false,
         'kinopeer.downloads.mediaNames': true,
         'kinopeer.downloads.tmdbIds': true,
+        'kinopeer.telemetry.usage': false,
       }),
     ).toEqual({
       tmdbKey: 'tmdb-key',
       prowlarr: { url: 'http://192.168.1.20:9696', apiKey: 'prowlarr-key' },
       downloads: { movieCategory: 'Movies', tvCategory: null, startPaused: true, sequential: false, mediaNames: true, tmdbIds: true },
+      telemetry: { usage: false },
     })
   })
 
@@ -108,16 +111,17 @@ describe('readSettings', () => {
         'kinopeer.downloads.movieCategory': true,
         'kinopeer.downloads.startPaused': 'yes',
         'other.interface': { theme: 'dark' },
+        'kinopeer.telemetry.errors': 'off',
       }),
-    ).toEqual({ tmdbKey: null, prowlarr: null, downloads: {} })
-    expect(readSettings({ 'kinopeer.prowlarr': null })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {} })
+    ).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} })
+    expect(readSettings({ 'kinopeer.prowlarr': null })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} })
     // A key without the address it belongs to.
-    expect(readSettings({ 'kinopeer.prowlarr': { apiKey: 'prowlarr-key' } })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {} })
+    expect(readSettings({ 'kinopeer.prowlarr': { apiKey: 'prowlarr-key' } })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} })
   })
 })
 
 describe('asServerSettings', () => {
-  const none = { tmdbKey: null, prowlarr: null, downloads: {} }
+  const none = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} }
 
   it("names Kinopeer's key where the proxy answers the page, with the user's own to go back from", () => {
     expect(asServerSettings(none, true).tmdb).toEqual({ configured: true, source: 'shared', fallback: null })
@@ -233,6 +237,28 @@ describe('the settings in qBittorrent', () => {
     sharedRequests.clear()
     release()
     await expect(save).resolves.toMatchObject({ downloads: { sequential: true, startPaused: true } })
+  })
+
+  it('keeps each telemetry switch under its own key, on until one is saved, with no environment to set it (#641)', async () => {
+    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null } })
+    const answer = await saveTelemetry({ usage: false })
+    expect(stored()).toEqual([{ 'kinopeer.telemetry.usage': false }])
+    expect(answer.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' } })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    // Another device's switch stays.
+    kept['kinopeer.telemetry.errors'] = false
+    await saveTelemetry({ usage: true })
+    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })
+  })
+
+  it('says a telemetry switch qBittorrent had no room for as the store being full, and puts it back', async () => {
+    await getServerSettings()
+    const store = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, init) =>
+      String(url).endsWith('/clientdata/store') ? Promise.resolve(new Response('Total web client data must not be larger than 1048576 bytes', { status: 409 })) : store(url, init),
+    )
+    await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'store-full' })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
   })
 
   it("keeps a category picked automatically as a value, so a device that had picked one doesn't send it back", async () => {

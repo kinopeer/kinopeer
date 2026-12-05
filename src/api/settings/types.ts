@@ -88,7 +88,34 @@ export interface ServerSettings {
    * per-torrent switch. Servers before 1.1 don't send it.
    */
   notifications?: boolean
+  /** The telemetry switches (#641). Older servers don't send it, and the senders then send nothing. */
+  telemetry?: TelemetryStatus
 }
+
+/** The two telemetry switches (#641): error reports (Sentry: errors, tracing, speed) and usage statistics (PostHog). */
+export type TelemetryKind = 'errors' | 'usage'
+
+/**
+ * A telemetry switch: whether it's on, and where that comes from: saved from the app, the server's
+ * environment (`KINOPEER_ERROR_REPORTS`, `KINOPEER_USAGE_STATISTICS`), which wins and can't be changed
+ * in the app, or neither (null), the default, on.
+ */
+export interface TelemetrySwitch {
+  on: boolean
+  source: 'saved' | 'env' | null
+}
+
+/** Both telemetry switches, as `GET /api/settings` says them. */
+export type TelemetryStatus = Record<TelemetryKind, TelemetrySwitch>
+
+/**
+ * What the senders read (src/api/settings/telemetry.ts, and `KinopeerServer.telemetry` on the
+ * server): whether each kind of telemetry may be sent now.
+ */
+export type TelemetryConsent = Record<TelemetryKind, boolean>
+
+/** Body of PATCH /api/settings/telemetry: the switches to change; the other stays as it is. */
+export type TelemetryBody = Partial<Record<TelemetryKind, boolean>>
 
 /** The languages the server writes notifications in. */
 export type NotifyLanguage = 'en' | 'ru'
@@ -228,6 +255,8 @@ export interface SettingsErrorBody {
     | 'device-rejected'
     /** Apple holds back new Live Activities on the device for now; `retryAfterMs` says how long. */
     | 'rate-limited'
+    /** A telemetry switch the server's environment sets, which the app can't change. */
+    | 'env-telemetry'
   /** With `rate-limited`: how long until a Live Activity can start again. */
   retryAfterMs?: number
   /** With `unreachable` from qBittorrent's or Prowlarr's check: why it didn't answer, where the server could tell (#508). */

@@ -1,0 +1,125 @@
+import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import * as settingsApi from '../api/settings'
+import { SERVER_SETTINGS_KEY, SettingsError, type ServerSettings, type TelemetryStatus } from '../api/settings'
+import { telemetryConsent } from '../api/settings/telemetry'
+import { PRIVACY_URL } from '../lib/links'
+import { sharedRequests } from '../logic/sharedRequests'
+import { findToastOnPage, renderWithRouter } from '../test/render'
+import { TelemetrySettings } from './TelemetrySettings'
+
+vi.mock('../api/settings', async (importOriginal) => {
+  const original = await importOriginal<typeof settingsApi>()
+  // The real save, which holds the switch at once; a test makes it fail.
+  return { ...original, saveTelemetry: vi.fn(original.saveTelemetry) }
+})
+
+let fetchMock: Mock<typeof fetch>
+
+beforeEach(() => {
+  fetchMock = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null } }
+
+/** The page's settings, as an answer of the server keeps them, with only what this reads. */
+const said = (telemetry: TelemetryStatus) =>
+  act(() =>
+    sharedRequests.set(SERVER_SETTINGS_KEY, {
+      tmdb: { configured: true, source: 'shared', fallback: 'shared' },
+      prowlarr: { configured: false, source: null, serverKey: false, address: { source: null } },
+      qbittorrent: { configured: true, source: null, address: { source: 'env' } },
+      downloads: null,
+      telemetry,
+    } satisfies ServerSettings),
+  )
+
+const errorReports = () => screen.getByRole('switch', { name: 'Error reports' })
+const usageStatistics = () => screen.getByRole('switch', { name: 'Usage statistics' })
+
+describe('TelemetrySettings', () => {
+  it('shows both switches off and disabled until the settings say them, then on by default', () => {
+    renderWithRouter(<TelemetrySettings />)
+    expect(errorReports()).toBeDisabled()
+    expect(errorReports()).not.toBeChecked()
+    expect(usageStatistics()).toBeDisabled()
+    said(ON)
+    expect(errorReports()).toBeEnabled()
+    expect(errorReports()).toBeChecked()
+    expect(usageStatistics()).toBeChecked()
+  })
+
+  it('turns a switch off at once, telling the senders before the server answers, and sends only it', async () => {
+    let respond: (response: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
+    renderWithRouter(<TelemetrySettings />)
+    said(ON)
+    await userEvent.click(usageStatistics())
+    expect(usageStatistics()).not.toBeChecked()
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    expect(settingsApi.saveTelemetry).toHaveBeenCalledWith({ usage: false })
+    respond(Response.json({ error: 'storage' }, { status: 500 }))
+    expect(await findToastOnPage('Kinopeer didn’t save the setting. Try again.')).toBeInTheDocument()
+    // The save failed: the switch is what the server says again.
+    expect(usageStatistics()).toBeChecked()
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+  })
+
+  it('opens what each switch sends on a tap of its (i), and closes it again', async () => {
+    renderWithRouter(<TelemetrySettings />)
+    said(ON)
+    const info = screen.getByRole('button', { name: 'What error reports send' })
+    expect(info).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/When something breaks/)).not.toBeVisible()
+    await userEvent.click(info)
+    expect(info).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/When something breaks/)).toBeVisible()
+    expect(screen.getByText(/When something breaks/)).toHaveAttribute('id', info.getAttribute('aria-controls'))
+    expect(screen.queryByText(/counts its installs/)).not.toBeVisible()
+    await userEvent.click(info)
+    expect(screen.queryByText(/When something breaks/)).not.toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'What usage statistics send' }))
+    expect(screen.getByText(/counts its installs/)).toBeVisible()
+  })
+
+  it('shows a switch the server’s environment sets as set there, which can’t be changed here', () => {
+    renderWithRouter(<TelemetrySettings />)
+    said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })
+    expect(errorReports()).toBeDisabled()
+    expect(errorReports()).not.toBeChecked()
+    expect(errorReports()).toHaveAccessibleDescription('Set on the server (KINOPEER_ERROR_REPORTS), so it’s changed there.')
+    expect(usageStatistics()).toBeEnabled()
+    expect(usageStatistics()).not.toHaveAccessibleDescription()
+  })
+
+  it('says a switch the environment set meanwhile is set on the server', async () => {
+    vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new SettingsError(409, 'env-telemetry'))
+    renderWithRouter(<TelemetrySettings />)
+    said(ON)
+    await userEvent.click(errorReports())
+    expect(await findToastOnPage('This setting is set on the server, so it’s changed there.')).toBeInTheDocument()
+  })
+
+  it('links to what’s sent and where, in a new tab', () => {
+    renderWithRouter(<TelemetrySettings />)
+    expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
+    expect(PRIVACY_URL).toBe('https://github.com/kinopeer/kinopeer#privacy-and-security')
+  })
+
+  describe('in the WebUI build', () => {
+    beforeEach(() => vi.stubGlobal('__WEBUI__', true))
+
+    it('names qBittorrent as what didn’t save it, and its full store when it had no room', async () => {
+      renderWithRouter(<TelemetrySettings />)
+      said(ON)
+      vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new SettingsError(409, 'store-full'))
+      await userEvent.click(errorReports())
+      expect(await findToastOnPage(/^The setting wasn’t saved\. qBittorrent’s store for web interfaces is full/)).toBeInTheDocument()
+      vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new Error('offline'))
+      await userEvent.click(usageStatistics())
+      await waitFor(async () => expect(await findToastOnPage('qBittorrent didn’t save the setting. Try again.')).toBeInTheDocument())
+    })
+  })
+})

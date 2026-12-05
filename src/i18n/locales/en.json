@@ -778,5 +778,20 @@
     "testFailed": "Couldn’t show the test. Try again.",
     "testFailedNamed": "Couldn’t show the test Live Activity. Try again.",
     "turnOffFailed": "Couldn’t turn Live Activities off. Try again."
+  },
+  "telemetry": {
+    "title": "Privacy",
+    "errors": "Error reports",
+    "usage": "Usage statistics",
+    "errorsInfo": "What error reports send",
+    "usageInfo": "What usage statistics send",
+    "errorsHint": "When something breaks, Kinopeer sends what went wrong and how long screens and requests took, so it can be fixed. Never titles, searches, release names, file paths, addresses or keys.",
+    "usageHint": "Kinopeer counts its installs and sends how each is set up and which features are used, to know what to improve. Never titles, searches, release names, file paths, addresses or keys.",
+    "hint": "Neither tells what you search for or download.",
+    "whatsSent": "What’s sent and where",
+    "fromEnv": "Set on the server ({{name}}), so it’s changed there.",
+    "setOnServer": "This setting is set on the server, so it’s changed there.",
+    "notSaved": "Kinopeer didn’t save the setting. Try again.",
+    "note": "Kinopeer sends error reports and usage statistics, without what you search for or download. You can turn them off in Settings."
   }
 }

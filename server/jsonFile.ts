@@ -38,6 +38,11 @@ export class JsonFile<T extends object> {
     return this.cache
   }
 
+  /** Whether the file has been read, so `current` is its contents rather than the empty object it starts as. */
+  get loaded(): boolean {
+    return this.cache !== undefined
+  }
+
   /** The last loaded contents, for code that can't wait. */
   get current(): T {
     return this.cache ?? ({} as T)
