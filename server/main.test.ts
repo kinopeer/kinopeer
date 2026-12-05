@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -343,6 +343,16 @@ describe('kinopeerServer', () => {
     // A switch turned on from the app reaches the next event.
     await stores.settings.updateTelemetry({ errors: true })
     expect(kinopeer.telemetry.consent()).toEqual({ errors: true, usage: true })
+  })
+
+  it('tells its own senders of telemetry nothing while settings.json can’t be read, since a switch saved off would read as on', async () => {
+    const dir = join(root, 'telemetry-broken')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const stores = dataStores(dir)
+    const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+    await loadStores(stores)
+    expect(kinopeer.telemetry.consent()).toBeUndefined()
   })
 
   it('refuses to start with a KINOPEER_PASSWORD no sign-in could send, so it never locks everyone out', () => {

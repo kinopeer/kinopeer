@@ -258,7 +258,9 @@ describe('the settings in qBittorrent', () => {
       String(url).endsWith('/clientdata/store') ? Promise.resolve(new Response('Total web client data must not be larger than 1048576 bytes', { status: 409 })) : store(url, init),
     )
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'store-full' })
-    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    // Off for the senders until qBittorrent, asked again, says nothing was stored.
+    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
   })
 
   it("keeps a category picked automatically as a value, so a device that had picked one doesn't send it back", async () => {

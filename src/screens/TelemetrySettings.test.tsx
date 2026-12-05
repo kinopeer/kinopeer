@@ -60,11 +60,18 @@ describe('TelemetrySettings', () => {
     expect(usageStatistics()).not.toBeChecked()
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
     expect(settingsApi.saveTelemetry).toHaveBeenCalledWith({ usage: false })
-    respond(Response.json({ error: 'storage' }, { status: 500 }))
+    respond(Response.json({ error: 'failed' }, { status: 502 }))
     expect(await findToastOnPage('Kinopeer didn’t save the setting. Try again.')).toBeInTheDocument()
     // The save failed: the switch is what the server says again.
     expect(usageStatistics()).toBeChecked()
-    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+  })
+
+  it('says a server that can’t write its data folder as that, since trying again won’t help', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'storage' }, { status: 500 }))
+    renderWithRouter(<TelemetrySettings />)
+    said(ON)
+    await userEvent.click(usageStatistics())
+    expect(await findToastOnPage('The Kinopeer server couldn’t save the change. Check that its data folder is writable.')).toBeInTheDocument()
   })
 
   it('opens what each switch sends on a tap of its (i), and closes it again', async () => {

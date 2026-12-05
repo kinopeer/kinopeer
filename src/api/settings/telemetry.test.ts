@@ -100,16 +100,57 @@ describe('saveTelemetry', () => {
     expect(seen).toEqual([{ errors: false, usage: true }])
   })
 
-  it('puts back what the settings say when the save fails, telling the followers', async () => {
-    fetchMock.mockResolvedValueOnce(answer({ error: 'storage' }, 500))
+  it('starts sending again only once the server has saved a switch turned on', async () => {
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
+    let respond: (response: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
+    const saving = saveTelemetry({ errors: true })
+    // Settings shows it on at once; the senders wait for the save.
+    expect(telemetryStatus()?.errors.on).toBe(true)
+    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    respond(answer(settings(status(true, true))))
+    await saving
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+  })
+
+  it('keeps a switch it failed to turn off off for the senders, and asks the settings afresh, as the save may have reached the server', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    let respond: (response: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
     const seen: unknown[] = []
     followTelemetryConsent((consent) => seen.push(consent))
-    await expect(saveTelemetry({ usage: false })).rejects.toMatchObject({ code: 'storage' })
-    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    await expect(saveTelemetry({ usage: false })).rejects.toThrow()
+    // Settings shows what the settings said; the senders stay stopped until they're known.
+    expect(telemetryStatus()?.usage.on).toBe(true)
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings')
+    respond(answer(settings(status(true, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
     expect(seen).toEqual([
       { errors: true, usage: false },
       { errors: true, usage: true },
     ])
+  })
+
+  it('learns why a switch it failed to change can’t be, such as the environment having set it meanwhile', async () => {
+    fetchMock.mockResolvedValueOnce(answer({ error: 'env-telemetry' }, 409))
+    fetchMock.mockResolvedValueOnce(answer(settings({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })))
+    await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'env-telemetry' })
+    await vi.waitFor(() => expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'env' }))
+  })
+
+  it('takes no answer of the settings asked for before a save settled, which may be from before it', async () => {
+    const responses: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => responses.push(resolve)))
+    const asked = getServerSettings()
+    const saving = saveTelemetry({ errors: false })
+    responses[1](answer(settings(status(false, true))))
+    await saving
+    // The settings asked for before, read by the server before the save.
+    responses[0](answer(settings(status(true, true))))
+    await asked
+    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
+    expect(telemetryStatus()?.errors.on).toBe(false)
   })
 
   it('keeps a later change of the same switch while it’s on its way, though an earlier save settles first', async () => {
@@ -120,7 +161,8 @@ describe('saveTelemetry', () => {
     // The first one's answer, from before the second reached the server.
     responses[0](answer(settings(status(true, false))))
     await off
-    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    expect(telemetryStatus()?.usage.on).toBe(true)
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
     responses[1](answer(settings(status(true, true))))
     await on
     expect(telemetryConsent()).toEqual({ errors: true, usage: true })

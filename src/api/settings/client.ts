@@ -21,7 +21,7 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { holdTelemetry, takeTelemetry } from './telemetryState'
+import { holdTelemetry, takeTelemetry, telemetryEpoch } from './telemetryState'
 import {
   findWebuiProwlarr,
   forgetWebuiTmdbKey,
@@ -57,9 +57,11 @@ async function errorFor(response: Response): Promise<SettingsError> {
  * literal, so the other way is dropped from its bundle.
  */
 export async function getServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
+  const asked = telemetryEpoch()
   const settings = await loadServerSettings(signal)
-  // Every answer tells the senders of telemetry the switches (./telemetry.ts).
-  takeTelemetry(settings.telemetry)
+  // Every answer tells the senders of telemetry the switches (./telemetry.ts), unless a telemetry
+  // save settled meanwhile: the server may have read them before it.
+  takeTelemetry(settings.telemetry, asked)
   return settings
 }
 
@@ -193,18 +195,25 @@ export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<Ser
 }
 
 /**
- * Changes the telemetry switches in `changes` (#641), the other staying as it is. The page's senders
- * take the change at once, before the answer, so turning a switch off stops them at once; a save that
- * fails puts back what the settings say. Rejects with code 'env-telemetry' for a switch the server's
- * environment sets, and in the WebUI build 'store-full' when qBittorrent's store has no room.
+ * Changes the telemetry switches in `changes` (#641), the other staying as it is. Settings shows the
+ * change at once; the page's senders stop at once for a switch turned off, and start for one turned
+ * on only once it's saved. A save that fails puts back what the settings say, keeps the switches it
+ * changed off for the senders, and asks the settings afresh. Rejects with code 'env-telemetry' for
+ * a switch the server's environment sets, and in the WebUI build 'store-full' when qBittorrent's
+ * store has no room.
  */
 export async function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
   const release = holdTelemetry(changes)
   try {
-    if (__WEBUI__) return saved(await saveWebuiTelemetry(changes))
-    return await send<TelemetryBody>('PATCH', 'telemetry', changes)
-  } finally {
-    release()
+    const settings = __WEBUI__ ? saved(await saveWebuiTelemetry(changes)) : await send<TelemetryBody>('PATCH', 'telemetry', changes)
+    release(false)
+    return settings
+  } catch (error) {
+    release(true)
+    // What the switches are now: the save may have reached the server with its answer lost, or the
+    // environment may have set one meanwhile (409 env-telemetry).
+    getServerSettings().catch(() => {})
+    throw error
   }
 }
 

@@ -23,12 +23,13 @@ export type TelemetryEnv = TelemetryBody
  * telemetry off and mistyped would otherwise send it.
  */
 export function telemetryEnv(env: Record<string, string | undefined>): TelemetryEnv {
+  // Read by name, so the check of the variables the server reads (unraid/template.test.ts) sees them.
+  const given: Record<TelemetryKind, string | undefined> = { errors: env.KINOPEER_ERROR_REPORTS, usage: env.KINOPEER_USAGE_STATISTICS }
   const set: TelemetryEnv = {}
   for (const kind of TELEMETRY_KINDS) {
-    const name = TELEMETRY_ENV[kind]
-    const value = env[name]?.trim().toLowerCase()
+    const value = given[kind]?.trim().toLowerCase()
     if (!value) continue
-    if (value !== 'on' && value !== 'off') throw new Error(`${name} must be "on" or "off", not "${env[name]}"`)
+    if (value !== 'on' && value !== 'off') throw new Error(`${TELEMETRY_ENV[kind]} must be "on" or "off", not "${given[kind]}"`)
     set[kind] = value === 'on'
   }
   return set

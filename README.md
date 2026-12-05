@@ -113,6 +113,7 @@ qBittorrent and TMDB need no setup. Downloads go into that `downloads` folder, `
 | `DOWNLOADS_DIR` | `./downloads` | The folder downloads go into |
 | `KINOPEER_PASSWORD` | none | Kinopeer's password, in place of one set in the app |
 | `KINOPEER_ALLOWED_HOSTS` | none | Names Kinopeer answers at besides the ones it answers at by default, such as a reverse proxy's domain ([which those are, and its rules](docs/DEVELOPMENT.md#server-configuration)) |
+| `KINOPEER_ERROR_REPORTS`, `KINOPEER_USAGE_STATISTICS` | none | `on` or `off` for good: error reports and usage statistics, which are otherwise on until turned off in Kinopeer's settings ([what each sends](#privacy-and-security)) |
 
 If `docker compose up` says the network's range overlaps another, change the range `172.30.97.0/24`, the part of it Docker gives the other containers (`172.30.97.128/25`) and Kinopeer's address `172.30.97.10`, in both places it's written, in `docker-compose.yml` before the first start. Keep Kinopeer's address in the range and out of that part.
 

@@ -25,12 +25,15 @@ export function TelemetrySettings() {
   const change = (kind: TelemetryKind, on: boolean) =>
     void saveTelemetry({ [kind]: on }).catch((error: unknown) => {
       const code = error instanceof SettingsError ? error.code : undefined
-      // Who didn't save it: Kinopeer's server, or in the WebUI build qBittorrent, whose store may be full.
+      // Who didn't save it: Kinopeer's server, which may not write its data folder, or in the WebUI
+      // build qBittorrent, whose store may be full.
       const message =
         code === 'env-telemetry'
           ? 'telemetry.setOnServer'
           : !__WEBUI__
-            ? 'telemetry.notSaved'
+            ? code === 'storage'
+              ? 'keyForm.storage'
+              : 'telemetry.notSaved'
             : code === 'store-full'
               ? 'webui.telemetryStoreFull'
               : 'webui.telemetryNotSaved'

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1678,6 +1678,16 @@ describe('settingsMiddleware: telemetry switches', () => {
     const app = await kinopeer(new SettingsStore(dir))
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
     expect(settings.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null } })
+  })
+
+  it('says nothing of the switches while settings.json can’t be read, so the senders send nothing, until a save writes it anew', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const app = await kinopeer(new SettingsStore(dir))
+    const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
+    expect(settings.telemetry).toBeUndefined()
+    const saved = (await (await patchTelemetry(app, { errors: false })).json()) as ServerSettings
+    expect(saved.telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: null } })
   })
 
   it('saves only the switches sent, so changes from two devices both stay', async () => {

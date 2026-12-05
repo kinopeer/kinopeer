@@ -370,7 +370,8 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     push: { devices: config.pushDevices?.() ?? 0 },
     liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
-    telemetry: telemetryStatus(stored.telemetry, config.envTelemetry),
+    // Not while settings.json can't be read: a switch saved off would read as on (#641).
+    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry) }),
   }
 }
 
