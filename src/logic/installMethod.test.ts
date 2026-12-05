@@ -21,6 +21,6 @@ describe('installMethod', () => {
   )
 
   it('lists every value it can report', () => {
-    expect(INSTALL_METHODS).toEqual(expect.arrayContaining([...PACKAGE_INSTALL_METHODS, 'docker', 'webui', 'other']))
+    expect([...INSTALL_METHODS].sort()).toEqual([...PACKAGE_INSTALL_METHODS, 'docker', 'webui', 'other'].sort())
   })
 })

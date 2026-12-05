@@ -146,12 +146,12 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
 
 /**
  * What the server warns about at startup when `KINOPEER_INSTALL`, the install method a package sets
- * for the usage heartbeat (`src/logic/installMethod.ts`), is none it knows, so it's reported as
- * `other`; undefined when it's unset or known.
+ * for the usage heartbeat (`src/logic/installMethod.ts`), is none it knows, which the heartbeat
+ * reports as `other`; undefined when it's unset or known.
  */
 export function installWarning(env: Record<string, string | undefined>): string | undefined {
   if (installMethod(env.KINOPEER_INSTALL) !== 'other') return undefined
-  return `KINOPEER_INSTALL is none of ${PACKAGE_INSTALL_METHODS.join(', ')}: reported as other, unset for the image on its own`
+  return `KINOPEER_INSTALL is none of ${PACKAGE_INSTALL_METHODS.join(', ')}; leave it unset for the image on its own`
 }
 
 /**
