@@ -7,6 +7,7 @@ import { ToastProvider } from '../components/Toast'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { saying } from '../test/render'
 import { WebuiConnectScreen } from './WebuiConnectScreen'
+import { PRIVACY_URL } from '../lib/links'
 
 vi.mock('../api/qbittorrent/webui', () => ({ logIn: vi.fn() }))
 
@@ -24,6 +25,12 @@ async function fillAndSubmit(username = 'admin', password = 'secret') {
 }
 
 describe('WebuiConnectScreen', () => {
+  it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent', () => {
+    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    expect(screen.getByText(/^Kinopeer sends error reports and usage statistics/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
+  })
+
   it("asks for qBittorrent's login in fields a password manager fills, and nothing about an address or Kinopeer's server", () => {
     render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
 

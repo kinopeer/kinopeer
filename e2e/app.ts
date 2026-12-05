@@ -203,6 +203,8 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         },
         downloads: null,
         auth: options.auth ?? { enabled: false },
+        // Both telemetry switches on, as on a fresh install (#641).
+        telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
         ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),

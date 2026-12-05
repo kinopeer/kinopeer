@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
 import { setSignInNeed } from './api/auth/signInNeed'
+import { resetTelemetry } from './api/settings/telemetryState'
 import i18n from './i18n'
 import { saves } from './logic/saves'
 import { sharedRequests } from './logic/sharedRequests'
@@ -42,6 +43,8 @@ afterEach(async () => {
   saves.clear()
   // A request one test's server held back doesn't keep the next test's app at the sign-in.
   setSignInNeed(null)
+  // The telemetry switches one test's settings said aren't known in the next.
+  resetTelemetry()
   resetThemePreference()
   // Every test starts in English (above), so a language chosen in one test doesn't stay saved for the next.
   localStorage.removeItem(LANGUAGE_STORAGE_KEY)

@@ -17,6 +17,7 @@ import { ErrorBoundary } from './screens/ErrorBoundary'
 import { getLanguagePreference, initLanguage, resolveLanguage, showLanguage } from './i18n/language'
 import { initSettingsSync } from './settings/settings'
 import { startErrorReports } from './telemetry/errorReports'
+import { loadTelemetryConsent, telemetryConsent } from './api/settings/telemetry'
 import { initTheme } from './theme/theme'
 
 // Before anything reads the address or sends a request: the app routes it without the proxy's
@@ -25,8 +26,9 @@ startProxySignIn()
 // A checkout's dev server reports nothing: only the builds do.
 if (!import.meta.env.DEV) {
   startErrorReports({
-    // Nothing is sent until the error reports switch (#641) and the install ID (#642) are wired in.
-    consent: () => undefined,
+    consent: telemetryConsent,
+    load: loadTelemetryConsent,
+    // The install ID comes with #642.
     installId: () => null,
     version: __APP_VERSION__,
     webui: __WEBUI__,

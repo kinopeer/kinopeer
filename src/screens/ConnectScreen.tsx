@@ -6,6 +6,7 @@ import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, getServerSettings, type 
 import { Button } from '../components/Button'
 import { useRequest } from '../lib/useRequest'
 import { Preferences } from './Preferences'
+import { TelemetryNote } from './TelemetryNote'
 import { QbittorrentLoginForm } from './QbittorrentLoginForm'
 import { UnreachableState } from './UnreachableState'
 import { UnsupportedQbittorrent } from './UnsupportedQbittorrent'
@@ -61,6 +62,7 @@ export function ConnectScreen({ unreachable: unreachableProp, failure, unsupport
           {changeButton}
         </section>
         <Preferences />
+        <TelemetryNote />
       </main>
     )
   }
@@ -101,6 +103,7 @@ export function ConnectScreen({ unreachable: unreachableProp, failure, unsupport
         onRetry={onRetry}
       />
       <Preferences />
+      <TelemetryNote />
     </main>
   )
 }

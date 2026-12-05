@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,6 +44,7 @@ function kinopeer(
     qbittorrentUrl?: string
     envUser?: string
     auth?: SettingsConfig['auth']
+    envTelemetry?: SettingsConfig['envTelemetry']
   } = {},
 ) {
   return serve(
@@ -57,6 +58,7 @@ function kinopeer(
       envQbittorrentUrl: options.qbittorrentUrl,
       envQbittorrent: { username: options.envUser, password: 'adminadmin' },
       auth: options.auth,
+      envTelemetry: options.envTelemetry,
     }),
   )
 }
@@ -211,6 +213,7 @@ describe('settingsMiddleware', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
     })
 
     const withEnv = await kinopeer(store, { envKey: 'env-key' })
@@ -227,6 +230,7 @@ describe('settingsMiddleware', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
     })
     expect(text).not.toContain('env-key')
   })
@@ -1660,3 +1664,73 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(store.current.liveActivity).toEqual(other)
   })
 })
+
+function patchTelemetry(app: string, body: unknown, contentType = 'application/json') {
+  return fetch(`${app}/api/settings/telemetry`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': contentType },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+}
+
+describe('settingsMiddleware: telemetry switches', () => {
+  it('says both on by default, as no one has set them', async () => {
+    const app = await kinopeer(new SettingsStore(dir))
+    const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
+    expect(settings.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null } })
+  })
+
+  it('says nothing of the switches while settings.json can’t be read, so the senders send nothing, until a save writes it anew', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const app = await kinopeer(new SettingsStore(dir))
+    const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
+    expect(settings.telemetry).toBeUndefined()
+    const saved = (await (await patchTelemetry(app, { errors: false })).json()) as ServerSettings
+    expect(saved.telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: null } })
+  })
+
+  it('saves only the switches sent, so changes from two devices both stay', async () => {
+    const store = new SettingsStore(dir)
+    const app = await kinopeer(store)
+
+    const first = await patchTelemetry(app, { usage: false })
+    expect(first.status).toBe(200)
+    expect(((await first.json()) as ServerSettings).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' } })
+
+    await patchTelemetry(app, { errors: false })
+    await patchTelemetry(app, { errors: true })
+
+    const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
+    expect(settings.telemetry).toEqual({ errors: { on: true, source: 'saved' }, usage: { on: false, source: 'saved' } })
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { errors: true, usage: false } })
+  })
+
+  it('says a switch the environment sets, over the one saved, and refuses to change it, saving nothing', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ telemetry: { errors: true, usage: true } })
+    const app = await kinopeer(store, { envTelemetry: { errors: false } })
+
+    const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
+    expect(settings.telemetry).toEqual({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })
+
+    const refused = await patchTelemetry(app, { errors: true, usage: false })
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'env-telemetry' })
+    expect(store.current.telemetry).toEqual({ errors: true, usage: true })
+    // The other switch is still the app's.
+    expect((await patchTelemetry(app, { usage: false })).status).toBe(200)
+    expect(store.current.telemetry).toEqual({ errors: true, usage: false })
+  })
+
+  it('rejects unknown fields, values that aren’t on or off and bodies that aren’t JSON, and saves nothing', async () => {
+    const store = new SettingsStore(dir)
+    const app = await kinopeer(store)
+    for (const body of [{ crashes: false }, { errors: 'off' }, { usage: null }, ['errors'], null, '{']) {
+      expect((await patchTelemetry(app, body)).status).toBe(400)
+    }
+    expect((await patchTelemetry(app, { errors: false }, 'text/plain')).status).toBe(415)
+    expect(store.current.telemetry).toBeUndefined()
+  })
+})
+

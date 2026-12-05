@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -52,6 +52,7 @@ describe('createApp', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })
@@ -131,6 +132,7 @@ describe('a route that throws', () => {
         },
       ],
       startJobs: () => async () => {},
+      telemetry: { consent: () => undefined },
     }, { report })
     await new Promise<void>((resolve) => throwing.listen(0, '127.0.0.1', resolve))
     try {
@@ -360,6 +362,35 @@ describe('kinopeerServer', () => {
     expect(() => kinopeerServer({ KINOPEER_AUTH: 'of' }, dataStores(join(root, 'typo')))).toThrow('KINOPEER_AUTH must be "on" or "off", not "of"')
     expect(() => kinopeerServer({ KINOPEER_AUTH: ' OFF ' }, dataStores(join(root, 'typo')))).not.toThrow()
     expect(() => kinopeerServer({ KINOPEER_AUTH: 'on' }, dataStores(join(root, 'typo')))).not.toThrow()
+  })
+
+  it('refuses to start with a telemetry switch’s variable set to anything but on or off, so a typo doesn’t send what it meant to stop', () => {
+    expect(() => kinopeerServer({ KINOPEER_ERROR_REPORTS: 'no' }, dataStores(join(root, 'typo')))).toThrow('KINOPEER_ERROR_REPORTS must be "on" or "off", not "no"')
+    expect(() => kinopeerServer({ KINOPEER_USAGE_STATISTICS: 'disabled' }, dataStores(join(root, 'typo')))).toThrow(/KINOPEER_USAGE_STATISTICS/)
+  })
+
+  it('tells its own senders of telemetry nothing until settings.json is read, then the switches as they are, the environment’s winning', async () => {
+    const dir = join(root, 'telemetry')
+    const saved = new SettingsStore(dir)
+    await saved.update({ telemetry: { errors: false, usage: false } })
+    const stores = dataStores(dir)
+    const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off', KINOPEER_USAGE_STATISTICS: 'on' }, stores)
+    expect(kinopeer.telemetry.consent()).toBeUndefined()
+    await loadStores(stores)
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: false, usage: true })
+    // A switch turned on from the app reaches the next event.
+    await stores.settings.updateTelemetry({ errors: true })
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: true, usage: true })
+  })
+
+  it('tells its own senders of telemetry nothing while settings.json can’t be read, since a switch saved off would read as on', async () => {
+    const dir = join(root, 'telemetry-broken')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const stores = dataStores(dir)
+    const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+    await loadStores(stores)
+    expect(kinopeer.telemetry.consent()).toBeUndefined()
   })
 
   it('refuses to start with a KINOPEER_PASSWORD no sign-in could send, so it never locks everyone out', () => {

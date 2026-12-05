@@ -46,6 +46,7 @@ import { ProwlarrKeyForm } from './ProwlarrKeyForm'
 import { QbittorrentInterfaceDialog } from './QbittorrentInterfaceDialog'
 import { QbittorrentLoginForm } from './QbittorrentLoginForm'
 import { TelegramForm } from './TelegramForm'
+import { TelemetrySettings } from './TelemetrySettings'
 import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
 import './SettingsScreen.css'
@@ -591,6 +592,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           {auth.source === 'env' && <p className="t-cap c3 settings-hint">{t('settings.passwordFromEnv')}</p>}
         </Section>
       )}
+
+      <Section id="settings-privacy" title={t('telemetry.title')}>
+        {/* An answer without the switches: the server can't read settings.json and sends nothing (#641). */}
+        <TelemetrySettings unreadable={serverLoad.data !== undefined && !serverLoad.data.telemetry} />
+      </Section>
 
       <Section id="settings-about" title={t('settings.about')}>
         <ul className="ks-card settings-rows">

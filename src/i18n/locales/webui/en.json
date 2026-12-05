@@ -24,6 +24,8 @@
     "switchInterfaceTitle": "Switch to qBittorrent’s interface?",
     "switchInterfaceBody": "Kinopeer turns off qBittorrent’s Use alternative WebUI setting, so qBittorrent’s address opens its own interface on every device and in every browser.",
     "switchInterfaceBack": "To bring Kinopeer back, in qBittorrent’s interface open Tools → Options… → WebUI, turn on Use alternative WebUI and save: the folder stays set.",
-    "switchInterfaceConfirm": "Switch"
+    "switchInterfaceConfirm": "Switch",
+    "telemetryNotSaved": "qBittorrent didn’t save the setting. Try again.",
+    "telemetryStoreFull": "The setting wasn’t saved. $t(webui.storeFull)"
   }
 }

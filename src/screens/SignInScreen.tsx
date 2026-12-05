@@ -5,6 +5,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
 import { Preferences } from './Preferences'
+import { TelemetryNote } from './TelemetryNote'
 import { throttledText } from '../logic/throttledText'
 
 export interface SignInScreenProps {
@@ -144,6 +145,7 @@ export function SignInScreen({ need }: SignInScreenProps) {
         </Button>
       </form>
       <Preferences />
+      <TelemetryNote />
     </main>
   )
 }

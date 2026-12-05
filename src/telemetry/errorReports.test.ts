@@ -1,7 +1,7 @@
 import { captureException, close, flush, type BrowserOptions, type ErrorEvent } from '@sentry/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
-import { MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
+import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
 
 const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
 
@@ -75,6 +75,43 @@ describe('startErrorReports', () => {
     expect(options.beforeSend?.(EVENT, {})).not.toBeNull()
     consent = { errors: false }
     expect(options.beforeSend?.(EVENT, {})).toBeNull()
+  })
+
+  it('learns the switch when an error comes while it isn’t known, and sends the error if it’s on then', async () => {
+    let consent: { errors: boolean } | undefined
+    const load = vi.fn(async () => {
+      consent = { errors: true }
+    })
+    const options = start({ consent: () => consent, load })
+    await expect(options.beforeSend?.(EVENT, {})).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+    expect(load).toHaveBeenCalledOnce()
+  })
+
+  it('drops the error when the switch is off, or still unknown, once learned', async () => {
+    const off = start({ consent: () => undefined, load: async () => {} })
+    await expect(off.beforeSend?.(EVENT, {})).resolves.toBeNull()
+    let consent: { errors: boolean } | undefined
+    const turnedOff = start({ consent: () => consent, load: async () => void (consent = { errors: false }) })
+    await expect(turnedOff.beforeSend?.(EVENT, {})).resolves.toBeNull()
+  })
+
+  it(`asks for the switch again only ${LOAD_EVERY_MS / 1000} s after it last asked, so errors in a loop don’t ask with each`, () => {
+    let at = 0
+    const load = vi.fn(async () => {})
+    const options = start({ consent: () => undefined, load, now: () => at })
+    void options.beforeSend?.(EVENT, {})
+    at = LOAD_EVERY_MS - 1
+    expect(options.beforeSend?.(EVENT, {})).toBeNull()
+    expect(load).toHaveBeenCalledOnce()
+    at = LOAD_EVERY_MS
+    void options.beforeSend?.(EVENT, {})
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks nothing while the switch is known', () => {
+    const load = vi.fn(async () => {})
+    expect(start({ consent: () => ({ errors: false }), load }).beforeSend?.(EVENT, {})).toBeNull()
+    expect(load).not.toHaveBeenCalled()
   })
 
   it('keeps a breadcrumb only scrubbed', () => {

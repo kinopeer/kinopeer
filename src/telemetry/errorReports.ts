@@ -22,6 +22,11 @@ import { RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConf
 export interface ErrorReportsDeps {
   /** Whether error reports may be sent now; undefined while the switch isn't known, when nothing is sent. */
   consent: () => { errors: boolean } | undefined
+  /**
+   * Has the page learn the switch (`loadTelemetryConsent`), resolving once it has asked: called when
+   * an error comes while it isn't known, so reporting adds no request as a screen opens.
+   */
+  load?: () => Promise<void>
   /** The install ID (#642); null sends events without a user. */
   installId: () => string | null
   /** Kinopeer's version, with the commit for an edge build. */
@@ -31,12 +36,19 @@ export interface ErrorReportsDeps {
   dsn?: string
   /** The page's address, which an event goes under as its route's template. */
   url?: () => string
-  /** For tests: the SDK's `init`. */
+  /** For tests: the SDK's `init` and the clock. */
   init?: typeof init
+  now?: () => number
 }
 
 /** At most this many breadcrumbs go with an event: the last pages and calls before it. */
 export const MAX_BREADCRUMBS = 20
+
+/**
+ * How long after asking for the switch an error that finds it still unknown (before Kinopeer's sign-in
+ * or qBittorrent's login, whose settings answer 401) asks again, so errors in a loop don't ask with each.
+ */
+export const LOAD_EVERY_MS = 60_000
 
 /** Starts the SDK, unless there's no DSN yet; it sends nothing as it starts, only an event. */
 export function startErrorReports(deps: ErrorReportsDeps): void {
@@ -44,6 +56,10 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   if (!dsn) return
   const build: ErrorBuild = deps.webui ? 'webui' : 'app'
   const url = deps.url ?? (() => window.location.href)
+  const now = deps.now ?? Date.now
+  let askedAt = -Infinity
+  const send = (event: ErrorEvent, consent: { errors: boolean } | undefined) =>
+    consent?.errors === true ? (scrubEvent(event, { url: url(), build, installId: deps.installId() }) as unknown as ErrorEvent) : null
   ;(deps.init ?? init)({
     dsn,
     tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,
@@ -67,7 +83,14 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     maxBreadcrumbs: MAX_BREADCRUMBS,
     // The scrubber's objects are new ones of the SDK's fields, which it reads loosely, so it imports nothing.
     beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb) as Breadcrumb | null,
-    beforeSend: (event) => (deps.consent()?.errors === true ? (scrubEvent(event, { url: url(), build, installId: deps.installId() }) as unknown as ErrorEvent) : null),
+    // The switch as it is now, never a copy: an error that comes while it isn't known waits for the
+    // page to learn it, and goes only if it's on then.
+    beforeSend: (event) => {
+      const consent = deps.consent()
+      if (consent || !deps.load || now() - askedAt < LOAD_EVERY_MS) return send(event, consent)
+      askedAt = now()
+      return deps.load().then(() => send(event, deps.consent()))
+    },
   })
 }
 

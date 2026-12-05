@@ -29,11 +29,21 @@ describe('JsonFile', () => {
     expect(await new JsonFile(join(dir, 'nested'), 'data.json').load()).toEqual({ a: 1 })
   })
 
-  it('treats a broken or non-object file as empty', async () => {
+  it('treats a broken or non-object file as empty, saying it couldn’t be read until a change writes it anew', async () => {
     await writeFile(join(dir, 'broken.json'), '{ not json')
     await writeFile(join(dir, 'list.json'), '[1, 2]')
-    expect(await new JsonFile(dir, 'broken.json').load()).toEqual({})
-    expect(await new JsonFile(dir, 'list.json').load()).toEqual({})
+    const broken = new JsonFile<Record<string, number>>(dir, 'broken.json')
+    const list = new JsonFile(dir, 'list.json')
+    expect(await broken.load()).toEqual({})
+    expect(await list.load()).toEqual({})
+    expect(broken.unreadable).toBe(true)
+    expect(list.unreadable).toBe(true)
+    await broken.change(() => ({ a: 1 }))
+    expect(broken.unreadable).toBe(false)
+    // A missing file is a fresh start, not one that couldn't be read.
+    const missing = new JsonFile(dir, 'missing.json')
+    await missing.load()
+    expect(missing.unreadable).toBe(false)
   })
 
   it('with strict, takes only a missing file for an empty one, and reads it again after a failure', async () => {
