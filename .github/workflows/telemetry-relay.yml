@@ -16,6 +16,9 @@ on:
       - 'src/logic/**'
       - 'tmdb-proxy/**'
       - .github/workflows/telemetry-relay.yml
+      # A test isn't in the bundle, so changing one alone deploys nothing.
+      - '!**/*.test.ts'
+      - '!**/*.test.tsx'
   workflow_dispatch:
 
 permissions:

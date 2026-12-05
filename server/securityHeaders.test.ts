@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { RELAY_PATHS, TELEMETRY_RELAY } from '../src/logic/telemetryProjects.ts'
+import { RELAY_PATHS, TELEMETRY_RELAY } from '../src/logic/telemetryConfig.ts'
 import { WEBUI_CONTENT_SECURITY_POLICY, contentSecurityPolicy, securityHeaders } from './securityHeaders.ts'
 import { closeServers, serve } from './test/fakes.ts'
 

@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import { POSTHOG_HOST, POSTHOG_PROJECT_KEY, RELAY_PATHS, SENTRY_DSN } from '../src/logic/telemetryProjects.ts'
+import { POSTHOG_HOST, POSTHOG_PROJECT_KEY, RELAY_PATHS, SENTRY_DSN } from '../src/logic/telemetryConfig.ts'
 import { abandoned } from './abandoned.ts'
 import type { Middleware } from './prowlarr.ts'
 
@@ -7,19 +7,23 @@ import type { Middleware } from './prowlarr.ts'
  * The telemetry relay: Sentry's envelopes and PostHog's capture calls, sent by the browser to
  * Kinopeer's own origin and forwarded from here to Kinopeer's own projects (#644), so ad blockers
  * don't block the vendors' domains, the Content-Security-Policy needs no new origin, and the vendors
- * see the relay's address rather than each browser's. Kinopeer's server runs it as a route
+ * see the relay's address rather than the browser's: Cloudflare's for the WebUI build, and for the
+ * server build the server's, usually the same home address, which the projects' settings discard
+ * (#643, #647). Kinopeer's server runs it as a route
  * (`telemetryRelayMiddleware`), and the relay worker for the WebUI build runs `relay` itself
  * (telemetry-relay/worker.ts), so it uses only what Node and Workers both have: `fetch`, `Request`,
- * `Response`, `DecompressionStream`, `atob`.
+ * `Response`, `AbortSignal`.
  *
  * It isn't an open relay: an envelope passes only for Kinopeer's Sentry DSN and goes only to that
- * DSN's host, and a PostHog call only with Kinopeer's project key, every key in it, to PostHog EU's
- * capture paths. A request over RELAY_MAX_BYTES is refused. What goes on is the body as sent, the
- * query, and `Content-Type` and `Content-Encoding`, nothing else: no cookie, no `Authorization`, no
- * `X-Forwarded-For` or other header that carries the client's address.
+ * DSN's host, and a PostHog call only with Kinopeer's project key, every key in its JSON, to PostHog
+ * EU's capture paths. A request over RELAY_MAX_BYTES is refused. What goes on is an envelope as sent,
+ * or a PostHog call's JSON written anew from what was checked, so PostHog reads nothing the relay
+ * didn't (no query, whose `data` PostHog would read in place of the body, and no `Content-Encoding`),
+ * with `Content-Type` and nothing else: no cookie, no `Authorization`, no `X-Forwarded-For` or other
+ * header that carries the client's address.
  */
 
-/** The projects the relay passes: Kinopeer's own (src/logic/telemetryProjects.ts), apart for tests. */
+/** The projects the relay passes: Kinopeer's own (src/logic/telemetryConfig.ts), apart for tests. */
 export interface RelayProjects {
   sentryDsn: string
   posthogKey: string
@@ -34,21 +38,16 @@ export const RELAY_PROJECTS: RelayProjects = { sentryDsn: SENTRY_DSN, posthogKey
  */
 export const RELAY_MAX_BYTES = 512 * 1024
 
-/** The largest compressed PostHog body read in full, unpacked, so a small gzip can't unpack into a large one. */
-export const RELAY_MAX_DECODED_BYTES = 4 * 1024 * 1024
-
-/** How long the vendor has to start answering before the relay gives the call up with a 504. */
+/** How long the vendor has to start answering before the relay gives the call up with a 504; its body may take longer. */
 export const RELAY_TIMEOUT_MS = 15_000
 
 /**
- * PostHog's capture paths, the only ones passed on: `/e/` and `/i/v0/e/` take events, `/batch/` and
- * `/capture/` batches (PostHog's capture API). Feature flags, remote config and the SDK's own scripts
- * aren't telemetry Kinopeer sends, so they aren't passed.
+ * PostHog's capture paths, the only ones passed on: `/i/v0/e/` takes an event, `/batch/` a batch
+ * (PostHog's capture API), which Kinopeer's own client sends as JSON. Feature flags, remote config
+ * and posthog-js's scripts aren't telemetry Kinopeer sends, so they aren't passed.
  */
-const POSTHOG_PATHS = new Set(['/e', '/i/v0/e', '/batch', '/capture'])
+const POSTHOG_PATHS = new Set(['/i/v0/e', '/batch'])
 
-/** The request headers passed on: what the body is. */
-const REQUEST_HEADERS = ['content-type', 'content-encoding']
 
 /** The vendors' response headers passed on: what the answer is, and Sentry's and PostHog's waits. */
 const RESPONSE_HEADERS = ['content-type', 'retry-after', 'x-sentry-rate-limits']
@@ -76,24 +75,37 @@ export async function relay(request: Request, deps: RelayDeps = {}): Promise<Res
   if (!isRelayPath(url.pathname)) return fail(404, 'Not found')
   if (request.method !== 'POST') return fail(405, 'Method not allowed', { Allow: 'POST' })
   const body = await readBody(request, RELAY_MAX_BYTES)
-  if (!body) return fail(413, 'Too large')
+  if (body === 'too-large') return fail(413, 'Too large')
+  if (body === 'unreadable') return fail(400, 'The body could not be read')
   const projects = deps.projects ?? RELAY_PROJECTS
   const target =
     url.pathname === RELAY_PATHS.sentry
       ? sentryTarget(body, projects.sentryDsn)
-      : await posthogTarget(url.pathname.slice(RELAY_PATHS.posthog.length), url.search, body, request.headers, projects)
-  if (typeof target === 'number') return fail(target, target === 404 ? 'Not found' : 'Not Kinopeer\'s project')
+      : posthogTarget(url.pathname.slice(RELAY_PATHS.posthog.length), body, projects)
+  if (typeof target === 'number') return fail(target, target === 404 ? 'Not found' : "Not Kinopeer's project")
   const headers = new Headers()
-  for (const name of REQUEST_HEADERS) {
-    const value = request.headers.get(name)
-    if (value) headers.set(name, value)
-  }
-  const signals = [AbortSignal.timeout(deps.timeoutMs ?? RELAY_TIMEOUT_MS), ...(deps.signal ? [deps.signal] : [])]
+  const type = target.type ?? request.headers.get('content-type')
+  if (type) headers.set('Content-Type', type)
+  // The time limit covers the wait for the answer to start, not its body, which the caller reads later.
+  let timedOut = false
+  const timer = new AbortController()
+  const timeout = setTimeout(() => {
+    timedOut = true
+    timer.abort()
+  }, deps.timeoutMs ?? RELAY_TIMEOUT_MS)
   let upstream: Response
   try {
-    upstream = await (deps.fetch ?? fetch)(target, { method: 'POST', headers, body, redirect: 'manual', signal: AbortSignal.any(signals) })
-  } catch (error) {
-    return error instanceof DOMException && error.name === 'TimeoutError' ? fail(504, 'No answer from the service') : fail(502, 'The service could not be reached')
+    upstream = await (deps.fetch ?? fetch)(target.url, {
+      method: 'POST',
+      headers,
+      body: target.body,
+      redirect: 'manual',
+      signal: AbortSignal.any([timer.signal, ...(deps.signal ? [deps.signal] : [])]),
+    })
+  } catch {
+    return timedOut ? fail(504, 'No answer from the service') : fail(502, 'The service could not be reached')
+  } finally {
+    clearTimeout(timeout)
   }
   const answer = new Headers({ 'Cache-Control': 'no-store' })
   for (const name of RESPONSE_HEADERS) {
@@ -103,18 +115,14 @@ export async function relay(request: Request, deps: RelayDeps = {}): Promise<Res
   return new Response(upstream.body, { status: upstream.status, headers: answer })
 }
 
-/** The body of `request`, or undefined once it's over `max` bytes, before reading the rest. */
-async function readBody(request: Request, max: number): Promise<Uint8Array | undefined> {
+/** The body of `request`, or why it isn't read: over `max` bytes (the rest isn't read), or broken off. */
+async function readBody(request: Request, max: number): Promise<Uint8Array | 'too-large' | 'unreadable'> {
   if (Number(request.headers.get('content-length')) > max) {
     await request.body?.cancel()
-    return undefined
+    return 'too-large'
   }
-  return request.body ? readUpTo(request.body, max) : new Uint8Array()
-}
-
-/** All of `stream`, or undefined once it's over `max` bytes (the rest isn't read) or it fails. */
-async function readUpTo(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | undefined> {
-  const reader = stream.getReader()
+  if (!request.body) return new Uint8Array()
+  const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
   let size = 0
   try {
@@ -124,14 +132,21 @@ async function readUpTo(stream: ReadableStream<Uint8Array>, max: number): Promis
       size += value.byteLength
       if (size > max) {
         await reader.cancel()
-        return undefined
+        return 'too-large'
       }
       chunks.push(value)
     }
   } catch {
-    return undefined
+    return 'unreadable'
   }
   return concat(chunks, size)
+}
+
+/** Where a checked request goes, and the body and type it goes with when they aren't the request's own. */
+interface Target {
+  url: string
+  body: Uint8Array | string
+  type?: string
 }
 
 /** `chunks` as one array of `size` bytes, without Node's Buffer, which Workers lack. */
@@ -147,88 +162,47 @@ function concat(chunks: Uint8Array[], size: number): Uint8Array {
 
 /** A Sentry DSN's parts the relay compares, or undefined for one that isn't a DSN. */
 function dsnParts(dsn: unknown): { key: string; host: string; project: string } | undefined {
-  if (typeof dsn !== 'string') return undefined
   let url: URL
   try {
-    url = new URL(dsn)
+    // Anything but a string reads as one that isn't a URL, or as a URL that isn't https.
+    url = new URL(dsn as string)
   } catch {
     return undefined
   }
-  const project = url.pathname.split('/').pop() ?? ''
-  if (url.protocol !== 'https:' || !url.username || !/^\d+$/.test(project)) return undefined
-  return { key: url.username, host: url.host, project }
+  if (url.protocol !== 'https:') return undefined
+  return { key: url.username, host: url.host, project: url.pathname.split('/').pop() ?? '' }
 }
 
 /**
  * Where an envelope goes: its header (the first line, which the SDK gives the DSN when it sends
  * through a tunnel) names Kinopeer's DSN, so it goes to that DSN's envelope endpoint; else 403.
  */
-export function sentryTarget(body: Uint8Array, allowedDsn: string): string | 403 {
-  const end = body.indexOf(0x0a)
-  let header: unknown
-  try {
-    header = JSON.parse(new TextDecoder().decode(end < 0 ? body : body.subarray(0, end)))
-  } catch {
-    return 403
-  }
+export function sentryTarget(body: Uint8Array, allowedDsn: string): Target | 403 {
+  const header = parseJson(new TextDecoder().decode(body).split('\n', 1)[0] ?? '') as { dsn?: unknown } | null | undefined
   const allowed = dsnParts(allowedDsn)
-  const sent = dsnParts(typeof header === 'object' && header !== null ? (header as { dsn?: unknown }).dsn : undefined)
+  const sent = dsnParts(header?.dsn)
   if (!allowed || !sent || sent.key !== allowed.key || sent.host !== allowed.host || sent.project !== allowed.project) return 403
-  return `https://${allowed.host}/api/${allowed.project}/envelope/`
+  return { url: `https://${allowed.host}/api/${allowed.project}/envelope/`, body }
 }
 
 /**
- * Where a PostHog call goes: a capture path (else 404) whose body carries Kinopeer's project key, and
- * no other key anywhere in it (else 403), to the same path on PostHog EU with the query as sent.
+ * Where a PostHog call goes: a capture path (else 404) whose JSON carries Kinopeer's project key, and
+ * no other key anywhere in it (else 403), to the same path on PostHog EU, as that JSON written anew,
+ * so PostHog reads what the relay checked (a key given twice reads as its last, as JSON.parse
+ * reads it), with no query.
  */
-async function posthogTarget(path: string, search: string, body: Uint8Array, headers: Headers, projects: RelayProjects): Promise<string | 403 | 404> {
+function posthogTarget(path: string, body: Uint8Array, projects: RelayProjects): Target | 403 | 404 {
   if (!POSTHOG_PATHS.has(path.replace(/\/$/, ''))) return 404
-  const keys = keysOf(await posthogPayload(body, headers.get('content-type')))
+  const payload = parseJson(new TextDecoder().decode(body))
+  const keys = keysOf(payload)
   if (!projects.posthogKey || !keys?.length || keys.some((key) => key !== projects.posthogKey)) return 403
-  return `${projects.posthogHost}${path}${search}`
+  return { url: `${projects.posthogHost}${path}`, body: JSON.stringify(payload), type: 'application/json' }
 }
 
-/**
- * A PostHog body as the data it carries, in every form posthog-js sends one: JSON, gzip (posthog-js's
- * `gzip-js`, told by gzip's own first bytes, whatever the query or the headers say), or a form whose
- * `data` is JSON or base64 (its `base64`), the base64 perhaps of gzip. Undefined for anything else.
- */
-export async function posthogPayload(body: Uint8Array, contentType: string | null): Promise<unknown> {
-  let bytes: Uint8Array | undefined = isGzip(body) ? await gunzip(body) : body
-  if (!bytes) return undefined
-  let text = new TextDecoder().decode(bytes)
-  if (text.startsWith('data=') || contentType?.startsWith('application/x-www-form-urlencoded')) {
-    const data = new URLSearchParams(text).get('data')
-    if (data === null) return undefined
-    if (/^\s*[[{]/.test(data)) text = data
-    else {
-      bytes = fromBase64(data)
-      if (bytes && isGzip(bytes)) bytes = await gunzip(bytes)
-      if (!bytes) return undefined
-      text = new TextDecoder().decode(bytes)
-    }
-  }
+/** JSON's value, or undefined for text that isn't JSON. */
+function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown
-  } catch {
-    return undefined
-  }
-}
-
-function isGzip(bytes: Uint8Array): boolean {
-  return bytes[0] === 0x1f && bytes[1] === 0x8b
-}
-
-/** `bytes` unpacked, or undefined for a gzip that's broken or unpacks past RELAY_MAX_DECODED_BYTES. */
-async function gunzip(bytes: Uint8Array): Promise<Uint8Array | undefined> {
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('gzip'))
-  return readUpTo(stream, RELAY_MAX_DECODED_BYTES)
-}
-
-/** Base64, standard or URL-safe, as bytes; undefined when it isn't. */
-function fromBase64(text: string): Uint8Array | undefined {
-  try {
-    return Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0))
   } catch {
     return undefined
   }
@@ -239,10 +213,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Every project key a PostHog payload carries, wherever PostHog reads one: `api_key` or `token` on
- * the body and on each event (of an array, or a body's `batch`), and `token` in an event's
- * `properties`. A key that isn't a string is kept as it is, so it never equals Kinopeer's. Undefined
- * when the payload isn't an event, an array of them or a batch.
+ * Every project key a PostHog payload carries, wherever PostHog reads one (its capture service reads
+ * `api_key` and `$token` as `token`): `api_key`, `token` or `$token` on the body and on each event (of
+ * an array, or a body's `batch`), and `token` or `$token` in an event's `properties`. A key that isn't
+ * a string is kept as it is, so it never equals Kinopeer's. Undefined when the payload isn't an
+ * event, an array of them or a batch.
  */
 export function keysOf(payload: unknown): unknown[] | undefined {
   const events = Array.isArray(payload) ? payload : isRecord(payload) ? [payload, ...(Array.isArray(payload.batch) ? payload.batch : [])] : undefined
@@ -251,16 +226,16 @@ export function keysOf(payload: unknown): unknown[] | undefined {
   for (const event of events) {
     if (!isRecord(event)) return undefined
     const properties = isRecord(event.properties) ? event.properties : {}
-    for (const key of [event.api_key, event.token, properties.token]) if (key !== undefined) keys.push(key)
+    for (const key of [event.api_key, event.token, event.$token, properties.token, properties.$token]) if (key !== undefined) keys.push(key)
   }
   return keys
 }
 
 /**
- * The relay as a route of Kinopeer's server: ahead of Kinopeer's own login, so errors on the sign-in
- * screen are reported too, which costs nothing, since it passes only to Kinopeer's projects what
- * anyone can send them directly. The body is read here up to RELAY_MAX_BYTES, so a larger one is
- * refused before it's all read.
+ * The relay as a route of Kinopeer's server, not behind Kinopeer's own login, so errors on the
+ * sign-in screen are reported too, which costs nothing, since it passes only to Kinopeer's projects
+ * what anyone can send them directly. The body is read here up to RELAY_MAX_BYTES, so a larger one
+ * is refused without reading the rest, and the connection is closed.
  */
 export function telemetryRelayMiddleware(deps: Omit<RelayDeps, 'signal'> = {}): Middleware {
   return (request, response, next) => {
@@ -268,35 +243,31 @@ export function telemetryRelayMiddleware(deps: Omit<RelayDeps, 'signal'> = {}): 
     if (!isRelayPath(url.pathname)) return next()
     const signal = abandoned(response)
     void (async () => {
-      const body = request.method === 'POST' ? await readRequest(request, RELAY_MAX_BYTES) : new Uint8Array()
-      const headers = new Headers()
-      for (const name of REQUEST_HEADERS) {
-        const value = request.headers[name]
-        if (typeof value === 'string') headers.set(name, value)
-      }
-      const answer = body
-        ? await relay(
-            new Request(url, { method: request.method ?? 'GET', headers, body: request.method === 'POST' ? body : undefined }),
-            { ...deps, signal },
-          )
-        : fail(413, 'Too large')
+      // Answered here, since a Request can't be made with some methods (TRACE) at all.
+      const body = request.method === 'POST' ? await readRequest(request, RELAY_MAX_BYTES) : 'not-post'
+      const type = request.headers['content-type']
+      const answer =
+        body === 'not-post'
+          ? fail(405, 'Method not allowed', { Allow: 'POST' })
+          : body
+            ? await relay(new Request(url, { method: 'POST', headers: type ? { 'Content-Type': type } : {}, body }), { ...deps, signal })
+            : fail(413, 'Too large')
       response.statusCode = answer.status
       answer.headers.forEach((value, name) => response.setHeader(name, value))
       if (!body) response.setHeader('Connection', 'close')
       response.end(new Uint8Array(await answer.arrayBuffer()))
     })().catch(() => {
-      if (!response.headersSent) {
-        response.statusCode = 502
-        response.setHeader('Content-Type', 'text/plain; charset=utf-8')
-        response.end('The service could not be reached')
-      } else response.destroy()
+      // Nothing is sent before the answer's body is read in full, so a vendor whose body broke off
+      // (or a browser that left mid-body) still gets a whole answer here.
+      response.statusCode = 502
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+      response.end('The service could not be reached')
     })
   }
 }
 
 /** A Node request's body, or undefined once it's over `max` bytes (the rest isn't read). */
 async function readRequest(request: IncomingMessage, max: number): Promise<Uint8Array | undefined> {
-  if (Number(request.headers['content-length']) > max) return undefined
   const chunks: Uint8Array[] = []
   let size = 0
   for await (const chunk of request as AsyncIterable<Uint8Array>) {

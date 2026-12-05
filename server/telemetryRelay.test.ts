@@ -1,15 +1,12 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { RELAY_PATHS } from '../src/logic/telemetryProjects.ts'
+import { RELAY_PATHS } from '../src/logic/telemetryConfig.ts'
 import {
   RELAY_MAX_BYTES,
-  RELAY_MAX_DECODED_BYTES,
   RELAY_PROJECTS,
   isRelayPath,
   keysOf,
-  posthogPayload,
   relay,
   sentryTarget,
   telemetryRelayMiddleware,
@@ -53,6 +50,22 @@ describe('relay to Sentry', () => {
     expect(new TextDecoder().decode(calledInit().body as Uint8Array)).toBe(body)
     expect(calledInit().method).toBe('POST')
     expect(calledInit().redirect).toBe('manual')
+    // Only the headers the request came with: no Content-Encoding it didn't send.
+    expect([...new Headers(calledInit().headers).keys()]).toEqual(['content-type'])
+  })
+
+  it('forwards a body that came in several chunks whole, in order', async () => {
+    const { call, calledInit } = setup()
+    const [head, tail] = [bytes(`${JSON.stringify({ dsn: DSN })}\n`), bytes('{"type":"event"}')]
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(head)
+        controller.enqueue(tail)
+        controller.close()
+      },
+    })
+    expect((await call(RELAY_PATHS.sentry, { body: stream, duplex: 'half' } as RequestInit)).status).toBe(200)
+    expect(new TextDecoder().decode(calledInit().body as Uint8Array)).toBe(`${JSON.stringify({ dsn: DSN })}\n{"type":"event"}`)
   })
 
   it.each([
@@ -69,6 +82,7 @@ describe('relay to Sentry', () => {
     const response = await call(RELAY_PATHS.sentry, { body: envelope(dsn) })
 
     expect(response.status).toBe(403)
+    expect(await response.text()).toBe("Not Kinopeer's project")
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(vendor).not.toHaveBeenCalled()
   })
@@ -76,7 +90,8 @@ describe('relay to Sentry', () => {
   it('refuses an envelope whose header isn’t JSON, or one header alone that is', () => {
     expect(sentryTarget(bytes('not json\n{}'), DSN)).toBe(403)
     expect(sentryTarget(bytes('[1]\n{}'), DSN)).toBe(403)
-    expect(sentryTarget(bytes(JSON.stringify({ dsn: DSN })), DSN)).toBe('https://o1.ingest.de.sentry.test/api/42/envelope/')
+    expect(sentryTarget(bytes('null\n{}'), DSN)).toBe(403)
+    expect(sentryTarget(bytes(JSON.stringify({ dsn: DSN })), DSN)).toMatchObject({ url: 'https://o1.ingest.de.sentry.test/api/42/envelope/' })
   })
 
   it('passes nothing while Kinopeer has no Sentry project', () => {
@@ -87,28 +102,48 @@ describe('relay to Sentry', () => {
 describe('relay to PostHog', () => {
   const event = (token: unknown = KEY) => ({ event: 'heartbeat', properties: { distinct_id: 'install', token } })
 
-  it('sends a batch with Kinopeer’s key to the same path on PostHog EU, with the query as sent', async () => {
+  it('sends a batch with Kinopeer’s key to the same path on PostHog EU, as JSON', async () => {
     const { call, calledUrl, calledInit } = setup()
     const body = JSON.stringify({ api_key: KEY, batch: [event(), event()] })
-    const response = await call(`${RELAY_PATHS.posthog}/batch/?ver=1.2&compression=none`, { body, headers: { 'Content-Type': 'application/json' } })
+    const response = await call(`${RELAY_PATHS.posthog}/batch/`, { body, headers: { 'Content-Type': 'text/plain' } })
 
     expect(response.status).toBe(200)
-    expect(calledUrl()).toBe('https://eu.posthog.test/batch/?ver=1.2&compression=none')
-    expect(new TextDecoder().decode(calledInit().body as Uint8Array)).toBe(body)
+    expect(calledUrl()).toBe('https://eu.posthog.test/batch/')
+    expect(calledInit().body).toBe(body)
     expect(new Headers(calledInit().headers).get('content-type')).toBe('application/json')
   })
 
-  it.each(['/e/', '/e', '/i/v0/e/', '/batch', '/capture/'])('passes the capture path %s', async (path) => {
+  // PostHog reads a query's `data` in place of the body, and its `compression` as how to read the body.
+  it('sends no query, so PostHog reads only the JSON the relay checked', async () => {
+    const { call, calledUrl, calledInit } = setup()
+    const theirs = encodeURIComponent(JSON.stringify(event('phc_theirs')))
+    const body = JSON.stringify(event())
+    await call(`${RELAY_PATHS.posthog}/i/v0/e/?data=${theirs}&compression=base64`, { body })
+
+    expect(calledUrl()).toBe('https://eu.posthog.test/i/v0/e/')
+    expect(calledInit().body).toBe(body)
+  })
+
+  it('writes the JSON anew, so a key given twice goes as the one it was checked as', async () => {
+    const { call, calledInit } = setup()
+    const response = await call(`${RELAY_PATHS.posthog}/batch/`, { body: `{"api_key":"phc_theirs","api_key":"${KEY}","batch":[]}` })
+
+    expect(response.status).toBe(200)
+    expect(calledInit().body).toBe(`{"api_key":"${KEY}","batch":[]}`)
+  })
+
+  it.each(['/i/v0/e/', '/i/v0/e', '/batch/', '/batch'])('passes the capture path %s', async (path) => {
     const { call, calledUrl } = setup()
     expect((await call(`${RELAY_PATHS.posthog}${path}`, { body: JSON.stringify(event()) })).status).toBe(200)
     expect(calledUrl()).toBe(`https://eu.posthog.test${path}`)
   })
 
-  it.each(['/flags/', '/decide/', '/array/phc_kinopeer/config.js', '/static/recorder.js', '/s/', '/batch/x', ''])('refuses %s, which isn’t a capture path, asking PostHog nothing', async (path) => {
+  it.each(['/e/', '/capture/', '/flags/', '/decide/', '/array/phc_kinopeer/config.js', '/static/recorder.js', '/s/', '/batch/x', ''])('refuses %s, which isn’t a capture path, asking PostHog nothing', async (path) => {
     const { call, vendor } = setup()
     const response = await call(`${RELAY_PATHS.posthog}${path}`, { body: JSON.stringify(event()) })
 
     expect(response.status).toBe(404)
+    expect(await response.text()).toBe('Not found')
     expect(vendor).not.toHaveBeenCalled()
   })
 
@@ -117,18 +152,20 @@ describe('relay to PostHog', () => {
     ['Kinopeer’s key on the body and another on an event', JSON.stringify({ api_key: KEY, batch: [event('phc_theirs')] })],
     ['another key on one event of an array', JSON.stringify([event(), event('phc_theirs')])],
     ['a key that isn’t a string', JSON.stringify(event(1))],
+    ['another key as `$token`, which PostHog reads before the properties’ token', JSON.stringify({ ...event(), $token: 'phc_theirs' })],
+    ['another key as the properties’ `$token`', JSON.stringify({ event: 'x', properties: { token: KEY, $token: 'phc_theirs' } })],
     ['no key at all', JSON.stringify({ event: 'heartbeat', properties: {} })],
     ['a body that isn’t JSON', 'nope'],
     ['an array holding something else', JSON.stringify([event(), 'x'])],
   ])('refuses %s, asking PostHog nothing', async (_case, body) => {
     const { call, vendor } = setup()
-    expect((await call(`${RELAY_PATHS.posthog}/e/`, { body })).status).toBe(403)
+    expect((await call(`${RELAY_PATHS.posthog}/i/v0/e/`, { body })).status).toBe(403)
     expect(vendor).not.toHaveBeenCalled()
   })
 
   it('passes nothing while Kinopeer has no PostHog project', async () => {
     const vendor = fakeVendor()
-    const response = await relay(new Request(`${ORIGIN}${RELAY_PATHS.posthog}/e/`, { method: 'POST', body: JSON.stringify({ api_key: '' }) }), {
+    const response = await relay(new Request(`${ORIGIN}${RELAY_PATHS.posthog}/i/v0/e/`, { method: 'POST', body: JSON.stringify({ api_key: '' }) }), {
       fetch: vendor,
       projects: { ...PROJECTS, posthogKey: '' },
     })
@@ -136,38 +173,8 @@ describe('relay to PostHog', () => {
     expect(vendor).not.toHaveBeenCalled()
   })
 
-  it('reads the key in every form posthog-js sends: gzip, a form with JSON, base64 or base64 of gzip', async () => {
-    const json = JSON.stringify({ api_key: KEY, batch: [event()] })
-    const gzip = new Uint8Array(gzipSync(json))
-    const base64 = Buffer.from(json).toString('base64')
-    const gzipBase64 = Buffer.from(gzip).toString('base64url')
-    const expected = { api_key: KEY, batch: [event()] }
-
-    expect(await posthogPayload(gzip, 'text/plain')).toEqual(expected)
-    expect(await posthogPayload(bytes(`data=${encodeURIComponent(json)}`), 'text/plain')).toEqual(expected)
-    expect(await posthogPayload(bytes(`data=${encodeURIComponent(base64)}`), 'application/x-www-form-urlencoded')).toEqual(expected)
-    expect(await posthogPayload(bytes(`data=${gzipBase64}&compression=base64`), 'application/x-www-form-urlencoded')).toEqual(expected)
-  })
-
-  it('sends a gzip body on as it came, compressed', async () => {
-    const { call, calledInit } = setup()
-    const gzip = new Uint8Array(gzipSync(JSON.stringify(event())))
-    const response = await call(`${RELAY_PATHS.posthog}/e/?compression=gzip-js`, { body: gzip, headers: { 'Content-Type': 'text/plain' } })
-
-    expect(response.status).toBe(200)
-    expect(calledInit().body).toEqual(gzip)
-  })
-
-  it('reads nothing from a broken gzip, a form without data, data that isn’t base64, or a gzip that unpacks too large', async () => {
-    const huge = new Uint8Array(gzipSync(`{"api_key":"${'x'.repeat(RELAY_MAX_DECODED_BYTES)}"}`))
-    expect(await posthogPayload(new Uint8Array([0x1f, 0x8b, 1, 2, 3]), null)).toBeUndefined()
-    expect(await posthogPayload(bytes('other=1'), 'application/x-www-form-urlencoded')).toBeUndefined()
-    expect(await posthogPayload(bytes('data=***'), null)).toBeUndefined()
-    expect(await posthogPayload(huge, null)).toBeUndefined()
-  })
-
   it('finds every key wherever PostHog reads one', () => {
-    expect(keysOf({ api_key: 'a', token: 'b', properties: { token: 'c' }, batch: [{ api_key: 'd', properties: { token: 'e' } }] })).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(keysOf({ api_key: 'a', token: 'b', $token: 'c', properties: { token: 'd', $token: 'e' }, batch: [{ api_key: 'f', properties: { token: 'g' } }] })).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
     expect(keysOf([{ properties: { token: 'a' } }, { token: 'b' }])).toEqual(['a', 'b'])
     expect(keysOf('x')).toBeUndefined()
     expect(keysOf({ batch: [null] })).toBeUndefined()
@@ -192,7 +199,7 @@ describe('relay', () => {
       },
     })
 
-    expect([...new Headers(calledInit().headers).keys()].sort()).toEqual(['content-encoding', 'content-type'])
+    expect([...new Headers(calledInit().headers).keys()]).toEqual(['content-type'])
   })
 
   it('answers with the vendor’s status and its waits, nothing else of its headers, never kept', async () => {
@@ -209,10 +216,29 @@ describe('relay', () => {
     })
   })
 
+  it('answers with no wait the vendor didn’t send', async () => {
+    const response = await relay(new Request(`${ORIGIN}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) }), {
+      projects: PROJECTS,
+      fetch: async () => new Response(null, { status: 200 }),
+    })
+    expect(Object.fromEntries(response.headers)).toEqual({ 'cache-control': 'no-store' })
+  })
+
+  it('answers 400 for a body that broke off, asking the vendor nothing', async () => {
+    const { call, vendor } = setup()
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error('the connection broke'))
+      },
+    })
+    expect((await call(RELAY_PATHS.sentry, { body: broken, duplex: 'half' } as RequestInit)).status).toBe(400)
+    expect(vendor).not.toHaveBeenCalled()
+  })
+
   it('refuses a body over RELAY_MAX_BYTES, by its length or as it’s read', async () => {
     const { call, vendor } = setup()
-    const large = new Uint8Array(RELAY_MAX_BYTES + 1)
-    expect((await call(RELAY_PATHS.sentry, { body: large })).status).toBe(413)
+    // The length alone refuses it, before the body is read.
+    expect((await call(RELAY_PATHS.sentry, { body: envelope(DSN), headers: { 'Content-Length': String(RELAY_MAX_BYTES + 1) } })).status).toBe(413)
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array(RELAY_MAX_BYTES))
@@ -243,6 +269,8 @@ describe('relay', () => {
   it('answers 404 for a path that isn’t the relay’s', async () => {
     const { call } = setup()
     expect((await call('/relay/other', { body: '' })).status).toBe(404)
+    // As long as the PostHog prefix, so a slice of it would read as a capture path.
+    expect((await call('/relay/posthoq/e/', { body: JSON.stringify({ api_key: KEY }) })).status).toBe(404)
     expect(isRelayPath('/relay/sentry/x')).toBe(false)
     expect(isRelayPath('/relay/posthog')).toBe(true)
   })
@@ -262,6 +290,29 @@ describe('relay', () => {
         new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error))),
     })
     expect(slow.status).toBe(504)
+  })
+
+  it('lets a vendor that answered in time send its body for longer', async () => {
+    const answer = await relay(new Request(`${ORIGIN}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) }), {
+      projects: PROJECTS,
+      timeoutMs: 10,
+      fetch: async (_url, init) => {
+        const signal = init?.signal
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            await new Promise((resolve) => setTimeout(resolve, 40))
+            if (signal?.aborted) controller.error(signal.reason)
+            else {
+              controller.enqueue(new TextEncoder().encode('{"id":"1"}'))
+              controller.close()
+            }
+          },
+        })
+        return new Response(body, { status: 200 })
+      },
+    })
+    expect(answer.status).toBe(200)
+    expect(await answer.text()).toBe('{"id":"1"}')
   })
 
   it('gives the vendor’s call up once the caller’s signal aborts', async () => {
@@ -310,16 +361,42 @@ describe('telemetryRelayMiddleware', () => {
     const response = await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN), headers: { 'Content-Type': 'text/plain', 'X-Forwarded-For': '203.0.113.7' } })
 
     expect(response.status).toBe(200)
+    expect(response.headers.get('connection')).not.toBe('close')
     expect(response.headers.get('x-sentry-rate-limits')).toBe('60:error')
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(String(vendor.mock.lastCall?.[0])).toBe('https://o1.ingest.de.sentry.test/api/42/envelope/')
     expect([...new Headers(vendor.mock.lastCall?.[1]?.headers).keys()]).toEqual(['content-type'])
   })
 
-  it('refuses a body over RELAY_MAX_BYTES before reading it all, and closes the connection', async () => {
+  it('refuses a body over RELAY_MAX_BYTES, and closes the connection', async () => {
     const response = await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body: new Uint8Array(RELAY_MAX_BYTES + 1) })
     expect(response.status).toBe(413)
     expect(response.headers.get('connection')).toBe('close')
+  })
+
+  it('gives the vendor’s call up once the browser leaves', async () => {
+    let signal: AbortSignal | undefined
+    const hanging = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          signal = init?.signal ?? undefined
+          signal?.addEventListener('abort', () => reject(signal?.reason as Error))
+        }),
+    )
+    const route = telemetryRelayMiddleware({ fetch: hanging, projects: PROJECTS })
+    const left = createServer((request, response) => route(request, response, () => response.end()))
+    await new Promise<void>((resolve) => left.listen(0, '127.0.0.1', resolve))
+    const browser = new AbortController()
+    const sent = fetch(`http://127.0.0.1:${(left.address() as AddressInfo).port}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN), signal: browser.signal }).catch(() => undefined)
+    try {
+      await vi.waitFor(() => expect(signal).toBeDefined())
+      browser.abort()
+      await sent
+      await vi.waitFor(() => expect(signal?.aborted).toBe(true))
+    } finally {
+      left.closeAllConnections()
+      await new Promise((resolve) => left.close(resolve))
+    }
   })
 
   it('refuses a body that grows past RELAY_MAX_BYTES with no length given', async () => {
@@ -332,10 +409,51 @@ describe('telemetryRelayMiddleware', () => {
     })
     const response = await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body: stream, duplex: 'half' } as RequestInit)
     expect(response.status).toBe(413)
+    expect(response.headers.get('connection')).toBe('close')
+  })
+
+  it('takes a body of RELAY_MAX_BYTES exactly', async () => {
+    const body = new Uint8Array(RELAY_MAX_BYTES)
+    body.set(bytes(`${JSON.stringify({ dsn: DSN })}\n`))
+    expect((await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body })).status).toBe(200)
+  })
+
+  it('answers 502 when the vendor’s answer breaks off', async () => {
+    const route = telemetryRelayMiddleware({
+      projects: PROJECTS,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('the vendor went away'))
+            },
+          }),
+          { headers: { 'Retry-After': '30' } },
+        ),
+    })
+    const broken = createServer((request, response) => route(request, response, () => response.end()))
+    await new Promise<void>((resolve) => broken.listen(0, '127.0.0.1', resolve))
+    try {
+      const response = await fetch(`http://127.0.0.1:${(broken.address() as AddressInfo).port}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) })
+      expect(response.status).toBe(502)
+      expect(await response.text()).toBe('The service could not be reached')
+    } finally {
+      await new Promise((resolve) => broken.close(resolve))
+    }
   })
 
   it('answers another method with a 405 and hands other paths on', async () => {
     expect((await fetch(`${base}${RELAY_PATHS.sentry}`)).status).toBe(405)
+    // `fetch` can't send TRACE, which a `Request` can't be built for either.
+    const traced = await new Promise<number | undefined>((resolve, reject) =>
+      request(`${base}${RELAY_PATHS.sentry}`, { method: 'TRACE' }, (answer) => {
+        answer.resume()
+        resolve(answer.statusCode)
+      })
+        .on('error', reject)
+        .end(),
+    )
+    expect(traced).toBe(405)
     expect(await (await fetch(`${base}/relay-ish`)).text()).toBe('next')
   })
 })

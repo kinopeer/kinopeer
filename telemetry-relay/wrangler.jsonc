@@ -12,7 +12,7 @@
 //   from the TMDB proxy's (1003 to 1005).
 // - routes: a Custom Domain under kinopeer.com, not workers.dev, so the address released builds call
 //   doesn't depend on the Cloudflare account's name.
-// - no secrets: the projects it passes are public (src/logic/telemetryProjects.ts).
+// - no secrets: the projects it passes are public (src/logic/telemetryConfig.ts).
 {
   "$schema": "../tmdb-proxy/node_modules/wrangler/config-schema.json",
   // The top level is for `wrangler dev` alone: a deploy without `--env` makes a worker of this name,

@@ -222,7 +222,7 @@ export function kinopeerServer(
       // Before every route, the health check included: a page rebound to Kinopeer's address gets nothing.
       hostCheck(allowedHosts(env.KINOPEER_ALLOWED_HOSTS).allowed),
       health,
-      // Ahead of the login, so the sign-in screen's errors are reported too: it passes only to
+      // Not behind the login, so the sign-in screen's errors are reported too: it passes only to
       // Kinopeer's own Sentry and PostHog projects, which anyone can send to directly.
       telemetryRelayMiddleware(),
       auth.middleware,

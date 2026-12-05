@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RELAY_PATHS } from '../src/logic/telemetryProjects.ts'
+import { RELAY_PATHS } from '../src/logic/telemetryConfig.ts'
 import worker, { handle, type Env } from './worker.ts'
 
 const RELAY = 'https://relay.example.test'
@@ -92,6 +92,8 @@ describe('telemetry relay worker', () => {
     expect(response.status).toBe(429)
     expect(response.headers.get('retry-after')).toBe('60')
     expect(response.headers.get('access-control-allow-origin')).toBe(LAN_PAGE)
+    // A refusal isn't a preflight's answer.
+    expect(response.headers.get('access-control-allow-methods')).toBeNull()
     expect(vendor).not.toHaveBeenCalled()
   })
 
@@ -103,7 +105,10 @@ describe('telemetry relay worker', () => {
 
   it('refuses to relay without its rate limiter, rather than relay without a limit', async () => {
     const { call, vendor } = setup({})
-    expect((await call(RELAY_PATHS.sentry, { body: envelope })).status).toBe(500)
+    const response = await call(RELAY_PATHS.sentry, { body: envelope, headers: { Origin: LAN_PAGE } })
+    expect(response.status).toBe(500)
+    expect(response.headers.get('access-control-allow-origin')).toBe(LAN_PAGE)
+    expect(response.headers.get('access-control-allow-methods')).toBeNull()
     expect(vendor).not.toHaveBeenCalled()
   })
 
