@@ -24,6 +24,8 @@ services:
       # is on until turned off in Kinopeer's settings.
       KINOPEER_ERROR_REPORTS: ${KINOPEER_ERROR_REPORTS:-}
       KINOPEER_USAGE_STATISTICS: ${KINOPEER_USAGE_STATISTICS:-}
+      # How Kinopeer was installed, for its usage statistics.
+      KINOPEER_INSTALL: compose
     volumes:
       # Kinopeer's password, settings and which movie or series each torrent is.
       - kinopeer-data:/data
