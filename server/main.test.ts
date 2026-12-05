@@ -70,6 +70,10 @@ describe('createApp', () => {
         expect(response.headers.get('content-security-policy'), path).toBe(CONTENT_SECURITY_POLICY)
       }
       expect((await fetch(`${base}/healthz`)).status).toBe(200)
+      // The telemetry relay answers ahead of the login, here refusing a project that isn't Kinopeer's.
+      const relayed = await fetch(`${base}/relay/sentry`, { method: 'POST', body: '{"dsn":"https://key@sentry.example.test/1"}\n{}' })
+      expect(relayed.status).toBe(403)
+      expect(relayed.headers.get('x-kinopeer-auth')).toBeNull()
       expect(await (await fetch(`${base}/settings`)).text()).toContain('Kinopeer')
       expect(await (await fetch(`${base}/version.json`)).json()).toEqual({ version: '1.0.0' })
     } finally {

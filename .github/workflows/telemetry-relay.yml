@@ -1,0 +1,89 @@
+name: Telemetry relay
+
+# Deploys Kinopeer's telemetry relay (telemetry-relay/) to Cloudflare Workers from main, whenever a
+# push changes what it may run: its own folder, the server's relay it runs (server/), the projects it
+# passes and the rules it shares (src/logic/), the TMDB proxy's limit key it shares and the Wrangler
+# both workers are deployed with (tmdb-proxy/), or this workflow. A push to those that changes
+# nothing in the worker deploys the same code again as a new version, which does no harm
+# (docs/DEVELOPMENT.md → The telemetry relay). It needs no secret of its own: the projects it
+# passes are public.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'telemetry-relay/**'
+      - 'server/**'
+      - 'src/logic/**'
+      - 'tmdb-proxy/**'
+      - .github/workflows/telemetry-relay.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    concurrency:
+      group: telemetry-relay
+      cancel-in-progress: false
+    # GitHub's environment that holds the Cloudflare secrets and lets only main and v* tags read them.
+    environment: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only main's head: a re-run of an older push, or a run that waited while main moved on, would
+      # put older code on the worker that every released WebUI build calls.
+      - id: newest
+        name: Check this is main's head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$head" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main's head is $head, this run $GITHUB_SHA on $GITHUB_REF: the worker stays as it is."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.newest.outputs.deploy == 'true'
+        with:
+          node-version: 24
+
+      - name: Check the secrets
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=()
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing+=(CLOUDFLARE_API_TOKEN)
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Secrets not set in the deploy environment: ${missing[*]}"
+            exit 1
+          fi
+
+      # Wrangler and its dependencies exactly as tmdb-proxy/package-lock.json names them: one lock for
+      # both of Kinopeer's workers, so Dependabot moves them together.
+      - name: Install Wrangler
+        if: steps.newest.outputs.deploy == 'true'
+        working-directory: tmdb-proxy
+        run: npm ci --no-audit --no-fund
+
+      # The Cloudflare token only here, not while npm installs Wrangler.
+      - name: Deploy
+        if: steps.newest.outputs.deploy == 'true'
+        working-directory: telemetry-relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ../tmdb-proxy/node_modules/.bin/wrangler deploy --env release

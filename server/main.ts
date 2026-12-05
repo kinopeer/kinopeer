@@ -28,12 +28,13 @@ import {
 } from './settings.ts'
 import { staticMiddleware } from './static.ts'
 import { telegramChannel } from './telegramChannel.ts'
+import { telemetryRelayMiddleware } from './telemetryRelay.ts'
 import { tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
 import { VERSION } from './version.ts'
 
 /**
  * The production server: the built app plus the same /api/settings, /api/matches, /qbt, /prowlarr,
- * /tmdb and /tmdb-img routes the dev server has. Configured through environment variables (see .env.example)
+ * /tmdb, /tmdb-img and /relay routes the dev server has. Configured through environment variables (see .env.example)
  * and the settings saved from the app:
  *
  *   node server/main.ts
@@ -221,6 +222,9 @@ export function kinopeerServer(
       // Before every route, the health check included: a page rebound to Kinopeer's address gets nothing.
       hostCheck(allowedHosts(env.KINOPEER_ALLOWED_HOSTS).allowed),
       health,
+      // Ahead of the login, so the sign-in screen's errors are reported too: it passes only to
+      // Kinopeer's own Sentry and PostHog projects, which anyone can send to directly.
+      telemetryRelayMiddleware(),
       auth.middleware,
       settingsMiddleware(settings),
       // PUSH_TEST_ORIGIN adds a push service besides the known ones: the integration tests' fake.

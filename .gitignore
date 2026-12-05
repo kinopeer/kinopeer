@@ -48,6 +48,6 @@ CLAUDE.local.md
 /reports
 /.stryker-tmp
 
-# Wrangler (tmdb-proxy/): local secrets and its working folder
+# Wrangler (tmdb-proxy/, telemetry-relay/): local secrets and its working folder
 .dev.vars
 .wrangler
