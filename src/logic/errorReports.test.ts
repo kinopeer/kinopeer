@@ -9,8 +9,11 @@ import {
   errorEvent,
   eventId,
   framePath,
+  routeOfUrl,
   routeTemplate,
   safeMessage,
+  scrubBreadcrumb,
+  scrubEvent,
   stackFrames,
   type ErrorReportContext,
 } from './errorReports'
@@ -310,5 +313,148 @@ describe('errorEnvelope', () => {
       event,
       '',
     ])
+  })
+})
+
+describe('routeOfUrl', () => {
+  it.each([
+    ['the server build’s page', 'https://kinopeer.example.com/title/movie/603?q=x', '/title/movie/:id'],
+    ['the WebUI build’s page, routed after the #', 'http://192.168.1.10:8080/#/torrent/8c4f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f', '/torrent/:id'],
+    ['a WebUI route with a query', 'http://192.168.1.10:8080/#/search?q=The%20Matrix', '/search'],
+    ['a path alone', '/api/v2/torrents/info?hash=abc', '/api/v2/torrents/info'],
+    ['a fragment that isn’t a route', 'https://kinopeer.example.com/settings#privacy', '/settings'],
+    ['nothing', '', '/'],
+  ])('gives %s as its template', (_, url, route) => {
+    expect(routeOfUrl(url)).toBe(route)
+  })
+})
+
+describe('scrubBreadcrumb', () => {
+  it('keeps a navigation’s routes as templates', () => {
+    expect(scrubBreadcrumb({ category: 'navigation', timestamp: 1, data: { from: '/#/search?q=The%20Matrix', to: '/#/title/movie/603' } })).toEqual({
+      category: 'navigation',
+      timestamp: 1,
+      data: { from: '/search', to: '/title/movie/:id' },
+    })
+  })
+
+  it.each(['fetch', 'xhr'])('keeps a %s call’s method, route template and status, without its address', (category) => {
+    expect(
+      scrubBreadcrumb({ type: 'http', category, level: 'error', data: { method: 'GET', url: 'http://192.168.1.10:9696/api/v1/search?query=The%20Matrix&apikey=k', status_code: 500, request_body_size: 10 } }),
+    ).toEqual({ type: 'http', category, level: 'error', data: { url: '/api/v1/search', method: 'GET', status_code: 500 } })
+  })
+
+  it('drops a method or status that isn’t one', () => {
+    expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'The Matrix', url: '/a', status_code: '200' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
+  })
+
+  it.each([
+    ['a click, with the element’s text', { category: 'ui.click', message: 'button.ks-btn[aria-label="Download The Matrix"]' }],
+    ['a console line', { category: 'console', message: 'The Matrix', data: { arguments: ['The Matrix'] } }],
+    ['one of the app’s own', { category: 'app', message: 'x' }],
+    ['one without a category', { message: 'x' }],
+  ])('drops %s', (_, breadcrumb) => {
+    expect(scrubBreadcrumb(breadcrumb)).toBeNull()
+  })
+})
+
+describe('scrubEvent', () => {
+  const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
+
+  it('keeps only what is safe of what the SDK made', () => {
+    const event = {
+      event_id: ID,
+      timestamp: 1,
+      platform: 'javascript',
+      level: 'error',
+      release: '1.3.0',
+      environment: 'production',
+      message: 'The Matrix',
+      extra: { title: 'The Matrix' },
+      tags: { host: '192.168.1.10' },
+      user: { ip_address: '{{auto}}', username: 'someone' },
+      sdk: { name: 'sentry.javascript.react', version: '11.20.0', integrations: ['GlobalHandlers'], settings: { infer_ip: 'auto' } },
+      request: { url: PAGE, headers: { 'User-Agent': 'Mozilla/5.0', Referer: PAGE } },
+      contexts: { trace: { trace_id: 't', span_id: 's', data: { url: PAGE } }, culture: { locale: 'ru-RU' } },
+      exception: {
+        values: [
+          {
+            type: 'TypeError',
+            value: "Cannot read properties of undefined (reading 'name')",
+            stacktrace: { frames: [{ filename: 'http://192.168.1.10:8080/assets/index-Bx1.js', function: 'TitleCard', lineno: 12, colno: 345, in_app: true, vars: { title: 'x' } }] },
+            mechanism: { type: 'auto.browser.global_handlers.onerror', handled: false, data: { url: PAGE } },
+          },
+        ],
+      },
+      breadcrumbs: [
+        { category: 'navigation', data: { from: '/#/search?q=The%20Matrix', to: '/#/title/movie/603' } },
+        { category: 'ui.click', message: 'Download The Matrix' },
+      ],
+      debug_meta: {
+        images: [
+          { type: 'sourcemap', code_file: 'http://192.168.1.10:8080/assets/index-Bx1.js', debug_id: 'id-1' },
+          { type: 'sourcemap', code_file: 'chrome-extension://abc/x.js', debug_id: 'id-2' },
+        ],
+      },
+    }
+    expect(scrubEvent(event, { url: PAGE, build: 'webui', installId: 'install-1' })).toEqual({
+      event_id: ID,
+      timestamp: 1,
+      platform: 'javascript',
+      level: 'error',
+      release: '1.3.0',
+      environment: 'production',
+      sdk: { name: 'sentry.javascript.react', version: '11.20.0', settings: { infer_ip: 'never' } },
+      transaction: '/title/movie/:id',
+      tags: { build: 'webui' },
+      user: { id: 'install-1' },
+      exception: {
+        values: [
+          {
+            type: 'TypeError',
+            value: "Cannot read properties of undefined (reading 'name')",
+            stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
+            mechanism: { type: 'auto.browser.global_handlers.onerror', handled: false },
+          },
+        ],
+      },
+      breadcrumbs: [{ category: 'navigation', data: { from: '/search', to: '/title/movie/:id' } }],
+      contexts: { trace: { trace_id: 't', span_id: 's' } },
+      request: { headers: { 'User-Agent': 'Mozilla/5.0' } },
+      debug_meta: { images: [{ type: 'sourcemap', code_file: 'app:///assets/index-Bx1.js', debug_id: 'id-1' }] },
+    })
+  })
+
+  it('drops a message the engines don’t own, a class name and a mechanism that aren’t the code’s, and a frame’s file outside the app', () => {
+    const event = {
+      exception: {
+        values: [
+          {
+            type: 'The Matrix',
+            value: 'No releases for The Matrix',
+            mechanism: { type: 'The Matrix' },
+            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'f', lineno: 1, colno: 1 }] },
+          },
+        ],
+      },
+    }
+    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [{ function: 'f', in_app: false }] } }] })
+  })
+
+  it(`keeps the error and its ${MAX_CAUSES} nearest causes, and the newest ${MAX_FRAMES} frames`, () => {
+    const frames = Array.from({ length: MAX_FRAMES + 5 }, (_, line) => ({ filename: 'http://a.test/assets/index.js', function: `f${line}`, lineno: line + 1, colno: 1 }))
+    const values = Array.from({ length: MAX_CAUSES + 3 }, (_, n) => ({ type: `E${n}`, stacktrace: { frames } }))
+    const scrubbed = scrubEvent({ exception: { values } }, { url: '/', build: 'app', installId: null }).exception as { values: { type: string; stacktrace: { frames: { function: string }[] } }[] }
+    expect(scrubbed.values.map((value) => value.type)).toEqual(['E2', 'E3', 'E4', 'E5'])
+    expect(scrubbed.values[0].stacktrace.frames).toHaveLength(MAX_FRAMES)
+    expect(scrubbed.values[0].stacktrace.frames.at(-1)?.function).toBe(`f${MAX_FRAMES + 4}`)
+  })
+
+  it('goes without a user, breadcrumbs, a trace, a request or debug IDs it doesn’t have', () => {
+    expect(scrubEvent({ breadcrumbs: [{ category: 'console' }] }, { url: '/settings', build: 'app', installId: null })).toEqual({
+      sdk: { name: undefined, version: undefined, settings: { infer_ip: 'never' } },
+      transaction: '/settings',
+      tags: { build: 'app' },
+    })
   })
 })

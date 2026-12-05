@@ -16,11 +16,22 @@ import { startUpdateChecks } from './pwa/updates'
 import { ErrorBoundary } from './screens/ErrorBoundary'
 import { getLanguagePreference, initLanguage, resolveLanguage, showLanguage } from './i18n/language'
 import { initSettingsSync } from './settings/settings'
+import { startErrorReports } from './telemetry/errorReports'
 import { initTheme } from './theme/theme'
 
 // Before anything reads the address or sends a request: the app routes it without the proxy's
 // parameter, and a request a sign-in proxy redirects loads the page through it.
 startProxySignIn()
+// A checkout's dev server reports nothing: only the builds do.
+if (!import.meta.env.DEV) {
+  startErrorReports({
+    // Nothing is sent until the error reports switch (#641) and the install ID (#642) are wired in.
+    consent: () => undefined,
+    installId: () => null,
+    version: __APP_VERSION__,
+    webui: __WEBUI__,
+  })
+}
 initTheme()
 initLanguage()
 initSettingsSync()

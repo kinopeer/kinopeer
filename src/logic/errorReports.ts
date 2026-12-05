@@ -1,10 +1,11 @@
-// Error reports to Sentry (#643), built the same way for the server and both browser builds: an
-// error becomes a Sentry event that carries only what can't reveal anything about the person or
-// what they download (the Telemetry milestone's red line, docs/PRIVACY.md), then an envelope the
-// relay passes on (server/telemetryRelay.ts). Whatever isn't known to be safe is left out rather
-// than cleaned: a message passes only when one of the engines' own messages matches it whole, a
-// path only as a route template, a stack frame only with the app's own file. The server's Docker
-// image copies this file by name (Dockerfile), so it imports nothing.
+// Error reports to Sentry (#643), with the same rules for the server and both browser builds: only
+// what can't reveal anything about the person or what they download goes (the Telemetry milestone's
+// red line, docs/PRIVACY.md). The server makes its events here (`errorEvent`, `errorEnvelope`), sent
+// through the relay (server/errorReports.ts); the browser builds' SDK hands its events and
+// breadcrumbs to `scrubEvent` and `scrubBreadcrumb` (src/telemetry/errorReports.ts). Whatever isn't
+// known to be safe is left out rather than cleaned: a message passes only when one of the engines'
+// own messages matches it whole, a path only as a route template, a stack frame only with the app's
+// own file. The server's Docker image copies this file by name (Dockerfile), so it imports nothing.
 
 /** Where an error was caught, Sentry's `mechanism.type`. */
 export type ErrorMechanism = 'onerror' | 'onunhandledrejection' | 'react' | 'uncaught' | 'route'
@@ -250,4 +251,159 @@ export function errorEvent(error: unknown, context: ErrorReportContext, now = Da
 export function errorEnvelope(event: SentryEvent, dsn: string, now = Date.now()): string {
   const header = { event_id: event.event_id, sent_at: new Date(now).toISOString(), dsn, sdk: event.sdk }
   return `${JSON.stringify(header)}\n${JSON.stringify({ type: 'event' })}\n${JSON.stringify(event)}\n`
+}
+
+// The browser builds send through Sentry's SDK (@sentry/react, the owner's choice: SPEC's decision log,
+// 2026-12-05), whose events pass `scrubEvent` (its `beforeSend`) and breadcrumbs `scrubBreadcrumb`
+// (its `beforeBreadcrumb`): each makes a new object of the fields it knows to be safe, so a field a
+// later SDK adds isn't sent until it's added here.
+
+/** An event as the SDK hands it to `beforeSend`, as far as `scrubEvent` reads it. */
+export interface SdkEvent {
+  event_id?: string
+  timestamp?: number
+  platform?: string
+  level?: string
+  release?: string
+  environment?: string
+  exception?: { values?: SdkException[] }
+  breadcrumbs?: SdkBreadcrumb[]
+  contexts?: { trace?: Record<string, unknown> }
+  request?: { headers?: Record<string, string> }
+  sdk?: { name?: string; version?: string }
+  debug_meta?: { images?: { type?: string; code_file?: string; debug_id?: string }[] }
+}
+
+export interface SdkException {
+  type?: string
+  value?: string
+  stacktrace?: { frames?: SdkFrame[] }
+  mechanism?: { type?: string; handled?: boolean }
+}
+
+export interface SdkFrame {
+  filename?: string
+  abs_path?: string
+  function?: string
+  lineno?: number
+  colno?: number
+  in_app?: boolean
+}
+
+export interface SdkBreadcrumb {
+  type?: string
+  category?: string
+  level?: string
+  timestamp?: number
+  /** Never kept: a click's element or a console line. */
+  message?: string
+  data?: Record<string, unknown>
+}
+
+/**
+ * The route a page's address shows: the path, or for the WebUI build, which routes after the `#`
+ * (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it.
+ */
+export function routeOfUrl(url: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(url, 'http://kinopeer.invalid')
+  } catch {
+    return '/'
+  }
+  return routeTemplate(parsed.hash.startsWith('#/') ? parsed.hash.slice(1) : parsed.pathname)
+}
+
+function scrubFrame(frame: SdkFrame): SentryFrame {
+  const absPath = framePath(frame.abs_path ?? frame.filename ?? '')
+  const scrubbed: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
+  const name = functionName(frame.function)
+  if (name) scrubbed.function = name
+  if (absPath) {
+    Object.assign(scrubbed, { filename: absPath, abs_path: absPath })
+    if (Number.isInteger(frame.lineno)) scrubbed.lineno = frame.lineno
+    if (Number.isInteger(frame.colno)) scrubbed.colno = frame.colno
+  }
+  return scrubbed
+}
+
+const MECHANISMS = /^[\w.]{1,40}$/
+
+function scrubException(exception: SdkException): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
+  const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }
+  const value = safeMessage(exception.value)
+  if (value) scrubbed.value = value
+  const frames = exception.stacktrace?.frames?.slice(-MAX_FRAMES).map(scrubFrame)
+  if (frames?.length) scrubbed.stacktrace = { frames }
+  const mechanism = exception.mechanism
+  if (mechanism?.type && MECHANISMS.test(mechanism.type)) {
+    scrubbed.mechanism = { type: mechanism.type, ...(typeof mechanism.handled === 'boolean' ? { handled: mechanism.handled } : {}) }
+  }
+  return scrubbed
+}
+
+/**
+ * A breadcrumb with only what can't name anything of the person's: a navigation's routes and a
+ * request's method, route template and status, the app's pages and calls without their queries or
+ * the addresses they went to. Any other (a click with the element's text, a console line) is dropped:
+ * null.
+ */
+export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb): SdkBreadcrumb | null {
+  const base: SdkBreadcrumb = { category: breadcrumb.category }
+  if (breadcrumb.type) base.type = breadcrumb.type
+  if (breadcrumb.level) base.level = breadcrumb.level
+  if (typeof breadcrumb.timestamp === 'number') base.timestamp = breadcrumb.timestamp
+  const data = breadcrumb.data ?? {}
+  if (breadcrumb.category === 'navigation') {
+    return { ...base, data: { from: routeOfUrl(String(data.from ?? '')), to: routeOfUrl(String(data.to ?? '')) } }
+  }
+  if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr') {
+    const scrubbed: Record<string, unknown> = { url: routeOfUrl(String(data.url ?? '')) }
+    if (typeof data.method === 'string' && /^[A-Z]{1,10}$/.test(data.method)) scrubbed.method = data.method
+    if (Number.isInteger(data.status_code)) scrubbed.status_code = data.status_code
+    return { ...base, data: scrubbed }
+  }
+  return null
+}
+
+/** What `scrubEvent` keeps beside the event: the page's address, the build and the install ID. */
+export interface ScrubContext {
+  /** The page's address, which the event goes under as its route's template. */
+  url: string
+  build: ErrorBuild
+  installId: string | null
+}
+
+/**
+ * The event the SDK made, with only what `errorEvent` would send and what the SDK adds that is safe:
+ * the breadcrumbs `scrubBreadcrumb` keeps, the trace context (which ties an error to its trace, #645)
+ * and the browser's `User-Agent`, which names the browser and the system, not the person. The IP
+ * address isn't inferred (`SDK`'s settings), the page's address goes as its route's template, and the
+ * debug IDs only for the app's own files, under the path their frames carry.
+ */
+export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<string, unknown> {
+  const scrubbed: Record<string, unknown> = {}
+  for (const key of ['event_id', 'timestamp', 'platform', 'level', 'release', 'environment'] as const) {
+    if (event[key] !== undefined) scrubbed[key] = event[key]
+  }
+  scrubbed.sdk = { name: event.sdk?.name, version: event.sdk?.version, settings: SDK.settings }
+  scrubbed.transaction = routeOfUrl(context.url)
+  scrubbed.tags = { build: context.build }
+  if (context.installId) scrubbed.user = { id: context.installId }
+  const values = event.exception?.values?.slice(-(MAX_CAUSES + 1)).map(scrubException)
+  if (values?.length) scrubbed.exception = { values }
+  const breadcrumbs = event.breadcrumbs?.map(scrubBreadcrumb).filter((one) => one !== null)
+  if (breadcrumbs?.length) scrubbed.breadcrumbs = breadcrumbs
+  if (event.contexts?.trace) {
+    const { trace_id, span_id, parent_span_id } = event.contexts.trace
+    scrubbed.contexts = { trace: { trace_id, span_id, ...(parent_span_id ? { parent_span_id } : {}) } }
+  }
+  const agent = event.request?.headers?.['User-Agent']
+  if (typeof agent === 'string') scrubbed.request = { headers: { 'User-Agent': agent.slice(0, 512) } }
+  const images = (event.debug_meta?.images ?? []).flatMap((image) => {
+    const file = image.type === 'sourcemap' && image.code_file ? framePath(image.code_file) : undefined
+    return file && typeof image.debug_id === 'string' ? [{ type: 'sourcemap' as const, code_file: file, debug_id: image.debug_id }] : []
+  })
+  if (images.length) scrubbed.debug_meta = { images }
+  return scrubbed
 }

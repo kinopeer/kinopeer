@@ -1,0 +1,77 @@
+import {
+  breadcrumbsIntegration,
+  captureException,
+  dedupeIntegration,
+  globalHandlersIntegration,
+  httpContextIntegration,
+  init,
+  linkedErrorsIntegration,
+  type Breadcrumb,
+  type ErrorEvent,
+} from '@sentry/react'
+import { MAX_CAUSES, environmentOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
+import { RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
+
+/**
+ * The browser builds' error reports (#643), through Sentry's SDK for React: unhandled errors and
+ * rejections, and the screens' crashes (`reportRenderError`, from the error boundary). Every event and
+ * breadcrumb goes through the scrubber in pure logic (`scrubEvent`, `scrubBreadcrumb`), and only while
+ * the error reports switch says so, read for every event, as the install ID is. Sent through the
+ * relay: Kinopeer's server for its own build, the relay worker for the WebUI build.
+ */
+export interface ErrorReportsDeps {
+  /** Whether error reports may be sent now; undefined while the switch isn't known, when nothing is sent. */
+  consent: () => { errors: boolean } | undefined
+  /** The install ID (#642); null sends events without a user. */
+  installId: () => string | null
+  /** Kinopeer's version, with the commit for an edge build. */
+  version: string
+  webui: boolean
+  /** Kinopeer's Sentry DSN; empty starts nothing. */
+  dsn?: string
+  /** The page's address, which an event goes under as its route's template. */
+  url?: () => string
+  /** For tests: the SDK's `init`. */
+  init?: typeof init
+}
+
+/** At most this many breadcrumbs go with an event: the last pages and calls before it. */
+export const MAX_BREADCRUMBS = 20
+
+/** Starts the SDK, unless there's no DSN yet; it sends nothing as it starts, only an event. */
+export function startErrorReports(deps: ErrorReportsDeps): void {
+  const dsn = deps.dsn ?? SENTRY_DSN
+  if (!dsn) return
+  const build: ErrorBuild = deps.webui ? 'webui' : 'app'
+  const url = deps.url ?? (() => window.location.href)
+  ;(deps.init ?? init)({
+    dsn,
+    tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,
+    release: deps.version,
+    environment: environmentOf(deps.version),
+    // Only what's listed: no session (a request as each page opens), no console lines or clicks
+    // (the page's text: console lines come with `consoleIntegration`, left out), no wrapping of the browser's APIs.
+    defaultIntegrations: false,
+    integrations: [
+      globalHandlersIntegration(),
+      linkedErrorsIntegration({ limit: MAX_CAUSES }),
+      dedupeIntegration(),
+      httpContextIntegration(),
+      breadcrumbsIntegration({ dom: false, sentry: false, fetch: true, xhr: true, history: true }),
+    ],
+    // SDK 11's form of `sendDefaultPii: false`: no user fields (with them, Sentry would take the IP
+    // address), no cookies, headers but the User-Agent, query parameters or bodies.
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: { request: { allow: ['User-Agent'] }, response: false }, urlQueryParams: false, httpBodies: [] },
+    // Its outcome counts go as the page is hidden: a request no error asked for.
+    sendClientReports: false,
+    maxBreadcrumbs: MAX_BREADCRUMBS,
+    // The scrubber's objects are new ones of the SDK's fields, which it reads loosely, so it imports nothing.
+    beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb) as Breadcrumb | null,
+    beforeSend: (event) => (deps.consent()?.errors === true ? (scrubEvent(event, { url: url(), build, installId: deps.installId() }) as unknown as ErrorEvent) : null),
+  })
+}
+
+/** Reports a screen's crash, which the error boundary caught: the app went on, with its crash screen. */
+export function reportRenderError(error: unknown): void {
+  captureException(error, { mechanism: { type: 'react', handled: true } })
+}

@@ -1,0 +1,122 @@
+import { captureException, close, flush, type BrowserOptions, type ErrorEvent } from '@sentry/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TELEMETRY_PROJECTS } from '../test/fixtures'
+import { MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
+
+const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
+
+/** Starts the reports with a fake `init`, and the options it was given. */
+function start(deps: Partial<ErrorReportsDeps> = {}): BrowserOptions {
+  const init = vi.fn()
+  startErrorReports({ consent: () => ({ errors: true }), installId: () => 'install-1', version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, init, ...deps })
+  expect(init).toHaveBeenCalledOnce()
+  return init.mock.calls[0][0] as BrowserOptions
+}
+
+const EVENT = { type: undefined, message: 'The Matrix', exception: { values: [{ type: 'TypeError', value: 'Failed to fetch' }] } } as ErrorEvent
+
+describe('startErrorReports', () => {
+  it('starts nothing without a DSN, until Kinopeer’s Sentry project exists', () => {
+    const init = vi.fn()
+    startErrorReports({ consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', webui: false, dsn: '', init })
+    expect(init).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [false, '/relay/sentry'],
+    [true, 'https://relay.kinopeer.com/relay/sentry'],
+  ])('sends the build’s envelopes through its relay (WebUI: %s)', (webui, tunnel) => {
+    expect(start({ webui }).tunnel).toBe(tunnel)
+  })
+
+  it('names the version, an edge build in its own environment', () => {
+    expect(start({ version: '1.3.0+abc1234' })).toMatchObject({ release: '1.3.0+abc1234', environment: 'edge' })
+    expect(start()).toMatchObject({ release: '1.3.0', environment: 'production' })
+  })
+
+  it('takes only the integrations listed: no session, console, clicks or wrapped APIs', () => {
+    const options = start()
+    expect(options.defaultIntegrations).toBe(false)
+    expect((options.integrations as { name: string }[]).map((integration) => integration.name)).toEqual(['GlobalHandlers', 'LinkedErrors', 'Dedupe', 'HttpContext', 'Breadcrumbs'])
+  })
+
+  it('collects no user fields, cookies, query parameters, bodies or headers but the User-Agent, and sends no outcome counts', () => {
+    expect(start()).toMatchObject({
+      dataCollection: { userInfo: false, cookies: false, httpHeaders: { request: { allow: ['User-Agent'] }, response: false }, urlQueryParams: false, httpBodies: [] },
+      sendClientReports: false,
+      maxBreadcrumbs: MAX_BREADCRUMBS,
+    })
+  })
+
+  it.each([
+    ['while the switch isn’t known', undefined],
+    ['with error reports off', { errors: false }],
+  ])('sends no event %s', (_, consent) => {
+    expect(start({ consent: () => consent }).beforeSend?.(EVENT, {})).toBeNull()
+  })
+
+  it('sends the event scrubbed, under the page’s route, with the install ID read for each event', () => {
+    let installId: string | null = 'install-1'
+    const options = start({ webui: true, installId: () => installId })
+    expect(options.beforeSend?.(EVENT, {})).toMatchObject({
+      transaction: '/title/movie/:id',
+      tags: { build: 'webui' },
+      user: { id: 'install-1' },
+      exception: { values: [{ type: 'TypeError', value: 'Failed to fetch' }] },
+    })
+    expect(options.beforeSend?.(EVENT, {})).not.toHaveProperty('message')
+    installId = null
+    expect(options.beforeSend?.(EVENT, {})).not.toHaveProperty('user')
+  })
+
+  it('reads the switch for each event, so turning it off stops the next one', () => {
+    let consent = { errors: true }
+    const options = start({ consent: () => consent })
+    expect(options.beforeSend?.(EVENT, {})).not.toBeNull()
+    consent = { errors: false }
+    expect(options.beforeSend?.(EVENT, {})).toBeNull()
+  })
+
+  it('keeps a breadcrumb only scrubbed', () => {
+    const options = start()
+    expect(options.beforeBreadcrumb?.({ category: 'ui.click', message: 'Download The Matrix' })).toBeNull()
+    expect(options.beforeBreadcrumb?.({ category: 'navigation', data: { from: '/search?q=x', to: '/settings' } })).toEqual({ category: 'navigation', data: { from: '/search', to: '/settings' } })
+  })
+})
+
+describe('the SDK as started', () => {
+  afterEach(async () => {
+    await close()
+  })
+
+  it('sends nothing as it starts, and a scrubbed envelope to the relay for an error', async () => {
+    const relay = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', relay)
+    startErrorReports({ consent: () => ({ errors: true }), installId: () => 'install-1', version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE })
+    await flush(1000)
+    expect(relay).not.toHaveBeenCalled()
+    reportRenderError(new Error('No releases for The Matrix'))
+    await flush(1000)
+    expect(relay).toHaveBeenCalledOnce()
+    const [url, init] = relay.mock.calls[0]
+    expect(String(url)).toBe('/relay/sentry')
+    const [header, , body] = String(init?.body).split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(header).toMatchObject({ dsn: TELEMETRY_PROJECTS.sentryDsn })
+    expect(body).toMatchObject({
+      sdk: { settings: { infer_ip: 'never' } },
+      transaction: '/title/movie/:id',
+      user: { id: 'install-1' },
+      exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
+    })
+    expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)
+  })
+
+  it('sends nothing for an error while the switch is off', async () => {
+    const relay = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', relay)
+    startErrorReports({ consent: () => ({ errors: false }), installId: () => null, version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn })
+    captureException(new Error('x'))
+    await flush(1000)
+    expect(relay).not.toHaveBeenCalled()
+  })
+})
