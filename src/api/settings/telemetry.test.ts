@@ -35,10 +35,13 @@ describe('the telemetry consent the senders read (#641)', () => {
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
   })
 
-  it('learns nothing from a server too old to say them', async () => {
+  it('learns nothing from a server too old to say them, nor forgets what an answer said', async () => {
     fetchMock.mockResolvedValueOnce(answer(settings()))
     await getServerSettings()
     expect(telemetryConsent()).toBeUndefined()
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings())
+    expect(telemetryConsent()).toEqual({ errors: false, usage: true })
   })
 
   it('learns from an answer kept as the page’s elsewhere, such as Settings keeping a refusal', () => {
