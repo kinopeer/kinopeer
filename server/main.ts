@@ -9,7 +9,7 @@ import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMeth
 import { finishedTitle } from './finishedTitle.ts'
 import { liveActivityChannel } from './liveActivityChannel.ts'
 import { MatchesStore, matchesMiddleware, qbittorrentHashes, startMatchesCleanup } from './matches.ts'
-import type { NotifyLanguage } from '../src/api/settings/types.ts'
+import type { NotifyLanguage, TelemetryConsent } from '../src/api/settings/types.ts'
 import { removeNotifyTag, startNotifier, taggedTorrents, type NotifyTorrent } from './notifier.ts'
 import { prowlarrMiddleware, type Middleware } from './prowlarr.ts'
 import { PushStore, pushMiddleware } from './push.ts'
@@ -29,6 +29,7 @@ import {
 } from './settings.ts'
 import { staticMiddleware } from './static.ts'
 import { telegramChannel } from './telegramChannel.ts'
+import { telemetryConsent, telemetryEnv, telemetryStatus } from './telemetry.ts'
 import { telemetryRelayMiddleware } from './telemetryRelay.ts'
 import { tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
 import { VERSION } from './version.ts'
@@ -82,6 +83,18 @@ export interface KinopeerServer {
    * STOP_WITHIN_MS has passed, never rejecting.
    */
   startJobs: () => () => Promise<void>
+  /** What the server's own senders of telemetry read (#641). */
+  telemetry: ServerTelemetry
+}
+
+/**
+ * The telemetry switches for senders on the server. `consent` is undefined until settings.json has
+ * been read, and while it can't be (a switch saved off would read as on), so nothing is sent before
+ * the setting is known; then the switches as they are now, in
+ * memory, so a sender reads it for every event and stops with the next one once a switch goes off.
+ */
+export interface ServerTelemetry {
+  consent: () => TelemetryConsent | undefined
 }
 
 /**
@@ -166,7 +179,8 @@ export function installWarning(env: Record<string, string | undefined>): string 
  * Telegram's Bot API and NOTIFY_APP_URL Notify!'s (the integration tests point them at fakes), and PUSH_TEST_ORIGIN adds a push service
  * besides the known ones (the integration tests' fake). KINOPEER_ALLOWED_HOSTS adds the host names it answers at
  * (`allowedHosts`). KINOPEER_AUTH=off turns Kinopeer's own login off (server/auth.ts), and throws
- * for a value it doesn't know, so the server doesn't start, as it does for a KINOPEER_PASSWORD
+ * for a value it doesn't know, so the server doesn't start, as it does for KINOPEER_ERROR_REPORTS and
+ * KINOPEER_USAGE_STATISTICS other than on or off (server/telemetry.ts) and for a KINOPEER_PASSWORD
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
  * the real ones unless a test fakes them, how often the notifier's pass runs (`notifyIntervalMs`,
@@ -180,6 +194,7 @@ export function kinopeerServer(
 ): KinopeerServer {
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
+  const envTelemetry = telemetryEnv(env)
   // The environment's login and key go only to the environment's address: where an address comes
   // from the app, a browser chose where they'd be sent, so only a login or key saved from the app is.
   const envQbittorrent = baseOf(env.QBITTORRENT_URL) ? { username: env.QBITTORRENT_USERNAME, password: env.QBITTORRENT_PASSWORD } : {}
@@ -225,6 +240,7 @@ export function kinopeerServer(
     notifyApp,
     container: inside,
     find: options.find,
+    envTelemetry,
   }
   return {
     routes: [
@@ -248,6 +264,9 @@ export function kinopeerServer(
       }),
       tmdbMiddleware(tmdb),
     ],
+    telemetry: {
+      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry)) : undefined),
+    },
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
     startJobs: () => {

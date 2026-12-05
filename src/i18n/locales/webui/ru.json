@@ -24,6 +24,8 @@
     "switchInterfaceTitle": "Перейти в интерфейс qBittorrent?",
     "switchInterfaceBody": "Kinopeer выключит в qBittorrent настройку «Использовать альтернативный веб-интерфейс», и по адресу qBittorrent на всех устройствах и в любом браузере откроется его собственный интерфейс.",
     "switchInterfaceBack": "Чтобы вернуть Kinopeer, в интерфейсе qBittorrent откройте «Сервис → Настройки… → Веб-интерфейс», включите «Использовать альтернативный веб-интерфейс» и сохраните: папка останется указанной.",
-    "switchInterfaceConfirm": "Перейти"
+    "switchInterfaceConfirm": "Перейти",
+    "telemetryNotSaved": "qBittorrent не сохранил настройку. Попробуйте ещё раз.",
+    "telemetryStoreFull": "Настройка не сохранена. $t(webui.storeFull)"
   }
 }

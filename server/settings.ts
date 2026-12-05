@@ -11,6 +11,7 @@ import type {
   SecretStatus,
   ServerSettings,
   SettingsErrorBody,
+  TelemetryBody,
   TelegramChatBody,
   TelegramChatInfo,
   TelegramCheck,
@@ -37,10 +38,11 @@ import { ACTIVITY_TINT } from './liveActivityChannel.ts'
 import { NotifyAppUnavailable, checkDevice, endActivity, isNotifyAppCredential, startActivity, type NotifyAppOptions } from './notifyApp.ts'
 import { botName, isBotToken, sendMessage, startedChats, type TelegramOptions } from './telegram.ts'
 import { TMDB_TIMEOUT_MS, checkTmdbKey } from './tmdb.ts'
+import { TELEMETRY_KINDS, telemetryChanges, telemetryStatus, type TelemetryEnv } from './telemetry.ts'
 
 /**
  * Settings the user enters in the app and the server keeps: the TMDB key, Prowlarr's key and address,
- * qBittorrent's login and address, and the download defaults. They live in settings.json in the data directory ($KINOPEER_DATA_DIR,
+ * qBittorrent's login and address, the download defaults and the telemetry switches. They live in settings.json in the data directory ($KINOPEER_DATA_DIR,
  * /data in the Docker image), readable only by the server. A saved secret wins over the matching
  * environment variables, which stay as the defaults (the Umbrel package sets qBittorrent's) and for
  * development. An address is the other way round: QBITTORRENT_URL and PROWLARR_URL win, and one is
@@ -60,6 +62,8 @@ import { TMDB_TIMEOUT_MS, checkTmdbKey } from './tmdb.ts'
  * A `url` is refused while the environment sets that address (409 env-address) and with Kinopeer's
  * own login off (409 auth-off).
  * PATCH /api/settings/downloads { …some DownloadDefaults } → merges them in, answers ServerSettings
+ * PATCH /api/settings/telemetry { errors?, usage? } → merges in the telemetry switches sent (#641),
+ *   answers ServerSettings; refused (409 env-telemetry) for a switch the environment sets
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -88,6 +92,8 @@ export interface StoredSettings {
   downloads?: Partial<DownloadDefaults>
   telegram?: StoredTelegram
   liveActivity?: StoredLiveActivity
+  /** The telemetry switches saved from the app (server/telemetry.ts); the environment's win. */
+  telemetry?: TelemetryBody
 }
 
 /** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
@@ -136,6 +142,11 @@ export class SettingsStore extends JsonFile<StoredSettings> {
       const liveActivity = change(current.liveActivity)
       return liveActivity === current.liveActivity ? current : { ...current, liveActivity }
     })
+  }
+
+  /** Merges in only the telemetry switches given, so two devices changing different ones keep both. */
+  updateTelemetry(changes: TelemetryBody): Promise<StoredSettings> {
+    return this.change((current) => ({ ...current, telemetry: { ...current.telemetry, ...changes } }))
   }
 
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
@@ -191,6 +202,8 @@ export interface SettingsConfig {
   liveActivities?: { endAll: () => Promise<void>; liftWait: () => void }
   /** Notify!'s API and how long it may take; NOTIFY_APP_API and its timeout by default (tests). */
   notifyApp?: Omit<NotifyAppOptions, 'signal'>
+  /** The telemetry switches the environment sets (`telemetryEnv`); none by default. */
+  envTelemetry?: TelemetryEnv
 }
 
 /** Whether the Telegram bot has a token and a chat, so it can send. */
@@ -357,6 +370,8 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     push: { devices: config.pushDevices?.() ?? 0 },
     liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
+    // Not while settings.json can't be read: a switch saved off would read as on (#641).
+    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry) }),
   }
 }
 
@@ -750,6 +765,20 @@ async function saveDownloadDefaults(config: SettingsConfig, request: IncomingMes
   await save(config, response, config.store.updateDownloads(changes))
 }
 
+async function saveTelemetry(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
+  let body: unknown
+  try {
+    body = await readJson(request, MAX_BODY_BYTES)
+  } catch {
+    return fail(response, 400, 'bad-request')
+  }
+  const changes = telemetryChanges(body)
+  if (!changes) return fail(response, 400, 'bad-request')
+  // The environment's switch wins anyway: a change saved under it would wake up once the variable goes.
+  if (TELEMETRY_KINDS.some((kind) => kind in changes && config.envTelemetry?.[kind] !== undefined)) return fail(response, 409, 'env-telemetry')
+  await save(config, response, config.store.updateTelemetry(changes))
+}
+
 type Handler = (config: SettingsConfig, request: IncomingMessage, response: ServerResponse) => Promise<void>
 
 /**
@@ -780,6 +809,7 @@ const ROUTES: Record<string, Handler> = {
   [`POST ${PREFIX}/qbittorrent/find`]: findAddresses('qbittorrent'),
   [`POST ${PREFIX}/prowlarr/find`]: findAddresses('prowlarr'),
   [`PATCH ${PREFIX}/downloads`]: saveDownloadDefaults,
+  [`PATCH ${PREFIX}/telemetry`]: saveTelemetry,
   [`PUT ${PREFIX}/telegram`]: saveTelegramToken,
   [`DELETE ${PREFIX}/telegram`]: forgetTelegram,
   [`GET ${PREFIX}/telegram/chat`]: findTelegramChat,

@@ -7,6 +7,7 @@ import { AuthError } from '../api/auth'
 import { ToastProvider } from '../components/Toast'
 import { saying } from '../test/render'
 import { SignInScreen } from './SignInScreen'
+import { PRIVACY_URL } from '../lib/links'
 
 /** The screen with the toasts `App` gives every screen (its language switch says when a language can't be loaded). */
 const render = (ui: ReactNode) => renderInto(ui, { wrapper: ToastProvider })
@@ -55,6 +56,15 @@ describe('SignInScreen, setting the password', () => {
     expect(screen.getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters')
     await setUp('correct horse')
     expect(setUpPassword).toHaveBeenCalledExactlyOnceWith('correct horse')
+  })
+
+  it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent, as it does at a sign-in', () => {
+    const view = render(<SignInScreen need="set-up" />)
+    expect(screen.getByText(/^Kinopeer sends error reports and usage statistics/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
+    view.unmount()
+    render(<SignInScreen need="sign-in" />)
+    expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
   })
 
   it('starts with no error and nothing being sent', () => {

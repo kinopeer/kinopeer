@@ -280,7 +280,7 @@ describe('serverRoutesPlugin', () => {
         for (let turn = 0; turn < 100; turn++) await null
         order.push('stopped')
       })())
-    const server = await servers[name](serverRoutesPlugin({ routes: [], startJobs: () => stop }))
+    const server = await servers[name](serverRoutesPlugin({ routes: [], startJobs: () => stop, telemetry: { consent: () => undefined } }))
     await server.close()
     order.push('closed')
     await stopped
@@ -294,7 +294,7 @@ describe('serverRoutesPlugin', () => {
     // plain Node doesn't have.
     expect((import.meta as ImportMeta & { env: { MODE: string } }).env.MODE).toBe('test')
     const startJobs = vi.fn(() => async () => {})
-    const server = await createServer({ ...standalone, mode: 'test', plugins: [serverRoutesPlugin({ routes: [], startJobs })], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
+    const server = await createServer({ ...standalone, mode: 'test', plugins: [serverRoutesPlugin({ routes: [], startJobs, telemetry: { consent: () => undefined } })], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
     closers.push(() => server.close())
     await server.listen()
     expect(startJobs).not.toHaveBeenCalled()

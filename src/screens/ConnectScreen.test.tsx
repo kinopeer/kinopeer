@@ -11,6 +11,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { russianUnreachable } from '../test/languages'
 import { ConnectScreen, type ConnectScreenProps } from './ConnectScreen'
 import { controlledByServiceWorker, saying } from '../test/render'
+import { PRIVACY_URL } from '../lib/links'
 
 vi.mock('../pwa/proxySignIn', async (importOriginal) => ({
   ...(await importOriginal<typeof proxySignIn>()),
@@ -58,6 +59,15 @@ describe('ConnectScreen', () => {
     const { onSignIn } = setup()
     await fillAndSubmit()
     expect(onSignIn).toHaveBeenCalledWith('admin', 'secret')
+  })
+
+  it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent, beside the form and when qBittorrent doesn’t answer', () => {
+    const { rerender } = setup()
+    expect(screen.getByText(/^Kinopeer sends error reports and usage statistics/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
+    rerender({ unreachable: 'qbittorrent' })
+    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
   })
 
   it('checks again with the login left empty, for qBittorrent changed to let Kinopeer in without one (#519)', async () => {
