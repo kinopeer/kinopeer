@@ -30,7 +30,8 @@ describe('telemetryStatus', () => {
   })
 
   it('gives the senders whether each may send', () => {
-    expect(telemetryConsent(telemetryStatus({ errors: false }, { usage: false }))).toEqual({ errors: false, usage: false })
+    expect(telemetryConsent(telemetryStatus({ errors: false }, {}))).toEqual({ errors: false, usage: true })
+    expect(telemetryConsent(telemetryStatus({}, { usage: false }))).toEqual({ errors: true, usage: false })
   })
 })
 
