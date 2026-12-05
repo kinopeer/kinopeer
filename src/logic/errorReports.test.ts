@@ -144,30 +144,30 @@ describe('stackFrames', () => {
     ].join('\n')
     expect(stackFrames(stack)).toEqual([
       { in_app: false },
-      { function: 'Store', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
-      { function: 'loadTitle', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
-      { function: 'TitleCard', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
+      { function: 'Store', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
+      { function: 'loadTitle', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
+      { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
     ])
   })
 
   it("reads SpiderMonkey's and WebKit's stack", () => {
     const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', ''].join('\n')
     expect(stackFrames(stack)).toEqual([
-      { abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
-      { function: 'TitleCard', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
+      { filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
+      { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
     ])
   })
 
   it("reads Node's stack with its own modules out of the app", () => {
     const stack = ['Error: x', '    at handle (/app/server/settings.ts:10:5)', '    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)'].join('\n')
     expect(stackFrames(stack)).toEqual([
-      { function: 'process.processTicksAndRejections', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
-      { function: 'handle', abs_path: 'app:///server/settings.ts', lineno: 10, colno: 5, in_app: true },
+      { function: 'process.processTicksAndRejections', filename: 'node:internal/process/task_queues', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
+      { function: 'handle', filename: 'app:///server/settings.ts', abs_path: 'app:///server/settings.ts', lineno: 10, colno: 5, in_app: true },
     ])
   })
 
   it('drops a function name that isn’t one of the code’s', () => {
-    expect(stackFrames('    at The Matrix (1999) (http://a.test/assets/index.js:1:2)')).toEqual([{ abs_path: 'app:///assets/index.js', lineno: 1, colno: 2, in_app: true }])
+    expect(stackFrames('    at The Matrix (1999) (http://a.test/assets/index.js:1:2)')).toEqual([{ filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', lineno: 1, colno: 2, in_app: true }])
   })
 
   it(`keeps the newest ${MAX_FRAMES} frames of a longer stack`, () => {
@@ -206,7 +206,7 @@ describe('errorEvent', () => {
           {
             type: 'TypeError',
             value: "Cannot read properties of undefined (reading 'name')",
-            stacktrace: { frames: [{ function: 'TitleCard', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
+            stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
             mechanism: { type: 'onerror', handled: false },
           },
         ],

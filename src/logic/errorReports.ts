@@ -29,6 +29,8 @@ export interface ErrorReportContext {
 
 export interface SentryFrame {
   function?: string
+  /** The same as `abs_path`: Sentry asks every frame for a `filename`, `function` or address. */
+  filename?: string
   abs_path?: string
   lineno?: number
   colno?: number
@@ -168,7 +170,7 @@ export function stackFrames(stack: unknown): SentryFrame[] {
     const frame: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
     const name = functionName(match[1])
     if (name) frame.function = name
-    if (absPath) Object.assign(frame, { abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
+    if (absPath) Object.assign(frame, { filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
     frames.push(frame)
     if (frames.length === MAX_FRAMES) break
   }
