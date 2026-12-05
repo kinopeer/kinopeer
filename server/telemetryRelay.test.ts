@@ -8,6 +8,7 @@ import {
   RELAY_PROJECTS,
   RELAY_TIMEOUT_MS,
   isRelayPath,
+  isRelayTarget,
   keysOf,
   relay,
   sentryTarget,
@@ -303,6 +304,19 @@ describe('relay', () => {
     expect(isRelayPath('/relay/posthogs/batch/')).toBe(false)
   })
 
+  it.each([
+    [RELAY_PATHS.sentry, true],
+    ['/relay/posthog/batch/', true],
+    ['/relay/posthog/batch', true],
+    ['/relay/posthog/i/v0/e', true],
+    ['/relay/posthoq/batch/', false],
+    ['/relay/sentry/x', false],
+    ['/relay/posthog/', false],
+    ['/relay/posthog/flags/', false],
+  ])('tells %s as a path the relay forwards: %s', (path, forwarded) => {
+    expect(isRelayTarget(path)).toBe(forwarded)
+  })
+
   it('answers 502 when the vendor can’t be reached, and 504 when it doesn’t answer in time', async () => {
     const unreachable = await relay(new Request(`${ORIGIN}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) }), {
       projects: PROJECTS,
@@ -318,7 +332,11 @@ describe('relay', () => {
       fetch: (_url, init) =>
         new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error))),
     })
-    await vi.advanceTimersByTimeAsync(RELAY_TIMEOUT_MS)
+    let settled = false
+    void slow.then(() => (settled = true))
+    await vi.advanceTimersByTimeAsync(RELAY_TIMEOUT_MS - 1)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
     expect((await slow).status).toBe(504)
   })
 

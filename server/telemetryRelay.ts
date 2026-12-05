@@ -74,6 +74,13 @@ export function isRelayPath(path: string): boolean {
   return path === RELAY_PATHS.sentry || path.startsWith(`${RELAY_PATHS.posthog}/`)
 }
 
+const UNREACHABLE = 'The service could not be reached'
+
+/** The relay's answer when the vendor can't be reached or its answer broke off. */
+function unreachable(): Response {
+  return fail(502, UNREACHABLE)
+}
+
 /** A plain-text answer of the relay's own, never kept; the worker answers with it too. */
 export function fail(status: number, message: string, headers: Record<string, string> = {}): Response {
   return new Response(message, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers } })
@@ -115,7 +122,7 @@ export async function relay(request: Request, deps: RelayDeps = {}): Promise<Res
       signal: AbortSignal.any([timer.signal, ...(deps.signal ? [deps.signal] : [])]),
     })
   } catch {
-    return timedOut ? fail(504, 'No answer from the service') : fail(502, 'The service could not be reached')
+    return timedOut ? fail(504, 'No answer from the service') : unreachable()
   } finally {
     clearTimeout(timeout)
   }
@@ -282,10 +289,10 @@ export function telemetryRelayMiddleware(deps: Omit<RelayDeps, 'signal'> = {}): 
       if (!body) response.setHeader('Connection', 'close')
       response.end(sent)
     })().catch(() => {
-      const unreached = 'The service could not be reached'
-      response.statusCode = 502
-      fail(502, unreached).headers.forEach((value, name) => response.setHeader(name, value))
-      response.end(unreached)
+      const failed = unreachable()
+      response.statusCode = failed.status
+      failed.headers.forEach((value, name) => response.setHeader(name, value))
+      response.end(UNREACHABLE)
     })
   }
 }
