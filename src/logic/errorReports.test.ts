@@ -1,0 +1,314 @@
+import { describe, expect, it } from 'vitest'
+import { TELEMETRY_PROJECTS } from '../test/fixtures'
+import {
+  MAX_CAUSES,
+  MAX_FRAMES,
+  SDK,
+  environmentOf,
+  errorEnvelope,
+  errorEvent,
+  eventId,
+  framePath,
+  routeTemplate,
+  safeMessage,
+  stackFrames,
+  type ErrorReportContext,
+} from './errorReports'
+
+const CONTEXT: ErrorReportContext = { version: '1.3.0', build: 'app', mechanism: 'onerror', handled: false, installId: 'install-1' }
+const NOW = Date.UTC(2026, 11, 5, 12)
+const ID = '0123456789abcdef0123456789abcdef'
+
+/** An error with the stack a test gives, as an engine would have made it. */
+function errorWith(stack: string, message = "Cannot read properties of undefined (reading 'name')", type = TypeError): Error {
+  const error = new type(message)
+  error.stack = stack
+  return error
+}
+
+describe('safeMessage', () => {
+  it.each([
+    "Cannot read properties of undefined (reading 'name')",
+    "Cannot set properties of null (setting 'textContent')",
+    'torrent.files.map is not a function',
+    'x is not defined',
+    'items is not iterable',
+    "Cannot access 'store' before initialization",
+    "undefined is not an object (evaluating 'a.b.c')",
+    "Can't find variable: ResizeObserver",
+    'a.b is undefined',
+    `can't access property "name", torrent is null`,
+    'Maximum call stack size exceeded',
+    'too much recursion',
+    'Failed to fetch',
+    'Load failed',
+    'fetch failed',
+    'NetworkError when attempting to fetch resource.',
+    'The operation was aborted.',
+    'signal is aborted without reason',
+    'The operation timed out.',
+    'ResizeObserver loop completed with undelivered notifications.',
+    'Importing a module script failed.',
+    'Unexpected end of JSON input',
+    'The string did not match the expected pattern.',
+    'The quota has been exceeded.',
+  ])('lets through the engine’s own message %j', (message) => {
+    expect(safeMessage(message)).toBe(message)
+  })
+
+  it.each([
+    ['an address', 'connect ECONNREFUSED 192.168.1.10:8080'],
+    ['a title in a message of the app', 'No releases for The Matrix (1999)'],
+    ['a server’s answer in a JSON error', `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`],
+    ['a URL in a module’s failure', 'Failed to fetch dynamically imported module: http://192.168.1.10:8080/assets/ru-abc.js'],
+    ['a known message with more after it', 'Failed to fetch: http://qbittorrent.local'],
+    ['a known message with more before it', 'Error: Load failed'],
+    ['a name too long for the code’s', `${'a'.repeat(81)} is not a function`],
+    ['spaces where the code’s name would be', 'The Matrix Reloaded is not a function'],
+    ['a path where a property would be', "Cannot read properties of undefined (reading '/downloads/movie.mkv')"],
+    ['a quota message with more after it', 'The quota has been exceeded. kinopeer.titles'],
+    ['an empty message', ''],
+  ])('drops a message with %s', (_, message) => {
+    expect(safeMessage(message)).toBeUndefined()
+  })
+
+  it("keeps a React production error's number without its link and arguments", () => {
+    expect(safeMessage('Minified React error #185; visit https://react.dev/errors/185?args[]=The%20Matrix for the full message')).toBe('Minified React error #185')
+  })
+
+  it('drops what isn’t a string', () => {
+    expect(safeMessage(undefined)).toBeUndefined()
+    expect(safeMessage({ toString: () => 'Failed to fetch' })).toBeUndefined()
+  })
+})
+
+describe('routeTemplate', () => {
+  it.each([
+    ['/', '/'],
+    ['', '/'],
+    ['/search?q=The%20Matrix&type=movie', '/search'],
+    ['/title/movie/603', '/title/movie/:id'],
+    ['/title/tv/1399/releases?q=Game+of+Thrones', '/title/tv/:id/releases'],
+    ['/torrent/8c4f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f', '/torrent/:id'],
+    ['/torrent/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef', '/torrent/:id'],
+    ['/settings#telemetry', '/settings'],
+    ['/qbt/api/v2/torrents/files?hash=abc', '/qbt/api/v2/torrents/files'],
+    ['/tmdb/3/search/multi?query=matrix', '/tmdb/:id/search/multi'],
+    ['/tmdb-img/t/p/w500/poster.jpg', '/tmdb-img/t/p/:id/:id'],
+    ['/api/settings/live-activity', '/api/settings/live-activity'],
+    ['/prowlarr/api/v1/search?query=x&indexerIds=1', '/prowlarr/api/v1/search'],
+    ['/Movies/The.Matrix.1999.mkv', '/:id/:id'],
+    ['/a/b/c/d/e/f/g/h/i/j', '/a/b/c/d/e/f/g/h'],
+  ])('templates %j as %j', (path, template) => {
+    expect(routeTemplate(path)).toBe(template)
+  })
+})
+
+describe('framePath', () => {
+  it.each([
+    ['the server build’s asset', 'https://kinopeer.example.com/assets/index-Bx1.js', 'app:///assets/index-Bx1.js'],
+    ['the WebUI build’s asset at qBittorrent’s address', 'http://192.168.1.10:8080/assets/index-Bx1.js?v=2#x', 'app:///assets/index-Bx1.js'],
+    ['an asset under a reverse proxy’s path', 'https://home.example.com/kinopeer/assets/vendor.mjs', 'app:///assets/vendor.mjs'],
+    ['the image’s server file', '/app/server/main.ts', 'app:///server/main.ts'],
+    ['a server file as a file URL', 'file:///app/server/telemetryRelay.ts', 'app:///server/telemetryRelay.ts'],
+    ['a file of src/ the image copies', '/app/src/logic/titleMatches.ts', 'app:///src/logic/titleMatches.ts'],
+    ['a checkout under a person’s home', '/Users/someone/Dev/kinopeer/server/main.ts', 'app:///server/main.ts'],
+    ['a checkout in a folder named src', '/home/someone/src/kinopeer/server/settings.ts', 'app:///server/settings.ts'],
+    ['Node’s own module', 'node:internal/process/task_queues', 'node:internal/process/task_queues'],
+  ])('names %s', (_, location, path) => {
+    expect(framePath(location)).toBe(path)
+  })
+
+  it.each([
+    ['the page’s own address', 'http://192.168.1.10:8080/'],
+    ['an extension’s script', 'chrome-extension://abcdef/content.js'],
+    ['another site’s script', 'https://cdn.example.org/lib.js'],
+    ['a file outside the app', '/downloads/The.Matrix.1999/run.js'],
+    ['a path that climbs out', '/app/server/../../etc/x.ts'],
+    ['an eval', '<anonymous>'],
+    ['Node’s module with more in it', 'node:internal/x (/home/someone/a.js)'],
+  ])('names nothing for %s', (_, location) => {
+    expect(framePath(location)).toBeUndefined()
+  })
+})
+
+describe('stackFrames', () => {
+  it("reads V8's stack, oldest frame first, with the app's files only", () => {
+    const stack = [
+      "TypeError: Cannot read properties of undefined (reading 'name')",
+      '    at TitleCard (http://192.168.1.10:8080/assets/index-Bx1.js:12:345)',
+      '    at async loadTitle (http://192.168.1.10:8080/assets/index-Bx1.js:1:20)',
+      '    at new Store (https://kinopeer.example.com/assets/index-Bx1.js:3:4)',
+      '    at Array.map (<anonymous>)',
+      '    at chrome-extension://abcdef/content.js:5:6',
+    ].join('\n')
+    expect(stackFrames(stack)).toEqual([
+      { in_app: false },
+      { function: 'Store', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
+      { function: 'loadTitle', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
+      { function: 'TitleCard', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
+    ])
+  })
+
+  it("reads SpiderMonkey's and WebKit's stack", () => {
+    const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', ''].join('\n')
+    expect(stackFrames(stack)).toEqual([
+      { abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
+      { function: 'TitleCard', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
+    ])
+  })
+
+  it("reads Node's stack with its own modules out of the app", () => {
+    const stack = ['Error: x', '    at handle (/app/server/settings.ts:10:5)', '    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)'].join('\n')
+    expect(stackFrames(stack)).toEqual([
+      { function: 'process.processTicksAndRejections', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
+      { function: 'handle', abs_path: 'app:///server/settings.ts', lineno: 10, colno: 5, in_app: true },
+    ])
+  })
+
+  it('drops a function name that isn’t one of the code’s', () => {
+    expect(stackFrames('    at The Matrix (1999) (http://a.test/assets/index.js:1:2)')).toEqual([{ abs_path: 'app:///assets/index.js', lineno: 1, colno: 2, in_app: true }])
+  })
+
+  it(`keeps the newest ${MAX_FRAMES} frames of a longer stack`, () => {
+    const stack = Array.from({ length: MAX_FRAMES + 5 }, (_, line) => `    at f${line} (http://a.test/assets/index.js:${line + 1}:1)`).join('\n')
+    const frames = stackFrames(stack)
+    expect(frames).toHaveLength(MAX_FRAMES)
+    expect(frames.at(-1)?.function).toBe('f0')
+    expect(frames[0].function).toBe(`f${MAX_FRAMES - 1}`)
+  })
+
+  it('reads nothing from what isn’t a stack', () => {
+    expect(stackFrames(undefined)).toEqual([])
+    expect(stackFrames('just a message')).toEqual([])
+  })
+})
+
+describe('environmentOf', () => {
+  it('tells an edge build by the commit after its version', () => {
+    expect(environmentOf('1.3.0+abc1234')).toBe('edge')
+    expect(environmentOf('1.3.0')).toBe('production')
+  })
+})
+
+describe('errorEvent', () => {
+  it('makes an event with only what is safe to send', () => {
+    const error = errorWith('TypeError: x\n    at TitleCard (http://192.168.1.10:8080/assets/index-Bx1.js:12:345)')
+    expect(errorEvent(error, { ...CONTEXT, path: '/title/movie/603?q=The%20Matrix' }, NOW, ID)).toEqual({
+      event_id: ID,
+      timestamp: NOW / 1000,
+      platform: 'javascript',
+      level: 'error',
+      release: '1.3.0',
+      environment: 'production',
+      exception: {
+        values: [
+          {
+            type: 'TypeError',
+            value: "Cannot read properties of undefined (reading 'name')",
+            stacktrace: { frames: [{ function: 'TitleCard', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
+            mechanism: { type: 'onerror', handled: false },
+          },
+        ],
+      },
+      transaction: '/title/movie/:id',
+      tags: { build: 'app' },
+      user: { id: 'install-1' },
+      sdk: SDK,
+    })
+  })
+
+  it("never asks Sentry to take the connection's IP address, nor carries one", () => {
+    const event = errorEvent(new Error('x'), CONTEXT, NOW, ID)
+    expect(event.sdk.settings.infer_ip).toBe('never')
+    expect(JSON.stringify(event)).not.toMatch(/ip_address|geo/)
+  })
+
+  it('drops a message the engines don’t own, keeping the class', () => {
+    const event = errorEvent(errorWith('', 'qBittorrent at http://192.168.1.10:8080 refused The Matrix', Error), CONTEXT, NOW, ID)
+    expect(event.exception.values).toEqual([{ type: 'Error', mechanism: { type: 'onerror', handled: false } }])
+  })
+
+  it('names an error class of the app, and not a class name that isn’t the code’s', () => {
+    class SettingsError extends Error {
+      name = 'SettingsError'
+    }
+    expect(errorEvent(new SettingsError('x'), CONTEXT, NOW, ID).exception.values[0].type).toBe('SettingsError')
+    const odd = new Error('x')
+    odd.name = 'The Matrix'
+    expect(errorEvent(odd, CONTEXT, NOW, ID).exception.values[0].type).toBe('Error')
+  })
+
+  it('sends what was thrown that isn’t an Error by its class alone', () => {
+    expect(errorEvent('The Matrix', CONTEXT, NOW, ID).exception.values).toEqual([{ type: 'String', mechanism: { type: 'onerror', handled: false } }])
+    expect(errorEvent(null, CONTEXT, NOW, ID).exception.values).toEqual([{ type: 'Error', mechanism: { type: 'onerror', handled: false } }])
+  })
+
+  it("lists the errors it was caused by before it, with Node's error code as a tag", () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 192.168.1.10:8080'), { code: 'ECONNREFUSED' })
+    const failed = new TypeError('fetch failed', { cause: refused })
+    const event = errorEvent(failed, { ...CONTEXT, build: 'server', mechanism: 'route', handled: true }, NOW, ID)
+    expect(event.exception.values.map(({ type, value }) => ({ type, value }))).toEqual([
+      { type: 'Error', value: undefined },
+      { type: 'TypeError', value: 'fetch failed' },
+    ])
+    expect(event.tags).toEqual({ build: 'server', code: 'ECONNREFUSED' })
+    expect(event.platform).toBe('node')
+  })
+
+  it('drops an error code that isn’t a system’s', () => {
+    const error = Object.assign(new Error('x'), { code: 'The Matrix' })
+    expect(errorEvent(error, CONTEXT, NOW, ID).tags).toEqual({ build: 'app' })
+  })
+
+  it(`follows at most ${MAX_CAUSES} causes, so a cycle ends`, () => {
+    const error = new Error('x')
+    error.cause = error
+    expect(errorEvent(error, CONTEXT, NOW, ID).exception.values).toHaveLength(MAX_CAUSES + 1)
+  })
+
+  it('goes without a user when there is no install ID, and without a transaction without a path', () => {
+    const event = errorEvent(new Error('x'), { ...CONTEXT, installId: null }, NOW, ID)
+    expect(event).not.toHaveProperty('user')
+    expect(event).not.toHaveProperty('transaction')
+  })
+
+  it('sends an edge build to its own environment', () => {
+    expect(errorEvent(new Error('x'), { ...CONTEXT, version: '1.3.0+abc1234' }, NOW, ID).environment).toBe('edge')
+  })
+
+  it("names the debug ID of each of the app's files its frames are in, once", () => {
+    const error = errorWith(
+      ['    at a (http://a.test/assets/index-1.js:1:1)', '    at b (http://a.test/assets/index-1.js:2:2)', '    at c (http://a.test/assets/en-2.js:3:3)', '    at d (http://a.test/assets/other.js:4:4)'].join('\n'),
+    )
+    const debugIds = { 'app:///assets/index-1.js': 'id-1', 'app:///assets/en-2.js': 'id-2' }
+    expect(errorEvent(error, { ...CONTEXT, debugIds }, NOW, ID).debug_meta).toEqual({
+      images: [
+        { type: 'sourcemap', code_file: 'app:///assets/en-2.js', debug_id: 'id-2' },
+        { type: 'sourcemap', code_file: 'app:///assets/index-1.js', debug_id: 'id-1' },
+      ],
+    })
+  })
+
+  it('carries no debug IDs when none of its files has one', () => {
+    expect(errorEvent(errorWith('    at a (http://a.test/assets/x.js:1:1)'), { ...CONTEXT, debugIds: {} }, NOW, ID)).not.toHaveProperty('debug_meta')
+  })
+
+  it('gives each event an ID of its own, 32 hex digits', () => {
+    expect(eventId()).toMatch(/^[0-9a-f]{32}$/)
+    expect(eventId()).not.toBe(eventId())
+  })
+})
+
+describe('errorEnvelope', () => {
+  it('sends the event in an envelope whose header names the DSN', () => {
+    const event = errorEvent(new Error('x'), CONTEXT, NOW, ID)
+    const lines = errorEnvelope(event, TELEMETRY_PROJECTS.sentryDsn, NOW).split('\n')
+    expect(lines.map((line) => (line ? JSON.parse(line) : line))).toEqual([
+      { event_id: ID, sent_at: '2026-12-05T12:00:00.000Z', dsn: TELEMETRY_PROJECTS.sentryDsn, sdk: SDK },
+      { type: 'event' },
+      event,
+      '',
+    ])
+  })
+})
