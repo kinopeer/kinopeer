@@ -3,10 +3,13 @@
 // production server). A module the server imports at runtime that the Dockerfile doesn't copy
 // stops the image at start, which only CI's docker job would otherwise show. The imports are read
 // from each module's syntax tree, so an import in a comment or a type-only one isn't counted: static
-// imports and re-exports, JSON ones among them, and `import()` of a literal path. An `import()` of a
-// computed path, which no syntax tree can resolve, is left unread.
+// imports and re-exports, JSON ones among them, and `import()` of a fixed path. An `import()` of a
+// computed path, which no syntax tree can resolve, is left unread. Of the Dockerfile, it reads a COPY
+// whose destination names the path in full, as each of its COPYs does; a destination ending in `/`,
+// which Docker reads differently for a file and a directory, isn't read, so a path copied that way
+// fails the test rather than passing it.
 import { readFileSync, readdirSync } from 'node:fs'
-import { basename, dirname, join, normalize } from 'node:path'
+import { dirname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseSync } from 'vite'
 import { describe, expect, it } from 'vitest'
@@ -15,14 +18,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 type Node = { type: string; [key: string]: unknown }
 
-/** Every `import()` of a literal path in a syntax tree, at any depth. */
+/** Every `import()` of a fixed path, a string or a template with no substitutions, in a syntax tree, at any depth. */
 function dynamicImports(node: unknown, found: string[] = []): string[] {
   if (Array.isArray(node)) {
     for (const child of node) dynamicImports(child, found)
   } else if (node && typeof node === 'object') {
     const { type, source } = node as Node
-    const path = (source as { type?: string; value?: unknown } | undefined)
+    const path = source as { type?: string; value?: unknown; expressions?: unknown[]; quasis?: { value: { cooked: string } }[] } | undefined
     if (type === 'ImportExpression' && path?.type === 'Literal' && typeof path.value === 'string') found.push(path.value)
+    if (type === 'ImportExpression' && path?.type === 'TemplateLiteral' && path.expressions?.length === 0) found.push(path.quasis?.[0]?.value.cooked ?? '')
     for (const child of Object.values(node)) dynamicImports(child, found)
   }
   return found
@@ -69,14 +73,17 @@ function serverModules(): Set<string> {
 
 /**
  * Each path the Dockerfile's runtime stage copies from the build stage, relative to /app, with where
- * it lands relative to the runtime stage's /app: a destination ending in `/` takes the source's name.
+ * it lands relative to the runtime stage's /app. A destination ending in `/` is kept as it is written,
+ * so it never matches a source.
  */
 function copied(dockerfile: string): { from: string; to: string }[] {
   const runtime = dockerfile.split(/^FROM /m).at(-1) ?? ''
-  expect(runtime).toMatch(/^WORKDIR \/app$/m)
+  // One WORKDIR, /app, set before the first COPY, so every destination is relative to it.
+  expect([...runtime.matchAll(/^WORKDIR (\S+)$/gm)].map(([, dir]) => dir)).toEqual(['/app'])
+  expect(runtime.search(/^WORKDIR /m)).toBeLessThan(runtime.search(/^COPY /m))
   return [...runtime.matchAll(/^COPY --from=build (?:--chown=\S+ )?\/app\/(\S+) (\S+)$/gm)].map(([, from, to]) => ({
     from: from as string,
-    to: normalize((to as string).endsWith('/') ? join(to as string, basename(from as string)) : (to as string)),
+    to: (to as string).endsWith('/') ? (to as string) : normalize(to as string),
   }))
 }
 
@@ -96,6 +103,7 @@ describe('runtimeImports', () => {
     ["const a = await import('./a.ts')", ['./a.ts']],
     ["function f() { return import('../src/a.ts') }", ['../src/a.ts']],
     ["const a = await import(`./${name}.ts`)", []],
+    ["const a = await import(`../src/a.ts`)", ['../src/a.ts']],
     ["const a = await import('node:fs')", []],
     ["import type { A } from './a.ts'", []],
     ["import { type A } from './a.ts'", []],
@@ -119,13 +127,24 @@ describe('The image', () => {
 
   it.each([
     ['COPY --from=build /app/src/a.ts ./src/a.ts', 'src/a.ts', true],
-    ['COPY --from=build /app/package.json ./', 'package.json', true],
+    ['COPY --from=build /app/package.json ./package.json', 'package.json', true],
+    ['COPY --from=build /app/package.json ./', 'package.json', false],
+    ['COPY --from=build /app/server ./', 'server/main.ts', false],
+    ['COPY --from=build /app/src ./src/', 'src/a.ts', false],
     ['COPY --from=build /app/server ./server', 'server/main.ts', true],
     ['COPY --from=build /app/src/a.ts ./a.ts', 'src/a.ts', false],
-    ['COPY --from=build /app/src/a.ts ./src/', 'src/a.ts', true],
+    ['COPY --from=build /app/src/a.ts ./src/', 'src/a.ts', false],
     ['COPY --from=build /app/server ./srv', 'server/main.ts', false],
     ['COPY --from=build /app/src/a ./src/a', 'src/ab.ts', false],
   ])('%s has %s in place: %s', (line, file, expected) => {
     expect(inImage(file, copied(`FROM build AS build\nFROM runtime\nWORKDIR /app\n${line}\n`))).toBe(expected)
+  })
+
+  it('reads COPYs only in a runtime stage whose one WORKDIR, set before them, is /app', () => {
+    const copy = 'COPY --from=build /app/server ./server'
+    expect(() => copied(`FROM runtime\nWORKDIR /app\nWORKDIR /srv\n${copy}\n`)).toThrow()
+    expect(() => copied(`FROM runtime\n${copy}\nWORKDIR /app\n`)).toThrow()
+    expect(() => copied(`FROM runtime\nWORKDIR /app\n${copy}\n`)).not.toThrow()
+    expect(() => copied(`FROM runtime\nWORKDIR /srv\n${copy}\n`)).toThrow()
   })
 })

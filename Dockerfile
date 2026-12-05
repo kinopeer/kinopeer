@@ -31,7 +31,7 @@ ENV NODE_ENV=production \
     KINOPEER_DATA_DIR=/data \
     KINOPEER_CONTAINER=1
 WORKDIR /app
-COPY --from=build /app/package.json ./
+COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/server ./server
 # The matches store's rules, which server/matches.ts shares with the WebUI build.
 COPY --from=build /app/src/logic/titleMatches.ts ./src/logic/titleMatches.ts
