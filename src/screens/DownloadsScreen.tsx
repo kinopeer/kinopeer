@@ -33,6 +33,7 @@ import { DownloadItem } from './DownloadItem'
 import { DownloadRow, DownloadRowHeader } from './DownloadRow'
 import { InstallCard } from './InstallCard'
 import { OfflineBanner } from './OfflineBanner'
+import { TelemetryNotice } from './TelemetryNotice'
 import { PollRing } from './PollRing'
 import { SortMenu, SortSheet } from './SortSheet'
 import { StatusMenu } from './StatusMenu'
@@ -366,6 +367,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
         </div>
       </div>
       {offlineBanner}
+      {!selecting && <TelemetryNotice />}
       <div className="downloads-toolbar">
         <StatusMenu value={filter} onChange={setFilter} counts={loading ? undefined : counts} />
         <Segmented
@@ -406,6 +408,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
                 {selectButton}
               </div>
               {totals}
+              <TelemetryNotice />
             </>
           )}
 

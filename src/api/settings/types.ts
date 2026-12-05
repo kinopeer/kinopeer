@@ -116,11 +116,19 @@ export interface TelemetryStatus extends TelemetrySwitches {
    * settings.json, or in qBittorrent's store as the Alternative WebUI; null where it couldn't be kept.
    */
   installId: string | null
+  /**
+   * Whether the install has been told about telemetry: a first-run screen's line passed
+   * (`TelemetryNote`) or Downloads' one-time line dismissed (`TelemetryNotice`). Nothing is sent
+   * before (`TelemetryConsent`, GDPR Art. 13 and 21(4)), and an install updated from a version
+   * without telemetry hasn't been.
+   */
+  noticed: boolean
 }
 
 /**
  * What the senders read (src/api/settings/telemetry.ts, and `KinopeerServer.telemetry` on the
- * server): whether each kind of telemetry may be sent now, and the install ID to send it with.
+ * server): whether each kind of telemetry may be sent now (its switch on and the install told,
+ * `TelemetryStatus.noticed`), and the install ID to send it with.
  */
 export interface TelemetryConsent extends Record<TelemetryKind, boolean> {
   /** Null where none could be kept: events go without one. */

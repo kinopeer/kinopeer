@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
 import type { MainData, Torrent } from '../api/qbittorrent'
+import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
@@ -95,6 +96,14 @@ describe('DownloadsScreen on desktop', () => {
       'Size',
       'Actions',
     ])
+  })
+
+  it('tells about telemetry under the header until dismissed, and not while selecting', async () => {
+    takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
+    renderScreen()
+    expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
   })
 
   it('leaves the speed limits switch and the poll’s ring to the sidebar', async () => {

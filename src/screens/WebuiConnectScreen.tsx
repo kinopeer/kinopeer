@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { QbittorrentError, type Unreachable } from '../api/qbittorrent'
 import { logIn } from '../api/qbittorrent/webui'
+import { noticeTelemetry } from '../api/settings'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
@@ -65,7 +66,11 @@ function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: () => void }) {
     setError(null)
     try {
       const result = await logIn(username, password)
-      if (result === 'ok') return onSignedIn()
+      if (result === 'ok') {
+        // Signed in under the line about telemetry: the install has been told (`noticeTelemetry`).
+        noticeTelemetry().catch(() => {})
+        return onSignedIn()
+      }
       setError(result)
     } catch (e) {
       // qBittorrent refusing in some other way, else nothing answered (fetch's TypeError, or the login's time limit).

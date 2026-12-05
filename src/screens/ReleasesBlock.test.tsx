@@ -164,7 +164,7 @@ describe('ReleasesBody', () => {
 
   it("asks for Prowlarr's address and key in the WebUI build, which has no Kinopeer login and keeps them in qBittorrent", async () => {
     vi.stubGlobal('__WEBUI__', true)
-    vi.mocked(settings.getServerSettings).mockResolvedValue(asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null }, true))
+    vi.mocked(settings.getServerSettings).mockResolvedValue(asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false }, true))
     renderBody(releases({ status: 'setup', rows: [], visible: [] }))
     expect(await screen.findByText('Kinopeer finds releases through Prowlarr. Enter its address and API key, and the search runs again.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Set up Prowlarr' }))

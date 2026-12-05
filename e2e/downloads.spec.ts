@@ -181,6 +181,12 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('grid-scrolled-safe-area-dark-ru.png')
   })
 
+  test('the one-time line about telemetry under the totals', async ({ page }) => {
+    await openDownloads(page, { telemetryNotice: true })
+    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
+    await expect(page).toHaveScreenshot('telemetry-notice-dark-ru.png')
+  })
+
   test('nothing downloaded yet', async ({ page }) => {
     await openApp(page, '/', { torrents: [] })
     await expect(page.getByText('Загрузок пока нет')).toBeVisible()
@@ -247,6 +253,13 @@ test.describe('downloads, desktop', () => {
     // The sidebar's card loads the version with its own request, after the list has its titles.
     await expect(page.getByRole('region', { name: 'qBittorrent' })).toContainText('qBittorrent 5.3.0')
     await expect(page).toHaveScreenshot('desktop-grid-dark-ru.png')
+  })
+
+  test('the one-time line about telemetry under the header', async ({ page }) => {
+    await openDownloads(page, { telemetryNotice: true })
+    await expect(page.getByRole('region', { name: 'qBittorrent' })).toContainText('qBittorrent 5.3.0')
+    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
+    await expect(page).toHaveScreenshot('desktop-telemetry-notice-dark-ru.png')
   })
 
   // The button over a card's poster shows only on hover or focus, so no other screenshot has it.

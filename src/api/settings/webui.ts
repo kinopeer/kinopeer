@@ -33,7 +33,8 @@ export const SETTING_KEYS = {
   errors: 'kinopeer.telemetry.errors',
   usage: 'kinopeer.telemetry.usage',
   installId: 'kinopeer.installId',
-} as const satisfies Record<'tmdbKey' | 'prowlarr' | keyof DownloadDefaults | TelemetryKind | 'installId', `kinopeer.${string}`>
+  telemetryNoticed: 'kinopeer.telemetry.noticed',
+} as const satisfies Record<'tmdbKey' | 'prowlarr' | keyof DownloadDefaults | TelemetryKind | 'installId' | 'telemetryNoticed', `kinopeer.${string}`>
 
 /** Prowlarr as the browser calls it: its address and API key, saved together. */
 export interface StoredProwlarr {
@@ -53,6 +54,8 @@ export interface WebuiSettings {
   telemetry: TelemetryBody
   /** The install's ID for telemetry (#642); null until made, or for anything else kept under its key. */
   installId: string | null
+  /** Whether the install was told about telemetry (`TelemetryStatus.noticed`). */
+  telemetryNoticed: boolean
 }
 
 /**
@@ -116,6 +119,7 @@ export function readSettings(data: ClientData): WebuiSettings {
     downloads: downloads as Partial<DownloadDefaults>,
     telemetry,
     installId: isInstallId(data[SETTING_KEYS.installId]) ? (data[SETTING_KEYS.installId] as string) : null,
+    telemetryNoticed: data[SETTING_KEYS.telemetryNoticed] === true,
   }
 }
 
@@ -150,7 +154,12 @@ export function asServerSettings(stored: WebuiSettings, shared: boolean): Server
     // The page's own qBittorrent: no login or address to keep.
     qbittorrent: { configured: true, source: null, address: { source: null } },
     downloads: stored.downloads,
-    telemetry: { errors: telemetrySwitch(stored.telemetry.errors), usage: telemetrySwitch(stored.telemetry.usage), installId: stored.installId },
+    telemetry: {
+      errors: telemetrySwitch(stored.telemetry.errors),
+      usage: telemetrySwitch(stored.telemetry.usage),
+      installId: stored.installId,
+      noticed: stored.telemetryNoticed,
+    },
   }
 }
 
@@ -182,6 +191,11 @@ export async function loadWebuiServerSettings(signal?: AbortSignal): Promise<Ser
 /** Keeps a new random install ID in place of the one kept (#642). */
 export function resetWebuiInstallId(): Promise<ServerSettings> {
   return store({ [SETTING_KEYS.installId]: installIdFrom(crypto.getRandomValues(new Uint8Array(16))) })
+}
+
+/** Keeps that the install was told about telemetry, for every browser of this qBittorrent. */
+export function noticeWebuiTelemetry(): Promise<ServerSettings> {
+  return store({ [SETTING_KEYS.telemetryNoticed]: true })
 }
 
 /**

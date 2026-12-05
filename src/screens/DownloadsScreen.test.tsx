@@ -8,6 +8,7 @@ import type { MainData, Torrent } from '../api/qbittorrent'
 import * as tmdb from '../api/tmdb'
 import * as proxySignIn from '../pwa/proxySignIn'
 import { TAB_RETURN, forgetTabPlaces, saveTabPlace } from '../lib/tabPlaces'
+import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { mainData, searchPage, title, torrent as fixtureTorrent } from '../test/fixtures'
@@ -790,6 +791,14 @@ describe('DownloadsScreen selection', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByText('Download speed').parentElement).toHaveTextContent('4.3 MB/s')
+  })
+
+  it('tells about telemetry under the totals until dismissed, and not while selecting', async () => {
+    takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
+    renderScreen()
+    expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
   })
 
   it('still shows the offline banner while selecting', async () => {

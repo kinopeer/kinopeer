@@ -20,12 +20,13 @@ describe('telemetryEnv', () => {
 
 describe('telemetryStatus', () => {
   it('is on by default, then what the app saved, then what the environment sets, each switch on its own', () => {
-    expect(telemetryStatus(undefined, undefined, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null })
-    expect(telemetryStatus({ usage: false }, {}, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null })
+    expect(telemetryStatus(undefined, undefined, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false })
+    expect(telemetryStatus({ usage: false }, {}, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null, noticed: false })
     expect(telemetryStatus({ errors: false, usage: false }, { errors: true }, undefined)).toEqual({
       errors: { on: true, source: 'env' },
       usage: { on: false, source: 'saved' },
       installId: null,
+      noticed: false,
     })
   })
 
@@ -38,9 +39,18 @@ describe('telemetryStatus', () => {
     for (const kept of [undefined, '', 42, null, 'alice-home']) expect(telemetryStatus({}, {}, kept).installId, String(kept)).toBeNull()
   })
 
+  it('says the notice about telemetry dismissed only when it was saved so', () => {
+    expect(telemetryStatus({}, {}, undefined, true).noticed).toBe(true)
+    for (const kept of [undefined, false, 'true', 1]) expect(telemetryStatus({}, {}, undefined, kept).noticed).toBe(false)
+  })
+
   it('gives the senders whether each may send, and the install ID to send it with', () => {
-    expect(telemetryConsent(telemetryStatus({ errors: false }, {}, 'c0ffee00-0000-4000-8000-000000000000'))).toEqual({ errors: false, usage: true, installId: 'c0ffee00-0000-4000-8000-000000000000' })
-    expect(telemetryConsent(telemetryStatus({}, { usage: false }, undefined))).toEqual({ errors: true, usage: false, installId: null })
+    expect(telemetryConsent(telemetryStatus({ errors: false }, {}, 'c0ffee00-0000-4000-8000-000000000000', true))).toEqual({ errors: false, usage: true, installId: 'c0ffee00-0000-4000-8000-000000000000' })
+    expect(telemetryConsent(telemetryStatus({}, { usage: false }, undefined, true))).toEqual({ errors: true, usage: false, installId: null })
+  })
+
+  it('lets nothing be sent before the install was told about telemetry, whatever the switches', () => {
+    expect(telemetryConsent(telemetryStatus({}, { errors: true }, 'c0ffee00-0000-4000-8000-000000000000', false))).toEqual({ errors: false, usage: false, installId: 'c0ffee00-0000-4000-8000-000000000000' })
   })
 })
 

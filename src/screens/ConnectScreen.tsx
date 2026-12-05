@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionFailure } from '../api/connectionFailure'
 import type { Unreachable } from '../api/qbittorrent'
-import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, getServerSettings, type ServerSettings, type SourceAddress } from '../api/settings'
+import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, getServerSettings, noticeTelemetry, type ServerSettings, type SourceAddress } from '../api/settings'
 import { Button } from '../components/Button'
 import { useRequest } from '../lib/useRequest'
 import { Preferences } from './Preferences'
@@ -36,6 +36,11 @@ export function ConnectScreen({ unreachable: unreachableProp, failure, unsupport
   const settings = useRequest(settingsKey, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS }).data
   const saved = settings?.auth?.enabled && settings.qbittorrent.address.source === 'saved' ? settings.qbittorrent.address.url : undefined
   const [changing, setChanging] = useState(false)
+  // Its line about telemetry shows in every state, and Kinopeer takes the mark here, past its own
+  // login: the install has been told (`noticeTelemetry`). One Kinopeer doesn't take leaves Downloads' line.
+  useEffect(() => {
+    noticeTelemetry().catch(() => {})
+  }, [])
   // Change shows only with an address saved from the app.
   const askAddress = noAddress || changing
 

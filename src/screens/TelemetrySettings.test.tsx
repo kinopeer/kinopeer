@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: 'c0ffee00-0000-4000-8000-000000000000' }
+const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: 'c0ffee00-0000-4000-8000-000000000000', noticed: true }
 
 /** The server's settings, with only what this reads. */
 const settingsWith = (telemetry: TelemetryStatus): ServerSettings => ({
@@ -93,7 +93,7 @@ describe('TelemetrySettings', () => {
 
   it('shows a switch the server’s environment sets as set there, which can’t be changed here', () => {
     renderWithRouter(<TelemetrySettings />)
-    said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null })
+    said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true })
     expect(errorReports()).toBeDisabled()
     expect(errorReports()).not.toBeChecked()
     expect(errorReports()).toHaveAccessibleDescription('Set on the server (KINOPEER_ERROR_REPORTS), so it’s changed there.')

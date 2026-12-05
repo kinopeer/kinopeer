@@ -68,6 +68,8 @@ import { TELEMETRY_KINDS, telemetryChanges, telemetryStatus, type TelemetryEnv }
  *   answers ServerSettings; refused (409 env-telemetry) for a switch the environment sets
  * DELETE /api/settings/telemetry/install-id → a new random install ID in place of the one kept
  *   (#642), answers ServerSettings
+ * PUT /api/settings/telemetry/noticed → keeps that the install was told about telemetry, which
+ *   nothing is sent before, answers ServerSettings
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -100,6 +102,8 @@ export interface StoredSettings {
   telemetry?: TelemetryBody
   /** The install's random ID for telemetry (#642), made as the server first starts with this file. */
   installId?: string
+  /** Whether the install was told about telemetry (`TelemetryStatus.noticed`). */
+  telemetryNoticed?: boolean
 }
 
 /** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
@@ -170,6 +174,11 @@ export class SettingsStore extends JsonFile<StoredSettings> {
   /** Saves a new random install ID in place of the one kept. */
   newInstallId(): Promise<StoredSettings> {
     return this.change((current) => ({ ...current, installId: randomUUID() }))
+  }
+
+  /** Keeps that the install was told about telemetry. */
+  noticeTelemetry(): Promise<StoredSettings> {
+    return this.change((current) => ({ ...current, telemetryNoticed: true }))
   }
 
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
@@ -394,7 +403,7 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
     // Not while settings.json can't be read: a switch saved off would read as on (#641).
-    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId) }),
+    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed) }),
   }
 }
 
@@ -811,6 +820,11 @@ async function forgetInstallId(config: SettingsConfig, _request: IncomingMessage
   await save(config, response, config.store.newInstallId())
 }
 
+/** Keeps that the install was told about telemetry, so the senders may start and Downloads' line goes for every browser. */
+async function noticeTelemetry(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  await save(config, response, config.store.noticeTelemetry())
+}
+
 type Handler = (config: SettingsConfig, request: IncomingMessage, response: ServerResponse) => Promise<void>
 
 /**
@@ -843,6 +857,7 @@ const ROUTES: Record<string, Handler> = {
   [`PATCH ${PREFIX}/downloads`]: saveDownloadDefaults,
   [`PATCH ${PREFIX}/telemetry`]: saveTelemetry,
   [`DELETE ${PREFIX}/telemetry/install-id`]: forgetInstallId,
+  [`PUT ${PREFIX}/telemetry/noticed`]: noticeTelemetry,
   [`PUT ${PREFIX}/telegram`]: saveTelegramToken,
   [`DELETE ${PREFIX}/telegram`]: forgetTelegram,
   [`GET ${PREFIX}/telegram/chat`]: findTelegramChat,

@@ -58,6 +58,8 @@ export interface AppOptions {
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
    * /start; without it the server says nothing of notifications, as one before 1.1.
    */
+  /** The one-time line about telemetry in Downloads not yet dismissed; dismissed by default. */
+  telemetryNotice?: boolean
   telegram?: TelegramStatus & { found?: TelegramFoundChat }
   /**
    * The server sends push (1.1 and later), and this device gets it (`on`) or doesn't yet (`off`).
@@ -203,8 +205,14 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         },
         downloads: null,
         auth: options.auth ?? { enabled: false },
-        // Both telemetry switches on, as on a fresh install (#641), with its install ID (#642).
-        telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36' },
+        // Both telemetry switches on, as on a fresh install (#641), with its install ID (#642) and
+        // the line about it in Downloads dismissed, so only the screenshots of that line show it.
+        telemetry: {
+          errors: { on: true, source: null },
+          usage: { on: true, source: null },
+          installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
+          noticed: !options.telemetryNotice,
+        },
         ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),

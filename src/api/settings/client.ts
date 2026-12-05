@@ -21,13 +21,14 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { holdTelemetry, takeTelemetry, telemetryEpoch } from './telemetryState'
+import { holdTelemetry, takeTelemetry, telemetryEpoch, telemetryStatus } from './telemetryState'
 import {
   findWebuiProwlarr,
   forgetWebuiTmdbKey,
   loadWebuiServerSettings,
   saveWebuiDownloadDefaults,
   saveWebuiProwlarr,
+  noticeWebuiTelemetry,
   resetWebuiInstallId,
   saveWebuiTelemetry,
   saveWebuiTmdbKey,
@@ -213,9 +214,23 @@ export function forgetInstallId(): Promise<ServerSettings> {
   return changeTelemetry({}, () => (__WEBUI__ ? resetWebuiInstallId().then(saved) : forget('telemetry/install-id')))
 }
 
-/** Runs a change of the telemetry settings, `changes` the switches it changes (`saveTelemetry`). */
-async function changeTelemetry(changes: TelemetryBody, run: () => Promise<ServerSettings>): Promise<ServerSettings> {
-  const release = holdTelemetry(changes)
+/**
+ * Keeps that the install was told about telemetry, which nothing is sent before: by Downloads' line
+ * (`TelemetryNotice`) dismissed, or a first-run screen's (`TelemetryNote`) passed. Shown at once, so
+ * the Downloads line doesn't show meanwhile; the senders start once the settings asked after it say
+ * it. Asks nothing once the settings say it's kept.
+ */
+export async function noticeTelemetry(): Promise<void> {
+  if (telemetryStatus()?.noticed) return
+  await changeTelemetry({}, () => (__WEBUI__ ? noticeWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/noticed', {})), true)
+}
+
+/**
+ * Runs a change of the telemetry settings, `changes` the switches it changes (`saveTelemetry`), and
+ * `notice` whether it keeps the install told (`noticeTelemetry`).
+ */
+async function changeTelemetry(changes: TelemetryBody, run: () => Promise<ServerSettings>, notice = false): Promise<ServerSettings> {
+  const release = holdTelemetry(changes, notice)
   try {
     const settings = await run()
     release(false)

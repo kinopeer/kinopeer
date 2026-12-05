@@ -48,6 +48,7 @@
         "desktop-select-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 },
         "desktop-sort-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-speed-limits-keyboard-dark-ru": {},
+        "desktop-telemetry-notice-dark-ru": { "label-content-name-mismatch": 0 },
         "empty-dark-ru": {},
         "full-hd-list-dark-ru": { "label-content-name-mismatch": 0 },
         "full-hd-sorted-dark-ru": { "label-content-name-mismatch": 0 },
@@ -72,6 +73,7 @@
         "speed-limits-dark-ru": {},
         "speed-limits-keyboard-dark-ru": {},
         "tablet-list-dark-ru": {},
+        "telemetry-notice-dark-ru": {},
         "unreachable-unreached-dark-ru": {}
       },
       "onboarding": {
