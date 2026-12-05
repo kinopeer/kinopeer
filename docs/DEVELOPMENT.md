@@ -183,7 +183,7 @@ Error reports (`.claude/rules/architecture/errors.md`) go to Kinopeer's Sentry p
 2. In the project's Security & Privacy settings: the data scrubber required, its default scrubbers on, and storing IP addresses turned off. They're the second layer behind Kinopeer's own scrubber, which builds each event from the fields it knows to be safe, and every event tells Sentry not to infer an IP address (`infer_ip: never`), since Sentry's docs say it derives the location from the IP address even with storing it turned off.
 3. Events come in two environments, `production` for releases and `edge` for edge builds, whose version carries the commit (`1.3.0+abc1234`): the server's from `KINOPEER_COMMIT`, which an edge image keeps in its environment (`Dockerfile`).
 
-Only the builds and the production server report: neither the dev server nor the tests start the SDK or the server's reporter, so working on a checkout sends nothing. The builds' source maps aren't uploaded yet (SPEC's decision log, 2026-12-05), so their stacks show minified names.
+Only the builds and the production server report: neither the dev server nor the tests start the SDK or the server's reporter, so working on a checkout sends nothing. The builds' source maps aren't uploaded yet ([#663](https://github.com/kinopeer/kinopeer/issues/663)), so their stacks show minified names.
 
 ## Design
 
