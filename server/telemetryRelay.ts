@@ -69,6 +69,8 @@ function fail(status: number, message: string, headers: Record<string, string> =
   return new Response(message, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers } })
 }
 
+const TARGET_REFUSALS = { 400: 'The body could not be read', 403: "Not Kinopeer's project", 404: 'Not found' } as const
+
 /** The request's answer from the relay; a path that isn't the relay's (`isRelayPath`) gets a 404. */
 export async function relay(request: Request, deps: RelayDeps = {}): Promise<Response> {
   const url = new URL(request.url)
@@ -82,7 +84,7 @@ export async function relay(request: Request, deps: RelayDeps = {}): Promise<Res
     url.pathname === RELAY_PATHS.sentry
       ? sentryTarget(body, projects.sentryDsn)
       : posthogTarget(url.pathname.slice(RELAY_PATHS.posthog.length), body, projects)
-  if (typeof target === 'number') return fail(target, target === 404 ? 'Not found' : "Not Kinopeer's project")
+  if (typeof target === 'number') return fail(target, TARGET_REFUSALS[target])
   const headers = new Headers()
   const type = target.type ?? request.headers.get('content-type')
   if (type) headers.set('Content-Type', type)
@@ -178,7 +180,9 @@ function dsnParts(dsn: unknown): { key: string; host: string; project: string } 
  * through a tunnel) names Kinopeer's DSN, so it goes to that DSN's envelope endpoint; else 403.
  */
 export function sentryTarget(body: Uint8Array, allowedDsn: string): Target | 403 {
-  const header = parseJson(new TextDecoder().decode(body).split('\n', 1)[0] ?? '') as { dsn?: unknown } | null | undefined
+  const end = body.indexOf(0x0a)
+  // Only the first line is decoded: the items after it may be large and binary (replays, attachments).
+  const header = parseJson(new TextDecoder().decode(end === -1 ? body : body.subarray(0, end))) as { dsn?: unknown } | null | undefined
   const allowed = dsnParts(allowedDsn)
   const sent = dsnParts(header?.dsn)
   if (!allowed || !sent || sent.key !== allowed.key || sent.host !== allowed.host || sent.project !== allowed.project) return 403
@@ -189,14 +193,22 @@ export function sentryTarget(body: Uint8Array, allowedDsn: string): Target | 403
  * Where a PostHog call goes: a capture path (else 404) whose JSON carries Kinopeer's project key, and
  * no other key anywhere in it (else 403), to the same path on PostHog EU, as that JSON written anew,
  * so PostHog reads what the relay checked (a key given twice reads as its last, as JSON.parse
- * reads it), with no query.
+ * reads it), with no query. Numbers go as JSON.parse reads them, so an integer past 2^53 loses its
+ * last digits, and a client sends such ids as strings.
  */
-function posthogTarget(path: string, body: Uint8Array, projects: RelayProjects): Target | 403 | 404 {
+function posthogTarget(path: string, body: Uint8Array, projects: RelayProjects): Target | 400 | 403 | 404 {
   if (!POSTHOG_PATHS.has(path.replace(/\/$/, ''))) return 404
   const payload = parseJson(new TextDecoder().decode(body))
   const keys = keysOf(payload)
   if (!projects.posthogKey || !keys?.length || keys.some((key) => key !== projects.posthogKey)) return 403
-  return { url: `${projects.posthogHost}${path}`, body: JSON.stringify(payload), type: 'application/json' }
+  let json: string
+  try {
+    json = JSON.stringify(payload)
+  } catch {
+    // Nesting JSON.parse read but JSON.stringify can't write again, which PostHog refuses too.
+    return 400
+  }
+  return { url: `${projects.posthogHost}${path}`, body: json, type: 'application/json' }
 }
 
 /** JSON's value, or undefined for text that isn't JSON. */

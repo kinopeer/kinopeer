@@ -163,6 +163,16 @@ describe('relay to PostHog', () => {
     expect(vendor).not.toHaveBeenCalled()
   })
 
+  // JSON.parse reads nesting that JSON.stringify can't write again, which PostHog would refuse anyway.
+  it('refuses JSON nested too deep to write again, asking PostHog nothing', async () => {
+    const { call, vendor } = setup()
+    const deep = `{"event":"x","token":"${KEY}","properties":{"a":${'['.repeat(200_000)}${']'.repeat(200_000)}}}`
+    const response = await call(`${RELAY_PATHS.posthog}/batch/`, { body: deep })
+
+    expect(response.status).toBe(400)
+    expect(vendor).not.toHaveBeenCalled()
+  })
+
   it('passes nothing while Kinopeer has no PostHog project', async () => {
     const vendor = fakeVendor()
     const response = await relay(new Request(`${ORIGIN}${RELAY_PATHS.posthog}/i/v0/e/`, { method: 'POST', body: JSON.stringify({ api_key: '' }) }), {
@@ -200,6 +210,12 @@ describe('relay', () => {
     })
 
     expect([...new Headers(calledInit().headers).keys()]).toEqual(['content-type'])
+  })
+
+  it('sends no Content-Type when the client sent none', async () => {
+    const { call, calledInit } = setup()
+    await call(RELAY_PATHS.sentry, { body: bytes(envelope(DSN)) })
+    expect([...new Headers(calledInit().headers).keys()]).toEqual([])
   })
 
   it('answers with the vendor’s status and its waits, nothing else of its headers, never kept', async () => {
@@ -256,6 +272,13 @@ describe('relay', () => {
     const body = new Uint8Array(RELAY_MAX_BYTES)
     body.set(header)
     expect((await call(RELAY_PATHS.sentry, { body })).status).toBe(200)
+    expect((await call(RELAY_PATHS.sentry, { body, headers: { 'Content-Length': String(RELAY_MAX_BYTES) } })).status).toBe(200)
+  })
+
+  it('reads a POST with no body as an empty one', async () => {
+    const { call, vendor } = setup()
+    expect((await call(RELAY_PATHS.sentry)).status).toBe(403)
+    expect(vendor).not.toHaveBeenCalled()
   })
 
   it('answers only POST', async () => {
@@ -270,7 +293,7 @@ describe('relay', () => {
     const { call } = setup()
     expect((await call('/relay/other', { body: '' })).status).toBe(404)
     // As long as the PostHog prefix, so a slice of it would read as a capture path.
-    expect((await call('/relay/posthoq/e/', { body: JSON.stringify({ api_key: KEY }) })).status).toBe(404)
+    expect((await call('/relay/posthoq/batch/', { body: JSON.stringify({ api_key: KEY }) })).status).toBe(404)
     expect(isRelayPath('/relay/sentry/x')).toBe(false)
     expect(isRelayPath('/relay/posthog/')).toBe(true)
     expect(isRelayPath('/relay/posthogs/batch/')).toBe(false)
@@ -437,6 +460,8 @@ describe('telemetryRelayMiddleware', () => {
     try {
       const response = await fetch(`http://127.0.0.1:${(broken.address() as AddressInfo).port}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) })
       expect(response.status).toBe(502)
+      // Not the vendor's type, which had been set before its body broke off.
+      expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
       expect(await response.text()).toBe('The service could not be reached')
     } finally {
       await new Promise((resolve) => broken.close(resolve))
