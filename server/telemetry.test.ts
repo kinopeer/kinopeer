@@ -39,7 +39,7 @@ describe('telemetryChanges', () => {
   it('takes the switches sent, each a boolean, and nothing else', () => {
     expect(telemetryChanges({})).toEqual({})
     expect(telemetryChanges({ errors: false, usage: true })).toEqual({ errors: false, usage: true })
-    for (const body of [{ errors: 'off' }, { other: true }, { errors: true, constructor: true }, ['errors'], null, 'errors']) {
+    for (const body of [{ errors: 'off' }, { other: true }, { errors: true, constructor: true }, ['errors'], null, 'errors', 42, true]) {
       expect(telemetryChanges(body)).toBeUndefined()
     }
   })

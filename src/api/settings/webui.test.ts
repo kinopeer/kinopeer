@@ -251,6 +251,14 @@ describe('the settings in qBittorrent', () => {
     expect((await getServerSettings()).telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })
   })
 
+  it('leaves a switch a change names without a value as qBittorrent keeps it', async () => {
+    kept['kinopeer.telemetry.usage'] = false
+    await getServerSettings()
+    const answer = await saveTelemetry({ errors: false, usage: undefined })
+    expect(stored()).toEqual([{ 'kinopeer.telemetry.errors': false }])
+    expect(answer.telemetry?.usage).toEqual({ on: false, source: 'saved' })
+  })
+
   it('says a telemetry switch qBittorrent had no room for as the store being full, and puts it back', async () => {
     await getServerSettings()
     const store = fetchMock.getMockImplementation()!

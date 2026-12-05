@@ -103,6 +103,12 @@ describe('saveTelemetry', () => {
     expect(seen).toEqual([{ errors: false, usage: true }])
   })
 
+  it('holds only the switches a change gives a value', async () => {
+    fetchMock.mockReturnValueOnce(new Promise(() => {}))
+    void saveTelemetry({ errors: false, usage: undefined })
+    expect(telemetryStatus()?.usage).toEqual({ on: true, source: 'saved' })
+  })
+
   it('starts sending again only once the server has saved a switch turned on', async () => {
     sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, true)))
     let respond: (response: Response) => void = () => {}
