@@ -3,7 +3,7 @@ import { TELEMETRY_ENV } from '../../../server/telemetry'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { SERVER_SETTINGS_KEY, getServerSettings, saveTelemetry } from './client'
 import { TELEMETRY_ENV_NAMES, followTelemetryConsent, loadTelemetryConsent, telemetryConsent } from './telemetry'
-import { telemetryStatus } from './telemetryState'
+import { followTelemetryStatus, telemetryStatus } from './telemetryState'
 import type { ServerSettings, TelemetryStatus } from './types'
 
 let fetchMock: Mock<typeof fetch>
@@ -61,6 +61,17 @@ describe('the telemetry consent the senders read (#641)', () => {
       { errors: true, usage: true },
       { errors: true, usage: false },
     ])
+  })
+
+  it('tells Settings each answer of the switches until it stops following', () => {
+    const calls = vi.fn()
+    const stop = followTelemetryStatus(calls)
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(true, false)))
+    expect(calls).toHaveBeenCalledOnce()
+    expect(telemetryStatus()).toMatchObject({ errors: { on: true }, usage: { on: false } })
+    stop()
+    sharedRequests.set(SERVER_SETTINGS_KEY, settings(status(false, false)))
+    expect(calls).toHaveBeenCalledOnce()
   })
 
   it('loads the switches through the page’s shared answer, asking nothing when the app has asked already', async () => {
