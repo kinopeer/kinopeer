@@ -272,7 +272,8 @@ describe('relay', () => {
     // As long as the PostHog prefix, so a slice of it would read as a capture path.
     expect((await call('/relay/posthoq/e/', { body: JSON.stringify({ api_key: KEY }) })).status).toBe(404)
     expect(isRelayPath('/relay/sentry/x')).toBe(false)
-    expect(isRelayPath('/relay/posthog')).toBe(true)
+    expect(isRelayPath('/relay/posthog/')).toBe(true)
+    expect(isRelayPath('/relay/posthogs/batch/')).toBe(false)
   })
 
   it('answers 502 when the vendor can’t be reached, and 504 when it doesn’t answer in time', async () => {

@@ -62,7 +62,7 @@ export interface RelayDeps {
 
 /** Whether `path` is the relay's, which `relay` answers whatever it is. */
 export function isRelayPath(path: string): boolean {
-  return path === RELAY_PATHS.sentry || path === `${RELAY_PATHS.posthog}` || path.startsWith(`${RELAY_PATHS.posthog}/`)
+  return path === RELAY_PATHS.sentry || path.startsWith(`${RELAY_PATHS.posthog}/`)
 }
 
 function fail(status: number, message: string, headers: Record<string, string> = {}): Response {
