@@ -5,6 +5,7 @@ import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
 import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
+import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
 import { finishedTitle } from './finishedTitle.ts'
 import { liveActivityChannel } from './liveActivityChannel.ts'
 import { MatchesStore, matchesMiddleware, qbittorrentHashes, startMatchesCleanup } from './matches.ts'
@@ -141,6 +142,16 @@ export function ignoredSettings(env: Record<string, string | undefined>): string
  */
 export function loginWarning(env: Record<string, string | undefined>): string | undefined {
   return authMode(env.KINOPEER_AUTH) === 'off' ? 'own login off (KINOPEER_AUTH=off): keep a login in front of Kinopeer' : undefined
+}
+
+/**
+ * What the server warns about at startup when `KINOPEER_INSTALL`, the install method a package sets
+ * for the usage heartbeat (`src/logic/installMethod.ts`), is none it knows, which the heartbeat
+ * reports as `other`; undefined when it's unset or known.
+ */
+export function installWarning(env: Record<string, string | undefined>): string | undefined {
+  if (installMethod(env.KINOPEER_INSTALL) !== 'other') return undefined
+  return `KINOPEER_INSTALL is none of ${PACKAGE_INSTALL_METHODS.join(', ')}; leave it unset for the image on its own`
 }
 
 /**
@@ -315,6 +326,8 @@ async function main() {
     if (ignored.length) console.warn(`[kinopeer] ignored: ${ignored.join(', ')}`)
     const login = loginWarning(env)
     if (login) console.warn(`[kinopeer] ${login}`)
+    const install = installWarning(env)
+    if (install) console.warn(`[kinopeer] ${install}`)
     const hostsWarning = allowedHostsWarning(env.KINOPEER_ALLOWED_HOSTS)
     if (hostsWarning) console.warn(`[kinopeer] ${hostsWarning}`)
   })
