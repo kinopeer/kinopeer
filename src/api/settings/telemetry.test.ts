@@ -42,8 +42,12 @@ function holdingRequests() {
 
 const OFF = { errors: false, usage: false }
 
-/** Lets an answer handed over be read and taken (or not) before the test looks. */
-const flushed = () => new Promise((resolve) => setTimeout(resolve))
+/** Lets an answer handed over be read and taken (or not) before the test looks: TESTING.md → The clock. */
+async function flushed() {
+  vi.useFakeTimers()
+  await vi.runAllTimersAsync()
+  vi.useRealTimers()
+}
 
 describe('the telemetry consent the senders read (#641)', () => {
   it('knows nothing until an answer of the settings says the switches, so nothing is sent before', async () => {
@@ -239,17 +243,15 @@ describe('saveTelemetry', () => {
     await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
   })
 
-  it('keeps a later change of the same switch while it’s on its way, though an earlier save settles first', async () => {
+  it('keeps a later change of the same switch while it’s on its way, though an earlier save of it fails first', async () => {
     const responses = holdingRequests()
     const off = saveTelemetry({ usage: false })
-    const on = saveTelemetry({ usage: true })
-    responses[0](answer(settings(status(true, false))))
-    await off
-    expect(telemetryStatus()?.usage.on).toBe(true)
-    responses[1](answer(settings(status(true, true))))
-    await on
-    responses[3](answer(settings(status(true, true))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+    void saveTelemetry({ usage: true })
+    void saveTelemetry({ usage: false })
+    responses[0](answer({ error: 'storage' }, 500))
+    await expect(off).rejects.toThrow()
+    // The last change stands, not what the settings said before the first.
+    expect(telemetryStatus()?.usage.on).toBe(false)
   })
 
   it('takes no switches from another save’s answer, which may be from before a telemetry save', async () => {

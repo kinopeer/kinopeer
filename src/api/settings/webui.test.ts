@@ -290,7 +290,10 @@ describe('the settings in qBittorrent', () => {
     // qBittorrent hasn't stored the earlier one yet, so the later save's answer, and qBittorrent asked
     // after it, say errors on.
     await vi.waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toMatch(/clientdata\/load/))
-    await new Promise((resolve) => setTimeout(resolve))
+    // Its answer read and handled before the test looks: TESTING.md → The clock.
+    vi.useFakeTimers()
+    await vi.runAllTimersAsync()
+    vi.useRealTimers()
     expect(telemetryStatus()?.errors.on).toBe(false)
     expect(telemetryConsent()).toEqual({ errors: false, usage: false })
     release()

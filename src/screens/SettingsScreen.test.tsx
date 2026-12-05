@@ -71,7 +71,7 @@ vi.mock('../api/tmdb', async (importOriginal) => ({
   checkTmdb: vi.fn(),
 }))
 
-/** An answer kept as the page's settings as it comes, as the settings client keeps a save's (`keepServerSettings`). */
+/** An answer kept as the page's settings as it comes, as the settings client keeps a save's (`saved`). */
 function kept(answer: Promise<serverSettings.ServerSettings>) {
   return answer.then((settings) => {
     sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings)
