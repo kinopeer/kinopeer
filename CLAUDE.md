@@ -5,7 +5,7 @@ A qBittorrent web UI built around movies and TV series. Find a title in TMDB, pi
 ## Product
 
 - Core principle: find a title, pick a release and download it without leaving Kinopeer.
-- Not doing: playback, Sonarr/Radarr-style automation (watchlists, RSS, new episodes), a season picker on the series page, tracker logins or getting around site protection, Jackett, telemetry. Installs are supported on Umbrel, with the repository's `docker-compose.yml`, as the image on its own next to a qBittorrent and a Prowlarr the user runs (CasaOS through it, TrueNAS through its apps catalog, whose entry TrueNAS keeps in `truenas/apps`, Unraid through its Community Applications template, `unraid/kinopeer.xml`), and as qBittorrent's Alternative WebUI, from the `kinopeer-webui.zip` each release carries.
+- Not doing: playback, Sonarr/Radarr-style automation (watchlists, RSS, new episodes), a season picker on the series page, tracker logins or getting around site protection, Jackett. Installs are supported on Umbrel, with the repository's `docker-compose.yml`, as the image on its own next to a qBittorrent and a Prowlarr the user runs (CasaOS through it, TrueNAS through its apps catalog, whose entry TrueNAS keeps in `truenas/apps`, Unraid through its Community Applications template, `unraid/kinopeer.xml`), and as qBittorrent's Alternative WebUI, from the `kinopeer-webui.zip` each release carries.
 - What each screen does and the log of product decisions: `docs/SPEC.md`.
 
 ## Docs
@@ -16,6 +16,7 @@ A qBittorrent web UI built around movies and TV series. Find a title in TMDB, pi
 | `CONTRIBUTING.md` | For outside contributors: where ideas, bugs and PRs go, the checks, how the project is developed, the licensing of contributions |
 | `SECURITY.md` | Supported versions and reporting a vulnerability privately |
 | `docs/SPEC.md` | What the product does and doesn't, decision log |
+| `docs/PRIVACY.md` | What EU law (GDPR, ePrivacy) asks of the telemetry, with its sources, and what the Telemetry milestone does about each point |
 | `docs/ARCHITECTURE.md` | The map of how the app is built, area by area (imported into this file, below), and the rules that reach outside their area |
 | `.claude/rules/architecture/` | Each area of the architecture, a file each, loaded into a session when it reads or edits a file the area covers |
 | `.claude/rules/design.md` | How styles and layout are written in code, loaded with any stylesheet or component |
