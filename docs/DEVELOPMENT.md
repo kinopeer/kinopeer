@@ -177,10 +177,10 @@ To try the worker locally, run `npx wrangler dev` in `telemetry-relay/` with the
 
 ## Sentry
 
-Error reports (`.claude/rules/architecture/errors.md`) go to Kinopeer's Sentry project; until its DSN is in `SENTRY_DSN` (`src/logic/telemetryConfig.ts`, public by design), neither the builds nor the server start reporting, and the relay passes no envelope. The project is the owner's to set up, once:
+Error reports (`.claude/rules/architecture/errors.md`) go to Kinopeer's Sentry project, whose DSN is `SENTRY_DSN` (`src/logic/telemetryConfig.ts`, public by design); with it empty, neither the builds nor the server would start reporting, and the relay would pass no envelope. The owner set the project up (2026-12-05):
 
-1. An organization in Sentry's EU region (Frankfurt), which can't be moved later, and a project for the browser (JavaScript, React), whose DSN goes into `SENTRY_DSN` in a PR. The server's events go to the same project as `platform: node`, `build: server`.
-2. In the project's Security & Privacy settings, storing IP addresses turned off, and an Advanced Data Scrubbing rule that removes anything from `$user.geo.**`. Every event already tells Sentry not to infer an IP address (`infer_ip: never`), so neither should find anything: they're the second line, should an event come without that setting. Sentry's docs say the location is derived from the IP address even with storing it turned off, so the rule is needed beside the setting.
+1. An organization in Sentry's EU region (Frankfurt, `ingest.de.sentry.io`), which can't be moved later, with its DPA accepted, and one project for the browser (JavaScript, React). The server's events go to the same project as `platform: node`, `build: server`.
+2. In the project's Security & Privacy settings: the data scrubber required, its default scrubbers on, and storing IP addresses turned off. They're the second layer behind Kinopeer's own scrubber, which builds each event from the fields it knows to be safe, and every event tells Sentry not to infer an IP address (`infer_ip: never`), since Sentry's docs say it derives the location from the IP address even with storing it turned off.
 3. Events come in two environments, `production` for releases and `edge` for edge builds, whose version carries the commit (`1.3.0+abc1234`): the server's from `KINOPEER_COMMIT`, which an edge image keeps in its environment (`Dockerfile`).
 
 Only the builds and the production server report: neither the dev server nor the tests start the SDK or the server's reporter, so working on a checkout sends nothing. The builds' source maps aren't uploaded yet (SPEC's decision log, 2026-12-05), so their stacks show minified names.

@@ -5,10 +5,11 @@
 // has them. The server's Docker image copies this file by name (Dockerfile), so it imports nothing.
 
 /**
- * Kinopeer's Sentry project, as Sentry's DSN: `https://<public key>@<ingest host>/<project id>`.
- * Empty until the project exists, and the relay passes no envelope then.
+ * Kinopeer's Sentry project, as Sentry's DSN: `https://<public key>@<ingest host>/<project id>`, in
+ * Sentry's EU region (`ingest.de.sentry.io`, Frankfurt). Empty would start no reporting, and the
+ * relay would pass no envelope.
  */
-export const SENTRY_DSN = ''
+export const SENTRY_DSN = 'https://e9949ccc4abb72543f8cc34d41bfa4ec@o4512551511916544.ingest.de.sentry.io/4512551557857360'
 
 /** Kinopeer's PostHog project key (`phc_…`). Empty until the project exists, and the relay passes no event then. */
 export const POSTHOG_PROJECT_KEY = ''
