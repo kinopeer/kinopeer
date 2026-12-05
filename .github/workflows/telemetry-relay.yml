@@ -1,0 +1,79 @@
+name: Telemetry relay
+
+# Deploys Kinopeer's telemetry relay (telemetry-relay/) to Cloudflare Workers from main, whenever a
+# push changes what it may run: its own folder, the server's relay it runs (server/), the projects it
+# passes and the rules it shares (src/logic/), the TMDB proxy's limit key it shares and the Wrangler
+# both workers are deployed with (tmdb-proxy/), or this workflow. A push to those that changes
+# nothing in the worker deploys the same code again as a new version, which does no harm
+# (docs/DEVELOPMENT.md → The telemetry relay). It needs no secret of its own: the projects it
+# passes are public.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'telemetry-relay/**'
+      - 'server/**'
+      - 'src/logic/**'
+      - 'tmdb-proxy/**'
+      - .github/workflows/telemetry-relay.yml
+      # A test isn't in the bundle, so changing one alone deploys nothing.
+      - '!**/*.test.ts'
+      - '!**/*.test.tsx'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    concurrency:
+      group: telemetry-relay
+      cancel-in-progress: false
+    # GitHub's environment that holds the Cloudflare secrets and lets only main and v* tags read them.
+    environment: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # main as it is when the run starts, not the commit that started it: a re-run of an older push,
+      # or a run that waited while main moved on, deploys main's head rather than older code, and a
+      # push that changed none of the paths above (a docs PR merged right after a relay change) can't
+      # leave that change undeployed. The concurrency group runs one deploy at a time, and keeps only
+      # the newest waiting run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Check the secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=()
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing+=(CLOUDFLARE_API_TOKEN)
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Secrets not set in the deploy environment: ${missing[*]}"
+            exit 1
+          fi
+
+      # Wrangler and its dependencies exactly as tmdb-proxy/package-lock.json names them: one lock for
+      # both of Kinopeer's workers, so Dependabot moves them together.
+      - name: Install Wrangler
+        working-directory: tmdb-proxy
+        run: npm ci --no-audit --no-fund
+
+      # The Cloudflare token only here, not while npm installs Wrangler.
+      - name: Deploy
+        working-directory: telemetry-relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ../tmdb-proxy/node_modules/.bin/wrangler deploy --env release

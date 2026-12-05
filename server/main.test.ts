@@ -57,7 +57,7 @@ describe('createApp', () => {
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })
 
-  it('holds every route of the server behind the login, but the app, its version and the health check', async () => {
+  it('holds every route of the server behind the login, but the app, its version, the health check and the telemetry relay', async () => {
     const data = join(root, 'login-on')
     const guarded = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '' }, dataStores(data)))
     await new Promise<void>((resolve) => guarded.listen(0, '127.0.0.1', resolve))
@@ -71,6 +71,10 @@ describe('createApp', () => {
         expect(response.headers.get('content-security-policy'), path).toBe(CONTENT_SECURITY_POLICY)
       }
       expect((await fetch(`${base}/healthz`)).status).toBe(200)
+      // The telemetry relay isn't behind the login: it answers, here refusing a project that isn't Kinopeer's.
+      const relayed = await fetch(`${base}/relay/sentry`, { method: 'POST', body: '{"dsn":"https://key@sentry.example.test/1"}\n{}' })
+      expect(relayed.status).toBe(403)
+      expect(relayed.headers.get('x-kinopeer-auth')).toBeNull()
       expect(await (await fetch(`${base}/settings`)).text()).toContain('Kinopeer')
       expect(await (await fetch(`${base}/version.json`)).json()).toEqual({ version: '1.0.0' })
     } finally {
