@@ -12,6 +12,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Changed
 
+- `docker-compose.yml` says Kinopeer was installed with Compose (`KINOPEER_INSTALL: compose`), and so does each package for its own platform, for the usage statistics. The image on its own sets nothing and counts as such; an unknown value counts as "other", never as typed. ([#649](https://github.com/kinopeer/kinopeer/issues/649))
 - Kinopeer's server names itself and its version to TMDB and to Kinopeer's TMDB proxy (`User-Agent: Kinopeer/1.4.0`, say), so Cloudflare's request counts for the proxy show which versions still call it; nothing about your install goes with it. ([#627](https://github.com/kinopeer/kinopeer/pull/627))
 
 ### Fixed

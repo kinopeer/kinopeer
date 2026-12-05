@@ -38,4 +38,6 @@
   <Config Name="Prowlarr config folder" Target="/prowlarr" Default="" Mode="ro" Description="Optional, read only with the Prowlarr address above: Prowlarr's /config folder, usually /mnt/user/appdata/prowlarr, mounted read-only." Type="Path" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Prowlarr config file" Target="PROWLARR_CONFIG_XML" Default="" Mode="" Description="Optional, with the two fields above: /prowlarr/config.xml, where Kinopeer reads Prowlarr's API key." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Allowed host names" Target="KINOPEER_ALLOWED_HOSTS" Default="" Mode="" Description="Optional. Kinopeer answers at your server's IP address and .local name; add any other name you open it at, such as a reverse proxy's domain, comma-separated." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <!-- Read by the server for the usage statistics (src/logic/installMethod.ts); advanced-hide: in the advanced view only, as dockerMan's own hidden paths are. -->
+  <Config Name="Install method" Target="KINOPEER_INSTALL" Default="unraid" Mode="" Description="How Kinopeer was installed, for its usage statistics. Leave it as it is." Type="Variable" Display="advanced-hide" Required="false" Mask="false"/>
 </Container>

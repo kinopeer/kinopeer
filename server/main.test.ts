@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
-import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
+import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, installWarning, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
 import { TELEGRAM_TOKEN, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
+import { installMethod } from '../src/logic/installMethod.ts'
 
 let root: string
 let server: Server
@@ -121,6 +122,24 @@ describe('loginWarning', () => {
     expect(loginWarning({ KINOPEER_AUTH: 'off' })).toBe('own login off (KINOPEER_AUTH=off): keep a login in front of Kinopeer')
     expect(loginWarning({ KINOPEER_AUTH: 'on' })).toBeUndefined()
     expect(loginWarning({})).toBeUndefined()
+  })
+})
+
+describe('installWarning', () => {
+  it('warns about an install method the server doesn’t know, which it reports as other, and only then', () => {
+    expect(installWarning({ KINOPEER_INSTALL: 'umbrell' })).toBe('KINOPEER_INSTALL is none of compose, umbrel, truenas, unraid: reported as other, unset for the image on its own')
+    expect(installWarning({ KINOPEER_INSTALL: 'umbrel' })).toBeUndefined()
+    expect(installWarning({ KINOPEER_INSTALL: '' })).toBeUndefined()
+    expect(installWarning({})).toBeUndefined()
+  })
+
+  it('has nothing to say about docker-compose.yml’s, which says the install is Compose', async () => {
+    const compose = parse(await readFile(new URL('../docker-compose.yml', import.meta.url), 'utf8')) as {
+      services: { kinopeer: { environment: Record<string, string> } }
+    }
+    const env = compose.services.kinopeer.environment
+    expect(installMethod(env.KINOPEER_INSTALL)).toBe('compose')
+    expect(installWarning(env)).toBeUndefined()
   })
 })
 
