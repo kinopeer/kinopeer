@@ -221,5 +221,10 @@ describe('saveTelemetry', () => {
     await downloads
     expect(telemetryStatus()?.usage.on).toBe(false)
     expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    // Settings keeps a copy of the page's answer with one part changed (a refused Telegram chat).
+    const stale = sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
+    expect(stale?.telemetry?.usage.on).toBe(true)
+    sharedRequests.set(SERVER_SETTINGS_KEY, { ...stale, downloads: null })
+    expect(telemetryStatus()?.usage.on).toBe(false)
   })
 })
