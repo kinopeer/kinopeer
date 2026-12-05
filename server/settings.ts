@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type {
@@ -64,6 +65,8 @@ import { TELEMETRY_KINDS, telemetryChanges, telemetryStatus, type TelemetryEnv }
  * PATCH /api/settings/downloads { …some DownloadDefaults } → merges them in, answers ServerSettings
  * PATCH /api/settings/telemetry { errors?, usage? } → merges in the telemetry switches sent (#641),
  *   answers ServerSettings; refused (409 env-telemetry) for a switch the environment sets
+ * DELETE /api/settings/telemetry/install-id → a new random install ID in place of the one kept
+ *   (#642), answers ServerSettings
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -94,6 +97,8 @@ export interface StoredSettings {
   liveActivity?: StoredLiveActivity
   /** The telemetry switches saved from the app (server/telemetry.ts); the environment's win. */
   telemetry?: TelemetryBody
+  /** The install's random ID for telemetry (#642), made as the server first starts with this file. */
+  installId?: string
 }
 
 /** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
@@ -147,6 +152,22 @@ export class SettingsStore extends JsonFile<StoredSettings> {
   /** Merges in only the telemetry switches given, so two devices changing different ones keep both. */
   updateTelemetry(changes: TelemetryBody): Promise<StoredSettings> {
     return this.change((current) => ({ ...current, telemetry: { ...current.telemetry, ...changes } }))
+  }
+
+  /**
+   * Makes the install ID if there's none yet, unless the file couldn't be read, which a write would
+   * replace. A failed write is logged and leaves it unset, so the server still starts and the
+   * senders send without one.
+   */
+  async ensureInstallId(): Promise<void> {
+    await this.load()
+    if (this.current.installId || this.unreadable) return
+    await this.newInstallId().catch(() => console.warn('[kinopeer] could not write settings.json; is the data directory writable?'))
+  }
+
+  /** Saves a new random install ID in place of the one kept. */
+  newInstallId(): Promise<StoredSettings> {
+    return this.change((current) => ({ ...current, installId: randomUUID() }))
   }
 
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
@@ -371,7 +392,7 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
     // Not while settings.json can't be read: a switch saved off would read as on (#641).
-    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry) }),
+    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId) }),
   }
 }
 
@@ -779,6 +800,11 @@ async function saveTelemetry(config: SettingsConfig, request: IncomingMessage, r
   await save(config, response, config.store.updateTelemetry(changes))
 }
 
+/** Forgets the install ID for a new random one (#642), so what's sent from now on can't be tied to what was sent before. */
+async function forgetInstallId(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  await save(config, response, config.store.newInstallId())
+}
+
 type Handler = (config: SettingsConfig, request: IncomingMessage, response: ServerResponse) => Promise<void>
 
 /**
@@ -810,6 +836,7 @@ const ROUTES: Record<string, Handler> = {
   [`POST ${PREFIX}/prowlarr/find`]: findAddresses('prowlarr'),
   [`PATCH ${PREFIX}/downloads`]: saveDownloadDefaults,
   [`PATCH ${PREFIX}/telemetry`]: saveTelemetry,
+  [`DELETE ${PREFIX}/telemetry/install-id`]: forgetInstallId,
   [`PUT ${PREFIX}/telegram`]: saveTelegramToken,
   [`DELETE ${PREFIX}/telegram`]: forgetTelegram,
   [`GET ${PREFIX}/telegram/chat`]: findTelegramChat,

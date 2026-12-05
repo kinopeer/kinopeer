@@ -1,8 +1,8 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import * as settingsApi from '../api/settings'
-import { SettingsError, type TelemetryStatus } from '../api/settings'
+import { SettingsError, type ServerSettings, type TelemetryStatus } from '../api/settings'
 import { telemetryConsent } from '../api/settings/telemetry'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { PRIVACY_URL } from '../lib/links'
@@ -22,7 +22,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null } }
+const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: 'c0ffee00-0000-4000-8000-000000000000' }
+
+/** The server's settings, with only what this reads. */
+const settingsWith = (telemetry: TelemetryStatus): ServerSettings => ({
+  tmdb: { configured: true, source: 'shared', fallback: 'shared' },
+  prowlarr: { configured: false, source: null, serverKey: false, address: { source: null } },
+  qbittorrent: { configured: true, source: null, address: { source: 'env' } },
+  downloads: null,
+  telemetry,
+})
 
 /** The switches as an answer of the settings says them, taken as `getServerSettings` takes one. */
 const said = (telemetry: TelemetryStatus) => act(() => takeTelemetry(telemetry, telemetryEpoch()))
@@ -49,7 +58,7 @@ describe('TelemetrySettings', () => {
     said(ON)
     await userEvent.click(usageStatistics())
     expect(usageStatistics()).not.toBeChecked()
-    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false, installId: ON.installId })
     expect(settingsApi.saveTelemetry).toHaveBeenCalledWith({ usage: false })
     respond(Response.json({ error: 'failed' }, { status: 502 }))
     expect(await findToastOnPage('Kinopeer didn’t save the setting. Try again.')).toBeInTheDocument()
@@ -84,7 +93,7 @@ describe('TelemetrySettings', () => {
 
   it('shows a switch the server’s environment sets as set there, which can’t be changed here', () => {
     renderWithRouter(<TelemetrySettings />)
-    said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })
+    said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null })
     expect(errorReports()).toBeDisabled()
     expect(errorReports()).not.toBeChecked()
     expect(errorReports()).toHaveAccessibleDescription('Set on the server (KINOPEER_ERROR_REPORTS), so it’s changed there.')
@@ -98,6 +107,24 @@ describe('TelemetrySettings', () => {
     said(ON)
     await userEvent.click(usageStatistics())
     expect(await findToastOnPage('Set on the server (KINOPEER_USAGE_STATISTICS), so it’s changed there.')).toBeInTheDocument()
+  })
+
+  it('resets the install ID on a tap, its row showing the one kept, then the new one; and says it when it isn’t saved (#642)', async () => {
+    renderWithRouter(<TelemetrySettings />)
+    const reset = () => screen.getByRole('button', { name: /^Reset install ID/ })
+    // From the first render, so nothing moves when the settings come.
+    expect(reset()).toHaveAccessibleName(/Now: —$/)
+    said(ON)
+    expect(reset()).toHaveAccessibleName(/Now: c0ffee00-0000-4000-8000-000000000000$/)
+    // The reset's answer and the settings asked after it, which the row then shows.
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(settingsWith({ ...ON, installId: '0ddba11e-0000-4000-8000-000000000000' }))))
+    await userEvent.click(reset())
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE' })
+    await waitFor(() => expect(reset()).toHaveAccessibleName(/Now: 0ddba11e-0000-4000-8000-000000000000$/))
+
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'storage' }, { status: 500 }))
+    await userEvent.click(reset())
+    expect(await findToastOnPage('The Kinopeer server couldn’t save the change. Check that its data folder is writable.')).toBeInTheDocument()
   })
 
   it('links to what’s sent and where, in a new tab', () => {

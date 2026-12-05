@@ -39,7 +39,7 @@ describe('setupSteps', () => {
 
 describe('setupSteps in the WebUI build', () => {
   // What qBittorrent keeps, as the WebUI build's settings read it (src/api/settings/webui.ts).
-  const nothingKept = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} }
+  const nothingKept = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null }
   beforeEach(() => vi.stubGlobal('__WEBUI__', true))
 
   it("asks for Prowlarr alone where Kinopeer's TMDB proxy answers the page, which has no login of Kinopeer's own", () => {

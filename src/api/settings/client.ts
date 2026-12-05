@@ -28,6 +28,7 @@ import {
   loadWebuiServerSettings,
   saveWebuiDownloadDefaults,
   saveWebuiProwlarr,
+  resetWebuiInstallId,
   saveWebuiTelemetry,
   saveWebuiTmdbKey,
 } from './webui'
@@ -199,18 +200,32 @@ export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<Ser
  * said. Rejects with code 'env-telemetry' for a switch the server's environment sets, and in the
  * WebUI build 'store-full' when qBittorrent's store has no room.
  */
-export async function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
+export function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
+  return changeTelemetry(changes, () => (__WEBUI__ ? saveWebuiTelemetry(changes).then(saved) : send<TelemetryBody>('PATCH', 'telemetry', changes)))
+}
+
+/**
+ * Forgets the install ID for a new random one (#642), so what's sent from now on can't be tied to
+ * what was sent before. Run as a telemetry save is: the senders send nothing from its start until
+ * the settings asked after it settles say the new one.
+ */
+export function forgetInstallId(): Promise<ServerSettings> {
+  return changeTelemetry({}, () => (__WEBUI__ ? resetWebuiInstallId().then(saved) : forget('telemetry/install-id')))
+}
+
+/** Runs a change of the telemetry settings, `changes` the switches it changes (`saveTelemetry`). */
+async function changeTelemetry(changes: TelemetryBody, run: () => Promise<ServerSettings>): Promise<ServerSettings> {
   const release = holdTelemetry(changes)
   try {
-    const settings = await (__WEBUI__ ? saveWebuiTelemetry(changes).then(saved) : send<TelemetryBody>('PATCH', 'telemetry', changes))
+    const settings = await run()
     release(false)
     return settings
   } catch (error) {
     release(true)
     throw error
   } finally {
-    // What the switches are now, the environment's included (409 env-telemetry); a save that failed
-    // may have reached the server with its answer lost.
+    // What the telemetry settings are now, the environment's included (409 env-telemetry); a change
+    // that failed may have reached the server with its answer lost.
     getServerSettings().catch(() => {})
   }
 }

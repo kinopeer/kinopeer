@@ -213,7 +213,7 @@ describe('settingsMiddleware', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null },
     })
 
     const withEnv = await kinopeer(store, { envKey: 'env-key' })
@@ -230,7 +230,7 @@ describe('settingsMiddleware', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null } },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null },
     })
     expect(text).not.toContain('env-key')
   })
@@ -1674,10 +1674,25 @@ function patchTelemetry(app: string, body: unknown, contentType = 'application/j
 }
 
 describe('settingsMiddleware: telemetry switches', () => {
+  it('says the install ID kept, and forgets it for a new random one on DELETE, keeping the rest (#642)', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ telemetry: { usage: false }, installId: 'c0ffee00-0000-4000-8000-000000000000' })
+    const app = await kinopeer(store)
+    const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
+    expect(settings.telemetry?.installId).toBe('c0ffee00-0000-4000-8000-000000000000')
+
+    const reset = await fetch(`${app}/api/settings/telemetry/install-id`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
+    expect(reset.status).toBe(200)
+    const installId = ((await reset.json()) as ServerSettings).telemetry?.installId
+    expect(installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(installId).not.toBe('c0ffee00-0000-4000-8000-000000000000')
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { usage: false }, installId })
+  })
+
   it('says both on by default, as no one has set them', async () => {
     const app = await kinopeer(new SettingsStore(dir))
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
-    expect(settings.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null } })
+    expect(settings.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null })
   })
 
   it('says nothing of the switches while settings.json can’t be read, so the senders send nothing, until a save writes it anew', async () => {
@@ -1687,7 +1702,7 @@ describe('settingsMiddleware: telemetry switches', () => {
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
     expect(settings.telemetry).toBeUndefined()
     const saved = (await (await patchTelemetry(app, { errors: false })).json()) as ServerSettings
-    expect(saved.telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: null } })
+    expect(saved.telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: null }, installId: null })
   })
 
   it('saves only the switches sent, so changes from two devices both stay', async () => {
@@ -1696,13 +1711,13 @@ describe('settingsMiddleware: telemetry switches', () => {
 
     const first = await patchTelemetry(app, { usage: false })
     expect(first.status).toBe(200)
-    expect(((await first.json()) as ServerSettings).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' } })
+    expect(((await first.json()) as ServerSettings).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null })
 
     await patchTelemetry(app, { errors: false })
     await patchTelemetry(app, { errors: true })
 
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
-    expect(settings.telemetry).toEqual({ errors: { on: true, source: 'saved' }, usage: { on: false, source: 'saved' } })
+    expect(settings.telemetry).toEqual({ errors: { on: true, source: 'saved' }, usage: { on: false, source: 'saved' }, installId: null })
     expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { errors: true, usage: false } })
   })
 
@@ -1712,7 +1727,7 @@ describe('settingsMiddleware: telemetry switches', () => {
     const app = await kinopeer(store, { envTelemetry: { errors: false } })
 
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
-    expect(settings.telemetry).toEqual({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })
+    expect(settings.telemetry).toEqual({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null })
 
     const refused = await patchTelemetry(app, { errors: true, usage: false })
     expect(refused.status).toBe(409)

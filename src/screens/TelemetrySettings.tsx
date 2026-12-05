@@ -1,12 +1,13 @@
 import { useId, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SettingsError, saveTelemetry, type TelemetryKind } from '../api/settings'
+import { SettingsError, forgetInstallId, saveTelemetry, type TelemetryKind } from '../api/settings'
 import { TELEMETRY_ENV_NAMES } from '../api/settings/telemetry'
 import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
 import { IconButton } from '../components/IconButton'
 import { useToast } from '../components/Toast'
 import { Toggle } from '../components/Toggle'
 import { PRIVACY_URL } from '../lib/links'
+import { ActionRow } from './ActionRow'
 
 const KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
 
@@ -23,21 +24,25 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
   const toast = useToast()
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
 
+  const notSaved = (error: unknown) => {
+    const code = error instanceof SettingsError ? error.code : undefined
+    // Who didn't save it: Kinopeer's server, which may not write its data folder, or in the WebUI
+    // build qBittorrent, whose store may be full.
+    const message = !__WEBUI__
+      ? code === 'storage'
+        ? 'keyForm.storage'
+        : 'telemetry.notSaved'
+      : code === 'store-full'
+        ? 'webui.telemetryStoreFull'
+        : 'webui.telemetryNotSaved'
+    toast.show(t(message), { icon: 'alert' })
+  }
   const change = (kind: TelemetryKind, on: boolean) =>
     void saveTelemetry({ [kind]: on }).catch((error: unknown) => {
-      const code = error instanceof SettingsError ? error.code : undefined
       // The environment set the switch meanwhile: the line its row then shows, naming the variable.
-      if (code === 'env-telemetry') return toast.show(t('telemetry.fromEnv', { name: TELEMETRY_ENV_NAMES[kind] }), { icon: 'alert' })
-      // Who didn't save it: Kinopeer's server, which may not write its data folder, or in the WebUI
-      // build qBittorrent, whose store may be full.
-      const message = !__WEBUI__
-        ? code === 'storage'
-          ? 'keyForm.storage'
-          : 'telemetry.notSaved'
-        : code === 'store-full'
-          ? 'webui.telemetryStoreFull'
-          : 'webui.telemetryNotSaved'
-      toast.show(t(message), { icon: 'alert' })
+      if (error instanceof SettingsError && error.code === 'env-telemetry')
+        return toast.show(t('telemetry.fromEnv', { name: TELEMETRY_ENV_NAMES[kind] }), { icon: 'alert' })
+      notSaved(error)
     })
 
   return (
@@ -47,6 +52,15 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
           <TelemetryRow key={kind} kind={kind} on={status?.[kind].on} env={status?.[kind].source === 'env'} onChange={(on) => change(kind, on)} />
         ))}
       </div>
+      {/* Rare, so a row under the switches; the new ID shows in its hint once the settings say it. */}
+      <ul className="ks-card settings-rows">
+        <ActionRow
+          icon="refresh"
+          label={t('telemetry.installId')}
+          hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
+          onClick={() => void forgetInstallId().catch(notSaved)}
+        />
+      </ul>
       <p className="t-cap c3 settings-hint">
         {t(unreadable ? 'telemetry.unreadable' : 'telemetry.hint')}{' '}
         <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">

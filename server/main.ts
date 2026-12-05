@@ -69,6 +69,8 @@ export function dataStores(dir: string): DataStores {
  */
 export async function loadStores(stores: DataStores): Promise<void> {
   await Promise.all([stores.settings.load(), stores.matches.load(), stores.push.load()])
+  // The install ID is made on the first start with this data directory (#642).
+  await stores.settings.ensureInstallId()
 }
 
 export interface KinopeerServer {
@@ -265,7 +267,7 @@ export function kinopeerServer(
       tmdbMiddleware(tmdb),
     ],
     telemetry: {
-      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry)) : undefined),
+      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId)) : undefined),
     },
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
