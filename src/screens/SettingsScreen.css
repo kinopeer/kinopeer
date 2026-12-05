@@ -222,7 +222,7 @@
 /*
  * Desktop: connections across the top, then two columns, download defaults on the left and
  * Appearance on the right, with Sign-in under it when Kinopeer's own login is on and Privacy (the
- * telemetry switches) under those, then About across
+ * telemetry switches) under those, stacked one gap apart, then About across
  * both, its two cards side by side and TMDB's notice under them. The visual order follows the DOM
  * order the phone keeps.
  */
@@ -238,6 +238,9 @@
       'defaults appearance'
       'defaults privacy'
       'about about';
+    /* The right column's last row takes what Download defaults, spanning it, needs beyond the
+       column's sections, so they stack one gap apart whatever its height. */
+    grid-template-rows: auto auto auto 1fr auto;
     align-items: start;
     gap: var(--space-6);
     padding: var(--space-8) var(--space-8) var(--space-16);
@@ -269,6 +272,7 @@
       'defaults sign-in'
       'defaults privacy'
       'about about';
+    grid-template-rows: auto auto auto auto 1fr auto;
   }
 
   .settings-sign-in {
