@@ -65,7 +65,8 @@ export function isRelayPath(path: string): boolean {
   return path === RELAY_PATHS.sentry || path.startsWith(`${RELAY_PATHS.posthog}/`)
 }
 
-function fail(status: number, message: string, headers: Record<string, string> = {}): Response {
+/** A plain-text answer of the relay's own, never kept; the worker answers with it too. */
+export function fail(status: number, message: string, headers: Record<string, string> = {}): Response {
   return new Response(message, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers } })
 }
 
@@ -264,13 +265,14 @@ export function telemetryRelayMiddleware(deps: Omit<RelayDeps, 'signal'> = {}): 
           : body
             ? await relay(new Request(url, { method: 'POST', headers: type ? { 'Content-Type': type } : {}, body }), { ...deps, signal })
             : fail(413, 'Too large')
+      // The body first: a vendor whose body breaks off then leaves no status or header of its own
+      // (its waits among them) on the 502 below.
+      const sent = new Uint8Array(await answer.arrayBuffer())
       response.statusCode = answer.status
       answer.headers.forEach((value, name) => response.setHeader(name, value))
       if (!body) response.setHeader('Connection', 'close')
-      response.end(new Uint8Array(await answer.arrayBuffer()))
+      response.end(sent)
     })().catch(() => {
-      // Nothing is sent before the answer's body is read in full, so a vendor whose body broke off
-      // (or a browser that left mid-body) still gets a whole answer here.
       response.statusCode = 502
       response.setHeader('Content-Type', 'text/plain; charset=utf-8')
       response.end('The service could not be reached')

@@ -1,8 +1,8 @@
 // Kinopeer's telemetry relay on Cloudflare Workers (docs/DEVELOPMENT.md → The telemetry relay): the
 // WebUI build's error reports and usage statistics go through it to Kinopeer's Sentry and PostHog
 // projects. One worker, deployed from main when what it runs changes (.github/workflows/telemetry-relay.yml):
-// only released WebUI builds call it, and what it passes is a contract with every one of them, so a
-// change only ever lets more through. Each environment declares all of its settings, since bindings
+// only released WebUI builds call it, and what it passes is a contract with every one of them
+// (docs/DEVELOPMENT.md → The telemetry relay). Each environment declares all of its settings, since bindings
 // aren't inherited.
 //
 // - observability off: no request logs, since the relay sees each install's IP.

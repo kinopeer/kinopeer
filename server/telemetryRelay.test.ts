@@ -1,10 +1,12 @@
 import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RELAY_PATHS } from '../src/logic/telemetryConfig.ts'
+import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
 import {
   RELAY_MAX_BYTES,
   RELAY_PROJECTS,
+  RELAY_TIMEOUT_MS,
   isRelayPath,
   keysOf,
   relay,
@@ -13,9 +15,9 @@ import {
   type RelayProjects,
 } from './telemetryRelay.ts'
 
-const DSN = 'https://abc123@o1.ingest.de.sentry.test/42'
-const KEY = 'phc_kinopeer'
-const PROJECTS: RelayProjects = { sentryDsn: DSN, posthogKey: KEY, posthogHost: 'https://eu.posthog.test' }
+const PROJECTS: RelayProjects = TELEMETRY_PROJECTS
+const DSN = PROJECTS.sentryDsn
+const KEY = PROJECTS.posthogKey
 const ORIGIN = 'https://relay.example.test'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -87,7 +89,7 @@ describe('relay to Sentry', () => {
     expect(vendor).not.toHaveBeenCalled()
   })
 
-  it('refuses an envelope whose header isn’t JSON, or one header alone that is', () => {
+  it('refuses an envelope whose header isn’t JSON, and passes one header alone that is', () => {
     expect(sentryTarget(bytes('not json\n{}'), DSN)).toBe(403)
     expect(sentryTarget(bytes('[1]\n{}'), DSN)).toBe(403)
     expect(sentryTarget(bytes('null\n{}'), DSN)).toBe(403)
@@ -152,6 +154,8 @@ describe('relay to PostHog', () => {
     ['Kinopeer’s key on the body and another on an event', JSON.stringify({ api_key: KEY, batch: [event('phc_theirs')] })],
     ['another key on one event of an array', JSON.stringify([event(), event('phc_theirs')])],
     ['a key that isn’t a string', JSON.stringify(event(1))],
+    ['another key as an event’s own `token`', JSON.stringify({ ...event(), token: 'phc_theirs' })],
+    ['another key as a batch event’s `api_key`', JSON.stringify({ api_key: KEY, batch: [{ ...event(), api_key: 'phc_theirs' }] })],
     ['another key as `$token`, which PostHog reads before the properties’ token', JSON.stringify({ ...event(), $token: 'phc_theirs' })],
     ['another key as the properties’ `$token`', JSON.stringify({ event: 'x', properties: { token: KEY, $token: 'phc_theirs' } })],
     ['no key at all', JSON.stringify({ event: 'heartbeat', properties: {} })],
@@ -307,34 +311,33 @@ describe('relay', () => {
       },
     })
     expect(unreachable.status).toBe(502)
-    const slow = await relay(new Request(`${ORIGIN}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) }), {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const slow = relay(new Request(`${ORIGIN}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) }), {
       projects: PROJECTS,
-      timeoutMs: 10,
       fetch: (_url, init) =>
         new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error))),
     })
-    expect(slow.status).toBe(504)
+    await vi.advanceTimersByTimeAsync(RELAY_TIMEOUT_MS)
+    expect((await slow).status).toBe(504)
   })
 
   it('lets a vendor that answered in time send its body for longer', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined
+    let signal: AbortSignal | undefined
     const answer = await relay(new Request(`${ORIGIN}${RELAY_PATHS.sentry}`, { method: 'POST', body: envelope(DSN) }), {
       projects: PROJECTS,
-      timeoutMs: 10,
       fetch: async (_url, init) => {
-        const signal = init?.signal
-        const body = new ReadableStream<Uint8Array>({
-          async start(controller) {
-            await new Promise((resolve) => setTimeout(resolve, 40))
-            if (signal?.aborted) controller.error(signal.reason)
-            else {
-              controller.enqueue(new TextEncoder().encode('{"id":"1"}'))
-              controller.close()
-            }
-          },
-        })
-        return new Response(body, { status: 200 })
+        signal = init?.signal ?? undefined
+        return new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (body = controller) }), { status: 200 })
       },
     })
+    await vi.advanceTimersByTimeAsync(RELAY_TIMEOUT_MS * 2)
+    expect(signal?.aborted).toBe(false)
+    body?.enqueue(bytes('{"id":"1"}'))
+    body?.close()
     expect(answer.status).toBe(200)
     expect(await answer.text()).toBe('{"id":"1"}')
   })
@@ -440,6 +443,8 @@ describe('telemetryRelayMiddleware', () => {
     const body = new Uint8Array(RELAY_MAX_BYTES)
     body.set(bytes(`${JSON.stringify({ dsn: DSN })}\n`))
     expect((await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body })).status).toBe(200)
+    // Sent with no type, so none goes on.
+    expect([...new Headers(vendor.mock.lastCall?.[1]?.headers).keys()]).toEqual([])
   })
 
   it('answers 502 when the vendor’s answer breaks off', async () => {
@@ -462,6 +467,8 @@ describe('telemetryRelayMiddleware', () => {
       expect(response.status).toBe(502)
       // Not the vendor's type, which had been set before its body broke off.
       expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+      // Nor the vendor's waits, which would make the SDK back off for a call that failed.
+      expect(response.headers.get('retry-after')).toBeNull()
       expect(await response.text()).toBe('The service could not be reached')
     } finally {
       await new Promise((resolve) => broken.close(resolve))
@@ -469,17 +476,19 @@ describe('telemetryRelayMiddleware', () => {
   })
 
   it('answers another method with a 405 and hands other paths on', async () => {
-    expect((await fetch(`${base}${RELAY_PATHS.sentry}`)).status).toBe(405)
+    const got = await fetch(`${base}${RELAY_PATHS.sentry}`)
+    expect(got.status).toBe(405)
+    expect(got.headers.get('allow')).toBe('POST')
     // `fetch` can't send TRACE, which a `Request` can't be built for either.
-    const traced = await new Promise<number | undefined>((resolve, reject) =>
+    const traced = await new Promise<{ status?: number; allow?: string | string[] }>((resolve, reject) =>
       request(`${base}${RELAY_PATHS.sentry}`, { method: 'TRACE' }, (answer) => {
         answer.resume()
-        resolve(answer.statusCode)
+        resolve({ status: answer.statusCode, allow: answer.headers.allow })
       })
         .on('error', reject)
         .end(),
     )
-    expect(traced).toBe(405)
+    expect(traced).toEqual({ status: 405, allow: 'POST' })
     expect(await (await fetch(`${base}/relay-ish`)).text()).toBe('next')
   })
 })

@@ -37,32 +37,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # main as it is when the run starts, not the commit that started it: a re-run of an older push,
+      # or a run that waited while main moved on, deploys main's head rather than older code, and a
+      # push that changed none of the paths above (a docs PR merged right after a relay change) can't
+      # leave that change undeployed. The concurrency group runs one deploy at a time, and keeps only
+      # the newest waiting run.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
 
-      # Only main's head: a re-run of an older push, or a run that waited while main moved on, would
-      # put older code on the worker that every released WebUI build calls.
-      - id: newest
-        name: Check this is main's head
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$head" = "$GITHUB_SHA" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::main's head is $head, this run $GITHUB_SHA on $GITHUB_REF: the worker stays as it is."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: steps.newest.outputs.deploy == 'true'
         with:
           node-version: 24
 
       - name: Check the secrets
-        if: steps.newest.outputs.deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -78,13 +67,11 @@ jobs:
       # Wrangler and its dependencies exactly as tmdb-proxy/package-lock.json names them: one lock for
       # both of Kinopeer's workers, so Dependabot moves them together.
       - name: Install Wrangler
-        if: steps.newest.outputs.deploy == 'true'
         working-directory: tmdb-proxy
         run: npm ci --no-audit --no-fund
 
       # The Cloudflare token only here, not while npm installs Wrangler.
       - name: Deploy
-        if: steps.newest.outputs.deploy == 'true'
         working-directory: telemetry-relay
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

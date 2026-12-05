@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RELAY_PATHS } from '../src/logic/telemetryConfig.ts'
+import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
 import worker, { handle, type Env } from './worker.ts'
 
 const RELAY = 'https://relay.example.test'
-const DSN = 'https://abc123@o1.ingest.de.sentry.test/42'
-const PROJECTS = { sentryDsn: DSN, posthogKey: 'phc_kinopeer', posthogHost: 'https://eu.posthog.test' }
+const PROJECTS = TELEMETRY_PROJECTS
+const DSN = PROJECTS.sentryDsn
 const LAN_PAGE = 'http://192.168.1.10:8080'
 const envelope = `${JSON.stringify({ dsn: DSN })}\n{"type":"event"}\n{}`
 
@@ -69,8 +70,18 @@ describe('telemetry relay worker', () => {
     expect(response.headers.get('access-control-allow-methods')).toBe('POST')
     expect(response.headers.get('access-control-allow-headers')).toBe('Content-Type')
     expect(response.headers.get('access-control-max-age')).toBe('7200')
+    expect(response.headers.get('allow')).toBe('POST, OPTIONS')
+    expect(response.headers.get('cache-control')).toBe('no-store')
     expect(env.LIMITER.limit).not.toHaveBeenCalled()
     expect(vendor).not.toHaveBeenCalled()
+  })
+
+  it('admits no preflight for a path the relay doesn’t answer', async () => {
+    const { call } = setup()
+    const response = await call('/other', { method: 'OPTIONS', headers: { Origin: LAN_PAGE, 'Access-Control-Request-Method': 'POST' } })
+
+    expect(response.status).toBe(404)
+    expect(response.headers.get('access-control-allow-methods')).toBeNull()
   })
 
   it('gives a public page’s preflight nothing that admits the POST', async () => {
@@ -91,6 +102,8 @@ describe('telemetry relay worker', () => {
     const response = await call(RELAY_PATHS.sentry, { body: envelope, headers: { Origin: LAN_PAGE } })
     expect(response.status).toBe(429)
     expect(response.headers.get('retry-after')).toBe('60')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
     expect(response.headers.get('access-control-allow-origin')).toBe(LAN_PAGE)
     // A refusal isn't a preflight's answer.
     expect(response.headers.get('access-control-allow-methods')).toBeNull()
