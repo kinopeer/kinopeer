@@ -37,6 +37,8 @@ COPY --from=build /app/server ./server
 COPY --from=build /app/src/logic/titleMatches.ts ./src/logic/titleMatches.ts
 # What the server reads of Prowlarr's answers, shared with the WebUI build, which calls Prowlarr from the page.
 COPY --from=build /app/src/releases/prowlarrResults.ts ./src/releases/prowlarrResults.ts
+# Kinopeer's Sentry and PostHog projects, the only ones the telemetry relay (server/telemetryRelay.ts) passes.
+COPY --from=build /app/src/logic/telemetryConfig.ts ./src/logic/telemetryConfig.ts
 # The install method's values, which the usage heartbeat shares with the WebUI build.
 COPY --from=build /app/src/logic/installMethod.ts ./src/logic/installMethod.ts
 COPY --from=build /app/dist ./dist

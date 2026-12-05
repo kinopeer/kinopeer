@@ -1,0 +1,37 @@
+// Kinopeer's telemetry relay on Cloudflare Workers (docs/DEVELOPMENT.md → The telemetry relay): the
+// WebUI build's error reports and usage statistics go through it to Kinopeer's Sentry and PostHog
+// projects. One worker, deployed from main when what it runs changes (.github/workflows/telemetry-relay.yml):
+// only released WebUI builds call it, and what it passes is a contract with every one of them
+// (docs/DEVELOPMENT.md → The telemetry relay). Each environment declares all of its settings, since bindings
+// aren't inherited.
+//
+// - observability off: no request logs, since the relay sees each install's IP.
+// - ratelimits: calls per IP (an IPv6 caller's /64, worker.ts) and Cloudflare location. A page sends a
+//   few a minute (an error, a batch of events, a heartbeat); 60 in 10 seconds leaves room for a burst
+//   of errors and stops a script from spending Kinopeer's quotas through it. Its own namespace, apart
+//   from the TMDB proxy's (1003 to 1005).
+// - routes: a Custom Domain under kinopeer.com, not workers.dev, so the address released builds call
+//   doesn't depend on the Cloudflare account's name.
+// - no secrets: the projects it passes are public (src/logic/telemetryConfig.ts).
+{
+  "$schema": "../tmdb-proxy/node_modules/wrangler/config-schema.json",
+  // The top level is for `wrangler dev` alone: a deploy without `--env` makes a worker of this name,
+  // which nothing calls, rather than replacing the release worker.
+  "name": "kinopeer-relay-local",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-04",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1006", "simple": { "limit": 60, "period": 10 } }],
+  "env": {
+    "release": {
+      "name": "kinopeer-relay",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "relay.kinopeer.com", "custom_domain": true }],
+      "observability": { "enabled": false },
+      "ratelimits": [{ "name": "LIMITER", "namespace_id": "1007", "simple": { "limit": 60, "period": 10 } }]
+    }
+  }
+}

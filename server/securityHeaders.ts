@@ -50,7 +50,8 @@ export const CONTENT_SECURITY_POLICY = [
  * applies both. The same as CONTENT_SECURITY_POLICY but for what the page calls itself, with no
  * Kinopeer server in between: TMDB, through Kinopeer's proxy or with the user's key, and its images
  * from image.tmdb.org, and Prowlarr at whatever address the user gives it, over HTTP too when
- * qBittorrent is opened over HTTP on a home network, so any address. A `<meta>` can't carry
+ * qBittorrent is opened over HTTP on a home network, so any address, which takes in the telemetry
+ * relay's worker too (TELEMETRY_RELAY in src/logic/telemetryConfig.ts). A `<meta>` can't carry
  * `frame-ancestors`, which browsers ignore there, and qBittorrent's header already says it.
  */
 export const WEBUI_CONTENT_SECURITY_POLICY = [
