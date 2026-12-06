@@ -90,12 +90,23 @@ describe('TelemetryNotice', () => {
     expect(calls('/api/settings/telemetry/noticed')).toHaveLength(1)
   })
 
-  it('doesn’t tell the install when it isn’t shown, or was told already', () => {
+  it('doesn’t tell the install while it isn’t shown', () => {
     renderWithRouter(<TelemetryNotice />)
     said(status({ errors: false, usage: false }, 'none'))
+    expect(fetchMock).not.toHaveBeenCalled()
+    // Shown now, so its effect has run: this test's status asks nothing of the server either way.
     said(status({ errors: true, usage: true }, 'noticed'))
     expect(gotIt()).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('tells the install as it shows, then has the server keep it dismissed on Got it, in one visit', async () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'none'))
+    // Its notice still on its way, as right after Downloads opens.
+    expect(calls('/api/settings/telemetry/noticed')).toHaveLength(1)
+    await userEvent.click(gotIt()!)
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+    expect(calls('/api/settings/telemetry/dismissed')).toEqual([['/api/settings/telemetry/dismissed', expect.objectContaining({ method: 'PUT' })]])
   })
 
   it('goes at once on Got it, and has the server keep it dismissed', async () => {

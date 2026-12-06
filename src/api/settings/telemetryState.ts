@@ -121,6 +121,20 @@ export function telemetryTold(): boolean {
   return told
 }
 
+/**
+ * Shows Downloads' line dismissed from now on in this visit, for a dismissal that changes nothing the
+ * senders read: the last answer taken says the install told already (`telemetryKeptTold`).
+ */
+export function dismissTelemetryLine(): void {
+  dismissed = true
+  update()
+}
+
+/** Whether the last answer taken says the install was told about telemetry, which is what the senders read. */
+export function telemetryKeptTold(): boolean {
+  return known?.noticed === true
+}
+
 /** Whether this visit has dismissed Downloads' line about telemetry, known settings or not (`dismissTelemetry` asks once). */
 export function telemetryDismissed(): boolean {
   return dismissed

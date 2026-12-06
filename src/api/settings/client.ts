@@ -21,7 +21,7 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { holdTelemetry, takeTelemetry, telemetryDismissed, telemetryEpoch, telemetryStatus, telemetryTold } from './telemetryState'
+import { dismissTelemetryLine, holdTelemetry, takeTelemetry, telemetryDismissed, telemetryEpoch, telemetryKeptTold, telemetryStatus, telemetryTold } from './telemetryState'
 import {
   findWebuiProwlarr,
   forgetWebuiTmdbKey,
@@ -228,13 +228,22 @@ export async function noticeTelemetry(): Promise<void> {
 /**
  * Keeps that Downloads' line about telemetry (`TelemetryNotice`) was dismissed, by its Got it or by
  * a first-run screen's line (`TelemetryNote`) passed, and so that the install was told. Shown at once,
- * so the line goes and doesn't come back in this visit, kept or not; the senders start once the
- * settings asked after it say it. Asks nothing once the settings say it's kept, or once this visit has asked.
+ * so the line goes and doesn't come back in this visit, kept or not. On an install the settings say
+ * was told already it changes nothing the senders read, so they keep sending; otherwise it runs as a
+ * telemetry save does, and the senders start once the settings asked after it say it. Asks nothing
+ * once the settings say it's kept, or once this visit has asked.
  */
 export async function dismissTelemetry(): Promise<void> {
   // Once a visit, or not at all once the settings say it: the connect screen calls it each time it shows.
   if (telemetryStatus()?.dismissed || telemetryDismissed()) return
-  await changeTelemetry({}, () => (__WEBUI__ ? dismissWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/dismissed', {})), 'dismiss')
+  const keep = () => (__WEBUI__ ? dismissWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/dismissed', {}))
+  // Held, the senders would stop until a fresh answer, and the page's usage statistics drop their queue.
+  if (telemetryKeptTold()) {
+    dismissTelemetryLine()
+    await keep()
+    return
+  }
+  await changeTelemetry({}, keep, 'dismiss')
 }
 
 /**

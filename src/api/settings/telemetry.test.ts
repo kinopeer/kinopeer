@@ -256,24 +256,42 @@ describe('dismissTelemetry (#679)', () => {
     await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: null }))
   })
 
-  it('dismisses the line of an install the line has told already, its senders sending meanwhile', async () => {
+  it('dismisses the line of an install told already, leaving its senders sending throughout, so nothing queued is dropped', async () => {
     await knowing(status(true, true, null, true, false))
-    expect(telemetryConsent()).toMatchObject({ errors: true, usage: true })
-    holdingRequests()
-    void dismissTelemetry()
+    const sending = telemetryConsent()
+    expect(sending).toMatchObject({ errors: true, usage: true })
+    const seen: unknown[] = []
+    followTelemetryConsent((consent) => seen.push(consent))
+    const responses = holdingRequests()
+    const dismissed = dismissTelemetry()
     expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry/dismissed')
     expect(telemetryStatus()?.dismissed).toBe(true)
+    expect(telemetryConsent()).toBe(sending)
+    responses[0](answer(settings(status(true, true))))
+    await dismissed
+    await flushed()
+    expect(telemetryConsent()).toBe(sending)
+    expect(seen).toEqual([])
+  })
+
+  it('dismisses the line once, though the line shown is still telling the install, as Got it right after Downloads opens', async () => {
+    await knowing(status(true, true, null, false))
+    holdingRequests()
+    void noticeTelemetry()
+    void dismissTelemetry()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings', '/api/settings/telemetry/noticed', '/api/settings/telemetry/dismissed'])
+    expect(telemetryStatus()).toMatchObject({ noticed: true, dismissed: true })
   })
 
   it('keeps the line shown dismissed for this visit when the server didn’t keep it, and asks no more', async () => {
     await knowing(status(true, true, null, true, false))
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true, null, true, false))))
     await expect(dismissTelemetry()).rejects.toThrow()
     await flushed()
     expect(telemetryStatus()?.dismissed).toBe(true)
     await dismissTelemetry()
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    // The settings and the one dismissal: the senders weren't held, so nothing asks the settings again.
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('asks once a visit, though no settings are known yet, as on the connect screen mounted again', async () => {

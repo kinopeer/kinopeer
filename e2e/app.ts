@@ -54,7 +54,7 @@ export interface AppOptions {
   signIn?: 'set-up' | 'sign-in' | 'throttled'
   /** Kinopeer's own login as /api/settings says it, instead of off, as on Umbrel (KINOPEER_AUTH=off). */
   auth?: AuthStatus
-  /** The one-time line about telemetry in Downloads not yet dismissed; dismissed by default. */
+  /** The line about telemetry in Downloads not yet dismissed (Got it, #679); dismissed by default. */
   telemetryNotice?: boolean
   /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it

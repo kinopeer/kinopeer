@@ -797,7 +797,7 @@ describe('DownloadsScreen selection', () => {
   })
 
   it('tells about telemetry on a phone, and not while selecting, offline too', async () => {
-    takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false }, telemetryEpoch())
+    takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: true, dismissed: false }, telemetryEpoch())
     renderScreen()
     expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Select' }))
