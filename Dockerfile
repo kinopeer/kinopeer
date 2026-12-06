@@ -51,6 +51,12 @@ COPY --from=build /app/src/logic/installId.ts ./src/logic/installId.ts
 # and the 429's wait it keeps to.
 COPY --from=build /app/src/logic/errorReports.ts ./src/logic/errorReports.ts
 COPY --from=build /app/src/logic/retryAfter.ts ./src/logic/retryAfter.ts
+# The usage heartbeat (server/usage.ts): the event contract, its capture, PostHog's batch API and
+# the heartbeat's properties, shared with the WebUI build.
+COPY --from=build /app/src/logic/usageEvents.ts ./src/logic/usageEvents.ts
+COPY --from=build /app/src/logic/usageCapture.ts ./src/logic/usageCapture.ts
+COPY --from=build /app/src/logic/posthogBatch.ts ./src/logic/posthogBatch.ts
+COPY --from=build /app/src/logic/heartbeat.ts ./src/logic/heartbeat.ts
 COPY --from=build /app/dist ./dist
 # Settings saved from the app (the TMDB key). Mount a volume here to keep them across updates.
 COPY --from=build --chown=node:node /data /data

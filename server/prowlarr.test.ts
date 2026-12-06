@@ -142,6 +142,22 @@ describe('prowlarrMiddleware', () => {
     expect(await response.json()).toEqual({ error: 'unauthorized' })
   })
 
+  it.each([
+    ['refuses the key on its status alone', '/api/v1/system/status', 401, 'unauthorized'],
+    ['refuses the key on its indexers alone', '/api/v1/indexer', 401, 'unauthorized'],
+    ['fails its status alone', '/api/v1/system/status', 500, 'upstream'],
+    ['fails its indexers alone', '/api/v1/indexer', 500, 'upstream'],
+  ])('reports the status check as failed when Prowlarr %s', async (_, path, status, error) => {
+    const prowlarr = await listen((request, response) => {
+      response.setHeader('Content-Type', 'application/json')
+      if (request.url === path) response.statusCode = status
+      response.end(request.url === '/api/v1/system/status' ? JSON.stringify({ version: '1.24.3' }) : '[]')
+    })
+    const response = await fetch(`${await kinopeer({ url: prowlarr, apiKey: KEY })}/prowlarr/status`)
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error })
+  })
+
   it('rejects bad search parameters', async () => {
     const base = await kinopeer({ url: 'http://127.0.0.1:9', apiKey: KEY })
     expect((await fetch(`${base}/prowlarr/search?query=%20`)).status).toBe(400)
