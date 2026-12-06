@@ -1,0 +1,47 @@
+import type { Request } from '@playwright/test'
+import { SENTRY_DSN } from '../../src/logic/telemetryConfig.ts'
+import { resetStand, standState } from './control.ts'
+import { expect, test } from './test.ts'
+
+// The service worker would take the page's requests past `page.route`, which then couldn't keep the
+// envelope from Kinopeer's Sentry project.
+test.use({ serviceWorkers: 'block' })
+
+// Back to the stand without error reports, so a stand kept up locally (`reuseExistingServer`)
+// reports nothing of its own once this journey is done, passed or failed.
+test.afterEach(async () => {
+  await resetStand()
+})
+
+/**
+ * `main.tsx`'s `startErrorReports` in the built app, which no unit test runs (#666): with error
+ * reports on and the install told, an error thrown in the page goes as one envelope to Kinopeer's own
+ * relay, for Kinopeer's project, under the install's ID, without its message. The envelope is
+ * answered here, so nothing leaves the test.
+ */
+test('the page sends an error thrown in it to Kinopeer’s relay, without its message', async ({ page }) => {
+  await resetStand({ errorReports: true })
+  const envelopes: Request[] = []
+  await page.route('**/relay/sentry', async (route) => {
+    envelopes.push(route.request())
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error('The Matrix')
+    })
+  })
+
+  await expect.poll(() => envelopes.length).toBe(1)
+  const [request] = envelopes
+  expect(new URL(request.url()).origin).toBe(new URL(page.url()).origin)
+  const body = request.postData() ?? ''
+  const [header, , item] = body.split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+  expect(header).toMatchObject({ dsn: SENTRY_DSN })
+  const { settings } = await standState()
+  expect(item).toMatchObject({ exception: { values: [{ type: 'Error' }] }, user: { id: settings?.installId } })
+  expect(body).not.toContain('Matrix')
+})

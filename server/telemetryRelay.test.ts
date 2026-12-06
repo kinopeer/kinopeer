@@ -381,6 +381,11 @@ describe('relay', () => {
   it('passes Kinopeer’s own projects by default, PostHog’s EU host among them', () => {
     expect(RELAY_PROJECTS.posthogHost).toBe('https://eu.i.posthog.com')
   })
+
+  it('sends Kinopeer’s own Sentry envelopes to its project in Sentry’s EU region', () => {
+    const envelope = bytes(`${JSON.stringify({ dsn: RELAY_PROJECTS.sentryDsn })}\n{"type":"event"}\n{}`)
+    expect(sentryTarget(envelope, RELAY_PROJECTS.sentryDsn)).toMatchObject({ url: 'https://o4512551511916544.ingest.de.sentry.io/api/4512551557857360/envelope/' })
+  })
 })
 
 describe('telemetryRelayMiddleware', () => {
