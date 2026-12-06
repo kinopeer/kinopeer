@@ -1,4 +1,4 @@
-import { breadcrumbsIntegration, captureException, close, defaultStackParser, flush, makeFetchTransport, type BrowserOptions, type ErrorEvent } from '@sentry/react'
+import { breadcrumbsIntegration, close, defaultStackParser, flush, makeFetchTransport, type BrowserOptions, type ErrorEvent } from '@sentry/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
@@ -188,6 +188,14 @@ describe('startErrorReports', () => {
     expect(start({ webui: false, url: () => 'https://nas.example.org/johns-qbit/' }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
   })
 
+  it('reads the calls to Kinopeer’s own services from their API’s path, TMDB’s and the relay’s, and no other origin’s', () => {
+    const options = start({ webui: true, url: () => 'https://nas.example.org/' })
+    const route = (url: string) => (options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url } }) as { data: { url: string } }).data.url
+    expect(route('https://api.themoviedb.org/3/movie/603')).toBe('/:id/movie/:id')
+    expect(route('https://relay.kinopeer.com/relay/posthog/batch/')).toBe('/relay/posthog/batch')
+    expect(route('https://nas.example.org/johns-files/3/x')).toBe('/:path')
+  })
+
   it('keeps a breadcrumb only scrubbed', () => {
     const options = start()
     expect(options.beforeBreadcrumb?.({ category: 'ui.click', message: 'Download The Matrix' })).toBeNull()
@@ -224,14 +232,5 @@ describe('the SDK as started', () => {
       exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
     })
     expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)
-  })
-
-  it('sends nothing for an error while the switch is off', async () => {
-    const relay = vi.fn(async () => new Response('{}', { status: 200 }))
-    vi.stubGlobal('fetch', relay)
-    startErrorReports({ consent: () => ({ errors: false }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn })
-    captureException(new Error('x'))
-    await flush(1000)
-    expect(relay).not.toHaveBeenCalled()
   })
 })

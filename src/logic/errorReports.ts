@@ -167,10 +167,9 @@ const V8_FRAME = /^\s*at (?:(?:async )?(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 const GECKO_FRAME = /^\s*(?:(.*?)@)(.+?):(\d+):(\d+)$/
 
 /**
- * A function's name as the stack gives it, if it reads as one. Kept only on a frame of the code's: the
- * app's (its file kept) or the engine's own (`Array.map`, whose frame has neither a file nor a line);
- * never another script's, such as an extension's, whose names can name the extension, even one run
- * without a file (`<anonymous>:1:20`).
+ * A function's name as the stack gives it, if it reads as one. Kept only on the app's own frames
+ * (`in_app`): another script's, an extension's or one run without a file (`<anonymous>`, `eval`), can
+ * name the extension, so no other frame keeps one, not even the engine's or Node's own.
  */
 function functionName(name: string | undefined): string | undefined {
   if (!name) return undefined
@@ -189,12 +188,12 @@ export function stackFrames(stack: unknown): SentryFrame[] {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
-    // Every line read here has a line and a column, so one without a file of the code's is another script's.
+    // A frame without a file of the code's is another script's or the engine's own: it says nothing.
     if (!absPath) continue
-    const frame: SentryFrame = { in_app: absPath.startsWith('app:///') }
-    const name = functionName(match[1])
+    const inApp = absPath.startsWith('app:///')
+    const frame: SentryFrame = { in_app: inApp, filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) }
+    const name = inApp ? functionName(match[1]) : undefined
     if (name) frame.function = name
-    Object.assign(frame, { filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
     frames.push(frame)
     if (frames.length === MAX_FRAMES) break
   }
@@ -332,6 +331,8 @@ export interface RoutePage {
    * service's (qBittorrent's API, or Prowlarr behind the same proxy), read as one outside the page.
    */
   webui: boolean
+  /** Kinopeer's own services the builds call (TMDB's API, the TMDB proxy, the relay): an origin and the path its API is under. */
+  services: { origin: string; path: string }[]
 }
 
 /**
@@ -340,15 +341,31 @@ export interface RoutePage {
  * its last `/`) is the path it's served under. README advises against serving qBittorrent under a path,
  * but a proxy may still, and that path is a word of the person's choosing.
  */
-export function pageOf(url: string, webui: boolean): RoutePage {
+export function pageOf(url: string, webui: boolean, services: readonly string[] = []): RoutePage {
   const parsed = new URL(url)
-  return { origin: parsed.origin, base: webui ? `${parsed.pathname.replace(/\/(?:index\.html)?$/, '')}/` : '/', webui }
+  const base = webui ? `${parsed.pathname.replace(/\/(?:index\.html)?$/, '')}/` : '/'
+  // A service's address: none for one this build has none of (an empty TMDB proxy), or one that isn't an address.
+  const own = services.flatMap((service) => {
+    try {
+      const address = new URL(service)
+      return [{ origin: address.origin, path: address.pathname.replace(/\/$/, '') }]
+    } catch {
+      return []
+    }
+  })
+  return { origin: parsed.origin, base, webui, services: own }
 }
 
 /** Where Prowlarr's and qBittorrent's API starts (`/api/v1/`), the last one in a path. */
 const API_PREFIX = /\/api\/v\d+\//g
-/** Where TMDB's API (the proxy's `/3/`) or the relay's (`/relay/`) starts, the first one in a path. */
-const OWN_PREFIX = /\/(?:3|relay)\//
+/**
+ * Where the path of a call to one of Kinopeer's own services starts: its API's last segment (`/3`,
+ * `/relay`), on its own origin and under its own path only.
+ */
+function serviceStart(url: URL, page: RoutePage): number {
+  const service = page.services.find(({ origin, path }) => url.origin === origin && `${url.pathname}/`.startsWith(`${path}/`))
+  return service ? service.path.lastIndexOf('/') : -1
+}
 
 /** The route of a URL outside the page whose path has no API's prefix to start from. */
 export const OTHER_ROUTE = '/:path'
@@ -358,8 +375,8 @@ export const OTHER_ROUTE = '/:path'
  * after the `#` (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it. Against `page`, the
  * server build's own routes go as they are; anything else (in the WebUI build every call, qBittorrent's
  * API under the page's path, Prowlarr at the address the person saved, on the page's origin or
- * another; the TMDB proxy; the relay) keeps its path only from its API's prefix, else goes as
- * `OTHER_ROUTE`, and a `#` route is read only on the page itself: the path before the prefix may be a
+ * another; the TMDB proxy; the relay) keeps its path only from its API's prefix (the last `/api/vN/`,
+ * else a service of Kinopeer's own from its API's path, `serviceStart`), else goes as `OTHER_ROUTE`, and a `#` route is read only on the page itself: the path before the prefix may be a
  * reverse proxy's or Prowlarr's URL Base, words of the person's choosing.
  */
 export function routeOfUrl(url: string, page?: RoutePage): string {
@@ -375,25 +392,21 @@ export function routeOfUrl(url: string, page?: RoutePage): string {
   if (onPage && parsed.hash.startsWith('#/')) return routeTemplate(parsed.hash.slice(1))
   if (!page) return routeTemplate(path)
   // The WebUI page by its file, before its router writes the `#`, is its first screen too.
-  if (onPage) return page.webui ? '/' : routeTemplate(under ?? '/')
-  const api = [...path.matchAll(API_PREFIX)].at(-1)?.index ?? path.search(OWN_PREFIX)
+  if (onPage) return page.webui ? '/' : routeTemplate(path)
+  const api = [...path.matchAll(API_PREFIX)].at(-1)?.index ?? serviceStart(parsed, page)
   return api >= 0 ? routeTemplate(path.slice(api)) : OTHER_ROUTE
 }
 
-/** The frame as `stackFrames` would give it, or nothing when it keeps neither its file nor its function. */
+/** The frame as `stackFrames` would give it, or nothing when its file isn't one of the code's. */
 function scrubFrame(frame: SdkFrame): SentryFrame[] {
-  const location = frame.abs_path ?? frame.filename ?? ''
-  const absPath = framePath(location)
-  // The engine's own frame comes with neither a file nor a line; another script's, run without a file, with a line.
-  const name = absPath || (frame.lineno === undefined && !/[:/]/.test(location)) ? functionName(frame.function) : undefined
-  if (!absPath && !name) return []
-  const scrubbed: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
+  const absPath = framePath(frame.abs_path ?? frame.filename ?? '')
+  if (!absPath) return []
+  const inApp = absPath.startsWith('app:///')
+  const scrubbed: SentryFrame = { in_app: inApp, filename: absPath, abs_path: absPath }
+  const name = inApp ? functionName(frame.function) : undefined
   if (name) scrubbed.function = name
-  if (absPath) {
-    Object.assign(scrubbed, { filename: absPath, abs_path: absPath })
-    if (Number.isInteger(frame.lineno)) scrubbed.lineno = frame.lineno
-    if (Number.isInteger(frame.colno)) scrubbed.colno = frame.colno
-  }
+  if (Number.isInteger(frame.lineno)) scrubbed.lineno = frame.lineno
+  if (Number.isInteger(frame.colno)) scrubbed.colno = frame.colno
   return [scrubbed]
 }
 

@@ -186,10 +186,10 @@ describe('stackFrames', () => {
     ])
   })
 
-  it("reads Node's stack with its own modules out of the app", () => {
+  it("reads Node's stack with its own modules out of the app, and their function names left out", () => {
     const stack = ['Error: x', '    at handle (/app/server/settings.ts:10:5)', '    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)'].join('\n')
     expect(stackFrames(stack)).toEqual([
-      { function: 'process.processTicksAndRejections', filename: 'node:internal/process/task_queues', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
+      { filename: 'node:internal/process/task_queues', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
       { function: 'handle', filename: 'app:///server/settings.ts', abs_path: 'app:///server/settings.ts', lineno: 10, colno: 5, in_app: true },
     ])
   })
@@ -364,8 +364,10 @@ describe('routeOfUrl', () => {
     expect(routeOfUrl(url)).toBe(route)
   })
 
-  const WEBUI = pageOf('https://nas.example.org/johns-qbit/', true)
-  const ROOT = pageOf('https://nas.example.org/#/downloads', true)
+  // Kinopeer's own services, as the builds pass them: TMDB's API, the TMDB proxy (under a path of its worker's here), the relay.
+  const SERVICES = ['https://api.themoviedb.org/3', 'https://tmdb.example.com/3', 'https://relay.example.com/relay']
+  const WEBUI = pageOf('https://nas.example.org/johns-qbit/', true, SERVICES)
+  const ROOT = pageOf('https://nas.example.org/#/downloads', true, SERVICES)
 
   it.each([
     ['the page itself', 'https://nas.example.org/johns-qbit/', '/'],
@@ -402,12 +404,31 @@ describe('routeOfUrl', () => {
     expect(routeOfUrl('https://nas.example.org/my-prowlarr/#/my-words', ROOT)).toBe(OTHER_ROUTE)
   })
 
-  it('starts from the last of Prowlarr’s and qBittorrent’s prefixes, else the first of TMDB’s or the relay’s, so an id of 3 isn’t taken for TMDB’s', () => {
+  it('starts from the last of Prowlarr’s and qBittorrent’s prefixes, else a service of Kinopeer’s own from its API’s path, so an id of 3 isn’t taken for TMDB’s', () => {
     expect(routeOfUrl('https://tmdb.example.com/3/movie/3/recommendations', WEBUI)).toBe('/:id/movie/:id/recommendations')
   })
 
+  it.each([
+    ['another origin’s `/3/`', 'https://cdn.example.org/3/johns-files', OTHER_ROUTE],
+    ['another origin’s `/relay/`', 'https://cdn.example.org/relay/johns-files', OTHER_ROUTE],
+    ['a path of a service’s origin outside its API', 'https://tmdb.example.com/johns-files/3/x', OTHER_ROUTE],
+    ['a path that only starts like a service’s', 'https://relay.example.com/relayed/x', OTHER_ROUTE],
+    ['TMDB’s API', 'https://api.themoviedb.org/3/search/movie?query=The%20Matrix', '/:id/search/movie'],
+  ])('reads `/3/` and `/relay/` only on the service’s own origin, under its own path: %s', (_, url, route) => {
+    expect(routeOfUrl(url, WEBUI)).toBe(route)
+  })
+
+  it('reads a service under a path of its own from its API’s last segment, and leaves out one that isn’t an address', () => {
+    const page = pageOf('https://nas.example.org/', true, ['https://worker.example.com/kp/3', '', 'not an address', 'https://relay.example.com/relay/'])
+    expect(page.services).toEqual([
+      { origin: 'https://worker.example.com', path: '/kp/3' },
+      { origin: 'https://relay.example.com', path: '/relay' },
+    ])
+    expect(routeOfUrl('https://worker.example.com/kp/3/movie/603', page)).toBe('/:id/movie/:id')
+  })
+
   it('reads the server build’s page and its calls as they are', () => {
-    const page = pageOf('http://192.168.1.10:8080/title/movie/603', false)
+    const page = pageOf('http://192.168.1.10:8080/title/movie/603', false, SERVICES)
     expect(routeOfUrl('/qbt/api/v2/torrents/info', page)).toBe('/qbt/api/v2/torrents/info')
     expect(routeOfUrl('http://192.168.1.10:8080/settings', page)).toBe('/settings')
     // Another origin's, as in the WebUI build: from its API's prefix, and no route after its #.
@@ -424,11 +445,11 @@ describe('pageOf', () => {
     ['http://192.168.1.10:8080/#/title/movie/603', '/'],
     ['http://192.168.1.10:8080/index.html', '/'],
   ])('serves the WebUI page at %s under %s', (url, base) => {
-    expect(pageOf(url, true)).toEqual({ origin: new URL(url).origin, base, webui: true })
+    expect(pageOf(url, true)).toEqual({ origin: new URL(url).origin, base, webui: true, services: [] })
   })
 
   it('serves the server build’s page at the root, whatever its route', () => {
-    expect(pageOf('http://192.168.1.10:8080/title/movie/603', false)).toEqual({ origin: 'http://192.168.1.10:8080', base: '/', webui: false })
+    expect(pageOf('http://192.168.1.10:8080/title/movie/603', false)).toEqual({ origin: 'http://192.168.1.10:8080', base: '/', webui: false, services: [] })
   })
 })
 
@@ -454,7 +475,7 @@ describe('scrubBreadcrumb', () => {
   })
 
   it('drops the path a reverse proxy serves the WebUI build under, which the page and its calls sit under, and the path Prowlarr is saved under', () => {
-    const base = pageOf('https://nas.example.org/johns-qbit/', true)
+    const base = pageOf('https://nas.example.org/johns-qbit/', true, ['https://proxy.example.org/3'])
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v1/search' } })
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata?rid=1' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v2/sync/maindata' } })
     expect(scrubBreadcrumb({ category: 'navigation', data: { from: 'https://nas.example.org/johns-qbit/', to: 'https://nas.example.org/johns-qbit/#/settings' } }, base)).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
@@ -561,13 +582,25 @@ describe('scrubEvent', () => {
             type: 'The Matrix',
             value: 'No releases for The Matrix',
             mechanism: { type: 'The Matrix' },
-            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'LastPassInjectAutofill', lineno: 1, colno: 1 }, { filename: '<anonymous>', function: 'Array.map' }, { filename: '<anonymous>', function: 'LastPassInjectAutofill', lineno: 1, colno: 20 }, { filename: 'chrome-extension://abc/y.js', function: 'injectStyles' }] },
+            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'LastPassInjectAutofill', lineno: 1, colno: 1 }, { filename: '<anonymous>', function: 'Array.map' }, { filename: '<anonymous>', function: 'LastPassInjectAutofill', lineno: 1, colno: 20 }, { filename: 'chrome-extension://abc/y.js', function: 'injectStyles' }, { filename: 'https://kinopeer.example.com/assets/index-Bx1.js', function: 'TitleCard', lineno: 1, colno: 2 }, { filename: 'node:internal/process/task_queues', function: 'processTicksAndRejections', lineno: 95, colno: 5 }] },
           },
         ],
       },
     }
-    // The engine's own frame, which has no file and no line, keeps its function's name; an anonymous script's, with a line, nothing.
-    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [{ function: 'Array.map', in_app: false }] } }] })
+    // Only the app's own frame keeps its function's name; Node's keeps its file alone; no other script's, an anonymous one's or the engine's own keeps anything.
+    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({
+      values: [
+        {
+          type: 'Error',
+          stacktrace: {
+            frames: [
+              { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
+              { filename: 'node:internal/process/task_queues', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
+            ],
+          },
+        },
+      ],
+    })
   })
 
   it('drops a frame left with neither a file nor a function, and a stack left with no frames', () => {
