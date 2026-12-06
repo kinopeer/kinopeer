@@ -1,7 +1,7 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { holdTelemetry, takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { TelemetryStatus } from '../api/settings/types'
-import { captureUsage, FLUSH_EVERY_MS, relayBatchUrl, startUsageStatistics, usageAllowed, type UsageConsentSource } from './usage'
+import { captureUsage, FLUSH_EVERY_MS, forgetShownUsage, previewUsage, relayBatchUrl, SHOWN_EVENTS, shownUsage, startUsageStatistics, usageAllowed, type UsageConsentSource } from './usage'
 
 type Consent = ReturnType<UsageConsentSource['current']>
 
@@ -36,6 +36,11 @@ function hide() {
   })
   document.dispatchEvent(new Event('visibilitychange'))
 }
+
+// What one test's page sent isn't shown in the next's.
+beforeEach(() => {
+  forgetShownUsage()
+})
 
 describe('relayBatchUrl', () => {
   it("is the relay's batch path on Kinopeer's own origin in the server's build", () => {
@@ -313,5 +318,93 @@ describe('captureUsage', () => {
     expect(captureUsage('$pageview', { $pathname: '/' })).toBe(true)
     setConsent({ usage: false, installId: INSTALL_ID })
     expect(captureUsage('$pageview', { $pathname: '/' })).toBe(false)
+  })
+})
+
+describe('shownUsage', () => {
+  it('shows nothing before the page has sent or queued anything', () => {
+    setup()
+    expect(shownUsage()).toEqual({ events: [] })
+  })
+
+  it('shows what waits before what was sent, the newest first, each as it goes', () => {
+    const { batches } = setup()
+    captureUsage('$pageview', { $pathname: '/' })
+    captureUsage('$pageview', { $pathname: '/search' })
+    // Sent as the page is hidden, at the time pinned here.
+    const sentAt = '2026-12-06T10:00:00.000Z'
+    vi.setSystemTime(sentAt)
+    onTestFinished(() => void vi.useRealTimers())
+    hide()
+    captureUsage('search_submitted', { type: 'all', with_year: false })
+    const { events } = shownUsage()
+    expect(events.map(({ event, sentAt: at }) => [event.event, at])).toEqual([
+      ['search_submitted', undefined],
+      ['$pageview', sentAt],
+      ['$pageview', sentAt],
+    ])
+    expect(events.slice(1).map(({ event }) => event)).toEqual(batches()[0].toReversed())
+  })
+
+  it(`keeps the newest ${SHOWN_EVENTS} events`, () => {
+    setup()
+    for (let i = 0; i < SHOWN_EVENTS + 2; i++) captureUsage('search_submitted', { type: i % 2 ? 'movie' : 'tv', with_year: i === 0 })
+    hide()
+    const { events } = shownUsage()
+    expect(events).toHaveLength(SHOWN_EVENTS)
+    // The first two went out of the list, the first with its year.
+    expect(events.some(({ event }) => event.properties.with_year === true)).toBe(false)
+  })
+
+  it('shows the latest heartbeat apart from the events, waiting or sent', () => {
+    setup()
+    captureUsage('heartbeat', { install_method: 'webui', torrents: '0' })
+    expect(shownUsage()).toEqual({ events: [], heartbeat: { event: expect.objectContaining({ event: 'heartbeat' }) } })
+    hide()
+    expect(shownUsage().heartbeat?.sentAt).toEqual(expect.any(String))
+    // A day of events doesn't push it out.
+    for (let i = 0; i < SHOWN_EVENTS + 1; i++) captureUsage('$pageview', { $pathname: '/' })
+    hide()
+    expect(shownUsage().heartbeat?.event.properties.install_method).toBe('webui')
+  })
+
+  it(`shows the newest ${SHOWN_EVENTS} of the events waiting too`, () => {
+    setup()
+    for (let i = 0; i < SHOWN_EVENTS + 2; i++) captureUsage('search_submitted', { type: 'tv', with_year: i === SHOWN_EVENTS + 1 })
+    const { events } = shownUsage()
+    expect(events).toHaveLength(SHOWN_EVENTS)
+    expect(events[0].event.properties.with_year).toBe(true)
+  })
+
+  it('keeps a waiting heartbeat out of the events, and finds it behind the events queued after it', () => {
+    setup()
+    captureUsage('heartbeat', { install_method: 'webui' })
+    captureUsage('$pageview', { $pathname: '/' })
+    const { events, heartbeat } = shownUsage()
+    expect(events.map(({ event }) => event.event)).toEqual(['$pageview'])
+    expect(heartbeat).toEqual({ event: expect.objectContaining({ event: 'heartbeat' }) })
+  })
+
+  it('shows nothing as sent that a switch turned off dropped', () => {
+    const { setConsent } = setup()
+    captureUsage('$pageview', { $pathname: '/' })
+    setConsent({ usage: false, installId: INSTALL_ID })
+    expect(shownUsage()).toEqual({ events: [] })
+  })
+})
+
+describe('previewUsage', () => {
+  it("is the event as the page's capture would queue it, without queuing it", () => {
+    const { send } = setup({ usage: false, installId: INSTALL_ID })
+    expect(previewUsage('heartbeat', { install_method: 'webui' })).toEqual(
+      expect.objectContaining({ event: 'heartbeat', distinct_id: INSTALL_ID, properties: expect.objectContaining({ install_method: 'webui', build: 'server' }) }),
+    )
+    hide()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('is nothing without a project key, which sends nothing', () => {
+    setup(undefined, '')
+    expect(previewUsage('heartbeat', { install_method: 'webui' })).toBeUndefined()
   })
 })

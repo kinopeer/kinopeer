@@ -33,7 +33,7 @@ import { telegramChannel } from './telegramChannel.ts'
 import { telemetryConsent, telemetryEnv, telemetryStatus } from './telemetry.ts'
 import { telemetryRelayMiddleware } from './telemetryRelay.ts'
 import { tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
-import { readHeartbeatFacts, startHeartbeat } from './usage.ts'
+import { heartbeatMiddleware, readHeartbeatFacts, serverHeartbeat } from './usage.ts'
 import { VERSION } from './version.ts'
 
 /**
@@ -275,6 +275,8 @@ export function kinopeerServer(
         return base && apiKey ? { base, apiKey } : undefined
       },
     })
+  // Its checks run with the jobs; what it sent, Settings reads (#652).
+  const heartbeat = serverHeartbeat({ consent, facts: heartbeatFacts, checkout: options.checkout })
   return {
     routes: [
       // First, so every answer has them, a 404 included.
@@ -287,6 +289,7 @@ export function kinopeerServer(
       ...(options.checkout ? [] : [telemetryRelayMiddleware()]),
       auth.middleware,
       settingsMiddleware(settings),
+      heartbeatMiddleware(heartbeat),
       // PUSH_TEST_ORIGIN adds a push service besides the known ones: the integration tests' fake.
       pushMiddleware({ store: stores.push, settings: () => serverSettings(settings), testOrigin: env.PUSH_TEST_ORIGIN }),
       matchesMiddleware(stores.matches),
@@ -311,7 +314,7 @@ export function kinopeerServer(
         },
         options.notifyIntervalMs,
       )
-      const stopHeartbeat = options.checkout ? () => {} : startHeartbeat({ consent, facts: heartbeatFacts })
+      const stopHeartbeat = heartbeat.start()
       return async () => {
         stopCleanup()
         stopHeartbeat()
