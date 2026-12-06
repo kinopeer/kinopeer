@@ -1,5 +1,6 @@
 import type { Release } from '../api/prowlarr'
 import { usualOrder, type SortOrder, type UsualDirections } from '../logic/sortOrder'
+import type { UsageProperties } from '../logic/usageEvents'
 import type { Audio, ReleaseInfo, Resolution, Source } from './parseRelease'
 
 /**
@@ -231,4 +232,22 @@ export function toggle<T>(list: T[], value: T): T[] {
 /** A chip's label for several picked values: "1080p" or "1080p +2", else the filter's name. */
 export function summary<T extends string>(values: T[], label: string, show: (value: T) => string = (value) => value): string {
   return values.length === 0 ? label : values.length === 1 ? show(values[0]) : `${show(values[0])} +${values.length - 1}`
+}
+
+/**
+ * What a change of the filters from `before` to `after` picked and cleared, as the
+ * `releases_filtered` events say it: one per value, an indexer only as one, never its name.
+ */
+export function filterPicks(before: Filters, after: Filters): UsageProperties<'releases_filtered'>[] {
+  const changes = <T>(was: T[], now: T[], event: (value: T, picked: boolean) => UsageProperties<'releases_filtered'>) => [
+    ...now.filter((value) => !was.includes(value)).map((value) => event(value, true)),
+    ...was.filter((value) => !now.includes(value)).map((value) => event(value, false)),
+  ]
+  return [
+    ...changes(before.resolution, after.resolution, (resolution, picked) => ({ resolution, picked })),
+    ...changes(before.audio, after.audio, (audio, picked) => ({ audio, picked })),
+    ...changes(before.source, after.source, (source, picked) => ({ source, picked })),
+    ...changes(before.indexer, after.indexer, (_, picked) => ({ indexer: true, picked })),
+    ...(before.minSeeds === after.minSeeds ? [] : [{ min_seeds: String(after.minSeeds) as UsageProperties<'releases_filtered'>['min_seeds'] }]),
+  ]
 }

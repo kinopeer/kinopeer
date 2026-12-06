@@ -15,6 +15,7 @@ import { mainData, searchPage, title, torrent as fixtureTorrent } from '../test/
 import { controlledByServiceWorker, findToastOnPage, qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
+import * as usage from '../telemetry/usage'
 import { DownloadsScreen } from './DownloadsScreen'
 
 /** Hides the page, which stops the poll until the test ends. */
@@ -23,6 +24,8 @@ function stopPolling() {
   document.dispatchEvent(new Event('visibilitychange'))
   onTestFinished(() => hidden.mockRestore())
 }
+
+vi.mock('../telemetry/usage', async (importOriginal) => ({ ...(await importOriginal<typeof usage>()), captureUsage: vi.fn() }))
 
 vi.mock('../pwa/proxySignIn', async (importOriginal) => ({
   ...(await importOriginal<typeof proxySignIn>()),
@@ -936,4 +939,53 @@ namesTheFailedLink('Downloads’ offline banner, when the poll stops answering',
     return screen.findByRole('status', { name: saying(/actions paused/) })
   },
   says: { kinopeer: 'Kinopeer isn’t answering', service: 'qBittorrent isn’t answering' },
+})
+
+describe('DownloadsScreen in usage statistics', () => {
+  const captured = (event: string) => vi.mocked(usage.captureUsage).mock.calls.filter(([name]) => name === event).map(([, properties]) => properties)
+
+  it('counts each sort picked or reversed, and each status and type picked, not one picked again', async () => {
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: Priority' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Sort & filter' }))
+    await userEvent.click(sheet.getByRole('radio', { name: 'Name' }))
+    await userEvent.click(within(sheet.getByRole('radiogroup', { name: 'Type' })).getByRole('radio', { name: 'Series' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ascending' }))
+    const filters = within(screen.getByRole('group', { name: 'Filter by status' }))
+    await userEvent.click(filters.getByRole('button', { name: /^Seeding/ }))
+    await userEvent.click(filters.getByRole('button', { name: /^Seeding/ }))
+
+    expect(captured('downloads_sorted')).toStrictEqual([
+      { sort: 'name', descending: false },
+      { sort: 'name', descending: true },
+    ])
+    expect(captured('downloads_filtered')).toStrictEqual([{ type: 'tv' }, { status: 'seeding' }])
+  })
+
+  it('counts Reset filters as the status and the type it puts back, each one changed', async () => {
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    await userEvent.click(within(screen.getByRole('group', { name: 'Filter by status' })).getByRole('button', { name: 'Error 0' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
+    expect(captured('downloads_filtered')).toStrictEqual([{ status: 'error' }, { status: 'all' }])
+  })
+
+  it("counts each action pressed for a selection, with how many are selected as a range, never which", async () => {
+    vi.mocked(api.stopTorrents).mockResolvedValue()
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'Select' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Andor.S02.1080p' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Alien.Romulus.2024.1080p' }))
+    await userEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Pause' }))
+    // A pause ends the selection.
+    await userEvent.click(await screen.findByRole('button', { name: 'Select' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Andor.S02.1080p' }))
+    await userEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Delete' }))
+    expect(captured('selection_action')).toStrictEqual([
+      { action: 'pause', selected: '2-5' },
+      { action: 'delete', selected: '1' },
+    ])
+  })
 })

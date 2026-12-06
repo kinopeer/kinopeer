@@ -16,6 +16,7 @@ import { useToast } from '../components/Toast'
 import { cx } from '../lib/cx'
 import { useFormatters } from '../lib/format'
 import { clickedOrder, reversedOrder, usualOrder } from '../logic/sortOrder'
+import { captureUsage } from '../telemetry/usage'
 import { useHeightVar } from '../lib/useHeightVar'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import { useScrollRestoration } from '../lib/useScrollRestoration'
@@ -87,14 +88,25 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
     updateSettings(isDesktop ? { downloadsDesktopView: next } : { downloadsView: next })
   const grid = view === 'grid'
   const order = useMemo<DownloadOrder>(() => ({ key: sort, descending }), [sort, descending])
-  const setOrder = (next: DownloadOrder) =>
+  // Each pick that changes the sort, the status or the type is counted in usage statistics, never the name filter.
+  const setOrder = (next: DownloadOrder) => {
     updateSettings({ downloadsSort: next.key, downloadsSortDescending: next.descending })
+    if (next.key !== sort || next.descending !== descending) captureUsage('downloads_sorted', { sort: next.key, descending: next.descending })
+  }
   // A pick from the menu or the sheet is that sort in its usual direction.
   const pickSort = (next: DownloadSort) => setOrder(usualOrder(next, DOWNLOADS_USUALLY_DESCENDING))
   const [sortOpen, setSortOpen] = useState(false)
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null)
-  const [filter, setFilter] = useState<StatusFilter>('all')
-  const [type, setType] = useState<TypeFilter>('all')
+  const [filter, showStatus] = useState<StatusFilter>('all')
+  const [type, showType] = useState<TypeFilter>('all')
+  const setFilter = (next: StatusFilter) => {
+    showStatus(next)
+    if (next !== filter) captureUsage('downloads_filtered', { status: next })
+  }
+  const setType = (next: TypeFilter) => {
+    showType(next)
+    if (next !== type) captureUsage('downloads_filtered', { type: next })
+  }
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const actions = useTorrentOverlay(data?.torrents)

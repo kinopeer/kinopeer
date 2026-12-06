@@ -18,6 +18,7 @@ import { unreachableText } from '../lib/unreachable'
 import { useSaves, type SaveOutcome } from '../lib/useSaves'
 import { saveKey, saves } from '../logic/saves'
 import { throttledText } from '../logic/throttledText'
+import { captureUsage } from '../telemetry/usage'
 
 /**
  * A save or a test that went through answers with the settings, which the client keeps as the page's
@@ -142,6 +143,8 @@ export function LiveActivityForm({ liveActivity, onTurnedOff, onRefused }: LiveA
     const { kind } = sent
     setError(null)
     const settled = await saving.send(DEVICE, sent, request)
+    // Counted in usage statistics whichever sheet shows the outcome, never the device or the token.
+    if (settled?.ok && kind === 'device') captureUsage('notifications_set_up', { channel: 'live_activities' })
     // Closed meanwhile: Settings learns it, and a toast says it.
     if (!settled || settled.taken) return
     apply(sent, settled)

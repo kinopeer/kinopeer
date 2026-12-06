@@ -7,6 +7,7 @@ import type { ServerSettings, TelegramStatus } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
 import i18n from '../i18n'
 import { TELEGRAM_TOKEN as TOKEN } from '../test/fixtures'
+import { captureUsage } from '../telemetry/usage'
 import { held } from '../test/held'
 import { findToastOnPage, saying } from '../test/render'
 import { TelegramForm } from './TelegramForm'
@@ -19,6 +20,8 @@ vi.mock('../api/settings', async (importOriginal) => ({
   testTelegram: vi.fn(),
   forgetTelegram: vi.fn(),
 }))
+
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const NONE: TelegramStatus = { bot: null, chat: null, refused: null }
 const BOT: TelegramStatus = { bot: 'kinopeer_home_bot', chat: null, refused: null }
@@ -592,5 +595,28 @@ describe('TelegramForm: a request that settles after the sheet closed', () => {
     await toggle()
     await act(async () => refused.reject(error(400, 'bad-request')))
     expect(await findToastOnPage('Couldn’t save Telegram notifications. Try again.')).toBeInTheDocument()
+  })
+})
+
+describe('TelegramForm in usage statistics', () => {
+  const setUp = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'notifications_set_up').map(([, properties]) => properties)
+
+  it('counts Telegram set up once its chat is saved, not the bot alone or a chat the server refused', async () => {
+    vi.mocked(serverSettings.saveTelegramToken).mockResolvedValue(settings(BOT))
+    vi.mocked(serverSettings.findTelegramChat).mockResolvedValue({ id: -7, name: 'Alex', type: 'private' })
+    vi.mocked(serverSettings.saveTelegramChat).mockRejectedValueOnce(error(502, 'unreachable')).mockResolvedValueOnce(settings(CONNECTED))
+    const { onChanged, rerender } = renderForm(NONE)
+    await userEvent.type(screen.getByLabelText('Bot token'), TOKEN)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith(settings(BOT), 'token'))
+    rerender(BOT)
+    await userEvent.click(screen.getByRole('button', { name: 'Find chat' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Use this chat' }))
+    await screen.findByText(UNREACHABLE)
+    expect(setUp()).toStrictEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Use this chat' }))
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith(settings(CONNECTED), 'chat'))
+    expect(setUp()).toStrictEqual([{ channel: 'telegram' }])
   })
 })

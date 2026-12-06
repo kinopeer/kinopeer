@@ -92,6 +92,24 @@ export const TITLE_FROM = ['search', 'browse', 'downloads', 'related', 'direct',
 
 export type TitleFrom = (typeof TITLE_FROM)[number]
 
+/** How many torrents a selection in Downloads holds, as the `selection_action` event sends it. */
+export const SELECTION_BUCKETS = ['1', '2-5', '6-20', '21+'] as const
+
+export type SelectionBucket = (typeof SELECTION_BUCKETS)[number]
+
+export function selectionBucket(count: number): SelectionBucket {
+  if (count <= 1) return '1'
+  if (count <= 5) return '2-5'
+  if (count <= 20) return '6-20'
+  return '21+'
+}
+
+// The sorts and the filters' values as the screens have them (`DOWNLOAD_SORTS`, `STATUS_FILTERS`,
+// `TYPE_FILTERS`, `SORT_KEYS`, `RESOLUTIONS`, `AUDIO`, `SOURCES`, `MIN_SEEDS`), written out here
+// since the server's image has none of those modules; `usageEvents.test.ts` holds them to each other.
+const DOWNLOAD_SORT_VALUES = ['priority', 'added', 'name', 'progress', 'status', 'size', 'speed', 'eta'] as const
+const RELEASE_SORT_VALUES = ['seeds', 'size', 'date'] as const
+
 /** What every event carries, added by the capture itself. */
 export const COMMON_PROPERTIES = {
   version: { rule: { kind: 'version' }, description: "Kinopeer's version" },
@@ -168,6 +186,65 @@ export const USAGE_EVENTS = {
       notify: { rule: { kind: 'boolean' }, description: 'To tell when it finishes' },
       start_paused: { rule: { kind: 'boolean' }, description: 'To start stopped' },
       files_skipped: { rule: { kind: 'boolean' }, description: 'Some of its files left out' },
+    },
+  },
+  selection_action: {
+    description: "Pause, Resume or Delete is pressed for the torrents selected in Downloads (never which)",
+    properties: {
+      action: { rule: { kind: 'enum', values: ['pause', 'resume', 'delete'] }, description: 'The action pressed' },
+      selected: { rule: { kind: 'enum', values: SELECTION_BUCKETS }, description: 'How many torrents are selected, as a range' },
+    },
+  },
+  space_freed: {
+    description: "Torrents deleted from the add sheet's Free up space are gone (never which, or how much space)",
+    properties: {
+      from: { rule: { kind: 'enum', values: ['warning', 'files'] }, description: 'Opened from the warning that space is short, or from the list of files' },
+    },
+  },
+  files_renamed: {
+    description: "A torrent's files are named for a media server, or given back their names, from its More menu, and qBittorrent answers (never the torrent or a name)",
+    properties: {
+      mode: { rule: { kind: 'enum', values: ['name', 'restore'] }, description: 'Named for a media server, or given back the names the torrent came with' },
+      type: { rule: { kind: 'enum', values: ['movie', 'tv'] }, description: 'A movie or a series' },
+      outcome: { rule: { kind: 'enum', values: ['renamed', 'failed'] }, description: 'qBittorrent took every rename, or not' },
+    },
+  },
+  notifications_set_up: {
+    description: 'A way to tell when a download finishes is set up in Settings, or set up again for another chat or device (never the bot, the chat, the device or a key)',
+    properties: {
+      channel: { rule: { kind: 'enum', values: ['telegram', 'push', 'live_activities'] }, description: "Telegram (a chat chosen), this device's push notifications, or Live Activities" },
+    },
+  },
+  downloads_sorted: {
+    description: 'A sort or its direction is picked in Downloads',
+    properties: {
+      sort: { rule: { kind: 'enum', values: DOWNLOAD_SORT_VALUES }, description: 'What the downloads are sorted by' },
+      descending: { rule: { kind: 'boolean' }, description: 'Sorted in descending order' },
+    },
+  },
+  downloads_filtered: {
+    description: 'A status or a type is picked in Downloads, each picked on its own (never what the name filter has)',
+    properties: {
+      status: { rule: { kind: 'enum', values: ['all', 'downloading', 'seeding', 'paused', 'completed', 'error'] }, description: 'The status picked' },
+      type: { rule: { kind: 'enum', values: ['all', 'movie', 'tv'] }, description: 'The type picked: all, movies or series' },
+    },
+  },
+  releases_sorted: {
+    description: "A sort or its direction is picked for a title's releases",
+    properties: {
+      sort: { rule: { kind: 'enum', values: RELEASE_SORT_VALUES }, description: 'What the releases are sorted by' },
+      descending: { rule: { kind: 'boolean' }, description: 'Sorted in descending order' },
+    },
+  },
+  releases_filtered: {
+    description: "A filter value is picked or cleared for a title's releases, each on its own (never an indexer's name)",
+    properties: {
+      resolution: { rule: { kind: 'enum', values: ['2160p', '1080p', '720p', 'SD', 'none'] }, description: 'The resolution, `none` for not stated' },
+      audio: { rule: { kind: 'enum', values: ['dub', 'mvo', 'avo2', 'avo1', 'orig', 'none', 'subs'] }, description: 'The voice-over (dubbing, multi-voice, two or one voice, the original), `none` for not stated, or subtitles' },
+      source: { rule: { kind: 'enum', values: ['REMUX', 'BluRay', 'BDRip', 'WEB-DL', 'WEBRip', 'HDRip', 'HDTV', 'DVD', 'CAM', 'none'] }, description: 'The source, `none` for not stated' },
+      indexer: { rule: { kind: 'boolean' }, description: 'An indexer, never which' },
+      picked: { rule: { kind: 'boolean' }, description: 'With a resolution, a voice-over, a source or an indexer: picked, or cleared' },
+      min_seeds: { rule: { kind: 'enum', values: ['0', '10', '50', '100'] }, description: 'The minimum of seeds picked, `0` for any' },
     },
   },
 } as const satisfies Record<string, EventSpec>

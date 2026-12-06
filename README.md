@@ -389,6 +389,65 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `notify` | To tell when it finishes | yes or no |
 | `start_paused` | To start stopped | yes or no |
 | `files_skipped` | Some of its files left out | yes or no |
+
+`selection_action`: Pause, Resume or Delete is pressed for the torrents selected in Downloads (never which).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `action` | The action pressed | `pause`, `resume`, `delete` |
+| `selected` | How many torrents are selected, as a range | `1`, `2-5`, `6-20`, `21+` |
+
+`space_freed`: Torrents deleted from the add sheet's Free up space are gone (never which, or how much space).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `from` | Opened from the warning that space is short, or from the list of files | `warning`, `files` |
+
+`files_renamed`: A torrent's files are named for a media server, or given back their names, from its More menu, and qBittorrent answers (never the torrent or a name).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `mode` | Named for a media server, or given back the names the torrent came with | `name`, `restore` |
+| `type` | A movie or a series | `movie`, `tv` |
+| `outcome` | qBittorrent took every rename, or not | `renamed`, `failed` |
+
+`notifications_set_up`: A way to tell when a download finishes is set up in Settings, or set up again for another chat or device (never the bot, the chat, the device or a key).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `channel` | Telegram (a chat chosen), this device's push notifications, or Live Activities | `telegram`, `push`, `live_activities` |
+
+`downloads_sorted`: A sort or its direction is picked in Downloads.
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `sort` | What the downloads are sorted by | `priority`, `added`, `name`, `progress`, `status`, `size`, `speed`, `eta` |
+| `descending` | Sorted in descending order | yes or no |
+
+`downloads_filtered`: A status or a type is picked in Downloads, each picked on its own (never what the name filter has).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `status` | The status picked | `all`, `downloading`, `seeding`, `paused`, `completed`, `error` |
+| `type` | The type picked: all, movies or series | `all`, `movie`, `tv` |
+
+`releases_sorted`: A sort or its direction is picked for a title's releases.
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `sort` | What the releases are sorted by | `seeds`, `size`, `date` |
+| `descending` | Sorted in descending order | yes or no |
+
+`releases_filtered`: A filter value is picked or cleared for a title's releases, each on its own (never an indexer's name).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `resolution` | The resolution, `none` for not stated | `2160p`, `1080p`, `720p`, `SD`, `none` |
+| `audio` | The voice-over (dubbing, multi-voice, two or one voice, the original), `none` for not stated, or subtitles | `dub`, `mvo`, `avo2`, `avo1`, `orig`, `none`, `subs` |
+| `source` | The source, `none` for not stated | `REMUX`, `BluRay`, `BDRip`, `WEB-DL`, `WEBRip`, `HDRip`, `HDTV`, `DVD`, `CAM`, `none` |
+| `indexer` | An indexer, never which | yes or no |
+| `picked` | With a resolution, a voice-over, a source or an indexer: picked, or cleared | yes or no |
+| `min_seeds` | The minimum of seeds picked, `0` for any | `0`, `10`, `50`, `100` |
 <!-- usage-fields:end -->
 
 </details>
