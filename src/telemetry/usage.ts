@@ -42,11 +42,16 @@ export function relayBatchUrl(webui: boolean): string {
   return `${webui ? TELEMETRY_RELAY : ''}${RELAY_PATHS.posthog}/batch/`
 }
 
-let usage: UsageCapture | undefined
+let usage: { capture: UsageCapture; allowed: () => boolean } | undefined
 
 /** Queues an event of the contract; nothing before `startUsageStatistics`, or without a project key. */
 export function captureUsage<E extends UsageEventName>(event: E, properties: UsageProperties<E>): void {
-  usage?.capture(event, properties)
+  usage?.capture.capture(event, properties)
+}
+
+/** Whether an event captured now would be queued: the page's statistics started and allowed. */
+export function usageAllowed(): boolean {
+  return usage?.allowed() ?? false
 }
 
 /**
@@ -72,7 +77,8 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
     version: __APP_VERSION__,
     build: __WEBUI__ ? 'webui' : 'server',
   })
-  usage = capture
+  const started = { capture, allowed }
+  usage = started
   const flush = () => void capture.flush()
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') flush()
@@ -86,7 +92,7 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
   const timer = setInterval(flush, FLUSH_EVERY_MS)
   return () => {
     // Only its own: a stop of an earlier start mustn't silence a later one.
-    if (usage === capture) usage = undefined
+    if (usage === started) usage = undefined
     unfollow()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', flush)

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettings } from '../api/settings/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
-import { heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
+import { FACT_TIMEOUT_MS, HEARTBEAT_EVERY_MS, factOf, heartbeatDue, heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
 import { allowedProperties } from './usageEvents'
 
 /** An install with nothing set up: Kinopeer's shared TMDB key, no channel, no login, no default saved. */
@@ -130,5 +130,53 @@ describe('heartbeatProperties', () => {
   it('gives only what the event contract allows, each as it is', () => {
     const properties = heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })
     expect(allowedProperties('heartbeat', properties)).toEqual(properties)
+  })
+})
+
+describe('factOf', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('gives what the read answers', async () => {
+    await expect(factOf(async () => 'v5.1.2')).resolves.toBe('v5.1.2')
+  })
+
+  it('gives nothing for a read that fails', async () => {
+    await expect(factOf(() => Promise.reject(new Error('no address')))).resolves.toBeUndefined()
+  })
+
+  it('gives nothing for a read that takes longer than the time', async () => {
+    const fact = factOf(() => new Promise<string>(() => {}))
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
+    await expect(fact).resolves.toBeUndefined()
+  })
+
+  it('waits for a read up to the time', async () => {
+    const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
+    await expect(fact).resolves.toBe('late')
+  })
+})
+
+describe('heartbeatDue', () => {
+  const NOW = Date.UTC(2026, 11, 6, 12)
+
+  it('is due with no stamp, or one a day old or older', () => {
+    expect(heartbeatDue(undefined, NOW)).toBe(true)
+    expect(heartbeatDue(NOW - HEARTBEAT_EVERY_MS, NOW)).toBe(true)
+  })
+
+  it('is not due within a day of the stamp, a stamp a little ahead of this clock included', () => {
+    expect(heartbeatDue(NOW - HEARTBEAT_EVERY_MS + 1, NOW)).toBe(false)
+    expect(heartbeatDue(NOW + 60_000, NOW)).toBe(false)
+  })
+
+  it('is due when the stamp is a day or more ahead, a clock set wrong', () => {
+    expect(heartbeatDue(NOW + HEARTBEAT_EVERY_MS, NOW)).toBe(true)
   })
 })

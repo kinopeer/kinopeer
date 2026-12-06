@@ -4,13 +4,10 @@ import type { HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { ServerSettings } from '../src/api/settings/types.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
+import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS } from '../src/logic/heartbeat.ts'
 import {
-  FACT_TIMEOUT_MS,
-  HEARTBEAT_CHECK_MS,
-  HEARTBEAT_EVERY_MS,
   HEARTBEAT_FIRST_MS,
   SERVER_BATCH_URL,
-  factOf,
   qbittorrentVersion,
   readHeartbeatFacts,
   startHeartbeat,
@@ -155,28 +152,6 @@ describe('startHeartbeat', () => {
     stop()
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + HEARTBEAT_CHECK_MS)
     expect(read).not.toHaveBeenCalled()
-  })
-})
-
-describe('factOf', () => {
-  it('gives what the read answers', async () => {
-    await expect(factOf(async () => 'v5.1.2')).resolves.toBe('v5.1.2')
-  })
-
-  it('gives nothing for a read that fails', async () => {
-    await expect(factOf(() => Promise.reject(new Error('no address')))).resolves.toBeUndefined()
-  })
-
-  it('gives nothing for a read that takes longer than the time', async () => {
-    const fact = factOf(() => new Promise<string>(() => {}))
-    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
-    await expect(fact).resolves.toBeUndefined()
-  })
-
-  it('waits for a read up to the time', async () => {
-    const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
-    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
-    await expect(fact).resolves.toBe('late')
   })
 })
 

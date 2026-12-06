@@ -93,7 +93,7 @@ export const USAGE_EVENTS = {
     },
   },
   heartbeat: {
-    description: "Once a day per install, by Kinopeer's server: how many installs are active and how they're set up",
+    description: "Once a day per install, by Kinopeer's server, or in the Alternative WebUI by the page: how many installs are active and how they're set up",
     properties: {
       install_method: { rule: { kind: 'enum', values: INSTALL_METHODS }, description: 'How Kinopeer was installed, as its package says' },
       qbittorrent_version: { rule: { kind: 'version' }, description: "qBittorrent's version" },

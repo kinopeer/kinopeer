@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { holdTelemetry, takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { TelemetryStatus } from '../api/settings/types'
-import { captureUsage, FLUSH_EVERY_MS, relayBatchUrl, startUsageStatistics, type UsageConsentSource } from './usage'
+import { captureUsage, FLUSH_EVERY_MS, relayBatchUrl, startUsageStatistics, usageAllowed, type UsageConsentSource } from './usage'
 
 type Consent = ReturnType<UsageConsentSource['current']>
 
@@ -275,5 +275,32 @@ describe('startUsageStatistics', () => {
       hide()
       expect(send).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('usageAllowed', () => {
+  it('says whether an event captured now would be queued: as the switch says once started', () => {
+    const { setConsent } = setup({ usage: false, installId: INSTALL_ID })
+    expect(usageAllowed()).toBe(false)
+    setConsent({ usage: true, installId: INSTALL_ID })
+    expect(usageAllowed()).toBe(true)
+    setConsent(undefined)
+    expect(usageAllowed()).toBe(false)
+  })
+
+  it('says no before a start, without a project key and once stopped', () => {
+    expect(usageAllowed()).toBe(false)
+    setup(undefined, '')
+    expect(usageAllowed()).toBe(false)
+    const { stop } = setup()
+    stop()
+    expect(usageAllowed()).toBe(false)
+  })
+
+  it('follows a later start, not the stop of an earlier one', () => {
+    const first = setup({ usage: false, installId: INSTALL_ID })
+    setup()
+    first.stop()
+    expect(usageAllowed()).toBe(true)
   })
 })

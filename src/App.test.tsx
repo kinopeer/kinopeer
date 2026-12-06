@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, type To } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -18,6 +18,7 @@ import { forgetTabPlaces } from './lib/tabPlaces'
 import { markReloadedFor } from './pwa/updates'
 import { resetSettings } from './settings/settings'
 import { captureUsage } from './telemetry/usage'
+import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
 
 vi.mock('./api/qbittorrent', async (importOriginal) => {
@@ -64,6 +65,8 @@ vi.mock('./telemetry/usage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./telemetry/usage')>()),
   captureUsage: vi.fn(),
 }))
+
+vi.mock('./telemetry/webuiHeartbeat', () => ({ startWebuiHeartbeat: vi.fn(() => () => {}) }))
 
 vi.mock('./api/tmdb', async (importOriginal) => {
   const actual = await importOriginal<typeof tmdb>()
@@ -811,6 +814,17 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(serverSettings.saveProwlarrKey).toHaveBeenCalledWith('def456', 'http://192.168.1.20:9696')
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+  })
+
+  it("starts the WebUI build's daily heartbeat with qBittorrent's version once the app's screens show, and none in the server build", async () => {
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(startWebuiHeartbeat).not.toHaveBeenCalled()
+    cleanup()
+    vi.stubGlobal('__WEBUI__', true)
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(startWebuiHeartbeat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qbittorrentVersion: '5.2.4' }))
   })
 
   it('never shows Kinopeer’s own login in the WebUI build, which has no Kinopeer server', async () => {

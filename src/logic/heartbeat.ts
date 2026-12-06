@@ -71,3 +71,37 @@ export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'hea
     }),
   }
 }
+
+/** At most one heartbeat a day per install. */
+export const HEARTBEAT_EVERY_MS = 24 * 60 * 60_000
+
+/** How often a sender checks whether a heartbeat is due. */
+export const HEARTBEAT_CHECK_MS = 60 * 60_000
+
+/** How long a fact may take to read before the heartbeat goes without it. */
+export const FACT_TIMEOUT_MS = 15_000
+
+/** `read`'s value, or undefined when it fails or takes longer than `ms`. */
+export async function factOf<T>(read: () => Promise<T | undefined>, ms = FACT_TIMEOUT_MS): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms)
+    // Node's timers keep the process alive unless unref'd; a browser's timer has no `unref`.
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([read().catch(() => undefined), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Whether a heartbeat is due at `now`, the last one stamped at `stampedAt` (none: undefined). A stamp
+ * more than a day ahead is a clock set wrong, on this device or the one that stamped it, and doesn't
+ * hold the heartbeat back: at worst two devices whose clocks disagree send twice a day.
+ */
+export function heartbeatDue(stampedAt: number | undefined, now: number): boolean {
+  if (stampedAt === undefined) return true
+  return Math.abs(now - stampedAt) >= HEARTBEAT_EVERY_MS
+}
