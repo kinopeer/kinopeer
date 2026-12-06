@@ -221,6 +221,12 @@ describe('stackFrames', () => {
     ])
   })
 
+  it('reads a V8 frame of the app’s file without a function, as a module’s own code has', () => {
+    expect(stackFrames('Error: x\n    at https://nas.example.org/assets/index-Bx1.js:1:2', 'x')).toEqual([
+      { filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
+    ])
+  })
+
   it('reads a stack that doesn’t repeat the message as it is, a frame that only starts like it included', () => {
     // SpiderMonkey's and WebKit's stacks have no header; a message that a frame's line starts with isn't one.
     const stack = 'TitleCard@https://nas.example.org/assets/index-Bx1.js:12:345\n'
@@ -582,6 +588,18 @@ describe('scrubEvent', () => {
       const error = withStack(new Error('y', { cause }), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
       const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [] } }] } }
       expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
+    })
+
+    it(`reads the error and its ${MAX_CAUSES} nearest causes, as many as the SDK lists, an error that is its own cause too`, () => {
+      const chain = Array.from({ length: MAX_CAUSES + 2 }, (_, n) => withStack(new Error(`e${n}`), `    at f${n} (https://nas.example.org/assets/index-Bx1.js:${n + 1}:1)`))
+      chain.forEach((error, n) => Object.assign(error, { cause: chain[n + 1] }))
+      const values = Array.from({ length: MAX_CAUSES + 1 }, () => ({ type: 'Error' }))
+      const frames = (exception: unknown) => (exception as { values: { stacktrace?: { frames: { function?: string }[] } }[] }).values.map((one) => one.stacktrace?.frames[0].function)
+      // The SDK lists the oldest of the causes it follows first.
+      expect(frames(scrubEvent({ exception: { values } }, { ...CONTEXT, error: chain[0] }).exception)).toEqual(['f3', 'f2', 'f1', 'f0'])
+      const loop = withStack(new Error('loop'), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
+      Object.assign(loop, { cause: loop })
+      expect(frames(scrubEvent({ exception: { values } }, { ...CONTEXT, error: loop }).exception)).toEqual(['TitleCard', 'TitleCard', 'TitleCard', 'TitleCard'])
     })
 
     it('sends no frames of an exception that isn’t of the error or its causes', () => {

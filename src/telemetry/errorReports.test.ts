@@ -176,6 +176,18 @@ describe('startErrorReports', () => {
     await expect(sent).resolves.toMatchObject({ transaction: '/title/movie/:id' })
   })
 
+  it('reads the frames from the error that waited for the switch', async () => {
+    let consent: { errors: boolean } | undefined
+    const load = async () => {
+      consent = { errors: true }
+    }
+    const error = Object.assign(new Error('x'), { stack: 'Error: x\n    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:3)' })
+    const event = { exception: { values: [{ type: 'Error' }] } } as ErrorEvent
+    await expect(start({ consent: () => consent, load }).beforeSend?.(event, { originalException: error })).resolves.toMatchObject({
+      exception: { values: [{ stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js' }] } }] },
+    })
+  })
+
   it('asks nothing while the switch is known', () => {
     const load = vi.fn(async () => {})
     expect(start({ consent: () => ({ errors: false }), load }).beforeSend?.(EVENT, {})).toBeNull()

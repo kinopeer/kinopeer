@@ -181,8 +181,9 @@ function functionName(name: string | undefined): string | undefined {
  * The stack without the header V8 starts it with, the error's `name: message` (or the message alone,
  * without a name) with every line of the message, found by the message's text, so no line of it, however
  * it looks, is read as a frame. SpiderMonkey's and WebKit's stacks have no header: they stay as they are.
- * V8 writes the header when the stack is first read: a message changed after that isn't the one the
- * stack repeats, and isn't found.
+ * Not yet closed (#682, which blocks sending, #666): V8 writes the header when the stack is first read,
+ * so a message changed after that, shortened or wrapped, isn't the one the stack repeats, and the old
+ * message's lines can still be read as frames.
  */
 function withoutHeader(stack: string, message: unknown): string {
   if (typeof message !== 'string' || !message) return stack
