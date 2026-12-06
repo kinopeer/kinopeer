@@ -70,6 +70,14 @@ describe('startHeartbeat', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
+  it('counts the day from the check, so facts that take a while still send at the same check a day later', async () => {
+    const { send } = setup(ON, () => new Promise((resolve) => setTimeout(() => resolve(FACTS), 1_000)))
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + 1_000)
+    expect(send).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_EVERY_MS)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
   it('sends nothing while usage statistics are off or not known, and sends at the check after they may be', async () => {
     const { send, read, setConsent } = setup({ ...ON, usage: false })
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)

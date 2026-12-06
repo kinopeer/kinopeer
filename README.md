@@ -342,12 +342,12 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `install_method` | How Kinopeer was installed, as its package says | `docker`, `compose`, `umbrel`, `truenas`, `unraid`, `webui`, `other` |
 | `qbittorrent_version` | qBittorrent's version | a version number |
 | `prowlarr_version` | Prowlarr's version | a version number |
-| `indexers` | How many indexers Prowlarr has enabled, as a range | `0`, `1`, `2-5`, `6-10`, `10+` |
-| `torrents` | How many torrents qBittorrent has, as a range | `0`, `1-10`, `11-100`, `100+` |
+| `indexers` | How many indexers Prowlarr has enabled, as a range | `0`, `1`, `2-5`, `6-10`, `11+` |
+| `torrents` | How many torrents qBittorrent has, as a range | `0`, `1-10`, `11-100`, `101+` |
 | `own_tmdb_key` | A TMDB key of the user's own is set, not Kinopeer's shared one (never the key) | yes or no |
-| `telegram` | Telegram notifications are set up (never the bot or the chat) | yes or no |
+| `telegram` | Telegram notifications are set up, whether or not Telegram still takes them (never the bot or the chat) | yes or no |
 | `push` | Some device gets push notifications | yes or no |
-| `live_activities` | An iPhone shows downloads as Live Activities | yes or no |
+| `live_activities` | Live Activities are set up for an iPhone, whether or not it still takes them | yes or no |
 | `kinopeer_login` | Kinopeer's own login is on | yes or no |
 | `error_reports` | Error reports are on | yes or no |
 | `start_paused` | New downloads start stopped | yes or no |

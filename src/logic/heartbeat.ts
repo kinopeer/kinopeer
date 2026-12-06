@@ -13,10 +13,10 @@ import type { UsageProperties } from './usageEvents.ts'
  */
 
 /** How many torrents qBittorrent has, as the heartbeat sends it. */
-export const TORRENT_BUCKETS = ['0', '1-10', '11-100', '100+'] as const
+export const TORRENT_BUCKETS = ['0', '1-10', '11-100', '101+'] as const
 
 /** How many indexers Prowlarr has enabled, as the heartbeat sends it. */
-export const INDEXER_BUCKETS = ['0', '1', '2-5', '6-10', '10+'] as const
+export const INDEXER_BUCKETS = ['0', '1', '2-5', '6-10', '11+'] as const
 
 export type TorrentBucket = (typeof TORRENT_BUCKETS)[number]
 export type IndexerBucket = (typeof INDEXER_BUCKETS)[number]
@@ -25,7 +25,7 @@ export function torrentBucket(count: number): TorrentBucket {
   if (count <= 0) return '0'
   if (count <= 10) return '1-10'
   if (count <= 100) return '11-100'
-  return '100+'
+  return '101+'
 }
 
 export function indexerBucket(count: number): IndexerBucket {
@@ -33,7 +33,7 @@ export function indexerBucket(count: number): IndexerBucket {
   if (count === 1) return '1'
   if (count <= 5) return '2-5'
   if (count <= 10) return '6-10'
-  return '10+'
+  return '11+'
 }
 
 /** What a sender read for the heartbeat; what it couldn't read is left out, and its property with it. */

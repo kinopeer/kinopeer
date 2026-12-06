@@ -74,13 +74,15 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
   const check = async () => {
     if (checking || !allowed() || (sentAt !== undefined && now() - sentAt < HEARTBEAT_EVERY_MS)) return
     checking = true
+    // The day counts from the check, not from when the facts came, so the same hourly check is due a day later.
+    const startedAt = now()
     try {
       const facts = await options.facts()
       if (stopped) return
       capture.capture('heartbeat', heartbeatProperties(facts))
       // Dropped when usage statistics stopped being allowed meanwhile: the next check tries again.
       if (capture.queued() === 0) return
-      sentAt = now()
+      sentAt = startedAt
       // A heartbeat that didn't go is dropped (the capture's rule), and the next is a day later.
       await capture.flush()
     } catch (error) {

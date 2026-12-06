@@ -31,7 +31,7 @@ describe('torrentBucket', () => {
     [10, '1-10'],
     [11, '11-100'],
     [100, '11-100'],
-    [101, '100+'],
+    [101, '101+'],
   ])('puts %i torrents in %s', (count, bucket) => {
     expect(torrentBucket(count)).toBe(bucket)
   })
@@ -45,7 +45,7 @@ describe('indexerBucket', () => {
     [5, '2-5'],
     [6, '6-10'],
     [10, '6-10'],
-    [11, '10+'],
+    [11, '11+'],
   ])('puts %i indexers in %s', (count, bucket) => {
     expect(indexerBucket(count)).toBe(bucket)
   })
