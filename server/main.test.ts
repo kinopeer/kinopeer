@@ -57,6 +57,11 @@ describe('createApp', () => {
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })
 
+  it("serves the heartbeat Settings shows (#652), one made now from what this install knows before any went", async () => {
+    const shown = await (await fetch(`${app}/api/telemetry/heartbeat`)).json()
+    expect(shown).toMatchObject({ sent: false, event: { event: 'heartbeat', properties: { install_method: 'docker', build: 'server', own_tmdb_key: false } } })
+  })
+
   it('holds every route of the server behind the login, but the app, its version, the health check and the telemetry relay', async () => {
     const data = join(root, 'login-on')
     const guarded = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '' }, dataStores(data)))
@@ -64,7 +69,7 @@ describe('createApp', () => {
     const base = `http://127.0.0.1:${(guarded.address() as AddressInfo).port}`
     await writeFile(join(root, 'version.json'), '{"version":"1.0.0"}')
     try {
-      for (const path of ['/qbt/api/v2/app/version', '/prowlarr/status', '/tmdb/movie/771', '/tmdb-img/w342/a.jpg', '/api/settings', '/api/matches']) {
+      for (const path of ['/qbt/api/v2/app/version', '/prowlarr/status', '/tmdb/movie/771', '/tmdb-img/w342/a.jpg', '/api/settings', '/api/matches', '/api/telemetry/heartbeat']) {
         const response = await fetch(`${base}${path}`)
         expect(response.status, path).toBe(401)
         expect(response.headers.get('x-kinopeer-auth'), path).toBe('set-up')

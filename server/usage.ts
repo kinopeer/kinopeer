@@ -3,8 +3,9 @@ import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, factOf, heartb
 import type { InstallMethod } from '../src/logic/installMethod.ts'
 import { postHogBatchTransport } from '../src/logic/posthogBatch.ts'
 import { POSTHOG_HOST, POSTHOG_PROJECT_KEY } from '../src/logic/telemetryConfig.ts'
-import { createUsageCapture } from '../src/logic/usageCapture.ts'
-import { readProwlarrStatus } from './prowlarr.ts'
+import { createUsageCapture, type CapturedEvent, type ShownEvent, type UsageCapture } from '../src/logic/usageCapture.ts'
+import { readProwlarrStatus, type Middleware } from './prowlarr.ts'
+import { sendJson } from './json.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
 
@@ -39,13 +40,23 @@ export interface HeartbeatOptions {
   readonly now?: () => number
 }
 
-/** Starts the heartbeat's checks; gives back the stop, after which nothing more is sent. */
-export function startHeartbeat(options: HeartbeatOptions): () => void {
+export interface ServerHeartbeat {
+  /** Starts the checks; gives back the stop, after which nothing more is sent. */
+  start(): () => void
+  /**
+   * The heartbeat as Settings shows it (#652): the last one sent, else one made now from the facts
+   * as it would go, through the same capture, so it says what a sent one would. When it was sent is
+   * kept in memory only, so after a restart it's one made now until the next goes.
+   */
+  shown(): Promise<ShownEvent>
+}
+
+/** The server's heartbeat: its checks, and what it sent for Settings to show. */
+export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
   const { consent, now = Date.now } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
-  // Without a key (a fork that empties it) there's nothing to send to.
-  if (!apiKey) return () => {}
   const allowed = () => consent()?.usage === true
+  let last: CapturedEvent | undefined
   const capture = createUsageCapture({
     transport: postHogBatchTransport({
       url: SERVER_BATCH_URL,
@@ -58,7 +69,29 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
     installId: () => consent()?.installId ?? null,
     version: VERSION,
     build: 'server',
+    onSend: (batch) => {
+      last = batch.at(-1)
+    },
   })
+  return {
+    start: () => (apiKey ? startChecks(options, capture, allowed, now) : () => {}),
+    async shown() {
+      if (last) return { event: last, sent: true }
+      const event = capture.preview('heartbeat', heartbeatProperties(await options.facts()))
+      // The contract names the heartbeat, so the capture always makes one.
+      if (!event) throw new Error('the heartbeat is not in the event contract')
+      return { event, sent: false }
+    },
+  }
+}
+
+/** Starts the heartbeat's checks; gives back the stop, after which nothing more is sent. */
+export function startHeartbeat(options: HeartbeatOptions): () => void {
+  return serverHeartbeat(options).start()
+}
+
+// Only with a key: without one (a fork that empties it) there's nothing to send to.
+function startChecks(options: HeartbeatOptions, capture: UsageCapture, allowed: () => boolean, now: () => number): () => void {
   let sentAt: number | undefined
   let checking = false
   let stopped = false
@@ -93,6 +126,25 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
     stopped = true
     clearTimeout(first)
     clearInterval(interval)
+  }
+}
+
+/** Where Settings reads the heartbeat (#652), behind Kinopeer's login as the rest of `/api`. */
+export const HEARTBEAT_PATH = '/api/telemetry/heartbeat'
+
+/** Answers `GET /api/telemetry/heartbeat` with the heartbeat as Settings shows it (`ServerHeartbeat.shown`). */
+export function heartbeatMiddleware(heartbeat: Pick<ServerHeartbeat, 'shown'>): Middleware {
+  return (request, response, next) => {
+    const path = new URL(request.url ?? '/', 'http://kinopeer.local').pathname
+    if (path !== HEARTBEAT_PATH) return next()
+    if (request.method !== 'GET') return sendJson(response, 405, { error: 'bad-request' })
+    heartbeat.shown().then(
+      (shown) => sendJson(response, 200, shown),
+      (error: unknown) => {
+        console.warn('[kinopeer] could not read what the usage heartbeat says:', error)
+        sendJson(response, 500, { error: 'unknown' })
+      },
+    )
   }
 }
 

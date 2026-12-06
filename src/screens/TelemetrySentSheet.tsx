@@ -1,0 +1,110 @@
+import { useContext, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
+import { Banner } from '../components/Banner'
+import { Sheet } from '../components/Sheet'
+import { useFormatters } from '../lib/format'
+import { useRequest } from '../lib/useRequest'
+import type { ShownEvent } from '../logic/usageCapture'
+import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
+import { shownUsage } from '../telemetry/usage'
+import { MainDataContext } from '../torrents/useMainData'
+import './TelemetrySentSheet.css'
+
+export interface TelemetrySentSheetProps {
+  open: boolean
+  onClose: () => void
+}
+
+/**
+ * What telemetry sends, as it goes out (#652): the latest heartbeat and the page's latest usage
+ * events, each exactly as PostHog gets it, from the capture that sends them, so it can't show less
+ * than goes. What the page sent is taken as the sheet opens, and the heartbeat is asked for then
+ * (in the server's build the server sends it), so opening Settings asks nothing more. A section each,
+ * so error reports can join them as a third.
+ */
+export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
+  const { t } = useTranslation()
+  const store = useContext(MainDataContext)
+  const usageOn = useSyncExternalStore(followTelemetryStatus, telemetryStatus)?.usage.on
+  // Taken each time it opens: what was sent and waits by then. The count keys the heartbeat's request,
+  // so each opening asks afresh.
+  const [opened, setOpened] = useState({ open, count: 0, usage: shownUsage() })
+  if (opened.open !== open) setOpened({ open, count: opened.count + (open ? 1 : 0), usage: open ? shownUsage() : opened.usage })
+  const heartbeat = useRequest(open ? `telemetry-sent|${opened.count}` : null, (signal) =>
+    loadShownHeartbeat(
+      {
+        torrents: () => {
+          const data = store?.getSnapshot().data
+          return data ? Object.keys(data.torrents).length : undefined
+        },
+      },
+      signal,
+    ),
+  )
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg">
+      <div className="telemetry-sent">
+        {usageOn === false && (
+          <Banner tone="info" live={false}>
+            {t('telemetrySent.usageOff')}
+          </Banner>
+        )}
+        <SentSection title={t('telemetrySent.heartbeat')} hint={t('telemetrySent.heartbeatHint')}>
+          {heartbeat.error ? (
+            <Banner tone="error" actionLabel={t('common.retry')} onAction={heartbeat.retry} live={false}>
+              {t('telemetrySent.heartbeatFailed')}
+            </Banner>
+          ) : heartbeat.loading ? (
+            <span className="ks-spin telemetry-sent-loading" role="status" aria-label={t('telemetrySent.loading')} />
+          ) : heartbeat.data ? (
+            <SentEvent shown={heartbeat.data} notSent={t('telemetrySent.wouldGo')} />
+          ) : (
+            <p className="t-body c2">{t('telemetrySent.nothingSent')}</p>
+          )}
+        </SentSection>
+        <SentSection title={t('telemetrySent.events')} hint={t('telemetrySent.eventsHint')}>
+          {opened.usage.events.length === 0 ? (
+            <p className="t-body c2">{t('telemetrySent.noEvents')}</p>
+          ) : (
+            <ol className="telemetry-sent-list">
+              {opened.usage.events.map((shown) => (
+                <li key={`${shown.event.timestamp}|${shown.event.event}|${shown.sent}|${JSON.stringify(shown.event.properties)}`}>
+                  <SentEvent shown={shown} notSent={t('telemetrySent.waiting')} />
+                </li>
+              ))}
+            </ol>
+          )}
+        </SentSection>
+      </div>
+    </Sheet>
+  )
+}
+
+function SentSection({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section className="telemetry-sent-section" aria-labelledby={id}>
+      <div className="telemetry-sent-head">
+        <h3 id={id} className="ks-label">
+          {title}
+        </h3>
+        <p className="t-cap c3">{hint}</p>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** One event as PostHog gets it, with when it went or that it hasn't yet (`notSent`). */
+function SentEvent({ shown, notSent }: { shown: ShownEvent; notSent: string }) {
+  const { t } = useTranslation()
+  const { since } = useFormatters()
+  return (
+    <div className="telemetry-sent-event">
+      <p className="t-cap c2">{shown.sent ? t('telemetrySent.sent', { when: since(Date.parse(shown.event.timestamp)) }) : notSent}</p>
+      <pre className="t-mono telemetry-sent-json">{JSON.stringify(shown.event, null, 2)}</pre>
+    </div>
+  )
+}

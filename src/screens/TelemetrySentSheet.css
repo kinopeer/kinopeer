@@ -1,0 +1,51 @@
+/* What telemetry sends (#652): a section each, the events as PostHog gets them. */
+.telemetry-sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.telemetry-sent-section,
+.telemetry-sent-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.telemetry-sent-head,
+.telemetry-sent-event {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.telemetry-sent-head > * {
+  margin: 0;
+}
+
+.telemetry-sent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.telemetry-sent-event > p {
+  margin: 0;
+}
+
+/* Wrapped rather than scrolled sideways, so a phone reads it whole. */
+.telemetry-sent-json {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  color: var(--text2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.telemetry-sent-loading {
+  align-self: center;
+}

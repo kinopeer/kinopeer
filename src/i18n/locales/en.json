@@ -795,6 +795,23 @@
     "notSaved": "Kinopeer didn’t save the setting. Try again.",
     "note": "Kinopeer sends error reports and usage statistics, without what you search for or download. You can turn them off in Settings.",
     "installId": "Reset install ID",
-    "installIdHint": "Reports and statistics sent after a reset can’t be tied to earlier ones. Now: {{id}}"
+    "installIdHint": "Reports and statistics sent after a reset can’t be tied to earlier ones. Now: {{id}}",
+    "showSent": "See the data sent"
+  },
+  "telemetrySent": {
+    "title": "Data sent",
+    "subtitle": "The latest usage statistics, exactly as they go out. Kept in memory only, so a reload clears the list.",
+    "usageOff": "Usage statistics are off, so none of this is sent.",
+    "heartbeat": "Daily summary",
+    "heartbeatHint": "Once a day: how this install is set up, without addresses, keys or names.",
+    "events": "Usage events",
+    "eventsHint": "Which screens and features this page used, the newest first.",
+    "sent": "Sent {{when}}",
+    "waiting": "Waiting to be sent",
+    "wouldGo": "Not sent yet: it would go like this",
+    "noEvents": "Nothing sent from this page since it opened.",
+    "nothingSent": "This copy of Kinopeer sends no usage statistics.",
+    "heartbeatFailed": "Kinopeer didn’t answer with the daily summary. Try again.",
+    "loading": "Loading the daily summary"
   }
 }

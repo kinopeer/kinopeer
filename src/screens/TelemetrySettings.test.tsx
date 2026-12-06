@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import * as settingsApi from '../api/settings'
@@ -134,6 +134,18 @@ describe('TelemetrySettings', () => {
     renderWithRouter(<TelemetrySettings />)
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
     expect(PRIVACY_URL).toBe('https://github.com/kinopeer/kinopeer/blob/main/PRIVACY.md')
+  })
+
+  it('opens the data sent on See the data sent, and closes it (#652)', async () => {
+    // The heartbeat the sheet asks for as it opens.
+    fetchMock.mockResolvedValue(Response.json({ event: { event: 'heartbeat', distinct_id: 'x', timestamp: new Date().toISOString(), properties: {} }, sent: true }))
+    renderWithRouter(<TelemetrySettings />)
+    expect(screen.queryByRole('dialog', { name: 'Data sent' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'See the data sent' }))
+    const sheet = screen.getByRole('dialog', { name: 'Data sent' })
+    expect(await within(sheet).findByText('Sent just now')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Data sent' })).not.toBeInTheDocument()
   })
 
   it('says it sends nothing while the server can’t read its settings file, in place of the hint, and offers no reset of the install ID', () => {

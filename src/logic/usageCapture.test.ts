@@ -193,4 +193,65 @@ describe('createUsageCapture', () => {
     await usage.flush()
     expect(sent.map((batch) => batch.map((event) => event.properties.$pathname))).toEqual([['/'], ['/search']])
   })
+
+  describe('what Settings shows (#652)', () => {
+    it('hands onSend each batch as the transport gets it, and only a batch that goes', async () => {
+      const onSend = vi.fn()
+      const { usage, sent, setAllowed } = setup({ onSend })
+      usage.capture('$pageview', { $pathname: '/' })
+      await usage.flush()
+      expect(onSend).toHaveBeenCalledTimes(1)
+      expect(onSend.mock.calls[0][0]).toEqual(sent[0])
+      // Nothing waits: no batch, no call.
+      await usage.flush()
+      usage.capture('$pageview', { $pathname: '/search' })
+      setAllowed(false)
+      // Dropped, not sent: not shown as sent either.
+      await usage.flush()
+      expect(onSend).toHaveBeenCalledTimes(1)
+    })
+
+    it('says what waits, as flush would send it', async () => {
+      const { usage, sent } = setup()
+      usage.capture('$pageview', { $pathname: '/' })
+      usage.capture('$pageview', { $pathname: '/search' })
+      const waiting = usage.waiting()
+      await usage.flush()
+      expect(waiting).toEqual(sent[0])
+      expect(usage.waiting()).toEqual([])
+    })
+
+    it('previews an event as capture would queue it, while not allowed too, without queuing it', async () => {
+      const { usage, sent, setAllowed } = setup()
+      setAllowed(false)
+      const preview = usage.preview('heartbeat', { install_method: 'docker', torrents: '1-10' })
+      expect(preview).toEqual({
+        event: 'heartbeat',
+        distinct_id: INSTALL_ID,
+        timestamp: NOW.toISOString(),
+        properties: { install_method: 'docker', torrents: '1-10', version: '0.9.0', build: 'server', $process_person_profile: false },
+      })
+      expect(usage.queued()).toBe(0)
+      setAllowed(true)
+      usage.capture('heartbeat', { install_method: 'docker', torrents: '1-10' })
+      await usage.flush()
+      expect(sent[0]).toEqual([preview])
+    })
+
+    it('previews only what the contract allows', () => {
+      const { usage } = setup()
+      // @ts-expect-error: a property outside the contract doesn't compile either.
+      expect(usage.preview('heartbeat', { install_method: 'docker', path: '/data' })?.properties).not.toHaveProperty('path')
+      // @ts-expect-error: nor an event.
+      expect(usage.preview('search', { query: 'a' })).toBeUndefined()
+    })
+
+    it('previews under the run ID the events go under where there is no install ID', async () => {
+      const { usage, sent } = setup({ installId: () => null })
+      const preview = usage.preview('heartbeat', { install_method: 'docker' })
+      usage.capture('$pageview', { $pathname: '/' })
+      await usage.flush()
+      expect(preview?.distinct_id).toBe(sent[0][0].distinct_id)
+    })
+  })
 })
