@@ -1,0 +1,136 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { subscribe } from 'node:diagnostics_channel'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { routeTemplate } from '../src/logic/errorReports.ts'
+import { endSpan, sampledTrace, spanId, spanMethod, spanStatus, startSpan, type SentrySpan, type TracedTransaction, type TraceLink } from '../src/logic/tracing.ts'
+import { connectionFailure } from './connectionFailure.ts'
+import type { ErrorReporter } from './errorReports.ts'
+
+/**
+ * The server's part of request tracing (#645): a request whose `sentry-trace` header says the browser
+ * traced it becomes a transaction that continues the browser's trace, with a span for each call the
+ * server made for it to qBittorrent, Prowlarr, TMDB or Kinopeer's TMDB proxy. The calls are seen
+ * through the `diagnostics_channel` messages Node's `fetch` (undici) publishes, so no call site
+ * changes; the request each belongs to is carried by `AsyncLocalStorage`. A span gets only what
+ * `startSpan` and `endSpan` set: its link, method, the route template of its path under the link's
+ * address, its times and status; a call to any other host gets none.
+ */
+
+/** The links the server calls, by their addresses, which a call's span is named by. */
+export type ServerLinks = Partial<Record<Exclude<TraceLink, 'kinopeer'>, (string | undefined)[]>>
+
+export interface TracingDeps {
+  reporter: Pick<ErrorReporter, 'trace'>
+  /** Each link's addresses, read as a call starts: a call that goes to none of them gets no span. */
+  links: () => ServerLinks
+  now?: () => number
+}
+
+/** What undici's `undici:request:*` messages carry, as far as the spans read it. */
+interface UndiciMessage {
+  request: { method?: string; origin?: string | URL; path?: string }
+  response?: { statusCode?: number }
+  error?: unknown
+}
+
+interface Trace {
+  traceId: string
+  spanId: string
+  spans: SentrySpan[]
+  /** The calls not yet answered or failed, which the request's end leaves cancelled. */
+  open: Set<SentrySpan>
+}
+
+/**
+ * The status a request the browser left before its answer goes with: 499, as nginx logs it, which
+ * `spanStatus` reads as `cancelled`, as Sentry's SDKs do.
+ */
+export const CLIENT_CLOSED = 499
+
+/**
+ * The link a call goes to and its path under the link's address: of the addresses on its origin, the
+ * one whose path it's under, the longest, so a path a reverse proxy puts a service under isn't sent.
+ */
+function linkOf(links: ServerLinks, url: URL): { link: TraceLink; path: string } | undefined {
+  let found: { link: TraceLink; prefix: string } | undefined
+  for (const [link, addresses] of Object.entries(links) as [TraceLink, (string | undefined)[]][]) {
+    for (const address of addresses) {
+      const parsed = URL.parse(address ?? '')
+      const prefix = parsed?.pathname.replace(/\/*$/, '/') ?? ''
+      if (parsed?.origin === url.origin && `${url.pathname}/`.startsWith(prefix) && prefix.length > (found?.prefix.length ?? 0)) found = { link, prefix }
+    }
+  }
+  return found && { link: found.link, path: url.pathname.slice(found.prefix.length - 1) || '/' }
+}
+
+/**
+ * Why a call got no answer, as `connectionFailure` reads it from what `fetch` throws, from undici's own
+ * error; `cancelled` when the server gave it up (`abandoned`: the browser left).
+ */
+function failureOf(error: unknown): string {
+  if (error instanceof Error && error.name === 'AbortError') return 'cancelled'
+  const thrown = error instanceof Error && error.name === 'TimeoutError' ? error : new Error('fetch failed', { cause: error })
+  return connectionFailure(thrown) ?? 'other'
+}
+
+/** A message's handler that never throws: Node would raise its throw as an uncaught exception, and a span mustn't cost the server. */
+function safely(handle: (message: UndiciMessage) => void) {
+  return (message: unknown) => {
+    try {
+      handle(message as UndiciMessage)
+    } catch {
+      // The call goes on without its span.
+    }
+  }
+}
+
+/** The middleware that traces the requests the browser traced; first in the chain, so every route's calls are seen. */
+export function requestTracing(deps: TracingDeps) {
+  const now = deps.now ?? Date.now
+  const current = new AsyncLocalStorage<Trace>()
+  // The span of each call and the request it's in, from its start to its answer's headers or its failure.
+  const calls = new WeakMap<object, { span: SentrySpan; trace: Trace }>()
+  // The call's span, once: none after its answer, its failure or its request's end.
+  const ended = (request: object) => {
+    const call = calls.get(request)
+    calls.delete(request)
+    return call?.trace.open.delete(call.span) ? call.span : undefined
+  }
+
+  subscribe('undici:request:create', safely(({ request }) => {
+    const trace = current.getStore()
+    const call = trace && linkOf(deps.links(), new URL(request.path ?? '/', request.origin))
+    if (!call) return
+    const span = startSpan(trace, { link: call.link, method: request.method, route: routeTemplate(call.path) }, now())
+    calls.set(request, { span, trace })
+    trace.spans.push(span)
+    trace.open.add(span)
+  }))
+  subscribe('undici:request:headers', safely(({ request, response }) => {
+    const span = ended(request)
+    if (span) endSpan(span, now(), { status: response?.statusCode })
+  }))
+  subscribe('undici:request:error', safely(({ request, error }) => {
+    const span = ended(request)
+    if (span) endSpan(span, now(), { failure: failureOf(error) })
+  }))
+
+  return (request: IncomingMessage, response: ServerResponse, next: () => void) => {
+    const parent = sampledTrace(request.headers['sentry-trace'])
+    if (!parent) return next()
+    const trace: Trace = { traceId: parent.traceId, spanId: spanId(), spans: [], open: new Set() }
+    const start = now()
+    const name = `${spanMethod(request.method)} ${routeTemplate(request.url ?? '/')}`
+    // Sent once the answer has gone or the browser left before it, outside the request's trace, so the
+    // send's own call gets no span; a call still open then ends there, cancelled.
+    response.once('close', () => {
+      const end = now()
+      for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
+      trace.open.clear()
+      const status = response.writableFinished ? response.statusCode : CLIENT_CLOSED
+      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans }
+      current.exit(() => void deps.reporter.trace(traced))
+    })
+    current.run(trace, next)
+  }
+}

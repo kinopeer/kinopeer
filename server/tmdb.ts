@@ -32,7 +32,8 @@ export interface TmdbConfig {
   timeoutMs?: number
 }
 
-const API_BASE = 'https://api.themoviedb.org/3'
+export const API_BASE = 'https://api.themoviedb.org/3'
+export const IMAGE_BASE = 'https://image.tmdb.org/t/p'
 /**
  * How long a call or an image may take to start answering before it's given up with a 504 (its
  * body may then take longer): as long as the client's
@@ -158,7 +159,7 @@ export async function tmdbJson(config: TmdbConfig, rest: string): Promise<unknow
 }
 
 export function tmdbMiddleware(config: TmdbConfig): Middleware {
-  const imageBase = config.imageBase ?? 'https://image.tmdb.org/t/p'
+  const imageBase = config.imageBase ?? IMAGE_BASE
   const timeoutMs = config.timeoutMs ?? TMDB_TIMEOUT_MS
 
   return (request, response, next) => {
@@ -187,7 +188,7 @@ export function tmdbMiddleware(config: TmdbConfig): Middleware {
     // The time limit is for the answer to start: a body that streams longer, such as an image to a
     // slow phone, isn't cut off.
     const timeout = new AbortController()
-    const timer = setTimeout(() => timeout.abort(), timeoutMs)
+    const timer = setTimeout(() => timeout.abort(new DOMException('TMDB didn’t answer in time', 'TimeoutError')), timeoutMs)
     const signal = AbortSignal.any([abandoned(response), timeout.signal])
     // Errors never echo the upstream URL: it may contain the key.
     forward(target.url, target.headers, isApi, request, response, signal, () => clearTimeout(timer)).catch(() => {

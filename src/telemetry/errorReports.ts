@@ -4,6 +4,7 @@ import {
   captureException,
   dedupeIntegration,
   defaultStackParser,
+  getClient,
   globalHandlersIntegration,
   httpContextIntegration,
   linkedErrorsIntegration,
@@ -15,6 +16,7 @@ import {
 import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
 import { RELAY_BASE, RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TMDB_API } from '../api/tmdb/direct'
+import { startPageTracing } from './tracing'
 
 /**
  * The browser builds' error reports (#643), through Sentry's SDK for React: unhandled errors and
@@ -57,6 +59,9 @@ export function startClient(options: ConstructorParameters<typeof BrowserClient>
   setCurrentClient(client)
   client.init()
 }
+
+/** What the SDK's transport sends, as `@sentry/react` doesn't export its type. */
+type Envelope = Parameters<NonNullable<ReturnType<BrowserClient['getTransport']>>['send']>[0]
 
 /** At most this many breadcrumbs go with an event: the last pages and calls before it. */
 export const MAX_BREADCRUMBS = 20
@@ -121,6 +126,16 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
       }
       return asking ? asking.then(() => send(event, error, deps.consent(), address)) : send(event, error, consent, address)
     },
+  })
+  // Request tracing (#645) goes with the error reports, through the client's transport, which keeps Sentry's waits.
+  startPageTracing({
+    build,
+    version: deps.version,
+    dsn,
+    consent: deps.consent,
+    page,
+    services: { tmdb: TMDB_API, tmdbProxy: __TMDB_PROXY__, relay: deps.webui ? `${TELEMETRY_RELAY}${RELAY_BASE}` : RELAY_BASE },
+    send: (envelope) => void getClient()?.getTransport()?.send(envelope as unknown as Envelope),
   })
 }
 

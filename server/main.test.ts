@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -148,8 +148,8 @@ describe('a route that throws', () => {
       ],
       startJobs: () => async () => {},
       prepare: async () => {},
-      telemetry: { consent: () => undefined },
-    }, { report })
+      telemetry: { consent: () => undefined, links: () => ({}) },
+    }, { report, trace: vi.fn(async () => {}) })
     await new Promise<void>((resolve) => throwing.listen(0, '127.0.0.1', resolve))
     try {
       const response = await fetch(`http://127.0.0.1:${(throwing.address() as AddressInfo).port}/api/settings?x=1`)
@@ -159,6 +159,24 @@ describe('a route that throws', () => {
     } finally {
       await new Promise((resolve) => throwing.close(resolve))
     }
+  })
+})
+
+describe('request tracing', () => {
+  it('goes with the error reports: a request the browser traced is sent to the reporter', async () => {
+    const trace = vi.fn(async () => {})
+    const kinopeer = { routes: [], startJobs: () => async () => {}, prepare: async () => {}, telemetry: { consent: () => undefined, links: () => ({}) } }
+    const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace })
+    await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve))
+    try {
+      const finished = new Promise<void>((resolve) => app.once('request', (_, response: ServerResponse) => response.once('close', () => setImmediate(resolve))))
+      await (await fetch(`http://127.0.0.1:${(app.address() as AddressInfo).port}/api/nothing`, { headers: { 'sentry-trace': `${'a'.repeat(32)}-${'b'.repeat(16)}-1` } })).arrayBuffer()
+      await finished
+    } finally {
+      await new Promise((resolve) => app.close(resolve))
+    }
+    expect(trace).toHaveBeenCalledOnce()
+    expect(trace).toHaveBeenCalledWith(expect.objectContaining({ name: 'GET /api/nothing', traceId: 'a'.repeat(32), op: 'http.server' }))
   })
 })
 

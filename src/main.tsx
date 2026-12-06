@@ -17,6 +17,7 @@ import { ErrorBoundary } from './screens/ErrorBoundary'
 import { getLanguagePreference, initLanguage, resolveLanguage, showLanguage } from './i18n/language'
 import { initSettingsSync } from './settings/settings'
 import { startErrorReports } from './telemetry/errorReports'
+import { ScreenTraces } from './telemetry/ScreenTraces'
 import { loadTelemetryConsent, telemetryConsent } from './api/settings/telemetry'
 import { startUsageStatistics } from './telemetry/usage'
 import { initTheme } from './theme/theme'
@@ -47,6 +48,7 @@ void showLanguage(resolveLanguage(getLanguagePreference())).then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <AppRouter {...ROUTER_OPTIONS}>
+        <ScreenTraces />
         <ErrorBoundary>
           <App />
         </ErrorBoundary>

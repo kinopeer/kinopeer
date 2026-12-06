@@ -1,0 +1,209 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { TracedTransaction } from '../src/logic/tracing.ts'
+import { silentService } from './test/fakes.ts'
+import { tmdbMiddleware } from './tmdb.ts'
+import { requestTracing, type TracingDeps } from './tracing.ts'
+
+const TRACE = 'a'.repeat(32)
+const PAGE_SPAN = 'b'.repeat(16)
+const SAMPLED = `${TRACE}-${PAGE_SPAN}-1`
+
+const servers: Server[] = []
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))))
+})
+
+async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<string> {
+  const server = createServer(handler)
+  servers.push(server)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+/** A fake qBittorrent that answers each path with its status, and another host no link names. */
+async function upstreams() {
+  const qbittorrent = await listen((request, response) => {
+    if (request.url?.startsWith('/slow')) return setTimeout(() => response.end(), 500)
+    response.statusCode = request.url?.startsWith('/missing') ? 404 : 200
+    response.end('{}')
+  })
+  const other = await listen((_, response) => response.end())
+  return { qbittorrent, other }
+}
+
+/** A signal that aborts as `abandoned` does, with no reason: an `AbortError`. */
+function abortSoon(): AbortSignal {
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), 20)
+  return controller.signal
+}
+
+/**
+ * Kinopeer's server with request tracing first, whose route calls `calls` in turn, and the requests
+ * the reporter got, each once the answer has gone.
+ */
+async function kinopeer(calls: (() => Promise<unknown>)[], deps: Partial<TracingDeps> = {}) {
+  const traced: TracedTransaction[] = []
+  let sent: () => void = () => {}
+  const reporter = { trace: vi.fn(async (request: TracedTransaction) => void (traced.push(request), sent())) }
+  const tracing = requestTracing({ reporter, links: () => ({}), ...deps })
+  const base = await listen((request, response) =>
+    tracing(request, response, () => {
+      void (async () => {
+        for (const call of calls) await call().catch(() => {})
+        response.statusCode = 502
+        response.end()
+      })()
+    }),
+  )
+  const get = async (path: string, headers: Record<string, string> = { 'sentry-trace': SAMPLED }) => {
+    const reported = new Promise<void>((resolve) => (sent = resolve))
+    await (await fetch(`${base}${path}`, { headers })).arrayBuffer()
+    return { reported }
+  }
+  return { get, traced, reporter }
+}
+
+describe('requestTracing', () => {
+  it('continues a sampled trace with a span for each call to a link, by its route template and the answer’s status', async () => {
+    const { qbittorrent, other } = await upstreams()
+    const { get, traced } = await kinopeer(
+      [() => fetch(`${qbittorrent}/api/v2/torrents/info?hashes=abc`), () => fetch(`${qbittorrent}/missing/603`, { method: 'POST' }), () => fetch(`${other}/bot123/sendMessage`)],
+      { links: () => ({ qbittorrent: [`${qbittorrent}/`], prowlarr: [undefined, 'not an address'] }) },
+    )
+    const { reported } = await get('/qbt/api/v2/torrents/info?hashes=abc')
+    await reported
+    expect(traced).toHaveLength(1)
+    const [request] = traced
+    expect(request).toMatchObject({ traceId: TRACE, parentSpanId: PAGE_SPAN, name: 'GET /qbt/api/v2/torrents/info', status: 'internal_error' })
+    expect(request.spanId).toMatch(/^[0-9a-f]{16}$/)
+    expect(request.end).toBeGreaterThanOrEqual(request.start)
+    expect(request.spans).toEqual([
+      expect.objectContaining({ trace_id: TRACE, parent_span_id: request.spanId, op: 'http.client', description: 'GET /api/v2/torrents/info', status: 'ok', data: { 'http.response.status_code': 200 }, tags: { link: 'qbittorrent' } }),
+      expect.objectContaining({ description: 'POST /missing/:id', status: 'not_found', data: { 'http.response.status_code': 404 }, tags: { link: 'qbittorrent' } }),
+    ])
+    for (const span of request.spans) {
+      expect(span.span_id).toMatch(/^[0-9a-f]{16}$/)
+      expect(span.timestamp).toBeGreaterThanOrEqual(span.start_timestamp)
+    }
+    expect(JSON.stringify(traced)).not.toMatch(/127\.0\.0\.1|hashes|sendMessage/)
+  })
+
+  it('names a call that got no answer by why, as connectionFailure reads it', async () => {
+    const { qbittorrent } = await upstreams()
+    // A port nothing listens on any more, which refuses the connection.
+    const prowlarr = await listen(() => {})
+    await new Promise((resolve) => servers.pop()!.close(resolve))
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: AbortSignal.timeout(50) }), () => fetch(`${prowlarr}/api/v1/search`)], {
+      links: () => ({ qbittorrent: [qbittorrent], prowlarr: [prowlarr] }),
+    })
+    const { reported } = await get('/qbt/slow')
+    await reported
+    expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([
+      { status: 'deadline_exceeded', tags: { link: 'qbittorrent', failure: 'timeout' } },
+      { status: 'unavailable', tags: { link: 'prowlarr', failure: 'refused' } },
+    ])
+    expect(traced[0].spans[0]).not.toHaveProperty('data')
+  })
+
+  it('names a call by its path under its link’s address, the longest that matches, so a reverse proxy’s path isn’t sent', async () => {
+    const { qbittorrent } = await upstreams()
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/nas/qbt/api/v2/app/version`), () => fetch(`${qbittorrent}/nas/prowlarr/api/v1/search?query=x`), () => fetch(`${qbittorrent}/nas`)], {
+      links: () => ({ 'tmdb-proxy': [`${qbittorrent}/nas/`], qbittorrent: [`${qbittorrent}/nas/qbt`], prowlarr: [`${qbittorrent}/nas/prowlarr/`] }),
+    })
+    const { reported } = await get('/qbt/api/v2/app/version')
+    await reported
+    expect(traced[0].spans.map(({ description, tags }) => ({ description, link: tags?.link }))).toEqual([
+      { description: 'GET /api/v2/app/version', link: 'qbittorrent' },
+      { description: 'GET /api/v1/search', link: 'prowlarr' },
+      { description: 'GET /', link: 'tmdb-proxy' },
+    ])
+  })
+
+  it('traces a request the browser left before its answer as cancelled, and a call still open then as cancelled at its end', async () => {
+    const { qbittorrent } = await upstreams()
+    const traced: TracedTransaction[] = []
+    let sent: () => void = () => {}
+    const reported = new Promise<void>((resolve) => (sent = resolve))
+    const tracing = requestTracing({ reporter: { trace: async (request) => void (traced.push(request), sent()) }, links: () => ({ qbittorrent: [qbittorrent] }) })
+    let calling: () => void = () => {}
+    const called = new Promise<void>((resolve) => (calling = resolve))
+    const base = await listen((request, response) => tracing(request, response, () => void (fetch(`${qbittorrent}/slow`).catch(() => {}), calling())))
+    const browser = new AbortController()
+    const request = fetch(`${base}/qbt/slow`, { headers: { 'sentry-trace': SAMPLED }, signal: browser.signal }).catch(() => {})
+    await called
+    browser.abort()
+    await request
+    await reported
+    expect(traced[0]).toMatchObject({ name: 'GET /qbt/slow', status: 'cancelled', spans: [{ description: 'GET /slow', status: 'cancelled' }] })
+    expect(traced[0].spans[0].timestamp).toBe(traced[0].end / 1000)
+  })
+
+  it('names a TMDB call its bridge gave up for time as a timeout', async () => {
+    const tmdb = await silentService()
+    const traced: TracedTransaction[] = []
+    let sent: () => void = () => {}
+    const reported = new Promise<void>((resolve) => (sent = resolve))
+    const tracing = requestTracing({ reporter: { trace: async (request) => void (traced.push(request), sent()) }, links: () => ({ tmdb: [`${tmdb.base}/3`] }) })
+    const bridge = tmdbMiddleware({ apiKey: 'abc123', apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
+    const base = await listen((request, response) => tracing(request, response, () => bridge(request, response, () => response.end())))
+    await (await fetch(`${base}/tmdb/movie/771`, { headers: { 'sentry-trace': SAMPLED } })).arrayBuffer()
+    await reported
+    expect(traced[0]).toMatchObject({ status: 'deadline_exceeded', spans: [{ description: 'GET /movie/:id', status: 'deadline_exceeded', tags: { link: 'tmdb', failure: 'timeout' } }] })
+  })
+
+  it('names a call the server gave up cancelled', async () => {
+    const { qbittorrent } = await upstreams()
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: abortSoon() })], { links: () => ({ qbittorrent: [qbittorrent] }) })
+    const { reported } = await get('/qbt/slow')
+    await reported
+    expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([{ status: 'cancelled', tags: { link: 'qbittorrent', failure: 'cancelled' } }])
+  })
+
+  it('leaves a call without its span, and the server up, when reading the links throws', async () => {
+    const { qbittorrent } = await upstreams()
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/api/v2/app/version`)], {
+      links: () => {
+        throw new Error('settings unreadable')
+      },
+    })
+    const { reported } = await get('/qbt/api/v2/app/version')
+    await reported
+    expect(traced[0].spans).toEqual([])
+  })
+
+  it.each([
+    ['without a trace header', {}],
+    ['not sampled by the browser', { 'sentry-trace': `${TRACE}-${PAGE_SPAN}-0` }],
+  ])('traces nothing %s, and gives its calls no span', async (_, headers) => {
+    const { qbittorrent } = await upstreams()
+    const { get, traced, reporter } = await kinopeer([() => fetch(`${qbittorrent}/api/v2/app/version`)], { links: () => ({ qbittorrent: [qbittorrent] }) })
+    await get('/qbt/api/v2/app/version', headers)
+    // A traced request after it shows what this one would have sent.
+    const { reported } = await get('/qbt/api/v2/app/version')
+    await reported
+    expect(reporter.trace).toHaveBeenCalledOnce()
+    expect(traced[0].spans).toHaveLength(1)
+  })
+
+  it('gives a call made after the answer went no span on its request', async () => {
+    const { qbittorrent } = await upstreams()
+    let traced: TracedTransaction | undefined
+    let done: () => void = () => {}
+    const finished = new Promise<void>((resolve) => (done = resolve))
+    const reporter = {
+      trace: async (request: TracedTransaction) => {
+        traced = request
+        await fetch(`${qbittorrent}/api/v2/app/version`)
+        done()
+      },
+    }
+    const tracing = requestTracing({ reporter, links: () => ({ qbittorrent: [qbittorrent] }) })
+    const base = await listen((request, response) => tracing(request, response, () => response.end()))
+    await (await fetch(`${base}/api/settings`, { method: 'PUT', headers: { 'sentry-trace': SAMPLED } })).arrayBuffer()
+    await finished
+    expect(traced).toMatchObject({ name: 'PUT /api/settings', status: 'ok', spans: [] })
+  })
+})
