@@ -69,8 +69,6 @@ export function dataStores(dir: string): DataStores {
  */
 export async function loadStores(stores: DataStores): Promise<void> {
   await Promise.all([stores.settings.load(), stores.matches.load(), stores.push.load()])
-  // The install ID is made on the first start with this data directory (#642).
-  await stores.settings.ensureInstallId()
 }
 
 export interface KinopeerServer {
@@ -85,6 +83,12 @@ export interface KinopeerServer {
    * STOP_WITHIN_MS has passed, never rejecting.
    */
   startJobs: () => () => Promise<void>
+  /**
+   * Makes what the server keeps from its first start with a data directory: the install ID (#642).
+   * Run where a server serves (the production server, Vite's dev and preview servers), never where only
+   * the config is read (a build, Vitest), which would write into a clone's ./data.
+   */
+  prepare: () => Promise<void>
   /** What the server's own senders of telemetry read (#641). */
   telemetry: ServerTelemetry
 }
@@ -269,6 +273,7 @@ export function kinopeerServer(
     telemetry: {
       consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId)) : undefined),
     },
+    prepare: () => stores.settings.ensureInstallId(),
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
     startJobs: () => {
@@ -340,6 +345,7 @@ async function main() {
   const stores = dataStores(resolve(env.KINOPEER_DATA_DIR || 'data'))
   await loadStores(stores)
   const kinopeer = kinopeerServer(env, stores)
+  await kinopeer.prepare()
   const server = createApp(root, kinopeer)
   const stopJobs = kinopeer.startJobs()
 

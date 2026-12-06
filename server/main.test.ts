@@ -352,10 +352,10 @@ describe('kinopeerServer', () => {
     const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off', KINOPEER_USAGE_STATISTICS: 'on' }, stores)
     expect(kinopeer.telemetry.consent()).toBeUndefined()
     await loadStores(stores)
-    expect(kinopeer.telemetry.consent()).toEqual({ errors: false, usage: true, installId: expect.any(String) })
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: false, usage: true, installId: null })
     // A switch turned on from the app reaches the next event.
     await stores.settings.updateTelemetry({ errors: true })
-    expect(kinopeer.telemetry.consent()).toEqual({ errors: true, usage: true, installId: expect.any(String) })
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: true, usage: true, installId: null })
   })
 
   it('tells its own senders of telemetry nothing while settings.json can’t be read, since a switch saved off would read as on', async () => {
@@ -372,25 +372,35 @@ describe('kinopeerServer', () => {
     const dir = join(root, 'install-id')
     const first = dataStores(dir)
     await loadStores(first)
-    const installId = kinopeerServer({ KINOPEER_AUTH: 'off' }, first).telemetry.consent()?.installId
+    const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, first)
+    // Loading the stores alone, as reading Vite's config does, makes none.
+    expect(server.telemetry.consent()?.installId).toBeNull()
+    await server.prepare()
+    const installId = server.telemetry.consent()?.installId
     expect(installId).toMatch(/^[0-9a-f-]{36}$/)
     const again = dataStores(dir)
     await loadStores(again)
-    expect(kinopeerServer({ KINOPEER_AUTH: 'off' }, again).telemetry.consent()?.installId).toBe(installId)
+    const restarted = kinopeerServer({ KINOPEER_AUTH: 'off' }, again)
+    await restarted.prepare()
+    expect(restarted.telemetry.consent()?.installId).toBe(installId)
   })
 
   it('starts without making an install ID over a settings.json it can’t read, which a write would replace, or when it can’t write one', async () => {
     const dir = join(root, 'install-id-broken')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
-    await loadStores(dataStores(dir))
+    const broken = dataStores(dir)
+    await loadStores(broken)
+    await kinopeerServer({ KINOPEER_AUTH: 'off' }, broken).prepare()
     expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "telemetry": { "errors": false }, }')
 
     const stores = dataStores(join(root, 'install-id-read-only'))
     vi.spyOn(stores.settings, 'newInstallId').mockRejectedValue(new Error('EROFS'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(loadStores(stores)).resolves.toBeUndefined()
-    expect(kinopeerServer({ KINOPEER_AUTH: 'off' }, stores).telemetry.consent()).toEqual({ errors: true, usage: true, installId: null })
+    await loadStores(stores)
+    const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+    await expect(server.prepare()).resolves.toBeUndefined()
+    expect(server.telemetry.consent()).toEqual({ errors: true, usage: true, installId: null })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('settings.json'))
   })
 
