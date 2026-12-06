@@ -879,6 +879,8 @@ describe('App', () => {
     vi.stubGlobal('__WEBUI__', true)
     renderApp()
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    // It starts in an effect, which may run after the commit that shows the heading, as in a slow run (#675).
+    await waitFor(() => expect(startWebuiHeartbeat).toHaveBeenCalled())
     expect(startWebuiHeartbeat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ qbittorrentVersion: '5.2.4' }))
   })
 

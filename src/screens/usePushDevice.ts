@@ -5,6 +5,7 @@ import type { NotifyLanguage } from '../api/settings/types'
 import { useToast } from '../components/Toast'
 import { useSaves, type SaveOutcome } from '../lib/useSaves'
 import { isForgotten, pushState, testPushDevice, turnOffPush, turnOnPush, type PushState } from '../pwa/push'
+import { captureUsage } from '../telemetry/usage'
 
 /** What the push card says: still reading or busy, what it is, or what went wrong. */
 export interface PushCard {
@@ -80,6 +81,8 @@ export function usePushDevice(language: NotifyLanguage): PushCard {
   const run = async (kind: Action, action: () => Promise<PushState | void>) => {
     setOutcome(null)
     const settled = await saving.send(DEVICE, kind, action)
+    // Counted in usage statistics once the device gets them (only Turn on answers so), whichever card shows the outcome.
+    if (settled?.ok && (settled.result as PushState | undefined)?.kind === 'on') captureUsage('notifications_set_up', { channel: 'push' })
     // Settings left meanwhile: a toast says what the card would have, naming push where the card's text doesn't.
     if (!settled || settled.taken) return
     const { next, said } = result(kind, settled)
