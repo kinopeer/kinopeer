@@ -94,8 +94,10 @@ async function start(options: ResetOptions): Promise<Stand> {
       // Off, so the journeys never reach the real proxy; the onboarding asks for a key as before.
       TMDB_PROXY_URL: '',
       TMDB_IMAGE_URL: `${tmdb.base}/t/p`,
-      // Off, so no journey sends to Kinopeer's PostHog project (`ResetOptions.usageStatistics`);
-      // unset for the one that checks the page's batch, which the switch then sends, as an install's does.
+      // Off, so no journey sends to Kinopeer's Sentry and PostHog projects through the server's relay
+      // (`ResetOptions.usageStatistics`); usage statistics unset for the one journey that checks the
+      // page's batch, which the switch then sends, as an install's does.
+      KINOPEER_ERROR_REPORTS: 'off',
       ...(!options.usageStatistics && { KINOPEER_USAGE_STATISTICS: 'off' }),
     },
   })

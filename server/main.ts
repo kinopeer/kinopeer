@@ -205,7 +205,8 @@ export function kinopeerServer(
     /**
      * A checkout's servers (Vite's dev and preview servers, the tests'), which are no install: no
      * usage heartbeat and no telemetry relay, so no checkout sends to Kinopeer's Sentry and PostHog
-     * projects, and a page's sends there get a 404, which it drops (#668).
+     * projects: a built page's sends there (preview's, the tests') get a 404, which it drops, and the
+     * dev server's page captures nothing in the first place (#668).
      */
     checkout?: boolean
   } = {},

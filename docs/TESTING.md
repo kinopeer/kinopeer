@@ -1062,9 +1062,10 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
 - **The stand** (`e2e/smoke/stack.ts`) starts the fakes from `server/test/fakes.ts`, a data
   directory of its own (`mkdtemp`) and the server (`node server/main.ts` with `PORT`,
   `KINOPEER_DIST=dist`, `KINOPEER_DATA_DIR`, the fakes' addresses in `QBITTORRENT_URL`,
-  `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`, and usage
-  statistics off, `KINOPEER_USAGE_STATISTICS=off`, so no journey sends to Kinopeer's PostHog project,
-  the page's batches or the server's heartbeat, but for the one that turns them on), and in
+  `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`, and both
+  telemetry switches off, `KINOPEER_ERROR_REPORTS=off` and `KINOPEER_USAGE_STATISTICS=off`, so no
+  journey sends to Kinopeer's Sentry and PostHog projects, the page's batches and errors or the
+  server's heartbeat, but for usage statistics in the one that turns them on), and in
   front of it a reverse proxy on the tests' `baseURL` that stands in for Umbrel's app_proxy: a
   page load gets a session cookie, and every other request without it is redirected to a sign-in
   on another origin (marked with a header of its own), as Umbrel's app_proxy does, so a fetch
