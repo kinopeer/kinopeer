@@ -161,7 +161,8 @@ export class SettingsStore extends JsonFile<StoredSettings> {
    */
   async ensureInstallId(): Promise<void> {
     await this.load()
-    if (this.current.installId || this.unreadable) return
+    // As `telemetryStatus` reads it: a hand-edited value it wouldn't send is replaced.
+    if ((typeof this.current.installId === 'string' && this.current.installId !== '') || this.unreadable) return
     await this.newInstallId().catch(() => console.warn('[kinopeer] could not write settings.json; is the data directory writable?'))
   }
 
@@ -802,6 +803,10 @@ async function saveTelemetry(config: SettingsConfig, request: IncomingMessage, r
 
 /** Forgets the install ID for a new random one (#642), so what's sent from now on can't be tied to what was sent before. */
 async function forgetInstallId(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  // The write would replace a file it couldn't read, with every key and login in it, and the switches
+  // saved off would read as on; Settings offers no reset then.
+  await config.store.load()
+  if (config.store.unreadable) return fail(response, 409, 'unreadable')
   await save(config, response, config.store.newInstallId())
 }
 

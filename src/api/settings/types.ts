@@ -270,6 +270,8 @@ export interface SettingsErrorBody {
     | 'rate-limited'
     /** A telemetry switch the server's environment sets, which the app can't change. */
     | 'env-telemetry'
+    /** The install ID's reset while the server can't read settings.json, which it would write over (#642). */
+    | 'unreadable'
   /** With `rate-limited`: how long until a Live Activity can start again. */
   retryAfterMs?: number
   /** With `unreachable` from qBittorrent's or Prowlarr's check: why it didn't answer, where the server could tell (#508). */

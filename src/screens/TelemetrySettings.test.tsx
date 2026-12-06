@@ -133,10 +133,12 @@ describe('TelemetrySettings', () => {
     expect(PRIVACY_URL).toBe('https://github.com/kinopeer/kinopeer#privacy-and-security')
   })
 
-  it('says it sends nothing while the server can’t read its settings file, in place of the hint', () => {
+  it('says it sends nothing while the server can’t read its settings file, in place of the hint, and offers no reset of the install ID', () => {
     const { unmount } = renderWithRouter(<TelemetrySettings unreadable />)
     expect(screen.getByText(/^Kinopeer can’t read its settings file, so it sends nothing until it can\./)).toBeInTheDocument()
     expect(screen.queryByText(/^Neither tells what you search for/)).not.toBeInTheDocument()
+    // Nor a reset, which would write over the file.
+    expect(screen.queryByRole('button', { name: /^Reset install ID/ })).not.toBeInTheDocument()
     unmount()
     renderWithRouter(<TelemetrySettings />)
     expect(screen.getByText(/^Neither tells what you search for/)).toBeInTheDocument()

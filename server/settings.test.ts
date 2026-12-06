@@ -1689,6 +1689,15 @@ describe('settingsMiddleware: telemetry switches', () => {
     expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { usage: false }, installId })
   })
 
+  it('refuses to reset the install ID while settings.json can’t be read, which the write would replace', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const app = await kinopeer(new SettingsStore(dir))
+    const reset = await fetch(`${app}/api/settings/telemetry/install-id`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
+    expect([reset.status, await reset.json()]).toEqual([409, { error: 'unreadable' }])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "telemetry": { "errors": false }, }')
+  })
+
   it('says both on by default, as no one has set them', async () => {
     const app = await kinopeer(new SettingsStore(dir))
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings

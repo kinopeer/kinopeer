@@ -385,6 +385,19 @@ describe('kinopeerServer', () => {
     expect(restarted.telemetry.consent()?.installId).toBe(installId)
   })
 
+  it('makes an install ID in place of a hand-edited value it wouldn’t send', async () => {
+    for (const [name, edited] of [['number', 42], ['empty', '']]) {
+      const dir = join(root, `install-id-hand-edited-${name}`)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'settings.json'), JSON.stringify({ installId: edited }))
+      const stores = dataStores(dir)
+      await loadStores(stores)
+      const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+      await server.prepare()
+      expect(server.telemetry.consent()?.installId, name).toMatch(/^[0-9a-f-]{36}$/)
+    }
+  })
+
   it('starts without making an install ID over a settings.json it can’t read, which a write would replace, or when it can’t write one', async () => {
     const dir = join(root, 'install-id-broken')
     await mkdir(dir, { recursive: true })

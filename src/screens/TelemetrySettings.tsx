@@ -52,15 +52,18 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
           <TelemetryRow key={kind} kind={kind} on={status?.[kind].on} env={status?.[kind].source === 'env'} onChange={(on) => change(kind, on)} />
         ))}
       </div>
-      {/* Rare, so a row under the switches; the new ID shows in its hint once the settings say it. */}
-      <ul className="ks-card settings-rows">
-        <ActionRow
-          icon="refresh"
-          label={t('telemetry.installId')}
-          hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
-          onClick={() => void forgetInstallId().catch(notSaved)}
-        />
-      </ul>
+      {/* Rare, so a row under the switches; the new ID shows in its hint once the settings say it. Not
+          while the server can't read settings.json, which a reset would write over. */}
+      {!unreadable && (
+        <ul className="ks-card settings-rows">
+          <ActionRow
+            icon="refresh"
+            label={t('telemetry.installId')}
+            hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
+            onClick={() => void forgetInstallId().catch(notSaved)}
+          />
+        </ul>
+      )}
       <p className="t-cap c3 settings-hint">
         {t(unreadable ? 'telemetry.unreadable' : 'telemetry.hint')}{' '}
         <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
