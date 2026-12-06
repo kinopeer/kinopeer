@@ -389,6 +389,14 @@ test.describe('downloads, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-offline-dark-ru.png')
   })
 
+  // Under the offline banner, as on a phone (#641).
+  test('the one-time line about telemetry while qBittorrent stops answering', async ({ page }) => {
+    await openDownloads(page, { goesOffline: true, telemetryNotice: true })
+    await expect(page.getByText('qBittorrent не отвечает').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
+    await expect(page).toHaveScreenshot('desktop-telemetry-notice-offline-dark-ru.png')
+  })
+
   // #311: on a desktop's width both buttons stay beside the text.
   test('Kinopeer stops answering at all', async ({ page }) => {
     await openDownloads(page, { unreached: 'after-first-poll', serviceWorkerAnswers: true })
