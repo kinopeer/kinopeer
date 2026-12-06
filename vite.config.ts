@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, normalizePath, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -221,13 +222,37 @@ export function webuiPolicyPlugin(): Plugin {
  */
 const WEBUI_MODE = 'webui'
 
+/**
+ * Sentry's Vite plugin (#663): each built file gets a debug ID, which the SDK lists in an error's
+ * `debug_meta` and the scrubber keeps a frame only for (`.claude/rules/architecture/errors.md`), and,
+ * with `SENTRY_AUTH_TOKEN`, its source map goes to Kinopeer's Sentry project, so a report's frames
+ * read as Kinopeer's own code. Every build is stamped, a checkout's too, so the size budget measures
+ * what ships; the maps are hidden ones, never written to the output (`delete`), so no build serves
+ * or precaches them. Only the release and edge workflows have the token (docs/DEVELOPMENT.md → Sentry).
+ */
+export function sentryPlugins(authToken: string | undefined) {
+  return sentryVitePlugin({
+    org: 'kinopeer',
+    project: 'kinopeer',
+    url: 'https://de.sentry.io/',
+    authToken: authToken || undefined,
+    // The plugin's own errors and timings would go to Sentry's project for it.
+    telemetry: false,
+    // Without the token, a checkout's build, its warnings that nothing is uploaded say nothing new.
+    silent: !authToken,
+    // The events say their version themselves (`release`), and the maps are matched by debug ID.
+    release: { inject: false, create: false },
+    sourcemaps: { delete: true },
+  })
+}
+
 function buildTarget(mode: string): { webui: boolean; outDir: string } {
   const webui = mode === WEBUI_MODE
   return { webui, outDir: webui ? 'dist-webui/public' : 'dist' }
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const dataDir = resolve(env.KINOPEER_DATA_DIR || 'data')
   const stores = dataStores(dataDir)
@@ -263,6 +288,7 @@ export default defineConfig(({ mode }) => {
       versionFilePlugin(appVersion),
       inlineTouchIconPlugin(),
       ...(target.webui ? [webuiPolicyPlugin()] : []),
+      ...(command === 'build' ? [sentryPlugins(env.SENTRY_AUTH_TOKEN)] : []),
       // A checkout runs main's code, which only the edge worker of the TMDB proxy keeps up with: the
       // release worker gets a new path at the release (docs/DEVELOPMENT.md → The TMDB proxy).
       // No usage heartbeat and no telemetry relay from a checkout: it's no install (server/main.ts).

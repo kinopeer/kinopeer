@@ -22,6 +22,9 @@ jobs:
   # write permissions and the registry's login, never runs; nothing from the Actions cache, as for the
   # image. The build fails on a string qBittorrent would replace (scripts/webui/substitutions.ts).
   webui:
+    # Sentry's token, for the build's source maps (#663), lives in the deploy environment, which only
+    # main and v* tags can read; only the build step names it, after npm ci.
+    environment: deploy
     runs-on: ubuntu-latest
     # For a hang: a healthy run takes about a minute.
     timeout-minutes: 10
@@ -34,6 +37,8 @@ jobs:
           node-version: 24
       - run: npm ci --no-audit --no-fund
       - run: npm run build:webui
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       # -X leaves out the files' owner and other extra attributes, which the unpacked folder doesn't need.
       - name: Zip the WebUI
         run: |
@@ -49,6 +54,8 @@ jobs:
 
   release:
     needs: webui
+    # Sentry's token, for the image's source maps (#663), as the webui job's.
+    environment: deploy
     permissions:
       contents: write
       packages: write
@@ -116,6 +123,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # The build's source maps go to Sentry (#663): the Dockerfile's build step alone reads it.
+          secrets: |
+            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
           # No GitHub Actions cache: any job on main can write to it (CI runs npm ci with every dev
           # dependency there), so a layer planted in it would ship to every install. The image is
           # built only from the Dockerfile and the tag's code.

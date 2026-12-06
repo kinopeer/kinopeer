@@ -1,17 +1,17 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer as createNetServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createServer, loadEnv, preview, resolveConfig } from 'vite'
+import { build, createServer, loadEnv, preview, resolveConfig } from 'vite'
 import { refusal } from './server/hostCheck.ts'
 import { tmdbProxy } from './server/main.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLICY } from './server/securityHeaders.ts'
 import { getWithHost } from './server/test/fakes.ts'
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from 'vitest/node'
 import { KINOPEER_PAGE_MARK } from './src/pwa/swWebui.ts'
-import { chunkFileName, inlineTouchIconPlugin, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
+import { chunkFileName, inlineTouchIconPlugin, sentryPlugins, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
 
 /**
  * `npm run dev` and `npm run preview` from this config. loadEnv lets process.env win over
@@ -223,6 +223,27 @@ describe('vite.config.ts', () => {
     // An empty TMDB_PROXY_URL turns the proxy off, as for the image.
     vi.stubEnv('TMDB_PROXY_URL', '')
     expect(await proxyOf()).toBe('""')
+  })
+
+  // The scrubber keeps a browser frame only of a file a bundle stamped with a debug ID (#683), so both builds are stamped.
+  it('stamps both builds’ files with debug IDs for Sentry, and not the dev server’s (#663)', async () => {
+    const stamps = async (command: 'build' | 'serve', mode: string) =>
+      (await resolveConfig(options, command, mode)).plugins.some(({ name }) => name === 'sentry-vite-plugin')
+    expect([await stamps('build', 'production'), await stamps('build', 'webui'), await stamps('serve', 'development')]).toStrictEqual([true, true, false])
+  })
+
+  // What the SDK reads a file's debug ID from as it loads (`_sentryDebugIds`), and no map in the output, so none is served or precached.
+  it('stamps each built file with a debug ID and writes no source map, with no token to upload one (#663)', async () => {
+    const root = join(dir, 'app')
+    await mkdir(root)
+    await writeFile(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
+    await writeFile(join(root, 'main.js'), 'document.title = "Kinopeer"; void import("./later.js")')
+    await writeFile(join(root, 'later.js'), 'export const later = 1')
+    await build({ root, configFile: false, logLevel: 'silent', build: { outDir: join(root, 'out') }, plugins: [sentryPlugins(undefined)] })
+    const files = await readdir(join(root, 'out', 'assets'))
+    expect(files.filter((file) => file.endsWith('.js'))).toHaveLength(2)
+    expect(files.filter((file) => !file.endsWith('.js'))).toStrictEqual([])
+    for (const file of files) expect(await readFile(join(root, 'out', 'assets', file), 'utf8')).toMatch(/_sentryDebugIds\[\w+\]\s*=\s*[`'"][\da-f-]{36}[`'"]/)
   })
 
   // qBittorrent serves the WebUI with no policy but frame-ancestors; Kinopeer's server sends its own as a header.
