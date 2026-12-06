@@ -198,7 +198,9 @@ describe('SearchScreen', () => {
     // The cleared query's debounce, on a clock the test moves (its timeouts alone: React's scheduler
     // keeps its own).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    onTestFinished(() => vi.useRealTimers())
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     fireEvent.change(field, { target: { value: '' } })
     expect(field).toHaveValue('')
     await act(() => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS))
