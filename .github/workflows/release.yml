@@ -44,7 +44,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build:webui
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          KINOPEER_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       # -X leaves out the files' owner and other extra attributes, which the unpacked folder doesn't need.
       - name: Zip the WebUI
         run: |

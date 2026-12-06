@@ -245,7 +245,7 @@ describe('vite.config.ts', () => {
   })
 
   // What the SDK reads a file's debug ID from as it loads (`_sentryDebugIds`), and no map in the output, so none is served or precached.
-  // A token in the shell is no token for a build given none (`sentryPlugins(undefined)`): nothing goes out.
+  // The plugin would fall back to the environment's `SENTRY_AUTH_TOKEN`: a build given none (`sentryPlugins(undefined)`) sends nothing.
   it('stamps each built file with a debug ID and writes no source map, with no token to upload one (#663)', async () => {
     vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
     const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
@@ -261,6 +261,7 @@ describe('vite.config.ts', () => {
   // The plugin would only log a failed upload, and name a Sentry release by the commit to finalize.
   it('fails the build when the source maps can’t be uploaded, having asked nothing but Kinopeer’s Sentry (#663)', async () => {
     vi.stubEnv('SENTRY_CLI_NO_TELEMETRY', undefined)
+    vi.stubEnv('SENTRY_CLI_NO_PERSISTENCE', undefined)
     const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
     vi.stubGlobal('fetch', sent)
     await expect(buildApp('a-token')).rejects.toThrow()
@@ -269,16 +270,22 @@ describe('vite.config.ts', () => {
     expect(sent.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).not.toContainEqual(expect.stringMatching(/releases/))
     // The CLI's own telemetry, which goes as the process exits, past this test: its documented switch.
     expect(process.env.SENTRY_CLI_NO_TELEMETRY).toBe('1')
+    // Its store under the home folder, which would land in the image's build layer: written only on a success, which no test reaches.
+    expect(process.env.SENTRY_CLI_NO_PERSISTENCE).toBe('1')
     // The CLI retries a failed request after a backoff of its own, about 4 s in all on a laptop: past
     // Vitest's 5 s with CI's coverage. A real wait, the same each run.
   }, 30_000)
 
   // Where it uploads, the plugin turns hidden maps on, which the service worker's own build would take too.
-  it('writes no source map of the app or its service worker where the maps are turned on for an upload (#663)', async () => {
-    // No upload from a clone's .env.local: the maps are turned on here as the plugin turns them on for one.
-    vi.stubEnv('SENTRY_AUTH_TOKEN', '')
+  // A checkout's build, Before pushing's included, uploads with no token a shell exports: only the workflows set the config's.
+  it('uploads nothing with the shell’s Sentry token, and writes no source map of the app or its service worker where the maps are turned on (#663)', async () => {
+    vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', '')
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
+    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', sent)
     const outDir = join(dir, 'dist')
     await build({ ...options, build: { outDir, sourcemap: 'hidden' } })
+    expect(sent).not.toHaveBeenCalled()
     const written = await readdir(outDir, { recursive: true })
     expect(written.filter((file) => file.endsWith('.map'))).toStrictEqual([])
     expect(written).toContain('sw.js')

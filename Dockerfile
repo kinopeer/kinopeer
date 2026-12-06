@@ -16,7 +16,10 @@ ARG KINOPEER_COMMIT=""
 # Sentry's auth token, which only the release and edge workflows pass (#663), as a BuildKit secret:
 # in this step's environment alone, never in a layer, an argument or the image's history. Without it
 # the build still stamps its files with debug IDs and uploads nothing (`sentryPlugins` in vite.config.ts).
-RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN npm run build && rm server/*.test.ts
+# Mounted as a file, which every BuildKit reads, rather than with `env=`, which an older engine's
+# built-in frontend refuses, so a local `docker compose … --build` still builds.
+RUN --mount=type=secret,id=sentry_auth_token \
+    KINOPEER_SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null)" npm run build && rm server/*.test.ts
 # The data folder is made here and copied below, so the runtime stage runs nothing on the target
 # platform: a RUN there building arm64 on an amd64 runner, where the workflows set up no QEMU, would
 # run slowly under the emulators BuildKit's image bundles. ci.yml's smoke test checks it's writable.

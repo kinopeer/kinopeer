@@ -227,15 +227,22 @@ const WEBUI_MODE = 'webui'
 /**
  * Sentry's Vite plugin (#663): each built file gets a debug ID, which the SDK lists in an error's
  * `debug_meta` and the scrubber keeps a frame only for (`.claude/rules/architecture/errors.md`), and,
- * with `SENTRY_AUTH_TOKEN`, its source map goes to Kinopeer's Sentry project, so a report's frames
+ * with Sentry's token, its source map goes to Kinopeer's Sentry project, so a report's frames
  * read as Kinopeer's own code. Every build is stamped, a checkout's too, so the size budget measures
  * what ships; the maps are hidden ones, never written to the output (`delete`), so no build serves
- * or precaches them. Only the release and edge workflows have the token (docs/DEVELOPMENT.md → Sentry).
+ * or precaches them. Only the release and edge workflows have the token (docs/DEVELOPMENT.md → Sentry),
+ * which the config reads as `KINOPEER_SENTRY_AUTH_TOKEN`, a name only they set, so a token a shell
+ * exports as `SENTRY_AUTH_TOKEN`, another org's or a maintainer's own, uploads nothing from a checkout.
  */
 export function sentryPlugins(authToken: string | undefined) {
   // The CLI the plugin uploads through reports its own runs to Sentry's project for it, in the US,
-  // unless told not to; it reads the environment as each call runs.
-  if (authToken) process.env.SENTRY_CLI_NO_TELEMETRY = '1'
+  // unless told not to, and keeps a store of its own under the home folder (`cli.db`), which in the
+  // image's build would land in a layer the Actions cache keeps; it reads the environment as each
+  // call runs.
+  if (authToken) {
+    process.env.SENTRY_CLI_NO_TELEMETRY = '1'
+    process.env.SENTRY_CLI_NO_PERSISTENCE = '1'
+  }
   return sentryVitePlugin({
     org: 'kinopeer',
     project: 'kinopeer',
@@ -302,7 +309,7 @@ export default defineConfig(({ mode, command }) => {
       versionFilePlugin(appVersion),
       inlineTouchIconPlugin(),
       ...(target.webui ? [webuiPolicyPlugin()] : []),
-      ...(command === 'build' ? [sentryPlugins(env.SENTRY_AUTH_TOKEN)] : []),
+      ...(command === 'build' ? [sentryPlugins(env.KINOPEER_SENTRY_AUTH_TOKEN)] : []),
       // A checkout runs main's code, which only the edge worker of the TMDB proxy keeps up with: the
       // release worker gets a new path at the release (docs/DEVELOPMENT.md → The TMDB proxy).
       // No usage heartbeat and no telemetry relay from a checkout: it's no install (server/main.ts).
