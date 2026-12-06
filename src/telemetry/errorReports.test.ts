@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TMDB_API } from '../api/tmdb/direct'
 import { RELAY_PATHS, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
-import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
+import { LOAD_EVERY_MS, MAX_BREADCRUMBS, exampleErrorReport, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
 
 // The real SDK, its breadcrumbs integration watched for the options it's given.
 vi.mock('@sentry/react', async (importOriginal) => {
@@ -244,5 +244,58 @@ describe('the SDK as started', () => {
       exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
     })
     expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)
+    // Settings' example names the SDK as the sent event does: the browser client's, not React's.
+    expect(exampleErrorReport('install-1')).toMatchObject({ sdk: body.sdk as Record<string, unknown> })
+  })
+})
+
+describe('exampleErrorReport', () => {
+  it.each<[string, Partial<ErrorReportsDeps>]>([
+    ['no DSN', { dsn: '' }],
+    ['a checkout’s dev server', { dev: true }],
+  ])('makes none where the reports don’t start: %s', async (_, deps) => {
+    vi.resetModules()
+    const fresh = await import('./errorReports')
+    fresh.startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, start: vi.fn(), ...deps })
+    expect(fresh.exampleErrorReport('install-1')).toBeUndefined()
+  })
+
+  it('scrubs it against the page, build and version the reports send with, at the page’s address now', () => {
+    let address = 'http://192.168.1.10:8080/proxy/#/title/movie/603'
+    start({ webui: true, version: '1.3.0+abc1234', url: () => address })
+    address = 'http://192.168.1.10:8080/proxy/#/settings?tab=privacy'
+    const report = exampleErrorReport('install-2', 1_765_000_000_000)
+    expect(report).toMatchObject({
+      timestamp: 1_765_000_000,
+      release: '1.3.0+abc1234',
+      environment: 'edge',
+      transaction: '/settings',
+      tags: { build: 'webui' },
+      user: { id: 'install-2' },
+      sdk: { name: 'sentry.javascript.browser', settings: { infer_ip: 'never' } },
+      request: { headers: { 'User-Agent': navigator.userAgent } },
+      breadcrumbs: [{ data: { from: '/title/movie/:id', to: '/settings' } }, { data: { url: '/api/v2/torrents/properties' } }],
+    })
+    expect(JSON.stringify(report)).not.toMatch(/proxy|Matrix|hash=/)
+    // Its frame is in the file this code came in, the page's own script, as a real report's is since
+    // #663 stamps the builds: here the module's own file, in a build an `/assets/` chunk (e2e).
+    const own = 'app:///src/telemetry/errorReports.ts'
+    expect(report).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ abs_path: own, filename: own }] } }] }, debug_meta: { images: [{ code_file: own }] } })
+    // Random IDs as Sentry has them: 32 hex digits, a span's 16.
+    expect(report).toMatchObject({ event_id: expect.stringMatching(/^[\da-f]{32}$/), contexts: { trace: { trace_id: expect.stringMatching(/^[\da-f]{32}$/), span_id: expect.stringMatching(/^[\da-f]{16}$/) } } })
+  })
+
+  // `crypto.randomUUID` is only there in a secure context: not on a LAN address over plain HTTP, as Umbrel's.
+  it('makes its IDs without crypto.randomUUID, which a page over plain HTTP doesn’t have', () => {
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    start()
+    expect(exampleErrorReport(null)).toMatchObject({ event_id: expect.stringMatching(/^[\da-f]{32}$/), contexts: { trace: { span_id: expect.stringMatching(/^[\da-f]{16}$/) } } })
+  })
+
+  it('goes without a user when the reports have no install ID, and reads the server build’s own calls as they are', () => {
+    start({ webui: false, url: () => 'http://nas.example.org/settings' })
+    const report = exampleErrorReport(null)
+    expect(report).not.toHaveProperty('user')
+    expect(report).toMatchObject({ transaction: '/settings', tags: { build: 'app' }, breadcrumbs: [{ data: { from: '/title/movie/:id' } }, { data: { url: '/qbt/api/v2/torrents/properties' } }] })
   })
 })

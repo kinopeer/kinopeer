@@ -121,8 +121,21 @@ test('the data sent, dark, Russian', async ({ page }) => {
 // The install ID over the line saying usage statistics don't go, which error reports carry too (#685).
 test('the data sent with usage statistics off, dark, Russian', async ({ page }) => {
   const sheet = await openDataSent(page, { usageOff: true })
-  await expect(sheet.getByText('Сейчас статистика не отправляется — ничего из того, что ниже, не уходит.')).toBeVisible()
+  await expect(sheet.getByText('Сейчас статистика не отправляется — ни сводка за день, ни события использования не уходят.')).toBeVisible()
   await expect(sheet).toHaveScreenshot('data-sent-usage-off-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
+})
+
+// The build's own reports, started as the page loads, scrub the example: the page's route, the build, a call's
+// route without its query, and no frame's function (#652).
+test('the data sent shows an example error report as the build scrubs it', async ({ page }) => {
+  const sheet = await openDataSent(page)
+  const report = sheet.getByRole('region', { name: 'Отчёт об ошибке' })
+  await expect(report.getByText('Пример, не отправлен')).toBeVisible()
+  const json = JSON.parse((await report.locator('pre').textContent()) ?? '') as Record<string, unknown>
+  expect(json).toMatchObject({ transaction: '/settings', tags: { build: 'app' }, sdk: { settings: { infer_ip: 'never' } } })
+  expect(JSON.stringify(json)).not.toMatch(/TorrentRow|Matrix|hash=/)
+  // Its frame is in one of the build's own chunks, as a real report's is since #663 stamps them.
+  expect(json).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ abs_path: expect.stringMatching(/^app:\/\/\/assets\/[\w.-]+\.js$/) }] } }] } })
 })
 
 const BOT = 'kinopeer_home_bot'
