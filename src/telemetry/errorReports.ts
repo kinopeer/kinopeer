@@ -59,12 +59,15 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   if (!dsn || deps.dev) return
   const build: ErrorBuild = deps.webui ? 'webui' : 'app'
   const url = deps.url ?? (() => window.location.href)
+  // The WebUI build's page stays where qBittorrent serves it, routing after its `#`, so its folder is
+  // the path a reverse proxy may put qBittorrent under; the server build's routes start at `/`.
+  const base = deps.webui ? new URL('.', url()).pathname : '/'
   const now = deps.now ?? Date.now
   let askedAt = -Infinity
   // The page learning the switch, which every error that comes meanwhile waits for.
   let asking: Promise<void> | undefined
   const send = (event: ErrorEvent, consent: ReturnType<ErrorReportsDeps['consent']>, page: string) =>
-    consent?.errors === true ? (scrubEvent(event, { url: page, build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
+    consent?.errors === true ? (scrubEvent(event, { url: page, base, build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
   ;(deps.init ?? init)({
     dsn,
     tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,
@@ -87,7 +90,7 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     sendClientReports: false,
     maxBreadcrumbs: MAX_BREADCRUMBS,
     // The scrubber's objects are new ones of the SDK's fields, which it reads loosely, so it imports nothing.
-    beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb) as Breadcrumb | null,
+    beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb, base) as Breadcrumb | null,
     // The switch as it is now, never a copy: an error that comes while it isn't known waits for the
     // page to learn it, and goes only if it's on then.
     beforeSend: (event) => {

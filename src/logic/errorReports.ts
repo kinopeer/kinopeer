@@ -320,16 +320,19 @@ export interface SdkBreadcrumb {
 
 /**
  * The route a page's address shows: the path, or for the WebUI build, which routes after the `#`
- * (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it.
+ * (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it. `base` is the path the page is
+ * served under, which a path under it drops: the WebUI build's page and its calls to qBittorrent sit
+ * under the path a reverse proxy may put qBittorrent under, a word of the person's choosing.
  */
-export function routeOfUrl(url: string): string {
+export function routeOfUrl(url: string, base = '/'): string {
   let parsed: URL
   try {
     parsed = new URL(url, 'http://kinopeer.invalid')
   } catch {
     return '/'
   }
-  return routeTemplate(parsed.hash.startsWith('#/') ? parsed.hash.slice(1) : parsed.pathname)
+  if (parsed.hash.startsWith('#/')) return routeTemplate(parsed.hash.slice(1))
+  return routeTemplate(parsed.pathname.startsWith(base) ? parsed.pathname.slice(base.length - 1) : parsed.pathname)
 }
 
 /** The frame as `stackFrames` would give it, or nothing when it keeps neither its file nor its function. */
@@ -369,20 +372,20 @@ function scrubException(exception: SdkException): Omit<SentryException, 'mechani
  * the addresses they went to. Any other (a click with the element's text, a console line) is dropped:
  * null.
  */
-export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb): SdkBreadcrumb | null {
-  const base: SdkBreadcrumb = { category: breadcrumb.category }
-  if (breadcrumb.type) base.type = breadcrumb.type
-  if (breadcrumb.level) base.level = breadcrumb.level
-  if (typeof breadcrumb.timestamp === 'number') base.timestamp = breadcrumb.timestamp
+export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb, base = '/'): SdkBreadcrumb | null {
+  const kept: SdkBreadcrumb = { category: breadcrumb.category }
+  if (breadcrumb.type) kept.type = breadcrumb.type
+  if (breadcrumb.level) kept.level = breadcrumb.level
+  if (typeof breadcrumb.timestamp === 'number') kept.timestamp = breadcrumb.timestamp
   const data = breadcrumb.data ?? {}
   if (breadcrumb.category === 'navigation') {
-    return { ...base, data: { from: routeOfUrl(String(data.from ?? '')), to: routeOfUrl(String(data.to ?? '')) } }
+    return { ...kept, data: { from: routeOfUrl(String(data.from ?? ''), base), to: routeOfUrl(String(data.to ?? ''), base) } }
   }
   if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr') {
-    const scrubbed: Record<string, unknown> = { url: routeOfUrl(String(data.url ?? '')) }
+    const scrubbed: Record<string, unknown> = { url: routeOfUrl(String(data.url ?? ''), base) }
     if (typeof data.method === 'string' && /^[A-Z]{1,10}$/.test(data.method)) scrubbed.method = data.method
     if (Number.isInteger(data.status_code)) scrubbed.status_code = data.status_code
-    return { ...base, data: scrubbed }
+    return { ...kept, data: scrubbed }
   }
   return null
 }
@@ -391,6 +394,8 @@ export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb): SdkBreadcrumb | null
 export interface ScrubContext {
   /** The page's address, which the event goes under as its route's template. */
   url: string
+  /** The path the page is served under, which its routes drop (`routeOfUrl`); `/` but for the WebUI build. */
+  base?: string
   build: ErrorBuild
   installId: string | null
 }
@@ -408,12 +413,12 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
     if (event[key] !== undefined) scrubbed[key] = event[key]
   }
   scrubbed.sdk = { name: event.sdk?.name, version: event.sdk?.version, settings: SDK.settings }
-  scrubbed.transaction = routeOfUrl(context.url)
+  scrubbed.transaction = routeOfUrl(context.url, context.base)
   scrubbed.tags = { build: context.build }
   if (context.installId) scrubbed.user = { id: context.installId }
   const values = event.exception?.values?.slice(-(MAX_CAUSES + 1)).map(scrubException)
   if (values?.length) scrubbed.exception = { values }
-  const breadcrumbs = event.breadcrumbs?.map(scrubBreadcrumb).filter((one) => one !== null)
+  const breadcrumbs = event.breadcrumbs?.map((one) => scrubBreadcrumb(one, context.base)).filter((one) => one !== null)
   if (breadcrumbs?.length) scrubbed.breadcrumbs = breadcrumbs
   if (event.contexts?.trace) {
     const { trace_id, span_id, parent_span_id } = event.contexts.trace

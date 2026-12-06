@@ -383,6 +383,13 @@ describe('scrubBreadcrumb', () => {
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: ['GET'], url: '/a' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
   })
 
+  it('drops the path a reverse proxy serves the WebUI build under, which the page and its calls sit under', () => {
+    const base = '/johns-qbit/'
+    expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata?rid=1' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v2/sync/maindata' } })
+    expect(scrubBreadcrumb({ category: 'navigation', data: { from: 'https://nas.example.org/johns-qbit/', to: 'https://nas.example.org/johns-qbit/#/settings' } }, base)).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
+    expect(scrubBreadcrumb({ category: 'xhr', data: { method: 'GET', url: 'https://proxy.example.org/3/movie/603' } }, base)).toEqual({ category: 'xhr', data: { method: 'GET', url: '/:id/movie/:id' } })
+  })
+
   it('drops an empty type and level', () => {
     expect(scrubBreadcrumb({ type: '', level: '' as never, category: 'navigation', data: { from: '/', to: '/settings' } })).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
   })
@@ -544,6 +551,14 @@ describe('scrubEvent', () => {
   it('keeps at most 512 characters of the User-Agent', () => {
     const agent = 'Mozilla/5.0 '.padEnd(600, 'x')
     expect(scrubEvent({ request: { headers: { 'User-Agent': agent } } }, { url: '/', build: 'app', installId: null }).request).toEqual({ headers: { 'User-Agent': agent.slice(0, 512) } })
+  })
+
+  it('goes under the route the WebUI build’s page shows, without the path a reverse proxy serves it under', () => {
+    const event = { breadcrumbs: [{ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/app/version' } }] }
+    expect(scrubEvent(event, { url: 'https://nas.example.org/johns-qbit/', base: '/johns-qbit/', build: 'webui', installId: null })).toMatchObject({
+      transaction: '/',
+      breadcrumbs: [{ category: 'fetch', data: { method: 'GET', url: '/api/v2/app/version' } }],
+    })
   })
 
   it('goes without a user, breadcrumbs, a trace, a request or debug IDs it doesn’t have', () => {

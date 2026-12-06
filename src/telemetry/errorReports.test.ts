@@ -177,6 +177,13 @@ describe('startErrorReports', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
+  it('drops the path a reverse proxy serves the WebUI build under from the breadcrumbs’ and the event’s routes', () => {
+    const options = start({ webui: true, url: () => 'https://nas.example.org/johns-qbit/' })
+    expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata' } })).toMatchObject({ data: { url: '/api/v2/sync/maindata' } })
+    expect(options.beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
+    expect(start({ webui: false, url: () => 'https://nas.example.org/johns-qbit/' }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
+  })
+
   it('keeps a breadcrumb only scrubbed', () => {
     const options = start()
     expect(options.beforeBreadcrumb?.({ category: 'ui.click', message: 'Download The Matrix' })).toBeNull()
