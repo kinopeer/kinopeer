@@ -190,6 +190,7 @@ describe('browserCall', () => {
     ['the relay', '/relay/sentry'],
     ['another origin', 'https://example.com/x'],
     ['a data URL', 'data:text/plain,x'],
+    ['a URL that isn’t one', 'http://[nas'],
   ])('in the server build, gives %s no span', (_, url) => {
     expect(browserCall(url, app, { relay: '/relay' })).toBeUndefined()
   })
