@@ -233,8 +233,11 @@ describe('stackFrames', () => {
     expect(stackFrames(stack, 'Failed')).toHaveLength(1)
   })
 
-  it('reads nothing of a stack that is only its header, its message’s lines included', () => {
-    expect(stackFrames(`Error: ${FRAMED}`, FRAMED)).toEqual([])
+  it.each([
+    ['with a name', `Error: ${FRAMED}`],
+    ['without one', FRAMED],
+  ])('reads nothing of a stack that is only its header, its message’s lines included: %s', (_, stack) => {
+    expect(stackFrames(stack, FRAMED)).toEqual([])
   })
 
   it('reads the error’s own stack without its message’s lines', () => {
@@ -587,9 +590,13 @@ describe('scrubEvent', () => {
       expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'RangeError' }, { type: 'TypeError' }] })
     })
 
-    it('keeps the SDK’s frames when what was thrown isn’t an error, whose stack has no message', () => {
-      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12)] } }] } }
-      expect(scrubEvent(event, { ...CONTEXT, error: 'The Matrix' }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
+    it.each([
+      ['an object holding an error, whose stack the SDK reads', { error: new Error(MESSAGE) }],
+      ['a string', 'The Matrix'],
+      ['nothing', undefined],
+    ])('sends no frames when what was thrown isn’t an error: %s', (_, error) => {
+      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12), sdkFrame('Dune', 1)] } }] } }
+      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'Error' }] })
     })
   })
 
@@ -629,7 +636,10 @@ describe('scrubEvent', () => {
         ],
       },
     }
-    expect(scrubEvent(event, { url: PAGE, build: 'webui', installId: 'install-1' })).toEqual({
+    const error = Object.assign(new TypeError("Cannot read properties of undefined (reading 'name')"), {
+      stack: "TypeError: Cannot read properties of undefined (reading 'name')\n    at TitleCard (http://192.168.1.10:8080/assets/index-Bx1.js:12:345)",
+    })
+    expect(scrubEvent(event, { url: PAGE, build: 'webui', installId: 'install-1', error })).toEqual({
       event_id: ID,
       timestamp: 1,
       platform: 'javascript',
@@ -664,72 +674,28 @@ describe('scrubEvent', () => {
     })
   })
 
-  it('drops a message the engines don’t own, a class name and a mechanism that aren’t the code’s, and another script’s frame, its function name too', () => {
-    const event = {
-      exception: {
-        values: [
-          {
-            type: 'The Matrix',
-            value: 'No releases for The Matrix',
-            mechanism: { type: 'The Matrix' },
-            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'LastPassInjectAutofill', lineno: 1, colno: 1 }, { filename: '<anonymous>', function: 'Array.map' }, { filename: '<anonymous>', function: 'LastPassInjectAutofill', lineno: 1, colno: 20 }, { filename: 'chrome-extension://abc/y.js', function: 'injectStyles' }, { filename: 'https://kinopeer.example.com/assets/index-Bx1.js', function: 'TitleCard', lineno: 1, colno: 2 }, { filename: 'node:internal/process/task_queues', function: 'processTicksAndRejections', lineno: 95, colno: 5 }] },
-          },
-        ],
-      },
-    }
-    // Only the app's own frame keeps its function's name; Node's keeps its file alone; no other script's, an anonymous one's or the engine's own keeps anything.
-    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({
-      values: [
-        {
-          type: 'Error',
-          stacktrace: {
-            frames: [
-              { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
-              { filename: 'node:internal/process/task_queues', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
-            ],
-          },
-        },
-      ],
-    })
+  it('drops a message the engines don’t own, and a class name and a mechanism that aren’t the code’s', () => {
+    const event = { exception: { values: [{ type: 'The Matrix', value: 'No releases for The Matrix', mechanism: { type: 'The Matrix' } }] } }
+    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error' }] })
   })
 
-  it('drops a frame left with neither a file nor a function, and a stack left with no frames', () => {
-    const frames = [
-      { filename: 'chrome-extension://abc/x.js', function: 'The Matrix (1999)', lineno: 1, colno: 1 },
-      { filename: 'http://a.test/assets/index.js', function: 'f', lineno: 2, colno: 3 },
-    ]
-    expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] } }, { url: '/', build: 'app', installId: null }).exception).toEqual({
-      values: [{ type: 'Error', stacktrace: { frames: [{ function: 'f', filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', lineno: 2, colno: 3, in_app: true }] } }],
-    })
-    expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames: frames.slice(0, 1) } }] } }, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error' }] })
-  })
-
-  it(`keeps the error and its ${MAX_CAUSES} nearest causes, and the newest ${MAX_FRAMES} frames`, () => {
-    const frames = Array.from({ length: MAX_FRAMES + 5 }, (_, line) => ({ filename: 'http://a.test/assets/index.js', function: `f${line}`, lineno: line + 1, colno: 1 }))
-    const values = Array.from({ length: MAX_CAUSES + 3 }, (_, n) => ({ type: `E${n}`, stacktrace: { frames } }))
-    const scrubbed = scrubEvent({ exception: { values } }, { url: '/', build: 'app', installId: null }).exception as { values: { type: string; stacktrace: { frames: { function: string }[] } }[] }
+  it(`keeps the error and its ${MAX_CAUSES} nearest causes`, () => {
+    const values = Array.from({ length: MAX_CAUSES + 3 }, (_, n) => ({ type: `E${n}` }))
+    const scrubbed = scrubEvent({ exception: { values } }, { url: '/', build: 'app', installId: null }).exception as { values: { type: string }[] }
     expect(scrubbed.values.map((value) => value.type)).toEqual(['E2', 'E3', 'E4', 'E5'])
-    expect(scrubbed.values[0].stacktrace.frames).toHaveLength(MAX_FRAMES)
-    expect(scrubbed.values[0].stacktrace.frames.at(-1)?.function).toBe(`f${MAX_FRAMES + 4}`)
   })
 
-  it('drops a frame’s line and column that aren’t whole numbers, a class that isn’t a name, a handled that isn’t yes or no, and a stack without frames', () => {
+  it('drops a class that isn’t a name and a handled that isn’t yes or no', () => {
     const event = {
       exception: {
         values: [
           { type: 'TypeError', mechanism: { type: 'onerror', handled: 'The Matrix' as unknown as boolean } },
-          {
-            type: { toString: () => 'TypeError' } as unknown as string,
-            stacktrace: { frames: [{ filename: 'http://a.test/assets/index.js', lineno: '12' as unknown as number, colno: 1.5 }] },
-          },
+          { type: { toString: () => 'TypeError' } as unknown as string },
         ],
       },
     }
     expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({
-      values: [
-        { type: 'TypeError', mechanism: { type: 'onerror' } },
-        { type: 'Error', stacktrace: { frames: [{ filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', in_app: true }] } },
-      ],
+      values: [{ type: 'TypeError', mechanism: { type: 'onerror' } }, { type: 'Error' }],
     })
   })
 

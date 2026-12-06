@@ -1,6 +1,6 @@
 // Error reports to Sentry (#643), with the same rules for the server and both browser builds: only
 // what can't reveal anything about the person or what they download goes (the Telemetry milestone's
-// red line, docs/TELEMETRY_LAW.md). The server makes its events here (`errorEvent`, `errorEnvelope`), sent
+// red line, docs/SPEC.md → Telemetry). The server makes its events here (`errorEvent`, `errorEnvelope`), sent
 // through the relay (server/errorReports.ts); the browser builds' SDK hands its events and
 // breadcrumbs to `scrubEvent` and `scrubBreadcrumb` (src/telemetry/errorReports.ts). Whatever isn't
 // known to be safe is left out rather than cleaned: a message passes only when one of the engines'
@@ -181,13 +181,14 @@ function functionName(name: string | undefined): string | undefined {
  * The stack without the header V8 starts it with, the error's `name: message` (or the message alone,
  * without a name) with every line of the message, found by the message's text, so no line of it, however
  * it looks, is read as a frame. SpiderMonkey's and WebKit's stacks have no header: they stay as they are.
- * A message changed after the error was made isn't the one its stack repeats, and isn't found.
+ * V8 writes the header when the stack is first read: a message changed after that isn't the one the
+ * stack repeats, and isn't found.
  */
 function withoutHeader(stack: string, message: unknown): string {
   if (typeof message !== 'string' || !message) return stack
   const at = stack.indexOf(`: ${message}`)
   if (at >= 0 && !stack.slice(0, at).includes('\n')) return stack.slice(at + 2 + message.length)
-  return stack.startsWith(`${message}\n`) ? stack.slice(message.length) : stack
+  return stack === message || stack.startsWith(`${message}\n`) ? stack.slice(message.length) : stack
 }
 
 /**
@@ -310,20 +311,15 @@ export interface SdkEvent {
   debug_meta?: { images?: { type?: string; code_file?: string; debug_id?: string }[] }
 }
 
+/**
+ * Its frames, which the SDK's parser reads from a stack, are never read: they come from the error's own
+ * stack (`scrubEvent`'s `error`), since the parser skips only the first line of the message V8 starts a
+ * stack with, and reads a stack it finds in what was thrown that isn't an error, which `scrubEvent` doesn't see.
+ */
 export interface SdkException {
   type?: string
   value?: string
-  stacktrace?: { frames?: SdkFrame[] }
   mechanism?: { type?: string; handled?: boolean }
-}
-
-export interface SdkFrame {
-  filename?: string
-  abs_path?: string
-  function?: string
-  lineno?: number
-  colno?: number
-  in_app?: boolean
 }
 
 export interface SdkBreadcrumb {
@@ -418,38 +414,19 @@ export function routeOfUrl(url: string, page?: RoutePage): string {
   return api >= 0 ? routeTemplate(path.slice(api)) : OTHER_ROUTE
 }
 
-/** The frame as `stackFrames` would give it, or nothing when its file isn't one of the code's. */
-function scrubFrame(frame: SdkFrame): SentryFrame[] {
-  const absPath = framePath(frame.abs_path ?? frame.filename ?? '')
-  if (!absPath) return []
-  const inApp = absPath.startsWith('app:///')
-  const scrubbed: SentryFrame = { in_app: inApp, filename: absPath, abs_path: absPath }
-  const name = inApp ? functionName(frame.function) : undefined
-  if (name) scrubbed.function = name
-  if (Number.isInteger(frame.lineno)) scrubbed.lineno = frame.lineno
-  if (Number.isInteger(frame.colno)) scrubbed.colno = frame.colno
-  return [scrubbed]
-}
-
 // The SDK's longest is `auto.browser.global_handlers.onunhandledrejection`, 49 characters.
 const MECHANISMS = /^[\w.]{1,80}$/
 
 /**
- * The exception with only what is safe. Its frames are read from `error`'s own stack when the event is
- * of an error (`scrubEvent`): null when this exception isn't of the error or one of its causes, which
- * then goes without frames; undefined when what was thrown isn't an error, whose frames are the SDK's.
+ * The exception with only what is safe, its frames read from the stack of `error`, the error or the cause
+ * it is of (`scrubEvent`); without frames when there's none, or it's of another class.
  */
-function scrubException(exception: SdkException, error?: Error | null): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
+function scrubException(exception: SdkException, error: Error | undefined): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
   const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }
   const value = safeMessage(exception.value)
   if (value) scrubbed.value = value
-  const frames =
-    error === undefined
-      ? exception.stacktrace?.frames?.slice(-MAX_FRAMES).flatMap(scrubFrame)
-      : error && typeOf(error) === scrubbed.type
-        ? stackFrames(error.stack, error.message)
-        : undefined
-  if (frames?.length) scrubbed.stacktrace = { frames }
+  const frames = error && typeOf(error) === scrubbed.type ? stackFrames(error.stack, error.message) : []
+  if (frames.length) scrubbed.stacktrace = { frames }
   const mechanism = exception.mechanism
   if (mechanism?.type && MECHANISMS.test(mechanism.type)) {
     scrubbed.mechanism = { type: mechanism.type, ...(typeof mechanism.handled === 'boolean' ? { handled: mechanism.handled } : {}) }
@@ -500,10 +477,10 @@ export interface ScrubContext {
   build: ErrorBuild
   installId: string | null
   /**
-   * What was thrown, as the SDK hands it with the event (`hint.originalException`). When it's an error,
-   * the frames are read from its own stack and its causes' with `stackFrames`, not taken from the SDK's
-   * parser, which skips only the first line of the header V8 repeats the message in, so a message's
-   * next line that looks like a frame would go as one.
+   * What was thrown, as the SDK hands it with the event (`hint.originalException`). The frames are read
+   * only from its own stack and its causes' with `stackFrames`, when it's an error, and never taken from
+   * the SDK's (`SdkException`): what isn't an error goes without frames, though the SDK may find an error
+   * in it (an object holding one), and so do the errors an `AggregateError` holds.
    */
   error?: unknown
 }
@@ -526,8 +503,8 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
   if (context.installId) scrubbed.user = { id: context.installId }
   const sdkValues = event.exception?.values?.slice(-(MAX_CAUSES + 1)) ?? []
   // Lined up from the end: the SDK lists the error caught last, after what caused it.
-  const errors = context.error instanceof Error ? errorChain(context.error) : undefined
-  const values = sdkValues.map((one, index) => scrubException(one, errors && (errors[errors.length - sdkValues.length + index] ?? null)))
+  const errors = context.error instanceof Error ? errorChain(context.error) : []
+  const values = sdkValues.map((one, index) => scrubException(one, errors[errors.length - sdkValues.length + index]))
   if (values.length) scrubbed.exception = { values }
   const breadcrumbs = event.breadcrumbs?.map((one) => scrubBreadcrumb(one, context.page)).filter((one) => one !== null)
   if (breadcrumbs?.length) scrubbed.breadcrumbs = breadcrumbs
