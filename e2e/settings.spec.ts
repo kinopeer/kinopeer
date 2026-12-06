@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, DESKTOP_RAIL, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { DESKTOP, DESKTOP_RAIL, emulateNotch, NOTCH_TOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 
 // Masked, so a version bump doesn't change the screenshots.
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -31,7 +31,7 @@ test('opened at Privacy from Downloads’ line about telemetry, under a notch, d
   const privacy = page.getByRole('heading', { name: 'Конфиденциальность', exact: true })
   await expect(privacy).toBeInViewport()
   await settle(page)
-  expect((await privacy.boundingBox())?.y).toBeGreaterThanOrEqual(59)
+  expect((await privacy.boundingBox())?.y).toBeGreaterThanOrEqual(NOTCH_TOP)
   await expect(page).toHaveScreenshot('privacy-safe-area-dark-ru.png', { mask: [versionValue(page)] })
 })
 

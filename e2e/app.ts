@@ -392,10 +392,13 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
   await mockServer(page, options)
 }
 
+/** A notched iPhone's env(safe-area-inset-top), which `emulateNotch` gives the page. */
+export const NOTCH_TOP = 59
+
 /** Chromium's own safe area is empty: this gives env(safe-area-inset-top) a notched iPhone's. */
 export async function emulateNotch(page: Page): Promise<void> {
   const devTools = await page.context().newCDPSession(page)
-  await devTools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59 } })
+  await devTools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: NOTCH_TOP } })
 }
 
 /**
