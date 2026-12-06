@@ -139,10 +139,10 @@ export const USAGE_EVENTS = {
     },
   },
   title_opened: {
-    description: "A title's page is opened (never the title or its TMDB id)",
+    description: "A title's page or its releases is opened (never the title or its TMDB id)",
     properties: {
       type: { rule: { kind: 'enum', values: ['movie', 'tv'] }, description: 'A movie or a series' },
-      from: { rule: { kind: 'enum', values: TITLE_FROM }, description: "The screen it was opened from: Search's results or its suggestions, Downloads or a torrent, another title, or none (a link, a reload)" },
+      from: { rule: { kind: 'enum', values: TITLE_FROM }, description: "The screen it was opened from: Search's results or its suggestions, Downloads or a torrent, another title, another screen, or none (a link, a reload)" },
     },
   },
   releases_listed: {
@@ -238,10 +238,14 @@ export function routeTemplate(pathname: string): UsageRoute | null {
   )
 }
 
-/** A screen the app showed: its path, and whether Search had a query there. */
+/**
+ * A screen the app showed: its path, whether Search had a query there, and for a torrent opened over
+ * a page (`page`), that page's path, the title showing under it.
+ */
 export interface UsageLocation {
   readonly pathname: string
   readonly searched: boolean
+  readonly page?: string
 }
 
 /** The title a path is on (its page or its releases), or null for any other screen. */
@@ -270,13 +274,15 @@ function openedFrom(previous: UsageLocation | null): TitleFrom {
 
 /**
  * The `title_opened` event's properties when the app goes from `previous` (null: the first screen
- * shown, a link or a reload) to `pathname`, or null when that opens no title: another screen, or
- * the same title's page and releases, either way. The id is read only to tell titles apart.
+ * shown, a link or a reload) to a screen showing `pathname`'s page, or null when that opens no
+ * title: another screen, or the same title showing again (its page and releases, either way, or
+ * the page under a torrent opened over it). Where from is the screen itself, a torrent's for one
+ * opened over a page. The id is read only to tell titles apart.
  */
 export function titleOpened(previous: UsageLocation | null, pathname: string): UsageProperties<'title_opened'> | null {
   const title = titleOf(pathname)
   if (!title) return null
-  const before = previous && titleOf(previous.pathname)
+  const before = previous && titleOf(previous.page ?? previous.pathname)
   if (before && before.type === title.type && before.id === title.id) return null
   return { type: title.type, from: openedFrom(previous) }
 }

@@ -364,12 +364,12 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `type` | The type searched for | `all`, `movie`, `tv` |
 | `with_year` | A year narrows it (never the year) | yes or no |
 
-`title_opened`: A title's page is opened (never the title or its TMDB id).
+`title_opened`: A title's page or its releases is opened (never the title or its TMDB id).
 
 | Field | What it says | Values |
 | --- | --- | --- |
 | `type` | A movie or a series | `movie`, `tv` |
-| `from` | The screen it was opened from: Search's results or its suggestions, Downloads or a torrent, another title, or none (a link, a reload) | `search`, `browse`, `downloads`, `related`, `direct`, `other` |
+| `from` | The screen it was opened from: Search's results or its suggestions, Downloads or a torrent, another title, another screen, or none (a link, a reload) | `search`, `browse`, `downloads`, `related`, `direct`, `other` |
 
 `releases_listed`: A search for a title's releases answers (never the query, a release or an indexer).
 

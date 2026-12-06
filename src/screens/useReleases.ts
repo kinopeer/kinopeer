@@ -279,7 +279,8 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
   const found = rows.length
   const isEdited = edited !== undefined
   useEffect(() => {
-    if (status === 'loading' || answer === undefined) return
+    // Loading exactly while there's no answer yet, a Try again's included.
+    if (status === 'loading') return
     const outcome =
       status === 'ready'
         ? 'found'

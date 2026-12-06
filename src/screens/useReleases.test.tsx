@@ -137,6 +137,13 @@ describe('useReleases', () => {
       await waitFor(() => expect(listed()).toStrictEqual([{ outcome: 'unread', edited_query: false }]))
     })
 
+    it('counts in the WebUI build a search Prowlarr failed as failing, not unread (round 1)', async () => {
+      vi.stubGlobal('__WEBUI__', true)
+      vi.mocked(prowlarr.searchReleases).mockRejectedValue(new prowlarr.ProwlarrError('down', 502, 'unreachable'))
+      renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(listed()).toStrictEqual([{ outcome: 'error', edited_query: false }]))
+    })
+
     it('counts the answer of a Try again too', async () => {
       vi.mocked(prowlarr.searchReleases).mockRejectedValueOnce(new prowlarr.ProwlarrError('down', 502, 'unreachable'))
       const { result } = renderHook(() => useReleases(movie(1, 'Dune')))

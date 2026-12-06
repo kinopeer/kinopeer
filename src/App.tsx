@@ -68,8 +68,8 @@ function SignedIn() {
   usePageviews(location.pathname, screensShowing)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
-  const opened = (isTorrentPath(location.pathname) ? backgroundOf(location) : undefined) ?? location
-  useTitleOpens(opened.pathname, opened.search, screensShowing, navigationType === 'POP')
+  const under = isTorrentPath(location.pathname) ? backgroundOf(location)?.pathname : undefined
+  useTitleOpens(location.pathname, location.search, under, screensShowing, navigationType === 'POP')
 
   const connecting = (
     <main className="screen home" aria-busy="true">

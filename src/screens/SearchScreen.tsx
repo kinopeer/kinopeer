@@ -96,7 +96,7 @@ export function SearchScreen() {
     searchTitles(term, { language, signal, year, page, type: searchType }),
   )
   // Counted in usage statistics as the search goes: by the query, the year and the type, not the language.
-  useSearchSubmits(searching && term ? `${term}|${year ?? ''}|${type}` : null, type, year !== undefined)
+  useSearchSubmits(searching && term ? `${term}|${year}|${type}` : null, type, year !== undefined)
   const browse = useRequest(searching ? null : `browse|${language}`, (signal) => loadBrowseRows(language, signal))
   // Which of the titles shown are in downloads, from what's known without a poll or a lookup.
   const inDownloads = useTitlesInDownloads()

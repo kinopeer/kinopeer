@@ -8,12 +8,13 @@ vi.mock('./usage', () => ({ captureUsage: vi.fn() }))
 interface Props {
   path: string
   search?: string
+  page?: string
   showing?: boolean
   back?: boolean
 }
 
 function render(initialProps: Props) {
-  return renderHook(({ path, search = '', showing = true, back = false }: Props) => useTitleOpens(path, search, showing, back), { initialProps })
+  return renderHook(({ path, search = '', page, showing = true, back = false }: Props) => useTitleOpens(path, search, page, showing, back), { initialProps })
 }
 
 describe('useTitleOpens', () => {
@@ -53,6 +54,18 @@ describe('useTitleOpens', () => {
     expect(captureUsage).not.toHaveBeenCalled()
     rerender({ path: '/title/movie/603' })
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('title_opened', { type: 'movie', from: 'direct' })
+  })
+
+  it('follows the title under a torrent opened over it, and counts a title opened from the torrent as from Downloads (round 1)', () => {
+    // A torrent's drawer restored over a title: the title is the one showing.
+    const { rerender } = render({ path: '/torrent/abc', page: '/title/movie/603' })
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('title_opened', { type: 'movie', from: 'direct' })
+    // The drawer closed, and opened again: the same title still shows.
+    rerender({ path: '/title/movie/603' })
+    rerender({ path: '/torrent/abc', page: '/title/movie/603' })
+    expect(captureUsage).toHaveBeenCalledTimes(1)
+    rerender({ path: '/title/movie/604' })
+    expect(captureUsage).toHaveBeenLastCalledWith('title_opened', { type: 'movie', from: 'downloads' })
   })
 
   it('captures nothing on Back or Forward to a title, and counts the next title opened from it', () => {

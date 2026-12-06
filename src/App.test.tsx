@@ -414,6 +414,33 @@ describe('App', () => {
         expect(opens).toEqual([['title_opened', { type: 'movie', from: 'direct' }]])
       })
 
+      /** The drawer restored over another title's page, then its match's page opened from its More menu. */
+      async function openMatchFromDrawer() {
+        const background = { pathname: '/title/movie/438631', search: '', hash: '', state: null, key: 'title' }
+        renderApp({ pathname: '/torrent/dune', state: { background } })
+        const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+        await userEvent.click(within(drawer).getByRole('button', { name: 'More actions: Dune: Part Two' }))
+        await userEvent.click(within(drawer).getByRole('menuitem', { name: 'Movie page' }))
+        expect(where()).toBe('/title/movie/693134')
+      }
+
+      it("counts a title opened from a torrent's drawer over another title as opened from Downloads (round 1)", async () => {
+        await openMatchFromDrawer()
+        const opens = vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'title_opened')
+        expect(opens).toEqual([
+          ['title_opened', { type: 'movie', from: 'direct' }],
+          ['title_opened', { type: 'movie', from: 'downloads' }],
+        ])
+      })
+
+      it('counts no title opened on Back to the drawer over the title before (round 1)', async () => {
+        await openMatchFromDrawer()
+        await userEvent.click(await screen.findByRole('button', { name: 'Back' }))
+        expect(await screen.findByRole('dialog', { name: 'Dune: Part Two' })).toBeInTheDocument()
+        const opens = vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'title_opened')
+        expect(opens).toHaveLength(2)
+      })
+
       it('closes the drawer for the page of the title it is over', async () => {
         const { drawer } = await openFromTitle()
         await userEvent.click(within(drawer).getByRole('button', { name: 'More actions: Dune: Part Two' }))

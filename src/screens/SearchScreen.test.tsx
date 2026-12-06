@@ -13,7 +13,7 @@ import * as proxySignIn from '../pwa/proxySignIn'
 import { controlledByServiceWorker, renderWithRouter, saying } from '../test/render'
 import { captureUsage } from '../telemetry/usage'
 import type { DownloadsMark } from '../torrents/titleDownloads'
-import { SearchScreen } from './SearchScreen'
+import { SEARCH_DEBOUNCE_MS, SearchScreen } from './SearchScreen'
 
 vi.mock('../api/tmdb', async (importOriginal) => {
   const actual = await importOriginal<typeof tmdb>()
@@ -178,9 +178,25 @@ describe('SearchScreen', () => {
     await userEvent.type(screen.getByLabelText('Release year'), '2024')
     await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.objectContaining({ year: 2024 })))
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('search_submitted', { type: 'movie', with_year: true })
+    // Another year is another search (round 1).
+    await userEvent.clear(screen.getByLabelText('Release year'))
+    await userEvent.type(screen.getByLabelText('Release year'), '2023')
+    await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.objectContaining({ year: 2023 })))
+    expect(captureUsage).toHaveBeenCalledTimes(2)
     // A type picked after is a search of its own.
     await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Series' }))
     await vi.waitFor(() => expect(captureUsage).toHaveBeenLastCalledWith('search_submitted', { type: 'tv', with_year: true }))
+  })
+
+  it('counts a search with no year as such, none before the typing pauses, and none as the query is cleared (round 1)', async () => {
+    renderScreen()
+    const field = screen.getByRole('searchbox', { name: 'Search' })
+    await userEvent.type(field, 'dune')
+    await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.anything()))
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('search_submitted', { type: 'all', with_year: false })
+    await userEvent.clear(field)
+    await act(() => new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 50)))
+    expect(captureUsage).toHaveBeenCalledTimes(1)
   })
 
   // The field's value is the address's `q`: rendered a moment after a key (in a transition), it would put the

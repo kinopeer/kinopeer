@@ -163,5 +163,13 @@ describe('titleOpened', () => {
   it('opens nothing on another screen, or at a type the app has no page for', () => {
     expect(titleOpened(at('/'), '/search')).toBeNull()
     expect(titleOpened(at('/'), '/title/person/603')).toBeNull()
+    // Another route whose second segment reads as a type (round 1).
+    expect(titleOpened(at('/'), '/torrent/movie')).toBeNull()
+  })
+
+  it('takes the page under a torrent as the title showing, and the torrent as where another title comes from (round 1)', () => {
+    const torrent = { pathname: '/torrent/abc', searched: false, page: '/title/movie/603' }
+    expect(titleOpened(torrent, '/title/movie/603')).toBeNull()
+    expect(titleOpened(torrent, '/title/movie/604')).toStrictEqual({ type: 'movie', from: 'downloads' })
   })
 })
