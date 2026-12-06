@@ -203,6 +203,13 @@ describe('stackFrames', () => {
     expect(frames[0].lineno).toBe(MAX_FRAMES)
   })
 
+  it(`asks about the files of at most ${2 * MAX_FRAMES} lines, so a message of many frame-shaped lines can’t hold the server up`, () => {
+    const isOwnFile = vi.fn(() => false)
+    const stack = Array.from({ length: 10 * MAX_FRAMES }, (_, n) => `    at /app/server/x${n}.ts:1:1`).join('\n')
+    expect(stackFrames(stack, undefined, isOwnFile)).toEqual([])
+    expect(isOwnFile).toHaveBeenCalledTimes(2 * MAX_FRAMES)
+  })
+
   // A message's own lines, which V8 repeats at the stack's start, shaped as frames on an app file.
   const FRAMED = 'Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)\nArrival@https://nas.example.org/assets/index-Bx1.js:3:4'
   const APP_FRAME = '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:345)'
@@ -596,6 +603,12 @@ describe('scrubEvent', () => {
       expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] }, debug_meta: STAMPED }, CONTEXT).exception).toEqual({
         values: [{ type: 'Error', stacktrace: { frames: [{ filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', in_app: true }, app(7)] } }],
       })
+    })
+
+    it(`keeps the newest ${MAX_FRAMES} of the stamped files’ frames, however many of another script’s come after them`, () => {
+      const others = Array.from({ length: MAX_FRAMES + 5 }, (_, line) => sdkFrame(`v${line}`, line + 1, 'https://cdn.example.org/vendor.js'))
+      const scrubbed = scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12), ...others] } }] }, debug_meta: STAMPED }, CONTEXT)
+      expect(scrubbed.exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [app(12, 1)] } }] })
     })
 
     it(`keeps the newest ${MAX_FRAMES} frames`, () => {

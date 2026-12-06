@@ -198,13 +198,18 @@ function withoutHeader(stack: string, message: unknown): string {
 export function stackFrames(stack: unknown, message: unknown, isOwnFile: (location: string) => boolean): SentryFrame[] {
   if (typeof stack !== 'string') return []
   const frames: SentryFrame[] = []
+  // How many lines' files it asks about, at most: on the server each is a look at the disk, and a
+  // message may hold any number of lines shaped as frames.
+  let asked = 0
   for (const line of withoutHeader(stack, message).split('\n')) {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
-    // Another script's frame, the engine's own, or a line that only looks like a frame of the app's
-    // (a message's, whose words a made-up file name would carry): not a file the code has.
-    if (!absPath || !isOwnFile(match[2])) continue
+    if (!absPath) continue
+    if (asked++ === 2 * MAX_FRAMES) break
+    // A line that only looks like a frame of the app's (a message's, whose words a made-up file name
+    // would carry): not a file the code has.
+    if (!isOwnFile(match[2])) continue
     frames.push({ in_app: true, filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
     if (frames.length === MAX_FRAMES) break
   }
@@ -435,7 +440,7 @@ function scrubException(exception: SdkException, stamped: ReadonlySet<string>): 
   const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }
   const value = safeMessage(exception.value)
   if (value) scrubbed.value = value
-  const frames = exception.stacktrace?.frames?.slice(-MAX_FRAMES).flatMap((frame) => scrubFrame(frame, stamped)) ?? []
+  const frames = exception.stacktrace?.frames?.flatMap((frame) => scrubFrame(frame, stamped)).slice(-MAX_FRAMES) ?? []
   if (frames.length) scrubbed.stacktrace = { frames }
   const mechanism = exception.mechanism
   if (mechanism?.type && MECHANISMS.test(mechanism.type)) {
