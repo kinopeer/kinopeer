@@ -335,7 +335,7 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `theme` | The theme chosen, or following the system | `system`, `dark`, `light` |
 | `display` | Opened in a browser tab, or as the app installed to the Home Screen or the Dock | `browser`, `app` |
 
-`heartbeat`: Once a day per install, by Kinopeer's server: how many installs are active and how they're set up.
+`heartbeat`: Once a day per install, by Kinopeer's server, or in the Alternative WebUI by the page: how many installs are active and how they're set up.
 
 | Field | What it says | Values |
 | --- | --- | --- |

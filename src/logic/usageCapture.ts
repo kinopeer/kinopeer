@@ -42,7 +42,8 @@ export interface UsageCaptureOptions {
 }
 
 export interface UsageCapture {
-  capture<E extends UsageEventName>(event: E, properties: UsageProperties<E>): void
+  /** Queues the event; whether it did: not while usage statistics may not be sent, nor an event the contract doesn't name. */
+  capture<E extends UsageEventName>(event: E, properties: UsageProperties<E>): boolean
   /** Sends what's queued while allowed, else drops it. */
   flush(): Promise<void>
   /** How many events wait. */
@@ -74,9 +75,9 @@ export function createUsageCapture(options: UsageCaptureOptions): UsageCapture {
 
   return {
     capture(event, properties) {
-      if (!allowed()) return
+      if (!allowed()) return false
       const kept = allowedProperties(event, properties)
-      if (!kept) return
+      if (!kept) return false
       queue.push({
         event,
         // The ID the event had when it happened: one queued before a reset of the install ID goes
@@ -87,6 +88,7 @@ export function createUsageCapture(options: UsageCaptureOptions): UsageCapture {
         properties: { ...kept, ...common, $process_person_profile: false },
       })
       if (queue.length > maxQueued) queue.shift()
+      return true
     },
 
     async flush() {

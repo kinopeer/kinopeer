@@ -1,5 +1,5 @@
 import type { ServerSettings, TelemetryConsent } from '../src/api/settings/types.ts'
-import { heartbeatProperties, type HeartbeatFacts } from '../src/logic/heartbeat.ts'
+import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, factOf, heartbeatProperties, type HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { InstallMethod } from '../src/logic/installMethod.ts'
 import { postHogBatchTransport } from '../src/logic/posthogBatch.ts'
 import { POSTHOG_HOST, POSTHOG_PROJECT_KEY } from '../src/logic/telemetryConfig.ts'
@@ -20,17 +20,8 @@ import { VERSION } from './version.ts'
  * and a restart sends again (in memory only: active installs are counted by their install IDs).
  */
 
-/** At most one heartbeat a day. */
-export const HEARTBEAT_EVERY_MS = 24 * 60 * 60_000
-
-/** How often the server checks whether a heartbeat is due. */
-export const HEARTBEAT_CHECK_MS = 60 * 60_000
-
 /** How long after the jobs start the first check runs. */
 export const HEARTBEAT_FIRST_MS = 10 * 60_000
-
-/** How long a fact may take to read before the heartbeat goes without it. */
-export const FACT_TIMEOUT_MS = 15_000
 
 /** Where the server sends: PostHog EU's batch endpoint. */
 export const SERVER_BATCH_URL = `${POSTHOG_HOST}/batch/`
@@ -105,25 +96,14 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
   }
 }
 
-/** `read`'s value, or undefined when it fails or takes longer than `ms`. */
-export async function factOf<T>(read: () => Promise<T | undefined>, ms = FACT_TIMEOUT_MS): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), ms)
-    timer.unref?.()
-  })
-  try {
-    return await Promise.race([read().catch(() => undefined), late])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-/** qBittorrent's version (`app/version`), through the server's session. */
+/**
+ * qBittorrent's version (`app/version`), through the server's session, without the "v" qBittorrent
+ * writes, as the page's `getAppVersion` reads it, so both builds send one release as one value.
+ */
 export async function qbittorrentVersion(get: (path: string) => Promise<Response>): Promise<string | undefined> {
   const response = await get('/api/v2/app/version')
   if (!response.ok) return undefined
-  return (await response.text()).trim()
+  return (await response.text()).trim().replace(/^v/, '')
 }
 
 /** How many torrents qBittorrent has (`torrents/info`, which the matches cleanup asks every hour too). */

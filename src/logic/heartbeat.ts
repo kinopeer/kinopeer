@@ -71,3 +71,52 @@ export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'hea
     }),
   }
 }
+
+/** At most one heartbeat a day per install. */
+export const HEARTBEAT_EVERY_MS = 24 * 60 * 60_000
+
+/** How often a sender checks whether a heartbeat is due. */
+export const HEARTBEAT_CHECK_MS = 60 * 60_000
+
+/** How long a fact may take to read before the heartbeat goes without it. */
+export const FACT_TIMEOUT_MS = 15_000
+
+/**
+ * `read`'s value, or undefined when it fails or takes longer than `ms`, when the signal it's given
+ * aborts, so its requests don't stay open for an answer nothing waits for.
+ */
+export async function factOf<T>(read: (signal: AbortSignal) => Promise<T | undefined>, ms = FACT_TIMEOUT_MS): Promise<T | undefined> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      resolve(undefined)
+    }, ms)
+    // Node's timers keep the process alive unless unref'd; a browser's timer has no `unref`.
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([read(controller.signal).catch(() => undefined), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** A day's length, apart from `HEARTBEAT_EVERY_MS`, the server's interval, which may be tuned. */
+const DAY_MS = 24 * 60 * 60_000
+
+/** Whether `a` and `b` (ms since epoch) fall on the same UTC day, as PostHog counts active days by default. */
+export function sameUtcDay(a: number, b: number): boolean {
+  return Math.floor(a / DAY_MS) === Math.floor(b / DAY_MS)
+}
+
+/**
+ * Whether a heartbeat is due at `now`, the last one stamped at `stampedAt` (none: undefined): once
+ * per UTC day, so a visit on the next day sends whatever the time of the last. A stamp on a later
+ * day is a clock set wrong, on this device or the one that stamped it, and doesn't hold the
+ * heartbeat back: at worst two devices whose clocks disagree send twice a day.
+ */
+export function heartbeatDue(stampedAt: number | undefined, now: number): boolean {
+  return stampedAt === undefined || !sameUtcDay(stampedAt, now)
+}
