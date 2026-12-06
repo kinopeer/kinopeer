@@ -265,8 +265,8 @@ export default defineConfig(({ mode }) => {
       ...(target.webui ? [webuiPolicyPlugin()] : []),
       // A checkout runs main's code, which only the edge worker of the TMDB proxy keeps up with: the
       // release worker gets a new path at the release (docs/DEVELOPMENT.md → The TMDB proxy).
-      // No usage heartbeat from a checkout: it's no install (server/usage.ts).
-      serverRoutesPlugin(kinopeerServer({ KINOPEER_TMDB_PROXY: TMDB_PROXY_EDGE, ...env }, stores, { heartbeat: false })),
+      // No usage heartbeat and no telemetry relay from a checkout: it's no install (server/main.ts).
+      serverRoutesPlugin(kinopeerServer({ KINOPEER_TMDB_PROXY: TMDB_PROXY_EDGE, ...env }, stores, { checkout: true })),
     ],
     test: {
       // One time zone everywhere, so a test that reads local time passes in any machine's local

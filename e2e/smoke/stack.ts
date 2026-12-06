@@ -69,10 +69,11 @@ async function start(options: ResetOptions): Promise<Stand> {
   qbittorrent.files.set(SHOGUN_HASH, torrentFiles())
 
   const dataDir = await mkdtemp(join(tmpdir(), 'kinopeer-smoke-'))
-  if (options.configured !== false) {
-    const settings = { tmdbApiKey: TMDB_KEY, qbittorrentUsername: LOGIN.username, qbittorrentPassword: LOGIN.password }
-    await writeFile(join(dataDir, 'settings.json'), JSON.stringify(settings))
+  const settings = {
+    ...(options.configured !== false && { tmdbApiKey: TMDB_KEY, qbittorrentUsername: LOGIN.username, qbittorrentPassword: LOGIN.password }),
+    ...(options.usageStatistics && { telemetryNoticed: true }),
   }
+  if (Object.keys(settings).length > 0) await writeFile(join(dataDir, 'settings.json'), JSON.stringify(settings))
   if (options.matches) await writeFile(join(dataDir, 'matches.json'), JSON.stringify(options.matches))
 
   const app = spawn(process.execPath, ['server/main.ts'], {
@@ -86,9 +87,6 @@ async function start(options: ResetOptions): Promise<Stand> {
       KINOPEER_DIST: 'dist',
       KINOPEER_DATA_DIR: dataDir,
       KINOPEER_AUTH: options.ownLogin ? 'on' : 'off',
-      // Off, so neither the server nor the page sends the journeys' errors to Kinopeer's Sentry and PostHog.
-      KINOPEER_ERROR_REPORTS: 'off',
-      KINOPEER_USAGE_STATISTICS: 'off',
       QBITTORRENT_URL: qbittorrent.base,
       PROWLARR_URL: prowlarr.base,
       PROWLARR_API_KEY: PROWLARR_KEY,
@@ -96,6 +94,11 @@ async function start(options: ResetOptions): Promise<Stand> {
       // Off, so the journeys never reach the real proxy; the onboarding asks for a key as before.
       TMDB_PROXY_URL: '',
       TMDB_IMAGE_URL: `${tmdb.base}/t/p`,
+      // Off, so no journey sends to Kinopeer's Sentry and PostHog projects through the server's relay
+      // (`ResetOptions.usageStatistics`); usage statistics unset for the one journey that checks the
+      // page's batch, which the switch then sends, as an install's does.
+      KINOPEER_ERROR_REPORTS: 'off',
+      ...(!options.usageStatistics && { KINOPEER_USAGE_STATISTICS: 'off' }),
     },
   })
   const exited = new Promise<never>((_, reject) => app.once('exit', (code) => reject(new Error(`The server exited with ${code}`))))

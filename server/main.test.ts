@@ -83,6 +83,21 @@ describe('createApp', () => {
     }
   })
 
+  it("mounts no telemetry relay on a checkout's servers, which are no install, so a page's sends get a 404 (#668)", async () => {
+    const checkout = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'checkout')), { checkout: true }))
+    await new Promise<void>((resolve) => checkout.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${(checkout.address() as AddressInfo).port}`
+    try {
+      for (const path of ['/relay/sentry', '/relay/posthog/batch/']) {
+        expect((await fetch(`${base}${path}`, { method: 'POST', body: '{}' })).status, path).toBe(404)
+      }
+      // The rest of the server answers as an install's.
+      expect((await fetch(`${base}/api/settings`)).status).toBe(200)
+    } finally {
+      await new Promise((resolve) => checkout.close(resolve))
+    }
+  })
+
   it('sends the security headers with every answer, the app’s, the bridges’ and a 404', async () => {
     for (const path of ['/healthz', '/qbt/api/v2/app/version', '/api/settings', '/settings', '/assets/missing.js']) {
       const { headers } = await fetch(`${app}${path}`)
@@ -352,7 +367,8 @@ describe('kinopeerServer', () => {
   it('stops every job it started', async () => {
     const started = vi.spyOn(globalThis, 'setInterval')
     const cleared = vi.spyOn(globalThis, 'clearInterval')
-    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'jobs'))).startJobs()
+    // The heartbeat's start and stop are mainHeartbeat.test.ts's, where it's mocked.
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'jobs')), { checkout: true }).startJobs()
     const timers = started.mock.results.map(({ value }) => value as unknown)
     expect(timers).toHaveLength(2)
     await stop()

@@ -770,7 +770,7 @@ name lookups, route out and interfaces) the test fakes (without it the server ru
 container, even where the tests run in one), `find` for what Find (#511) reads and the ports it tries
 (`SettingsConfig['find']`; without it, the real system with no networks of its own, `NO_NETWORKS`, so
 no test sweeps the network it runs on), `notifyIntervalMs` for how often the notifier's pass runs once
-the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
+the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat, since the stand is a checkout's server (`checkout`), which mounts no telemetry relay either, so no test sends to Kinopeer's PostHog project; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
 about another route needs no session; a test of the login unsets it (`env: { KINOPEER_AUTH:
 undefined }`).
 
@@ -1048,7 +1048,11 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   an entry a tab's link opened (the browser keeps its history state) comes back to where the user
   was on it; and the active tab scrolls to the top, which only a real browser's scrolling shows. The
   languages (#492): a page loads only its own language's file, its first render already has that
-  language's texts (no keys, no English first), and switching in Settings loads the other's. Every
+  language's texts (no keys, no English first), and switching in Settings loads the other's. Usage
+  statistics (#668), `main.tsx`'s `startUsageStatistics`, which no unit test runs: with them on and
+  the install told, opening screens sends nothing, and hiding the page sends the screens opened as
+  one batch to Kinopeer's relay, with the project key and under the install's ID, answered in the
+  browser (`page.route`, the service worker blocked for it) so nothing leaves the test. Every
   journey also asserts the proxy refused nothing, so every fetch carried its cookie, and, through
   the `test` they import from `e2e/smoke/test.ts`, that the Content-Security-Policy blocked nothing
   the built app loads or runs.
@@ -1058,14 +1062,17 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
 - **The stand** (`e2e/smoke/stack.ts`) starts the fakes from `server/test/fakes.ts`, a data
   directory of its own (`mkdtemp`) and the server (`node server/main.ts` with `PORT`,
   `KINOPEER_DIST=dist`, `KINOPEER_DATA_DIR`, the fakes' addresses in `QBITTORRENT_URL`,
-  `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`), and in
+  `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`, and both
+  telemetry switches off, `KINOPEER_ERROR_REPORTS=off` and `KINOPEER_USAGE_STATISTICS=off`, so no
+  journey sends to Kinopeer's Sentry and PostHog projects, the page's batches and errors or the
+  server's heartbeat, but for usage statistics in the one that turns them on), and in
   front of it a reverse proxy on the tests' `baseURL` that stands in for Umbrel's app_proxy: a
   page load gets a session cookie, and every other request without it is redirected to a sign-in
   on another origin (marked with a header of its own), as Umbrel's app_proxy does, so a fetch
   without the cookie fails its journey.
   The journeys run in another process, so the stand has a control server (`e2e/smoke/control.ts`):
   `resetStand()` restarts the server with a fresh data directory and fresh fakes in the state a
-  journey wants (configured or not, which torrents, which matches), and `standState()` reads what
+  journey wants (configured or not, which torrents, which matches, Kinopeer's own login, usage statistics), and `standState()` reads what
   the fakes saw (`seen`, `added`, `deleted`, the login count, the list) and what the server saved
   (`settings.json`, `matches.json`). Playwright starts the stand as the config's `webServer`
   (`playwright.smoke.config.ts`: `npm run build && node e2e/smoke/stack.ts`, the proxy on 4300,
@@ -1128,7 +1135,9 @@ its `clientdata` store and how it serves the files, while the layers above fake 
   the container, since its Host header validation refuses another one. The config's global setup
   waits for qBittorrent and adds a stopped magnet link named as a release; each journey starts
   with Kinopeer's keys removed from `clientdata`, a null each, read back gone (`e2e/webui/test.ts`,
-  `resetClientData`). The journeys run in their file's order, so the second's reset removes the
+  `resetClientData`), then both telemetry switches stored off (`turnTelemetryOff`), so no journey
+  sends to Kinopeer's projects through the relay worker, which the Settings journey checks on the
+  switch (#668). The journeys run in their file's order, so the second's reset removes the
   first's key and match. TMDB is faked in the browser (`context.route`), accepting any key and
   knowing one series, the torrent's, and any other request leaving
   qBittorrent's origin fails the journey. On failure the script prints qBittorrent's log.

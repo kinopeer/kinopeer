@@ -1,6 +1,6 @@
 import type { BrowserContext } from '@playwright/test'
 import { expect, test as base } from '../smoke/test.ts'
-import { QBITTORRENT_URL, resetClientData } from './qbittorrent.ts'
+import { QBITTORRENT_URL, resetClientData, turnTelemetryOff } from './qbittorrent.ts'
 
 /** A TMDB call the page sent, as the fake below took it. */
 export interface TmdbCall {
@@ -72,6 +72,7 @@ export const test = base.extend<{
   fakeTmdb: [
     async ({ context }, provide) => {
       await resetClientData()
+      await turnTelemetryOff()
       const fake: FakeTmdb = { calls: [], strays: [] }
       await fakeTmdb(context, 'first', fake)
       await provide(fake)

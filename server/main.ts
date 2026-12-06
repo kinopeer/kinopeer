@@ -203,8 +203,13 @@ export function kinopeerServer(
     find?: SettingsConfig['find']
     notifyIntervalMs?: number
     stopWithinMs?: number
-    /** Whether the jobs send the usage heartbeat: not from a checkout's Vite servers, which are no install. */
-    heartbeat?: boolean
+    /**
+     * A checkout's servers (Vite's dev and preview servers, the tests'), which are no install: no
+     * usage heartbeat and no telemetry relay, so no checkout sends to Kinopeer's Sentry and PostHog
+     * projects: a built page's sends there (preview's, the tests') get a 404, which it drops, and the
+     * dev server's page captures nothing in the first place (#668).
+     */
+    checkout?: boolean
   } = {},
 ): KinopeerServer {
   const store = stores.settings
@@ -279,7 +284,7 @@ export function kinopeerServer(
       health,
       // Not behind the login, so the sign-in screen's errors are reported too: it passes only to
       // Kinopeer's own Sentry and PostHog projects, which anyone can send to directly.
-      telemetryRelayMiddleware(),
+      ...(options.checkout ? [] : [telemetryRelayMiddleware()]),
       auth.middleware,
       settingsMiddleware(settings),
       // PUSH_TEST_ORIGIN adds a push service besides the known ones: the integration tests' fake.
@@ -306,7 +311,7 @@ export function kinopeerServer(
         },
         options.notifyIntervalMs,
       )
-      const stopHeartbeat = options.heartbeat === false ? () => {} : startHeartbeat({ consent, facts: heartbeatFacts })
+      const stopHeartbeat = options.checkout ? () => {} : startHeartbeat({ consent, facts: heartbeatFacts })
       return async () => {
         stopCleanup()
         stopHeartbeat()

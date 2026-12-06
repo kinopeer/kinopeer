@@ -61,7 +61,7 @@ export function usageAllowed(): boolean {
 export function startUsageStatistics(options: UsageStatisticsOptions = {}): () => void {
   const { consent = SETTINGS_CONSENT } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
-  // Until Kinopeer's PostHog project exists there's no key, and nothing to send to.
+  // Without a key (a fork that empties it) there's nothing to send to.
   if (!apiKey || options.dev) return () => {}
   // Undefined until known, and false until the install has seen the notice: nothing is kept till then.
   const allowed = () => consent.current()?.usage === true

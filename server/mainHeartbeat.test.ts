@@ -7,8 +7,8 @@ import { dataStores, kinopeerServer, loadStores } from './main.ts'
 import { closeServers, fakeQbittorrent } from './test/fakes.ts'
 import { startHeartbeat } from './usage.ts'
 
-// The heartbeat sends nothing without Kinopeer's PostHog key, which the repository doesn't have
-// yet (#668), so how the jobs start it is checked on its start, apart from the other server tests.
+// How the jobs start the heartbeat is checked on its start, mocked, so no test sends to Kinopeer's
+// PostHog project; its checks and sends are server/usage.test.ts's, through a fake fetch.
 vi.mock('./usage.ts', async (actual) => ({ ...(await actual<typeof import('./usage.ts')>()), startHeartbeat: vi.fn(() => stopHeartbeat) }))
 const stopHeartbeat = vi.fn()
 
@@ -74,7 +74,7 @@ describe("the server's jobs", () => {
 
   it("start no heartbeat from a checkout's Vite servers", async () => {
     vi.mocked(startHeartbeat).mockClear()
-    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { heartbeat: false }).startJobs()
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { checkout: true }).startJobs()
     expect(startHeartbeat).not.toHaveBeenCalled()
     await stop()
   })
