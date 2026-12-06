@@ -2,7 +2,8 @@
  * The usage statistics' event contract: every event Kinopeer sends to PostHog, each property it
  * may carry and the values it may take. The capture (`usageCapture.ts`) drops whatever isn't here,
  * README's privacy section lists these fields (`usageFieldsMarkdown`, which a test holds it to), and
- * TypeScript refuses a capture of an event or a value it doesn't name, so every new field shows in review.
+ * TypeScript refuses a capture of an event, a property or a named value it doesn't hold (a version is
+ * any text to the types, which the capture's filter refuses), so every new field shows in review.
  *
  * Never here (the red line of the Telemetry milestone): titles, TMDB ids, search queries, release
  * names, torrent hashes, indexer or tracker names, qBittorrent and Prowlarr addresses, file paths,

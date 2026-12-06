@@ -65,10 +65,16 @@ describe('createUsageCapture', () => {
 
   it('drops a value its rule does not allow and a property the event does not name', async () => {
     const { usage, sent } = setup()
-    // @ts-expect-error: neither compiles.
-    usage.capture('$pageview', { $pathname: '/title/movie/603', $current_url: 'https://example.org/title/movie/603' })
+    // Each under its own directive, so each holds that the types refuse it.
+    // @ts-expect-error: a value the rule doesn't name doesn't compile.
+    usage.capture('$pageview', { $pathname: '/title/movie/603' })
+    // @ts-expect-error: a property the event doesn't name doesn't compile.
+    usage.capture('$pageview', { $current_url: 'https://example.org/title/movie/603' })
     await usage.flush()
-    expect(sent[0][0].properties).toEqual({ version: '0.9.0', build: 'server', $process_person_profile: false })
+    expect(sent[0].map((event) => event.properties)).toEqual([
+      { version: '0.9.0', build: 'server', $process_person_profile: false },
+      { version: '0.9.0', build: 'server', $process_person_profile: false },
+    ])
   })
 
   it('does not let a property the capture passes replace what every event carries', async () => {
