@@ -165,8 +165,10 @@ describe('stackFrames', () => {
       '    at new Store (https://kinopeer.example.com/assets/index-Bx1.js:3:4)',
       '    at Array.map (<anonymous>)',
       '    at chrome-extension://abcdef/content.js:5:6',
+      '    at inject (chrome-extension://abcdef/content.js:5:6)',
     ].join('\n')
     expect(stackFrames(stack)).toEqual([
+      { function: 'inject', in_app: false },
       { function: 'Store', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
       { function: 'loadTitle', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
       { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
