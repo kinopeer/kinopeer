@@ -76,7 +76,9 @@ export function startTracing(deps: TracingDeps): Tracer {
       // still open, when it ended (MAX_MS, or the move), so a call that hangs shows in the duration;
       // with no call at all, now too. Either is bounded at MAX_MS after it started, or its latest call's
       // end if later: a page frozen meanwhile (a locked phone) fires its timers late, and the time it was
-      // away isn't the screen's.
+      // away isn't the screen's. That holds when the overdue timer runs before the open call settles; if
+      // the call settles first, its span ends at the late clock and the screen goes with the time away
+      // (a known limit, SPEC's #645 row; the idea, #694).
       const latest = Math.max(screen.start, ...spans.map((span) => span.timestamp * 1000))
       const end = spans.length > 0 && screen.open.size === 0 ? latest : Math.min(now(), Math.max(screen.start + MAX_MS, latest))
       const traced: TracedTransaction = { ...screen, end, status: 'ok', spans }

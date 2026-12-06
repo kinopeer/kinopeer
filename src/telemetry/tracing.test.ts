@@ -138,6 +138,8 @@ describe('startTracing', () => {
     await tick(MAX_MS)
     expect(sent).toHaveLength(1)
     expect(sent[0].spans.map(({ description }) => description)).toEqual(['GET /fast'])
+    // A page load from when the page opened (900): bounded at MAX_MS from there (910) or its kept call's end if later.
+    expect(sent[0]).toMatchObject({ start_timestamp: 900, timestamp: 1000 })
   })
 
   it('samples TRACES_SAMPLE_RATE of the screens: one not sampled gets no spans or header', async () => {
