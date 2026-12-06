@@ -364,7 +364,8 @@ const API_PREFIX = /\/api\/v\d+\//g
  */
 function serviceStart(url: URL, page: RoutePage): number {
   const service = page.services.find(({ origin, path }) => url.origin === origin && `${url.pathname}/`.startsWith(`${path}/`))
-  return service ? service.path.lastIndexOf('/') : -1
+  // A service at its origin's root (a proxy at a worker's root) starts at the path's own start.
+  return service ? Math.max(service.path.lastIndexOf('/'), 0) : -1
 }
 
 /** The route of a URL outside the page whose path has no API's prefix to start from. */

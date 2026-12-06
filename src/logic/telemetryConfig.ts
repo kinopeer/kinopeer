@@ -18,12 +18,15 @@ export const POSTHOG_PROJECT_KEY = ''
 /** PostHog Cloud EU's ingestion host (Frankfurt), where the relay sends the events it passes. */
 export const POSTHOG_HOST = 'https://eu.i.posthog.com'
 
+/** The path every relay path starts with, which error reports read a call to the relay from. */
+export const RELAY_BASE = '/relay'
+
 /**
  * Where the relay answers, the same on Kinopeer's server (same origin) and on the relay worker:
  * Sentry's `tunnel` option takes `sentry`, and a PostHog client sends its capture calls under
  * `posthog` (`/relay/posthog/batch/`, say).
  */
-export const RELAY_PATHS = { sentry: '/relay/sentry', posthog: '/relay/posthog' } as const
+export const RELAY_PATHS = { sentry: `${RELAY_BASE}/sentry`, posthog: `${RELAY_BASE}/posthog` } as const
 
 /** The relay worker, which the WebUI build sends to, since it has no Kinopeer server (docs/DEVELOPMENT.md → The telemetry relay). */
 export const TELEMETRY_RELAY = 'https://relay.kinopeer.com'

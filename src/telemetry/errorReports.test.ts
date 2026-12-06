@@ -1,5 +1,7 @@
 import { breadcrumbsIntegration, close, defaultStackParser, flush, makeFetchTransport, type BrowserOptions, type ErrorEvent } from '@sentry/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { TMDB_API } from '../api/tmdb/direct'
+import { RELAY_PATHS, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
 
@@ -191,8 +193,9 @@ describe('startErrorReports', () => {
   it('reads the calls to Kinopeer’s own services from their API’s path, TMDB’s and the relay’s, and no other origin’s', () => {
     const options = start({ webui: true, url: () => 'https://nas.example.org/' })
     const route = (url: string) => (options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url } }) as { data: { url: string } }).data.url
-    expect(route('https://api.themoviedb.org/3/movie/603')).toBe('/:id/movie/:id')
-    expect(route('https://relay.kinopeer.com/relay/posthog/batch/')).toBe('/relay/posthog/batch')
+    // From the constants the builds call them by, so a change of a path can't leave these routes behind.
+    expect(route(`${TMDB_API}/movie/603`)).toBe('/:id/movie/:id')
+    expect(route(`${TELEMETRY_RELAY}${RELAY_PATHS.posthog}/batch/`)).toBe(`${RELAY_PATHS.posthog}/batch`)
     expect(route('https://nas.example.org/johns-files/3/x')).toBe('/:path')
   })
 

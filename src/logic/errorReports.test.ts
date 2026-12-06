@@ -425,6 +425,7 @@ describe('routeOfUrl', () => {
       { origin: 'https://relay.example.com', path: '/relay' },
     ])
     expect(routeOfUrl('https://worker.example.com/kp/3/movie/603', page)).toBe('/:id/movie/:id')
+    expect(routeOfUrl('https://root.example.com/movie/603', pageOf('https://nas.example.org/', true, ['https://root.example.com/']))).toBe('/movie/:id')
   })
 
   it('reads the server build’s page and its calls as they are', () => {

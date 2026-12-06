@@ -13,7 +13,7 @@ import {
   type ErrorEvent,
 } from '@sentry/react'
 import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
-import { RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
+import { RELAY_BASE, RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TMDB_API } from '../api/tmdb/direct'
 
 /**
@@ -75,7 +75,7 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   const url = deps.url ?? (() => window.location.href)
   // The page the routes are read against, which a single-page app stays on, and Kinopeer's own services
   // the WebUI build calls, whose paths start at their API's: TMDB's, the TMDB proxy's and the relay's.
-  const page = pageOf(url(), deps.webui, [TMDB_API, __TMDB_PROXY__, `${TELEMETRY_RELAY}/relay`])
+  const page = pageOf(url(), deps.webui, [TMDB_API, __TMDB_PROXY__, `${TELEMETRY_RELAY}${RELAY_BASE}`])
   const now = deps.now ?? Date.now
   let askedAt = -Infinity
   // The page learning the switch, which every error that comes meanwhile waits for.
