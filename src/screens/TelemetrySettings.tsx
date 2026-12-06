@@ -1,14 +1,14 @@
 import { useId, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SettingsError, forgetInstallId, saveTelemetry, type TelemetryKind } from '../api/settings'
+import { SettingsError, saveTelemetry, type TelemetryKind } from '../api/settings'
 import { TELEMETRY_ENV_NAMES } from '../api/settings/telemetry'
 import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
 import { IconButton } from '../components/IconButton'
 import { useToast } from '../components/Toast'
 import { Toggle } from '../components/Toggle'
 import { PRIVACY_URL } from '../lib/links'
-import { ActionRow } from './ActionRow'
 import { TelemetrySentSheet } from './TelemetrySentSheet'
+import { useTelemetryNotSaved } from './useTelemetryNotSaved'
 
 const KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
 
@@ -18,7 +18,8 @@ const KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
  * said them (`telemetryStatus`), changed at once on a tap; a save that fails puts the switch back and
  * says so. Shown from the first render, off and disabled until the settings say them, so nothing
  * moves when they do. `unreadable`: the settings answered without the switches, as a server that
- * can't read settings.json does, so the hint says it sends nothing until it can.
+ * can't read settings.json does, so the hint says it sends nothing until it can, and the data sent
+ * offers no reset of the install ID, which would write over the file.
  */
 export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean }) {
   const { t } = useTranslation()
@@ -26,19 +27,7 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
   const [showingSent, setShowingSent] = useState(false)
 
-  const notSaved = (error: unknown) => {
-    const code = error instanceof SettingsError ? error.code : undefined
-    // Who didn't save it: Kinopeer's server, which may not write its data folder, or in the WebUI
-    // build qBittorrent, whose store may be full.
-    const message = !__WEBUI__
-      ? code === 'storage'
-        ? 'keyForm.storage'
-        : 'telemetry.notSaved'
-      : code === 'store-full'
-        ? 'webui.telemetryStoreFull'
-        : 'webui.telemetryNotSaved'
-    toast.show(t(message), { icon: 'alert' })
-  }
+  const notSaved = useTelemetryNotSaved()
   const change = (kind: TelemetryKind, on: boolean) =>
     void saveTelemetry({ [kind]: on }).catch((error: unknown) => {
       // The environment set the switch meanwhile: the line its row then shows, naming the variable.
@@ -54,20 +43,6 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
           <TelemetryRow key={kind} kind={kind} on={status?.[kind].on} env={status?.[kind].source === 'env'} onChange={(on) => change(kind, on)} />
         ))}
       </div>
-      {/* Rare, so a row under the switches; the new ID shows in its hint once the settings say it. Not
-          while the server can't read settings.json, which a reset would write over. */}
-      {!unreadable && (
-        <ul className="ks-card settings-rows">
-          <ActionRow
-            icon="refresh"
-            label={t('telemetry.installId')}
-            hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
-            // As the switches: until the settings say them, a reset may meet a server that can't read them.
-            disabled={status === undefined}
-            onClick={() => void forgetInstallId().catch(notSaved)}
-          />
-        </ul>
-      )}
       <p className="t-cap c3 settings-hint">
         {t(unreadable ? 'telemetry.unreadable' : 'telemetry.hint')}{' '}
         <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
@@ -81,7 +56,7 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
           {t('telemetry.showSent')}
         </button>
       </p>
-      <TelemetrySentSheet open={showingSent} onClose={() => setShowingSent(false)} />
+      <TelemetrySentSheet open={showingSent} onClose={() => setShowingSent(false)} unreadable={unreadable} />
     </>
   )
 }

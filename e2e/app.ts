@@ -56,6 +56,8 @@ export interface AppOptions {
   auth?: AuthStatus
   /** The line about telemetry in Downloads not yet dismissed (Got it, #679); dismissed by default. */
   telemetryNotice?: boolean
+  /** The usage statistics switch saved off, rather than on as on a fresh install. */
+  usageOff?: boolean
   /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
    * /start; without it the server says nothing of notifications, as one before 1.1.
@@ -215,7 +217,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         // the line about it in Downloads dismissed, so only the screenshots of that line show it.
         telemetry: {
           errors: { on: true, source: null },
-          usage: { on: true, source: null },
+          usage: options.usageOff ? { on: false, source: 'saved' } : { on: true, source: null },
           installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
           noticed,
           dismissed,

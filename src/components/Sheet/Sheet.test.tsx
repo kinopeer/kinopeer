@@ -6,6 +6,7 @@ import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
 import { ToastProvider, useToast } from '../Toast'
 import { Sheet } from './Sheet'
+import { stubShowModal } from '../../test/showModal'
 
 const renderSheet = (props: Partial<Parameters<typeof Sheet>[0]> = {}) => {
   const onClose = vi.fn()
@@ -69,19 +70,11 @@ describe('Sheet', () => {
   })
 
   describe('as it opens, focuses the first control but its close button, which comes before the fields', () => {
-    // jsdom has no showModal: this one focuses the first control that isn't inert, as browsers do.
+    let restore: () => void = () => {}
     beforeEach(() => {
-      HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-        this.setAttribute('open', '')
-        const controls = [...this.querySelectorAll<HTMLElement>('button:not(:disabled), input')]
-        // jsdom doesn't reflect inert to its attribute, so the property is read up the tree.
-        const inert = (element: HTMLElement | null): boolean => !!element && (element.inert || inert(element.parentElement))
-        controls.find((control) => !inert(control))?.focus()
-      }
+      restore = stubShowModal()
     })
-    afterEach(() => {
-      delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal
-    })
+    afterEach(() => restore())
     const open = (props: Partial<Parameters<typeof Sheet>[0]>, content: ReactNode) =>
       render(
         <Sheet open onClose={vi.fn()} title="Speed limits" {...props}>
@@ -97,6 +90,11 @@ describe('Sheet', () => {
     it('a control before the title, as the first thing in it', () => {
       open({ leading: <button type="button">Back</button> }, <input aria-label="Folder" />)
       expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus()
+    })
+
+    it('the close button where the sheet asks for it, ahead of an action that shouldn’t run on a stray key', () => {
+      open({ focusClose: true }, <button type="button">Reset</button>)
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
     })
 
     it('and leaves the close button a control once it has', async () => {

@@ -15,7 +15,7 @@ Two kinds of telemetry, each with a switch of its own in Settings → Privacy:
 - **Error reports:** errors with their stack traces, the pages and requests just before them (which screen or call, not what was searched or opened), the browser and system they happened in, the path of a request through Kinopeer to qBittorrent, Prowlarr and TMDB, and how long screens and requests take. They go to [Sentry](https://sentry.io).
 - **Usage statistics:** a daily heartbeat with the versions of Kinopeer, qBittorrent and Prowlarr and how it's installed and set up (its settings as choices and yes or no, counts as ranges), and which features are used, such as which screens are opened. They go to [PostHog](https://posthog.com). Every field they may carry, and the values it may take, is listed in README: [Every field usage statistics may send](README.md#privacy-and-security). Settings → Privacy → See the data sent shows the latest of them exactly as they went out.
 
-Each carries a random **install ID**, kept on your Kinopeer server (as qBittorrent's Alternative WebUI, in your qBittorrent), never stored in the browser. Settings shows it, so you can name it when asking for your data, and Reset install ID replaces it, so what's sent afterwards can't be tied to what was sent before.
+Each carries a random **install ID**, kept on your Kinopeer server (as qBittorrent's Alternative WebUI, in your qBittorrent), never stored in the browser. Settings → Privacy → See the data sent shows it, so you can name it when asking for your data, and Reset install ID there replaces it, so what's sent afterwards can't be tied to what was sent before.
 
 **Never sent:** titles, TMDB ids, searches, release names, torrent hashes, indexer or tracker names, qBittorrent's and Prowlarr's addresses, file paths, keys or IP addresses.
 
@@ -55,7 +55,7 @@ Sending it isn't required by law or contract, and Kinopeer works the same with b
 
 **You can object** to this processing at any time: the switches above are the quickest way, and writing to privacy@kinopeer.com works too.
 
-You can also ask the maintainers for **access** to the data sent under your install ID, for its **rectification** or **erasure**, or to **restrict** its processing. Write to privacy@kinopeer.com with the install ID Settings shows.
+You can also ask the maintainers for **access** to the data sent under your install ID, for its **rectification** or **erasure**, or to **restrict** its processing. Write to privacy@kinopeer.com with the install ID Settings → Privacy → See the data sent shows.
 
 You can **complain to a supervisory authority**, in particular in the EU country where you live or work.
 
