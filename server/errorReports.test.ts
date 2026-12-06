@@ -1,5 +1,8 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
 import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, ownFile, reportUncaught, serverVersion, startErrorReports, type ErrorReporterDeps } from './errorReports.ts'
 
@@ -216,6 +219,18 @@ describe('ownFile', () => {
   it('takes a file only by its name as it is on the disk, not in other letter cases, which a disk that ignores them finds too', () => {
     const name = HERE.slice(HERE.lastIndexOf('/') + 1)
     expect(ownFile(`${HERE.slice(0, -name.length)}${name.toUpperCase()}`)).toBe(false)
+  })
+
+  it('takes no link in the folder, to a file in it or out of it, but the file itself', () => {
+    // The temporary folder's own path may go through a link (macOS's `/var`), so it's taken as the disk names it.
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'kinopeer-')))
+    onTestFinished(() => rmSync(root, { recursive: true }))
+    writeFileSync(join(root, 'main.js'), '')
+    symlinkSync(join(root, 'main.js'), join(root, 'link.js'))
+    symlinkSync(HERE, join(root, 'outside.ts'))
+    expect(ownFile(join(root, 'main.js'), root)).toBe(true)
+    expect(ownFile(join(root, 'link.js'), root)).toBe(false)
+    expect(ownFile(join(root, 'outside.ts'), root)).toBe(false)
   })
 
   it('reads a folder given without its last slash as the folder, not a name it starts', () => {
