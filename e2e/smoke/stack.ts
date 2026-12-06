@@ -71,7 +71,7 @@ async function start(options: ResetOptions): Promise<Stand> {
   const dataDir = await mkdtemp(join(tmpdir(), 'kinopeer-smoke-'))
   const settings = {
     ...(options.configured !== false && { tmdbApiKey: TMDB_KEY, qbittorrentUsername: LOGIN.username, qbittorrentPassword: LOGIN.password }),
-    ...(options.usageStatistics && { telemetryNoticed: true, telemetryDismissed: true }),
+    ...((options.usageStatistics || options.errorReports) && { telemetryNoticed: true, telemetryDismissed: true }),
   }
   if (Object.keys(settings).length > 0) await writeFile(join(dataDir, 'settings.json'), JSON.stringify(settings))
   if (options.matches) await writeFile(join(dataDir, 'matches.json'), JSON.stringify(options.matches))
@@ -95,9 +95,9 @@ async function start(options: ResetOptions): Promise<Stand> {
       TMDB_PROXY_URL: '',
       TMDB_IMAGE_URL: `${tmdb.base}/t/p`,
       // Off, so no journey sends to Kinopeer's Sentry and PostHog projects through the server's relay
-      // (`ResetOptions.usageStatistics`); usage statistics unset for the one journey that checks the
-      // page's batch, which the switch then sends, as an install's does.
-      KINOPEER_ERROR_REPORTS: 'off',
+      // (`ResetOptions.usageStatistics`, `errorReports`); each unset for the one journey that checks
+      // what the page sends, which the switch then sends, as an install's does.
+      ...(!options.errorReports && { KINOPEER_ERROR_REPORTS: 'off' }),
       ...(!options.usageStatistics && { KINOPEER_USAGE_STATISTICS: 'off' }),
     },
   })
