@@ -21,7 +21,7 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { holdTelemetry, takeTelemetry, telemetryEpoch, telemetryStatus, telemetryTold } from './telemetryState'
+import { holdTelemetry, takeTelemetry, telemetryDismissed, telemetryEpoch, telemetryStatus, telemetryTold } from './telemetryState'
 import {
   findWebuiProwlarr,
   forgetWebuiTmdbKey,
@@ -29,6 +29,7 @@ import {
   saveWebuiDownloadDefaults,
   saveWebuiProwlarr,
   noticeWebuiTelemetry,
+  dismissWebuiTelemetry,
   resetWebuiInstallId,
   saveWebuiTelemetry,
   saveWebuiTmdbKey,
@@ -216,22 +217,32 @@ export function forgetInstallId(): Promise<ServerSettings> {
 
 /**
  * Keeps that the install was told about telemetry, which nothing is sent before: by Downloads' line
- * (`TelemetryNotice`) dismissed, or a first-run screen's (`TelemetryNote`) passed. Shown at once, so
- * the Downloads line doesn't show meanwhile; the senders start once the settings asked after it say
- * it. Asks nothing once the settings say it's kept.
+ * (`TelemetryNotice`) shown (#679). The senders start once the settings asked after it say it. Asks
+ * nothing once the settings say it's kept, or once this visit has asked.
  */
 export async function noticeTelemetry(): Promise<void> {
-  // Once a visit, or not at all once the settings say it: the connect screen calls it each time it shows.
   if (telemetryStatus()?.noticed || telemetryTold()) return
-  await changeTelemetry({}, () => (__WEBUI__ ? noticeWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/noticed', {})), true)
+  await changeTelemetry({}, () => (__WEBUI__ ? noticeWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/noticed', {})), 'notice')
+}
+
+/**
+ * Keeps that Downloads' line about telemetry (`TelemetryNotice`) was dismissed, by its Got it or by
+ * a first-run screen's line (`TelemetryNote`) passed, and so that the install was told. Shown at once,
+ * so the line goes and doesn't come back in this visit, kept or not; the senders start once the
+ * settings asked after it say it. Asks nothing once the settings say it's kept, or once this visit has asked.
+ */
+export async function dismissTelemetry(): Promise<void> {
+  // Once a visit, or not at all once the settings say it: the connect screen calls it each time it shows.
+  if (telemetryStatus()?.dismissed || telemetryDismissed()) return
+  await changeTelemetry({}, () => (__WEBUI__ ? dismissWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/dismissed', {})), 'dismiss')
 }
 
 /**
  * Runs a change of the telemetry settings, `changes` the switches it changes (`saveTelemetry`), and
- * `notice` whether it keeps the install told (`noticeTelemetry`).
+ * `mark` what it keeps of the install told (`noticeTelemetry`, `dismissTelemetry`).
  */
-async function changeTelemetry(changes: TelemetryBody, run: () => Promise<ServerSettings>, notice = false): Promise<ServerSettings> {
-  const release = holdTelemetry(changes, notice)
+async function changeTelemetry(changes: TelemetryBody, run: () => Promise<ServerSettings>, mark?: 'notice' | 'dismiss'): Promise<ServerSettings> {
+  const release = holdTelemetry(changes, mark)
   try {
     const settings = await run()
     release(false)

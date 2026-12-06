@@ -206,6 +206,7 @@ describe('startUsageStatistics', () => {
       usage: { on: usage, source: 'saved' },
       installId,
       noticed,
+      dismissed: noticed,
     })
     const sent = (send: ReturnType<typeof start>) =>
       send.mock.calls.flatMap(([, init]) => JSON.parse(String(init?.body)).batch as { event: string; distinct_id: string; properties: Record<string, unknown> }[])
@@ -241,7 +242,7 @@ describe('startUsageStatistics', () => {
       takeTelemetry(switches(true), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
       // As `forgetInstallId` runs it: a telemetry save that changes no switch.
-      const release = holdTelemetry({}, false)
+      const release = holdTelemetry({})
       release(false)
       takeTelemetry(switches(true, OTHER_ID), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/search' })

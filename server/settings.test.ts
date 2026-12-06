@@ -213,7 +213,7 @@ describe('settingsMiddleware', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
     })
 
     const withEnv = await kinopeer(store, { envKey: 'env-key' })
@@ -230,7 +230,7 @@ describe('settingsMiddleware', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
     })
     expect(text).not.toContain('env-key')
   })
@@ -1698,14 +1698,43 @@ describe('settingsMiddleware: telemetry switches', () => {
     expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "telemetry": { "errors": false }, }')
   })
 
-  it('keeps the notice about telemetry dismissed on PUT, keeping the rest', async () => {
+  it('keeps the install told about telemetry on PUT, not the line dismissed, keeping the rest', async () => {
     const store = new SettingsStore(dir)
     await store.update({ telemetry: { usage: false } })
     const app = await kinopeer(store)
     const noticed = await fetch(`${app}/api/settings/telemetry/noticed`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     expect(noticed.status).toBe(200)
-    expect(((await noticed.json()) as ServerSettings).telemetry).toMatchObject({ usage: { on: false }, noticed: true })
+    expect(((await noticed.json()) as ServerSettings).telemetry).toMatchObject({ usage: { on: false }, noticed: true, dismissed: false })
     expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { usage: false }, telemetryNoticed: true })
+  })
+
+  it('keeps Downloads’ line about telemetry dismissed on PUT, and the install told with it, keeping the rest (#679)', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ telemetry: { usage: false } })
+    const app = await kinopeer(store)
+    const dismissed = await fetch(`${app}/api/settings/telemetry/dismissed`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    expect(dismissed.status).toBe(200)
+    expect(((await dismissed.json()) as ServerSettings).telemetry).toMatchObject({ usage: { on: false }, noticed: true, dismissed: true })
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { usage: false }, telemetryNoticed: true, telemetryDismissed: true })
+  })
+
+  it('refuses to keep the line dismissed while settings.json can’t be read, and leaves a kept one as it is', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const put = async () => fetch(`${await kinopeer(new SettingsStore(dir))}/api/settings/telemetry/dismissed`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    const refused = await put()
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'unreadable' }])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "telemetry": { "errors": false }, }')
+    // Told by the line shown, not dismissed, or a hand-edited file dismissed but not told: written whole.
+    for (const before of ['{"telemetryNoticed":true}', '{"telemetryDismissed":true}']) {
+      await writeFile(join(dir, 'settings.json'), before)
+      expect([(await put()).status, JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))], before).toEqual([200, { telemetryNoticed: true, telemetryDismissed: true }])
+    }
+    // Both kept already: nothing to write, so the file stays as it was written.
+    await writeFile(join(dir, 'settings.json'), '{"telemetryNoticed":true,"telemetryDismissed":true}')
+    const kept = await put()
+    expect([kept.status, ((await kept.json()) as ServerSettings).telemetry?.dismissed]).toEqual([200, true])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{"telemetryNoticed":true,"telemetryDismissed":true}')
   })
 
   it('refuses to keep the notice while settings.json can’t be read, which the write would replace, and leaves a kept one as it is', async () => {
@@ -1725,7 +1754,7 @@ describe('settingsMiddleware: telemetry switches', () => {
   it('says both on by default, as no one has set them', async () => {
     const app = await kinopeer(new SettingsStore(dir))
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
-    expect(settings.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false })
+    expect(settings.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false })
   })
 
   it('says nothing of the switches while settings.json can’t be read, so the senders send nothing, until a save writes it anew', async () => {
@@ -1735,7 +1764,7 @@ describe('settingsMiddleware: telemetry switches', () => {
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
     expect(settings.telemetry).toBeUndefined()
     const saved = (await (await patchTelemetry(app, { errors: false })).json()) as ServerSettings
-    expect(saved.telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: null }, installId: null, noticed: false })
+    expect(saved.telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false })
   })
 
   it('saves only the switches sent, so changes from two devices both stay', async () => {
@@ -1744,13 +1773,13 @@ describe('settingsMiddleware: telemetry switches', () => {
 
     const first = await patchTelemetry(app, { usage: false })
     expect(first.status).toBe(200)
-    expect(((await first.json()) as ServerSettings).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null, noticed: false })
+    expect(((await first.json()) as ServerSettings).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null, noticed: false, dismissed: false })
 
     await patchTelemetry(app, { errors: false })
     await patchTelemetry(app, { errors: true })
 
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
-    expect(settings.telemetry).toEqual({ errors: { on: true, source: 'saved' }, usage: { on: false, source: 'saved' }, installId: null, noticed: false })
+    expect(settings.telemetry).toEqual({ errors: { on: true, source: 'saved' }, usage: { on: false, source: 'saved' }, installId: null, noticed: false, dismissed: false })
     expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { errors: true, usage: false } })
   })
 
@@ -1760,7 +1789,7 @@ describe('settingsMiddleware: telemetry switches', () => {
     const app = await kinopeer(store, { envTelemetry: { errors: false } })
 
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings
-    expect(settings.telemetry).toEqual({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: false })
+    expect(settings.telemetry).toEqual({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: false, dismissed: false })
 
     const refused = await patchTelemetry(app, { errors: true, usage: false })
     expect(refused.status).toBe(409)

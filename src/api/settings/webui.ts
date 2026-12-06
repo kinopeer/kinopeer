@@ -34,7 +34,11 @@ export const SETTING_KEYS = {
   usage: 'kinopeer.telemetry.usage',
   installId: 'kinopeer.installId',
   telemetryNoticed: 'kinopeer.telemetry.noticed',
-} as const satisfies Record<'tmdbKey' | 'prowlarr' | keyof DownloadDefaults | TelemetryKind | 'installId' | 'telemetryNoticed', `kinopeer.${string}`>
+  telemetryDismissed: 'kinopeer.telemetry.dismissed',
+} as const satisfies Record<
+  'tmdbKey' | 'prowlarr' | keyof DownloadDefaults | TelemetryKind | 'installId' | 'telemetryNoticed' | 'telemetryDismissed',
+  `kinopeer.${string}`
+>
 
 /** Prowlarr as the browser calls it: its address and API key, saved together. */
 export interface StoredProwlarr {
@@ -56,6 +60,8 @@ export interface WebuiSettings {
   installId: string | null
   /** Whether the install was told about telemetry (`TelemetryStatus.noticed`). */
   telemetryNoticed: boolean
+  /** Whether Downloads' line about telemetry was dismissed (`TelemetryStatus.dismissed`). */
+  telemetryDismissed: boolean
 }
 
 /**
@@ -120,6 +126,7 @@ export function readSettings(data: ClientData): WebuiSettings {
     telemetry,
     installId: isInstallId(data[SETTING_KEYS.installId]) ? (data[SETTING_KEYS.installId] as string) : null,
     telemetryNoticed: data[SETTING_KEYS.telemetryNoticed] === true,
+    telemetryDismissed: data[SETTING_KEYS.telemetryDismissed] === true,
   }
 }
 
@@ -159,6 +166,7 @@ export function asServerSettings(stored: WebuiSettings, shared: boolean): Server
       usage: telemetrySwitch(stored.telemetry.usage),
       installId: stored.installId,
       noticed: stored.telemetryNoticed,
+      dismissed: stored.telemetryDismissed,
     },
   }
 }
@@ -204,6 +212,11 @@ export function resetWebuiInstallId(): Promise<ServerSettings> {
 /** Keeps that the install was told about telemetry, for every browser of this qBittorrent. */
 export function noticeWebuiTelemetry(): Promise<ServerSettings> {
   return store({ [SETTING_KEYS.telemetryNoticed]: true })
+}
+
+/** Keeps that Downloads' line about telemetry was dismissed, and that the install was told, for every browser of this qBittorrent. */
+export function dismissWebuiTelemetry(): Promise<ServerSettings> {
+  return store({ [SETTING_KEYS.telemetryNoticed]: true, [SETTING_KEYS.telemetryDismissed]: true })
 }
 
 /**

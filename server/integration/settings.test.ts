@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
+import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { resetTelemetry } from '../../src/api/settings/telemetryState.ts'
 import { getProwlarrStatus } from '../../src/api/prowlarr/client.ts'
@@ -24,7 +24,7 @@ describe('settings client through /api/settings', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
     })
     expect(await responses[0].text()).not.toMatch(/good-key|pass word/)
   })
@@ -104,7 +104,7 @@ describe('settings client through /api/settings', () => {
   it('turns a telemetry switch off, refusing one the environment sets (#641)', async () => {
     const { stores } = await startKinopeer({ env: { KINOPEER_ERROR_REPORTS: 'on' } })
     await expect(saveTelemetry({ usage: false })).resolves.toMatchObject({
-      telemetry: { errors: { on: true, source: 'env' }, usage: { on: false, source: 'saved' }, installId: null, noticed: false },
+      telemetry: { errors: { on: true, source: 'env' }, usage: { on: false, source: 'saved' }, installId: null, noticed: false, dismissed: false },
     })
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ status: 409, code: 'env-telemetry' })
     expect(stores.settings.current.telemetry).toEqual({ usage: false })
@@ -134,6 +134,13 @@ describe('settings client through /api/settings', () => {
     const error = await noticeTelemetry().catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(SettingsError)
     expect(error).toMatchObject({ status: 409, code: 'unreadable' })
+  })
+
+  it('keeps Downloads’ line about telemetry dismissed and the install told, which the settings then say (#679)', async () => {
+    const { stores } = await startKinopeer()
+    await dismissTelemetry()
+    expect(stores.settings.current).toMatchObject({ telemetryNoticed: true, telemetryDismissed: true })
+    await expect(getServerSettings()).resolves.toMatchObject({ telemetry: { noticed: true, dismissed: true } })
   })
 
   it('says qBittorrent has no address, then saves the ones the app sends with a login and a key', async () => {

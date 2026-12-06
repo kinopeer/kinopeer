@@ -931,7 +931,7 @@ describe('SettingsScreen', () => {
       prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
       qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
       downloads: null,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: true },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: true, dismissed: true },
     }))
     expect(within(privacy).getByText(/^Neither tells what you search for/)).toBeInTheDocument()
     expect(within(privacy).queryByText(/can’t read its settings file/)).not.toBeInTheDocument()

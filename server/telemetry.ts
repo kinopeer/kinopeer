@@ -39,9 +39,16 @@ export function telemetryEnv(env: Record<string, string | undefined>): Telemetry
 /**
  * Each switch: the environment's, else the one saved from the app, else on; and the install ID
  * kept in settings.json (#642), null without one or for a hand-edited value that isn't one, as the
- * WebUI build reads its own; and whether the install was told about telemetry (`StoredSettings.telemetryNoticed`).
+ * WebUI build reads its own; whether the install was told about telemetry (`StoredSettings.telemetryNoticed`);
+ * and whether Downloads' line about it was dismissed (`StoredSettings.telemetryDismissed`).
  */
-export function telemetryStatus(saved: TelemetryBody | undefined, env: TelemetryEnv | undefined, installId: unknown, noticed?: unknown): TelemetryStatus {
+export function telemetryStatus(
+  saved: TelemetryBody | undefined,
+  env: TelemetryEnv | undefined,
+  installId: unknown,
+  noticed?: unknown,
+  dismissed?: unknown,
+): TelemetryStatus {
   const one = (kind: TelemetryKind) => {
     const fromEnv = env?.[kind]
     if (fromEnv !== undefined) return { on: fromEnv, source: 'env' as const }
@@ -49,7 +56,7 @@ export function telemetryStatus(saved: TelemetryBody | undefined, env: Telemetry
     if (typeof fromApp === 'boolean') return { on: fromApp, source: 'saved' as const }
     return { on: true, source: null }
   }
-  return { errors: one('errors'), usage: one('usage'), installId: isInstallId(installId) ? installId : null, noticed: noticed === true }
+  return { errors: one('errors'), usage: one('usage'), installId: isInstallId(installId) ? installId : null, noticed: noticed === true, dismissed: dismissed === true }
 }
 
 /**
