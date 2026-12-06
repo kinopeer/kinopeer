@@ -53,7 +53,7 @@ describe("the server's jobs", () => {
     const [{ facts }] = vi.mocked(startHeartbeat).mock.calls[0]
     const read = await facts()
     expect(read.prowlarr).toEqual(asked ? { version: '1.30.2.4939', indexers: 1 } : undefined)
-    expect(fetch.mock.calls.some(([url]) => String(url).startsWith('http://prowlarr.test'))).toBe(asked)
+    expect(fetch.mock.calls.some(([url]) => new URL(String(url)).host === 'prowlarr.test')).toBe(asked)
     await stop()
   })
 
