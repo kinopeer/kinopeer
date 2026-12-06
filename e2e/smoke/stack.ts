@@ -69,10 +69,11 @@ async function start(options: ResetOptions): Promise<Stand> {
   qbittorrent.files.set(SHOGUN_HASH, torrentFiles())
 
   const dataDir = await mkdtemp(join(tmpdir(), 'kinopeer-smoke-'))
-  if (options.configured !== false) {
-    const settings = { tmdbApiKey: TMDB_KEY, qbittorrentUsername: LOGIN.username, qbittorrentPassword: LOGIN.password }
-    await writeFile(join(dataDir, 'settings.json'), JSON.stringify(settings))
+  const settings = {
+    ...(options.configured !== false && { tmdbApiKey: TMDB_KEY, qbittorrentUsername: LOGIN.username, qbittorrentPassword: LOGIN.password }),
+    ...(options.usageStatistics && { telemetryNoticed: true }),
   }
+  if (Object.keys(settings).length > 0) await writeFile(join(dataDir, 'settings.json'), JSON.stringify(settings))
   if (options.matches) await writeFile(join(dataDir, 'matches.json'), JSON.stringify(options.matches))
 
   const app = spawn(process.execPath, ['server/main.ts'], {
@@ -93,6 +94,9 @@ async function start(options: ResetOptions): Promise<Stand> {
       // Off, so the journeys never reach the real proxy; the onboarding asks for a key as before.
       TMDB_PROXY_URL: '',
       TMDB_IMAGE_URL: `${tmdb.base}/t/p`,
+      // Off, so no journey sends to Kinopeer's PostHog project (`ResetOptions.usageStatistics`);
+      // unset for the one that checks the page's batch, which the switch then sends, as an install's does.
+      ...(!options.usageStatistics && { KINOPEER_USAGE_STATISTICS: 'off' }),
     },
   })
   const exited = new Promise<never>((_, reject) => app.once('exit', (code) => reject(new Error(`The server exited with ${code}`))))

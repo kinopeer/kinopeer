@@ -326,7 +326,8 @@ describe('kinopeerServer', () => {
   it('stops every job it started', async () => {
     const started = vi.spyOn(globalThis, 'setInterval')
     const cleared = vi.spyOn(globalThis, 'clearInterval')
-    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'jobs'))).startJobs()
+    // The heartbeat's start and stop are mainHeartbeat.test.ts's, where it's mocked.
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'jobs')), { heartbeat: false }).startJobs()
     const timers = started.mock.results.map(({ value }) => value as unknown)
     expect(timers).toHaveLength(2)
     await stop()

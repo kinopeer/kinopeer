@@ -177,7 +177,7 @@ To try the worker locally, run `npx wrangler dev` in `telemetry-relay/` with the
 
 ## PostHog
 
-Usage statistics go to Kinopeer's PostHog project in EU Cloud (Frankfurt), through the relay (above, and `.claude/rules/architecture/usage.md`). Until its key is in `src/logic/telemetryConfig.ts` ([#668](https://github.com/kinopeer/kinopeer/issues/668)), nothing is sent and the relay passes no event. The owner sets the project up once, before the key goes in:
+Usage statistics go to Kinopeer's PostHog project in EU Cloud (Frankfurt), through the relay (above, and `.claude/rules/architecture/usage.md`). Its key (`phc_…`, public by design: it only lets one send events to the project) is `POSTHOG_PROJECT_KEY` in `src/logic/telemetryConfig.ts` ([#668](https://github.com/kinopeer/kinopeer/issues/668)). The smoke stand turns usage statistics off (`KINOPEER_USAGE_STATISTICS=off` in `e2e/smoke/stack.ts`) but for the one journey that checks the page's batch, which it answers itself (`e2e/smoke/usage.smoke.ts`), so no test sends to the project. The owner set the project up once, before the key went in:
 
 - Created in EU Cloud (`eu.posthog.com`), which `POSTHOG_HOST` sends to.
 - Settings → Project → IP data capture configuration → **Discard client IP data** on, so no event keeps an IP address.
