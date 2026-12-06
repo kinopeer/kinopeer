@@ -7,6 +7,7 @@ import * as serverSettings from '../api/settings'
 import type { LiveActivityStatus, ServerSettings } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
 import i18n from '../i18n'
+import { captureUsage } from '../telemetry/usage'
 import { held } from '../test/held'
 import { findToastOnPage, saying } from '../test/render'
 import { LiveActivityForm } from './LiveActivityForm'
@@ -17,6 +18,8 @@ vi.mock('../api/settings', async (importOriginal) => ({
   testLiveActivity: vi.fn(),
   forgetLiveActivity: vi.fn(),
 }))
+
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const DEVICE = 'IOABCDEFGH234567'
 const TOKEN = 'Ab3Df6Gh9Jk2Mn5'
@@ -408,5 +411,27 @@ describe('LiveActivityForm: a request that settles after the sheet closed', () =
     await toggle()
     await toggle()
     expect(screen.queryByLabelText('Device ID')).not.toBeInTheDocument()
+  })
+})
+
+describe('LiveActivityForm in usage statistics', () => {
+  const setUp = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'notifications_set_up').map(([, properties]) => properties)
+
+  it('counts Live Activities set up once a device is saved, not a save the server refused or a test', async () => {
+    vi.mocked(serverSettings.saveLiveActivity).mockRejectedValueOnce(error(502, 'unreachable')).mockResolvedValueOnce(settings(CONNECTED))
+    vi.mocked(serverSettings.testLiveActivity).mockResolvedValue(settings(CONNECTED))
+    const { rerender } = renderForm(NONE)
+    await typeDevice()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText(UNREACHABLE)
+    expect(setUp()).toStrictEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByLabelText('Device ID')).toHaveValue('')
+    expect(setUp()).toStrictEqual([{ channel: 'live_activities' }])
+    rerender(CONNECTED)
+    await userEvent.click(screen.getByRole('button', { name: 'Show a test Live Activity' }))
+    await screen.findByRole('status', { name: saying(TEST_SHOWN) })
+    expect(setUp()).toStrictEqual([{ channel: 'live_activities' }])
   })
 })

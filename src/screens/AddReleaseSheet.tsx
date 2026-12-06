@@ -256,7 +256,11 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       estimate={estimate}
       defaultSavePath={where.data?.defaultPath}
       subtitle={release.title}
-      onFreed={(bytes) => setFreed((held) => withFreed(held, reported, bytes))}
+      onFreed={(bytes) => {
+        setFreed((held) => withFreed(held, reported, bytes))
+        // Counted in usage statistics: where the step was opened from, never what was deleted.
+        captureUsage('space_freed', { from: freeFrom === 'files' ? 'files' : 'warning' })
+      }}
       onBack={() => setView(freeFrom)}
     />
   )

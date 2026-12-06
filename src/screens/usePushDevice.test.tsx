@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PushError } from '../api/push'
 import { ToastProvider } from '../components/Toast'
 import * as push from '../pwa/push'
+import { captureUsage } from '../telemetry/usage'
 import { held } from '../test/held'
 import { findToastOnPage, saying } from '../test/render'
 import { usePushDevice } from './usePushDevice'
@@ -16,6 +17,8 @@ vi.mock('../pwa/push', async (importOriginal) => ({
   turnOffPush: vi.fn(),
   testPushDevice: vi.fn(),
 }))
+
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
 
@@ -152,5 +155,41 @@ describe('usePushDevice: the card shown again while an action is on its way (#50
     await act(async () => settled.resolve({ kind: 'on', endpoint: ENDPOINT }))
     await act(async () => read.resolve({ kind: 'off' }))
     expect(shows('State')).toHaveTextContent('on')
+  })
+})
+
+describe('usePushDevice in usage statistics', () => {
+  const setUp = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'notifications_set_up').map(([, properties]) => properties)
+
+  beforeEach(() => {
+    vi.mocked(captureUsage).mockClear()
+  })
+
+  it.each([
+    ['with the card shown', false],
+    ['after Settings is left', true],
+  ])('counts push set up once this device gets them, %s', async (_name, leave) => {
+    const settled = held<push.PushState>()
+    vi.mocked(push.turnOnPush).mockReturnValue(settled.promise)
+    const { toggle } = renderLeavable()
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+    if (leave) await toggle()
+    await act(async () => settled.resolve({ kind: 'on', endpoint: ENDPOINT }))
+    expect(setUp()).toStrictEqual([{ channel: 'push' }])
+  })
+
+  it.each([
+    ['turning on blocked by the browser', 'Turn on', () => vi.mocked(push.turnOnPush).mockResolvedValue({ kind: 'denied' })],
+    ['turning on failed', 'Turn on', () => vi.mocked(push.turnOnPush).mockRejectedValue(new PushError(502, 'unreachable'))],
+    ['a test', 'Test', () => vi.mocked(push.testPushDevice).mockResolvedValue()],
+    ['turning off', 'Turn off', () => vi.mocked(push.turnOffPush).mockResolvedValue({ kind: 'off' })],
+  ])('counts nothing for %s', async (_name, button, answer) => {
+    vi.mocked(push.pushState).mockResolvedValue({ kind: button === 'Turn on' ? 'off' : 'on', endpoint: ENDPOINT } as push.PushState)
+    answer()
+    renderLeavable()
+    await screen.findByRole('status', { name: 'State' }).then((state) => expect(state).not.toHaveTextContent('reading'))
+    await userEvent.click(screen.getByRole('button', { name: button }))
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Busy' })).toHaveTextContent('idle'))
+    expect(setUp()).toStrictEqual([])
   })
 })

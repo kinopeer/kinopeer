@@ -18,6 +18,7 @@ import { useToast } from '../components/Toast'
 import { notifyLanguage } from '../i18n/language'
 import { useSaves, type SaveOutcome } from '../lib/useSaves'
 import { saveKey, saves } from '../logic/saves'
+import { captureUsage } from '../telemetry/usage'
 
 export interface TelegramFormProps {
   telegram: TelegramStatus
@@ -118,6 +119,8 @@ export function TelegramForm({ telegram, onChanged, onTurnedOff, onRefused }: Te
   const run = async (kind: Request, request: () => Promise<unknown>, chat?: TelegramFoundChat) => {
     setError(null)
     const settled = await saving.send(BOT, { kind, chat }, request)
+    // Set up once its chat is saved, counted in usage statistics whichever sheet shows the outcome.
+    if (settled?.ok && kind === 'chat') captureUsage('notifications_set_up', { channel: 'telegram' })
     // Closed meanwhile: Settings learns it, and a toast says it; a chat found then is forgotten.
     if (!settled || settled.taken || kind === 'find') return
     apply(kind, settled)

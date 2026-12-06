@@ -8,6 +8,7 @@ import { DUNE_TORRENT, duneFiles, duneTorrent, torrent } from '../test/fixtures'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { saying } from '../test/render'
 import { resetSettings, updateSettings } from '../settings/settings'
+import { captureUsage } from '../telemetry/usage'
 import { readTorrentFile } from '../torrents/torrentFile'
 import type { TitleMatch } from '../torrents/titleLookup'
 import { RENAMES_SETTLE_MS } from './MediaNamesSheet'
@@ -19,6 +20,8 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   exportTorrent: vi.fn(),
   renameFiles: vi.fn(),
 }))
+
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const getTorrentFiles = vi.mocked(api.getTorrentFiles)
 const exportTorrent = vi.mocked(api.exportTorrent)
@@ -147,6 +150,27 @@ describe('useMediaNames', () => {
       { from: `${NAMED}/Sample/${RELEASE}-sample.mkv`, to: `${RELEASE}/Sample/${RELEASE}-sample.mkv` },
     ])
     expect(await screen.findByRole('status', { name: saying('Original names of “Dune: Part Two” restored') })).toBeInTheDocument()
+  })
+
+  describe('in usage statistics', () => {
+    const renamed = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'files_renamed').map(([, properties]) => properties)
+
+    it("counts the files named once qBittorrent took them, with the title's type, never a name", async () => {
+      const { open } = renderNames()
+      const sheet = await open()
+      await userEvent.click(await within(sheet).findByRole('button', { name: 'Rename' }))
+      await waitFor(() => expect(renamed()).toStrictEqual([{ mode: 'name', type: 'movie', outcome: 'renamed' }]))
+    })
+
+    it('counts the original names given back as failing when qBittorrent refused a rename', async () => {
+      getTorrentFiles.mockResolvedValue(namedFiles())
+      renameFiles.mockRejectedValue(new api.QbittorrentError('The file already exists', 409))
+      const { open } = renderNames()
+      const sheet = await open()
+      await userEvent.click(await within(sheet).findByRole('button', { name: 'Restore original names' }))
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Restore original names' })).getByRole('button', { name: 'Restore' }))
+      await waitFor(() => expect(renamed()).toStrictEqual([{ mode: 'restore', type: 'movie', outcome: 'failed' }]))
+    })
   })
 
   it('goes back from the original names to naming without sending anything', async () => {

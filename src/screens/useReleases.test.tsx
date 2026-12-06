@@ -152,6 +152,53 @@ describe('useReleases', () => {
       await waitFor(() => expect(result.current.status).toBe('ready'))
       expect(listed()).toMatchObject([{ outcome: 'error' }, { outcome: 'found' }])
     })
+
+    const picks = (event: 'releases_filtered' | 'releases_sorted') =>
+      vi.mocked(captureUsage).mock.calls.filter(([name]) => name === event).map(([, properties]) => properties)
+
+    it("counts each filter value picked or cleared, Clear all's too, and an indexer only as one", async () => {
+      const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      act(() => result.current.updateFilters({ resolution: ['2160p'] }))
+      act(() => result.current.updateFilters({ indexer: ['Indexer D'], minSeeds: 10 }))
+      act(() => result.current.clearFilters())
+      expect(picks('releases_filtered')).toStrictEqual([
+        { resolution: '2160p', picked: true },
+        { indexer: true, picked: true },
+        { min_seeds: '10' },
+        { resolution: '2160p', picked: false },
+        { indexer: true, picked: false },
+        { min_seeds: '0' },
+      ])
+    })
+
+    it('counts a pick over the filters a search starts from as that pick alone, not the ones remembered', async () => {
+      const first = renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(first.result.current.status).toBe('ready'))
+      act(() => first.result.current.updateFilters({ resolution: ['2160p'] }))
+      first.unmount()
+      vi.mocked(captureUsage).mockClear()
+
+      const { result } = renderHook(() => useReleases(movie(2, 'Arrival')))
+      await waitFor(() => expect(result.current.filters.resolution).toEqual(['2160p']))
+      act(() => result.current.updateFilters({ resolution: ['2160p', '1080p'] }))
+      expect(picks('releases_filtered')).toStrictEqual([{ resolution: '1080p', picked: true }])
+    })
+
+    it('counts each sort picked, its column clicked, reversed or cycled, with its direction', async () => {
+      const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      act(() => result.current.pickSort('size'))
+      act(() => result.current.clickSort('size'))
+      act(() => result.current.reverseSort())
+      act(() => result.current.cycleSort())
+      expect(picks('releases_sorted')).toStrictEqual([
+        { sort: 'size', descending: true },
+        { sort: 'size', descending: false },
+        { sort: 'size', descending: true },
+        { sort: 'size', descending: false },
+      ])
+    })
   })
 
   it("starts another title's search without the last one's picks", async () => {

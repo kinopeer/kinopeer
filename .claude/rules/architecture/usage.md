@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/telemetry/{usage,usePageviews,useTitleOpens,useSearchSubmits,webuiHeartbeat,useWebuiHeartbeat}*.ts"
-  - "src/screens/{useReleases.ts,AddReleaseSheet.tsx,SearchScreen.tsx}"
+  - "src/screens/{useReleases.ts,AddReleaseSheet.tsx,SearchScreen.tsx,DownloadsScreen.tsx,BulkActionsBar.tsx,useMediaNames.tsx,TelegramForm.tsx,LiveActivityForm.tsx,usePushDevice.ts}"
   - "src/logic/{usageEvents,usageCapture,posthogBatch,heartbeat}*.ts"
   - "server/{usage,mainHeartbeat}*.ts"
   - "src/App.tsx"
@@ -29,6 +29,17 @@ From a title found to a release added, four events say how far people get (#650)
 - `title_opened`, by `useTitleOpens` (`src/telemetry/`, in `App` beside `usePageviews`, while the app's screens show): each time the title showing changes to another (for a torrent, the title showing is the page it was opened over, `backgroundOf`, on a phone too, so a torrent's drawer or screen opening and closing over a title, or the window crossing the breakpoint meanwhile, opens it no second time), saying a movie or a series and where from, the screen itself (`titleOpened` in `usageEvents.ts`, pure logic): Search with a query or its suggestions, Downloads or a torrent (a title opened from a torrent over another title's page included), another title, another screen, or none for the first screen shown (a link, a reload). Back and Forward (the router's `POP`) open none, as does going between a title's page and its releases; the id is read only to tell titles apart. What came before isn't kept anywhere, so a title shown again after a reload, or after Kinopeer's own sign-in took the screens' place, counts again as opened directly: a reload can't be told from a link.
 - `releases_listed`, in `useReleases`: once per answer of a release search, a Try again's too, with the outcome (found, none, `setup`, `rejected`, Prowlarr failing, Kinopeer's server not answering, or in the WebUI build Prowlarr's address and key not read from qBittorrent, as the releases' states tell them), how many as a range (`resultBucket`) when it answered, and whether the query was edited. It doesn't wait for the failing indexers' answer. Crossing the breakpoint on a title's releases mounts the other layout's search, which asks Prowlarr again and counts that answer too.
 - `release_added`, in the add sheet's Download: as qBittorrent answers, with the outcome (added, added but not named, already there, refused and not there, refused and maybe there when qBittorrent couldn't say, Kinopeer's server or qBittorrent not answering, as the sheet tells them), the source's kind and the options chosen (named for a media server, told when it finishes, started stopped, files left out).
+
+## Feature use
+
+Which features are used, each counted where the screen acts, with the page's other events (#650), never naming a torrent, a title, a file or an indexer:
+
+- `selection_action`, in `BulkActionsBar`: each press of Pause, Resume or Delete for a selection in Downloads, with how many are selected as a range (`selectionBucket`), as pressed: a delete its confirmation then cancels counts too.
+- `space_freed`, in the add sheet: each time a delete from Free up space is through (its `onFreed`, only for torrents qBittorrent deleted), saying whether the step was opened from the warning or the file picker. How much was freed isn't said; whether the release went in after is `release_added` by the same install ID.
+- `files_renamed`, in `useMediaNames`: each naming for a media server, or giving the original names back, from a torrent's More menu, as qBittorrent answers (every rename taken or not), with the title's type. Naming as a release is added is `release_added`'s `media_names`.
+- `notifications_set_up`, where Settings' saves settle (`TelegramForm`, `LiveActivityForm`, `usePushDevice`): Telegram once a chat is saved, Live Activities once a device is, push once this device gets them; counted by the sheet or card that sent the save, whether it's still open or not, so once. A chat or a device saved again counts again. The heartbeat says which are set up each day; this says when, and how often setting up goes through.
+- `downloads_sorted` and `downloads_filtered`, in `DownloadsScreen`: each sort picked, its column clicked or its direction reversed, with the order that gives, and each status or type picked that differs from the one shown (Reset filters counts the ones it puts back), never the name filter, whose text has no moment it's done. Free up space's own sort isn't counted.
+- `releases_sorted` and `releases_filtered`, in `useReleases`, so both layouts count alike: each sort picked, clicked, reversed or cycled, with the order it gives; and each filter value picked or cleared, Clear all's included, from what the search showed (`filterPicks` in `filterReleases.ts`, pure logic: a pick over the filters a search starts from, remembered from the last, counts that pick alone), the minimum of seeds as the one picked, and an indexer only as one, never its name. The values sent are the screens' fixed lists, which the contract writes out, since the server's image has none of those modules, and `usageEvents.test.ts` holds them to each other.
 
 ## The heartbeat
 

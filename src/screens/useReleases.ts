@@ -15,6 +15,7 @@ import {
   RELEASES_USUALLY_DESCENDING,
   SORT_KEYS,
   filterCounts,
+  filterPicks,
   filterReleases,
   presentValues,
   remember,
@@ -298,6 +299,17 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
     })
   }, [answer, status, found, isEdited])
 
+  // A pick of the filters or the sort is counted in usage statistics: each value picked or cleared,
+  // an indexer only as one, never its name.
+  const pick = (next: Filters) => {
+    setPicked({ key: title, filters: next })
+    for (const properties of filterPicks(filters, next)) captureUsage('releases_filtered', properties)
+  }
+  const setSort = (next: Sort) => {
+    updateSettings({ releaseSort: next })
+    captureUsage('releases_sorted', { sort: next.key, descending: next.descending })
+  }
+
   return {
     status,
     failure: failureOf(search.error),
@@ -323,24 +335,24 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
     counts,
     filters,
     updateFilters: (change) => {
-      setPicked({ key: title, filters: { ...filters, ...change } })
+      pick({ ...filters, ...change })
       // The indexer isn't remembered: a pick of it alone leaves the settings as they are.
       if (Object.keys(change).some((name) => name !== 'indexer')) {
         updateSettings({ releaseFilters: remember(remembered, change, filters) })
       }
     },
     clearFilters: () => {
-      setPicked({ key: title, filters: NO_FILTERS })
+      pick(NO_FILTERS)
       updateSettings({ releaseFilters: NO_REMEMBERED_FILTERS })
     },
     active,
     aside,
     forgetAside: () => updateSettings({ releaseFilters: applied }),
     sort,
-    pickSort: (sortKey) => updateSettings({ releaseSort: usualOrder(sortKey, RELEASES_USUALLY_DESCENDING) }),
-    clickSort: (sortKey) => updateSettings({ releaseSort: clickedOrder(sort, sortKey, RELEASES_USUALLY_DESCENDING) }),
-    reverseSort: () => updateSettings({ releaseSort: reversedOrder(sort) }),
-    cycleSort: () => updateSettings({ releaseSort: cycledOrder(sort, SORT_KEYS, RELEASES_USUALLY_DESCENDING) }),
+    pickSort: (sortKey) => setSort(usualOrder(sortKey, RELEASES_USUALLY_DESCENDING)),
+    clickSort: (sortKey) => setSort(clickedOrder(sort, sortKey, RELEASES_USUALLY_DESCENDING)),
+    reverseSort: () => setSort(reversedOrder(sort)),
+    cycleSort: () => setSort(cycledOrder(sort, SORT_KEYS, RELEASES_USUALLY_DESCENDING)),
     resolutionLabel,
     audioLabel,
     sourceLabel,

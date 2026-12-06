@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { renameFiles, type Torrent } from '../api/qbittorrent'
 import { useToast } from '../components/Toast'
 import { useSettings } from '../settings/settings'
+import { captureUsage } from '../telemetry/usage'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { folderTakenBy, titleName, torrentsIn } from '../torrents/mediaNames'
 import type { TitleMatch } from '../torrents/titleLookup'
@@ -38,9 +39,12 @@ export function useMediaNames({ torrents, listed = torrents, offline, matchOf }:
   const [settings] = useSettings()
 
   const rename = async (target: Torrent, change: NamesChange) => {
-    const title = matchOf(target)?.title ?? target.name
+    const match = matchOf(target)
+    const title = match?.title ?? target.name
     const settled = await send(target, change, () => renameFiles(target.hash, change.renames))
     if (!settled) return
+    // Counted in usage statistics as qBittorrent answers, never the torrent or a name.
+    captureUsage('files_renamed', { mode: change.mode, type: match?.type, outcome: settled.ok ? 'renamed' : 'failed' })
     if (settled.ok) toast.show(change.mode === 'restore' ? t('names.restored', { title }) : t('names.renamed', { title }))
     else if (!settled.showing) toast.show(t('names.failedClosed', { title }), { icon: 'alert' })
   }

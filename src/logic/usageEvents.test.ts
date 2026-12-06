@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allowedProperties, allows, resultBucket, routeTemplate, titleOpened, USAGE_EVENTS, USAGE_ROUTES, usageFieldsMarkdown, VERSION_PATTERN } from './usageEvents'
+import { AUDIO, MIN_SEEDS, RESOLUTIONS, SORT_KEYS, SOURCES } from '../releases/filterReleases'
+import { DOWNLOAD_SORTS } from '../torrents/sort'
+import { STATUS_FILTERS } from '../torrents/status'
+import { TYPE_FILTERS } from '../torrents/titleLookup'
+import { allowedProperties, allows, resultBucket, routeTemplate, selectionBucket, titleOpened, USAGE_EVENTS, USAGE_ROUTES, usageFieldsMarkdown, VERSION_PATTERN } from './usageEvents'
 
 describe('VERSION_PATTERN', () => {
   it.each(['0.6.0', '0.6.0+abc1234', 'v5.0.1', '5.2.0-beta1', '1.20.1.4603', '2.0.0-beta.1', '10.0.0'])('takes %s', (version) => {
@@ -128,6 +132,37 @@ describe('resultBucket', () => {
     [51, '51+'],
   ])('puts %i releases in %s', (count, bucket) => {
     expect(resultBucket(count)).toBe(bucket)
+  })
+})
+
+describe('selectionBucket', () => {
+  it.each([
+    [1, '1'],
+    [2, '2-5'],
+    [5, '2-5'],
+    [6, '6-20'],
+    [20, '6-20'],
+    [21, '21+'],
+  ])('puts %i selected torrents in %s', (count, bucket) => {
+    expect(selectionBucket(count)).toBe(bucket)
+  })
+})
+
+describe('the sorts and filters the contract names', () => {
+  const values = <E extends keyof typeof USAGE_EVENTS>(event: E, property: keyof (typeof USAGE_EVENTS)[E]['properties']) => {
+    const { rule } = (USAGE_EVENTS[event].properties as Record<string, { rule: { kind: string; values?: readonly string[] } }>)[property as string]
+    return rule.values
+  }
+
+  it("are the screens' own, each value of each", () => {
+    expect(values('downloads_sorted', 'sort')).toEqual(DOWNLOAD_SORTS)
+    expect(values('downloads_filtered', 'status')).toEqual(STATUS_FILTERS)
+    expect(values('downloads_filtered', 'type')).toEqual(TYPE_FILTERS)
+    expect(values('releases_sorted', 'sort')).toEqual(SORT_KEYS)
+    expect(values('releases_filtered', 'resolution')).toEqual(RESOLUTIONS)
+    expect(values('releases_filtered', 'audio')).toEqual(AUDIO)
+    expect(values('releases_filtered', 'source')).toEqual(SOURCES)
+    expect(values('releases_filtered', 'min_seeds')).toEqual(MIN_SEEDS.map(String))
   })
 })
 
