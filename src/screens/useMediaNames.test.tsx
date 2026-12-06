@@ -162,14 +162,17 @@ describe('useMediaNames', () => {
       await waitFor(() => expect(renamed()).toStrictEqual([{ mode: 'name', type: 'movie', outcome: 'renamed' }]))
     })
 
-    it('counts the original names given back as failing when qBittorrent refused a rename', async () => {
+    it.each([
+      ['a movie', DUNE_MATCH, 'movie'],
+      ["a series (round 1)", { ...DUNE_MATCH, type: 'tv' } satisfies TitleMatch, 'tv'],
+    ] as const)("counts the original names given back as failing when qBittorrent refused a rename, for %s", async (_name, match, type) => {
       getTorrentFiles.mockResolvedValue(namedFiles())
       renameFiles.mockRejectedValue(new api.QbittorrentError('The file already exists', 409))
-      const { open } = renderNames()
+      const { open } = renderNames(match)
       const sheet = await open()
       await userEvent.click(await within(sheet).findByRole('button', { name: 'Restore original names' }))
       await userEvent.click(within(screen.getByRole('dialog', { name: 'Restore original names' })).getByRole('button', { name: 'Restore' }))
-      await waitFor(() => expect(renamed()).toStrictEqual([{ mode: 'restore', type: 'movie', outcome: 'failed' }]))
+      await waitFor(() => expect(renamed()).toStrictEqual([{ mode: 'restore', type, outcome: 'failed' }]))
     })
   })
 

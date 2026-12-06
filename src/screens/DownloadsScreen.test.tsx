@@ -944,7 +944,7 @@ namesTheFailedLink('Downloads’ offline banner, when the poll stops answering',
 describe('DownloadsScreen in usage statistics', () => {
   const captured = (event: string) => vi.mocked(usage.captureUsage).mock.calls.filter(([name]) => name === event).map(([, properties]) => properties)
 
-  it('counts each sort picked or reversed, and each status and type picked, not one picked again or the name filter', async () => {
+  it('counts each sort picked or reversed, and each status and type picked, not one picked again', async () => {
     renderScreen()
     await screen.findAllByRole('listitem')
     await userEvent.click(screen.getByRole('button', { name: 'Sort: Priority' }))
