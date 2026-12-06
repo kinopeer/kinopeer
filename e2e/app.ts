@@ -54,6 +54,8 @@ export interface AppOptions {
   signIn?: 'set-up' | 'sign-in' | 'throttled'
   /** Kinopeer's own login as /api/settings says it, instead of off, as on Umbrel (KINOPEER_AUTH=off). */
   auth?: AuthStatus
+  /** The one-time line about telemetry in Downloads not yet dismissed; dismissed by default. */
+  telemetryNotice?: boolean
   /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
    * /start; without it the server says nothing of notifications, as one before 1.1.
@@ -191,10 +193,13 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
   )
 
   const telegram = options.telegram && { bot: options.telegram.bot, chat: options.telegram.chat, refused: options.telegram.refused }
+  let noticed = !options.telemetryNotice
   await page.route(
-    (url) => url.pathname === '/api/settings',
-    (route) =>
-      json(route, {
+    // The first-run screens and Downloads' line keep the install told (#641), answered with the settings.
+    (url) => url.pathname === '/api/settings' || url.pathname === '/api/settings/telemetry/noticed',
+    (route) => {
+      if (route.request().method() === 'PUT') noticed = true
+      return json(route, {
         tmdb: { configured: true, source: 'saved', fallback: null },
         prowlarr: {
           configured: true,
@@ -209,13 +214,20 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         },
         downloads: null,
         auth: options.auth ?? { enabled: false },
-        // Both telemetry switches on, as on a fresh install (#641), with its install ID (#642).
-        telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36' },
+        // Both telemetry switches on, as on a fresh install (#641), with its install ID (#642) and
+        // the line about it in Downloads dismissed, so only the screenshots of that line show it.
+        telemetry: {
+          errors: { on: true, source: null },
+          usage: { on: true, source: null },
+          installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
+          noticed,
+        },
         ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),
         ...((telegram || options.liveActivity) && { notifications: Boolean(telegram?.chat) || Boolean(options.liveActivity?.device) }),
-      }),
+      })
+    },
   )
   if (telegram) {
     await page.route(
@@ -386,10 +398,13 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
   await mockServer(page, options)
 }
 
+/** A notched iPhone's env(safe-area-inset-top), which `emulateNotch` gives the page. */
+export const NOTCH_TOP = 59
+
 /** Chromium's own safe area is empty: this gives env(safe-area-inset-top) a notched iPhone's. */
 export async function emulateNotch(page: Page): Promise<void> {
   const devTools = await page.context().newCDPSession(page)
-  await devTools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59 } })
+  await devTools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: NOTCH_TOP } })
 }
 
 /**

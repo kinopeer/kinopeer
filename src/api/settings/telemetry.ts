@@ -1,6 +1,7 @@
 // What the browser's senders of telemetry (Sentry for error reports, PostHog for usage statistics)
 // read, on both builds (#641): whether each kind may be sent now, undefined until the setting is
-// known, and each change as it comes, a switch turned off in Settings the moment it's turned off.
+// known, false until the install was told about telemetry, and each change as it comes, a switch
+// turned off in Settings the moment it's turned off and the line about telemetry once it's kept.
 // .claude/rules/architecture/setup.md → Telemetry switches says how a sender uses it.
 import { getSharedServerSettings } from '../sharedAnswers'
 import type { TelemetryKind } from './types'

@@ -7,8 +7,8 @@
 /**
  * Kinopeer's Sentry project, as Sentry's DSN: `https://<public key>@<ingest host>/<project id>`, in
  * Sentry's EU region (`ingest.de.sentry.io`, Frankfurt). Empty for now, so no build or server starts
- * reporting and the relay passes no envelope: it's set once the seen-once notice (#665) and #654's
- * information are in (`docs/DEVELOPMENT.md` → Sentry).
+ * reporting and the relay passes no envelope: it's set once #654's information is in, in #666
+ * (`docs/DEVELOPMENT.md` → Sentry).
  */
 export const SENTRY_DSN = ''
 

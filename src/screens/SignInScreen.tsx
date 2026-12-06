@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AuthError, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, setSignInNeed, setUpPassword, signIn, type SignInNeed } from '../api/auth'
+import { noticeTelemetry } from '../api/settings'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
@@ -47,6 +48,8 @@ export function SignInScreen({ need }: SignInScreenProps) {
     setError(null)
     try {
       await (settingUp ? setUpPassword(password) : signIn(password))
+      // Signed in under the line about telemetry: the install has been told (`noticeTelemetry`).
+      noticeTelemetry().catch(() => {})
     } catch (e) {
       const code = e instanceof AuthError ? e.code : undefined
       setSubmitting(false)

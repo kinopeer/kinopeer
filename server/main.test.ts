@@ -52,7 +52,7 @@ describe('createApp', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false },
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })
@@ -378,6 +378,9 @@ describe('kinopeerServer', () => {
     const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off', KINOPEER_USAGE_STATISTICS: 'on' }, stores)
     expect(kinopeer.telemetry.consent()).toBeUndefined()
     await loadStores(stores)
+    // Nothing before the install was told about telemetry, then the switches.
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: false, usage: false, installId: null })
+    await stores.settings.noticeTelemetry()
     expect(kinopeer.telemetry.consent()).toEqual({ errors: false, usage: true, installId: null })
     // A switch turned on from the app reaches the next event.
     await stores.settings.updateTelemetry({ errors: true })
@@ -439,7 +442,7 @@ describe('kinopeerServer', () => {
     await loadStores(stores)
     const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
     await expect(server.prepare()).resolves.toBeUndefined()
-    expect(server.telemetry.consent()).toEqual({ errors: true, usage: true, installId: null })
+    expect(server.telemetry.consent()).toEqual({ errors: false, usage: false, installId: null })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('settings.json'))
   })
 

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as auth from '../api/auth'
 import { AuthError } from '../api/auth'
+import * as settings from '../api/settings'
 import { ToastProvider } from '../components/Toast'
 import { saying } from '../test/render'
 import { SignInScreen } from './SignInScreen'
@@ -18,12 +19,18 @@ vi.mock('../api/auth', async (importOriginal) => ({
   signIn: vi.fn(),
 }))
 
+vi.mock('../api/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof settings>()),
+  noticeTelemetry: vi.fn(),
+}))
+
 const setUpPassword = vi.mocked(auth.setUpPassword)
 const signIn = vi.mocked(auth.signIn)
 
 beforeEach(() => {
   setUpPassword.mockResolvedValue()
   signIn.mockResolvedValue()
+  vi.mocked(settings.noticeTelemetry).mockResolvedValue()
 })
 
 /** The screen as the app renders it: for whatever the page needs now. */
@@ -56,6 +63,8 @@ describe('SignInScreen, setting the password', () => {
     expect(screen.getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters')
     await setUp('correct horse')
     expect(setUpPassword).toHaveBeenCalledExactlyOnceWith('correct horse')
+    // Set up under the line about telemetry: the install has been told.
+    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
   })
 
   it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent, as it does at a sign-in', () => {
@@ -185,6 +194,16 @@ describe('SignInScreen, signing in', () => {
     expect(account).toHaveAttribute('tabindex', '-1')
     await signInWith('correct horse')
     expect(signIn).toHaveBeenCalledExactlyOnceWith('correct horse')
+  })
+
+  it('has the install told about telemetry once signed in under its line, not on a wrong password', async () => {
+    signIn.mockRejectedValueOnce(new AuthError(422, 'invalid-password'))
+    render(<SignInScreen need="sign-in" />)
+    await signInWith('wrong')
+    expect(settings.noticeTelemetry).not.toHaveBeenCalled()
+    await userEvent.clear(screen.getByLabelText('Password'))
+    await signInWith('correct horse')
+    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
   })
 
   it('shows a wrong password on the field, and how long to wait once it’s the last try', async () => {

@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
 import type { MainData, Torrent } from '../api/qbittorrent'
+import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
 import { mainData, searchPage, torrent as fixtureTorrent } from '../test/fixtures'
-import { renderWithRouter, saying } from '../test/render'
+import { qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
@@ -95,6 +96,21 @@ describe('DownloadsScreen on desktop', () => {
       'Size',
       'Actions',
     ])
+  })
+
+  it('tells about telemetry on desktop, and not while selecting, offline too', async () => {
+    takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
+    renderScreen()
+    expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
+    // Nor with the offline banner, which stays while selecting.
+    getMainData.mockRejectedValueOnce(qbittorrentDown())
+    window.dispatchEvent(new Event('online'))
+    expect(await screen.findByRole('status', { name: saying('qBittorrent isn’t answering') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument()
   })
 
   it('leaves the speed limits switch and the poll’s ring to the sidebar', async () => {

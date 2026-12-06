@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { AuthError, signOut } from '../api/auth'
 import { failureOf } from '../api/connectionFailure'
 import { ProwlarrKeyReadError, ProwlarrSetupError, getProwlarrStatus } from '../api/prowlarr'
@@ -52,9 +52,11 @@ import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
 import './SettingsScreen.css'
 
-/** Location state that opens the TMDB key sheet, e.g. from Search when the key is missing. */
+/** Location state from another screen: the TMDB key sheet open (from Search when the key is missing), or the page at its Privacy section. */
 export interface SettingsLocationState {
   editTmdbKey?: boolean
+  /** Sent from Downloads' line about telemetry: the page opens at its Privacy section, where the switches are. */
+  privacy?: boolean
 }
 
 /**
@@ -190,6 +192,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const installMethod = useInstallMethod()
   const [installSteps, setInstallSteps] = useState<ManualInstall | null>(null)
   const location = useLocation()
+  const navigate = useNavigate()
   const [editingKey, setEditingKey] = useState(
     () => (location.state as SettingsLocationState | null)?.editTmdbKey === true,
   )
@@ -214,6 +217,16 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // new settings, which the client keeps as the page's, so a save sent from a Settings since left shows too (#545).
   const serverLoad = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
   const server = serverLoad.data
+  // Sent to the switches: the page goes to them once the server's settings have come, since the rows
+  // above that read them (Telegram, push, the Live Activity) would push them down after, then the
+  // entry forgets it, so Back, Forward and a reload keep where it was left. A passive effect: App's
+  // new screen at the top is a parent's layout effect, which runs after the screen's own.
+  const toPrivacy = (location.state as SettingsLocationState | null)?.privacy === true && !serverLoad.loading
+  useEffect(() => {
+    if (!toPrivacy) return
+    document.getElementById('settings-privacy')?.scrollIntoView?.({ block: 'start' })
+    void navigate(location.pathname, { replace: true, state: null })
+  }, [toPrivacy, navigate, location.pathname])
   /** Keeps settings the client didn't keep itself (a refusal's, the login turned off) as the page's. */
   const keepServer = (changed: ServerSettings) => sharedRequests.set<ServerSettings>(SERVER_SETTINGS_KEY, changed)
   /**

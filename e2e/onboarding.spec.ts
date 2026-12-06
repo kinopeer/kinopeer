@@ -29,7 +29,8 @@ async function openOnboarding(page: Page, step: 'connect' | 'tmdb' | 'address' |
     )
   } else {
     await page.route(
-      (url) => url.pathname === '/api/settings',
+      // The connect screen keeps the install told about telemetry as it shows (#641), answered with the settings.
+      (url) => url.pathname === '/api/settings' || url.pathname === '/api/settings/telemetry/noticed',
       (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(settingsFor(step)) }),
     )
   }

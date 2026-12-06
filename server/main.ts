@@ -97,8 +97,8 @@ export interface KinopeerServer {
 /**
  * The telemetry switches for senders on the server. `consent` is undefined until settings.json has
  * been read, and while it can't be (a switch saved off would read as on), so nothing is sent before
- * the setting is known; then the switches as they are now, in
- * memory, so a sender reads it for every event and stops with the next one once a switch goes off.
+ * the setting is known; then the switches as they are now, each off until the install was told about
+ * telemetry (`telemetryConsent`), in memory, so a sender reads it for every event and stops with the next one once a switch goes off.
  */
 export interface ServerTelemetry {
   consent: () => TelemetryConsent | undefined
@@ -272,7 +272,7 @@ export function kinopeerServer(
       tmdbMiddleware(tmdb),
     ],
     telemetry: {
-      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId)) : undefined),
+      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId, store.current.telemetryNoticed)) : undefined),
     },
     prepare: () => stores.settings.ensureInstallId(),
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a

@@ -790,6 +790,7 @@
     "hint": "Neither tells what you search for or download.",
     "unreadable": "Kinopeer can’t read its settings file, so it sends nothing until it can.",
     "whatsSent": "What’s sent and where",
+    "privacySettings": "Privacy settings",
     "fromEnv": "Set on the server ({{name}}), so it’s changed there.",
     "notSaved": "Kinopeer didn’t save the setting. Try again.",
     "note": "Kinopeer sends error reports and usage statistics, without what you search for or download. You can turn them off in Settings.",

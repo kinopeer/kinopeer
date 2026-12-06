@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, DESKTOP_RAIL, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { DESKTOP, DESKTOP_RAIL, emulateNotch, NOTCH_TOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 
 // Masked, so a version bump doesn't change the screenshots.
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -19,6 +19,20 @@ async function openSettings(page: Page, options: AppOptions = {}, connected = 3)
 test('dark, Russian', async ({ page }) => {
   await openSettings(page)
   await expect(page).toHaveScreenshot('settings-dark-ru.png', { mask: [versionValue(page)] })
+})
+
+// Opened from Downloads' line about telemetry on a notched phone: the page lands on Privacy once the
+// rows that read the server's settings are in, its title clear of the status bar (#641).
+test('opened at Privacy from Downloads’ line about telemetry, under a notch, dark, Russian', async ({ page }) => {
+  await emulateNotch(page)
+  await openApp(page, '/', { telemetryNotice: true })
+  await page.getByRole('link', { name: 'Настройки конфиденциальности' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /^Подключено/ })).toHaveCount(3)
+  const privacy = page.getByRole('heading', { name: 'Конфиденциальность', exact: true })
+  await expect(privacy).toBeInViewport()
+  await settle(page)
+  expect((await privacy.boundingBox())?.y).toBeGreaterThanOrEqual(NOTCH_TOP)
+  await expect(page).toHaveScreenshot('privacy-safe-area-dark-ru.png', { mask: [versionValue(page)] })
 })
 
 test('a connection with an error, dark, Russian', async ({ page }) => {
