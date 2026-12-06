@@ -60,6 +60,8 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
             icon="refresh"
             label={t('telemetry.installId')}
             hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
+            // As the switches: until the settings say them, a reset may meet a server that can't read them.
+            disabled={status === undefined}
             onClick={() => void forgetInstallId().catch(notSaved)}
           />
         </ul>

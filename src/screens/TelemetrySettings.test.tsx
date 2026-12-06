@@ -114,7 +114,10 @@ describe('TelemetrySettings', () => {
     const reset = () => screen.getByRole('button', { name: /^Reset install ID/ })
     // From the first render, so nothing moves when the settings come.
     expect(reset()).toHaveAccessibleName(/Now: —$/)
+    // Disabled until then, as the switches are: a reset may meet a server that can't read its settings.
+    expect(reset()).toBeDisabled()
     said(ON)
+    expect(reset()).toBeEnabled()
     expect(reset()).toHaveAccessibleName(/Now: c0ffee00-0000-4000-8000-000000000000$/)
     // The reset's answer and the settings asked after it, which the row then shows.
     fetchMock.mockImplementation(() => Promise.resolve(Response.json(settingsWith({ ...ON, installId: '0ddba11e-0000-4000-8000-000000000000' }))))

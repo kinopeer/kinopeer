@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isInstallId } from '../src/logic/installId.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type {
@@ -162,7 +163,7 @@ export class SettingsStore extends JsonFile<StoredSettings> {
   async ensureInstallId(): Promise<void> {
     await this.load()
     // As `telemetryStatus` reads it: a hand-edited value it wouldn't send is replaced.
-    if ((typeof this.current.installId === 'string' && this.current.installId !== '') || this.unreadable) return
+    if (isInstallId(this.current.installId) || this.unreadable) return
     await this.newInstallId().catch(() => console.warn('[kinopeer] could not write settings.json; is the data directory writable?'))
   }
 

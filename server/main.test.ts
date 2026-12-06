@@ -386,7 +386,7 @@ describe('kinopeerServer', () => {
   })
 
   it('makes an install ID in place of a hand-edited value it wouldn’t send', async () => {
-    for (const [name, edited] of [['number', 42], ['empty', '']] as const) {
+    for (const [name, edited] of [['number', 42], ['empty', ''], ['not an ID', 'alice-home']] as const) {
       const dir = join(root, `install-id-hand-edited-${name}`)
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ installId: edited }))

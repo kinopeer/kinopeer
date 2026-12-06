@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SettingsError, findAddresses, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
+import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { getProwlarrStatus } from '../../src/api/prowlarr/client.ts'
 import { NoAddressError, getAppVersion } from '../../src/api/qbittorrent/client.ts'
@@ -107,6 +107,18 @@ describe('settings client through /api/settings', () => {
     })
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ status: 409, code: 'env-telemetry' })
     expect(stores.settings.current.telemetry).toEqual({ usage: false })
+  })
+
+  it('resets the install ID for a new one the server keeps, refusing while it can’t read settings.json (#642)', async () => {
+    const { stores } = await startKinopeer()
+    const settings = await forgetInstallId()
+    expect(settings.telemetry?.installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(stores.settings.current.installId).toBe(settings.telemetry?.installId)
+
+    await startKinopeer({ settingsFile: '{ "telemetry": { "errors": false }, }' })
+    const error = await forgetInstallId().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(SettingsError)
+    expect(error).toMatchObject({ status: 409, code: 'unreadable' })
   })
 
   it('says qBittorrent has no address, then saves the ones the app sends with a login and a key', async () => {
