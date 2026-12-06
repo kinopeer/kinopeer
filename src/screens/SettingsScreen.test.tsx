@@ -728,11 +728,27 @@ describe('SettingsScreen', () => {
       <>
         <HistoryButtons />
         <Routes>
-          <Route path="/" element={<Link to="/settings" state={{ privacy: true } satisfies SettingsLocationState}>Privacy settings</Link>} />
+          <Route
+            path="/"
+            element={
+              <>
+                <Link to="/settings">Settings</Link>
+                <Link to="/settings" state={{ privacy: true } satisfies SettingsLocationState}>
+                  Privacy settings
+                </Link>
+              </>
+            }
+          />
           <Route path="/settings" element={<SettingsScreen signIn={serverSettings.saveQbittorrentLogin} />} />
         </Routes>
       </>,
     )
+    // Opened any other way, it starts at the top.
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
+    await act(async () => {})
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
     expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
