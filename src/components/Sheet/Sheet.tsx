@@ -25,6 +25,11 @@ export interface SheetProps {
    * modal of a fixed height.
    */
   size?: 'md' | 'lg'
+  /**
+   * Focus the close button as it opens, rather than the first control: for a sheet whose first control
+   * is an action that shouldn't run on a stray Enter or Space, such as a reset, and that has no field.
+   */
+  focusClose?: boolean
   className?: string
   children: ReactNode
 }
@@ -44,6 +49,7 @@ export function Sheet({
   action,
   footer,
   size = 'md',
+  focusClose = false,
   className,
   children,
 }: SheetProps) {
@@ -64,8 +70,8 @@ export function Sheet({
     if (!dialog) return
     if (open && !dialog.open) {
       // showModal focuses the first control, which would be the close button, ahead of the fields
-      // at the end of the title row: inert meanwhile, it's skipped.
-      const close = closeRef.current
+      // at the end of the title row: inert meanwhile, it's skipped, unless the sheet asks for it.
+      const close = focusClose ? null : closeRef.current
       if (close) close.inert = true
       // jsdom has no showModal; the open attribute is enough there.
       if (typeof dialog.showModal === 'function') dialog.showModal()

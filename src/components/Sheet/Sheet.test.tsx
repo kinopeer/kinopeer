@@ -99,6 +99,11 @@ describe('Sheet', () => {
       expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus()
     })
 
+    it('the close button where the sheet asks for it, ahead of an action that shouldn’t run on a stray key', () => {
+      open({ focusClose: true }, <button type="button">Reset</button>)
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+    })
+
     it('and leaves the close button a control once it has', async () => {
       const onClose = vi.fn()
       open({ onClose }, <input aria-label="Folder" />)

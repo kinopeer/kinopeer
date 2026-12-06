@@ -26,8 +26,8 @@ export interface TelemetrySentSheetProps {
  * events, each exactly as PostHog gets it, from the capture that sends them, so it can't show less
  * than goes. What the page sent is taken as the sheet opens, and the heartbeat is asked for then
  * (in the server's build the server sends it), so opening Settings asks nothing more. A section each,
- * so error reports can join them as a third. Over them the install ID every event carries, with its
- * reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
+ * so error reports can join them as a third. Over them, and over the line saying usage statistics
+ * don't go (error reports carry it too), the install ID every event carries, with its reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
  */
 export function TelemetrySentSheet({ open, onClose, unreadable = false }: TelemetrySentSheetProps) {
   const { t } = useTranslation()
@@ -54,13 +54,9 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
   )
 
   return (
-    <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg">
+    // Focus on Close, not on Reset install ID, the first control: a stray Enter or Space doesn't reset it.
+    <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg" focusClose>
       <div className="telemetry-sent">
-        {!sending && (
-          <Banner tone="info">
-            {t('telemetrySent.usageOff')}
-          </Banner>
-        )}
         {/* Not while the server can't read settings.json: no ID is known then, and a reset would write over the file. */}
         {!unreadable && (
           <SentSection title={t('telemetrySent.installId')} hint={t('telemetrySent.installIdHint')}>
@@ -75,6 +71,11 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
               />
             </ul>
           </SentSection>
+        )}
+        {!sending && (
+          <Banner tone="info">
+            {t('telemetrySent.usageOff')}
+          </Banner>
         )}
         <SentSection title={t('telemetrySent.heartbeat')} hint={t('telemetrySent.heartbeatHint')}>
           {heartbeat.error ? (
