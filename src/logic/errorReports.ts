@@ -167,12 +167,13 @@ const V8_FRAME = /^\s*at (?:(?:async )?(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 const GECKO_FRAME = /^\s*(?:(.*?)@)(.+?):(\d+):(\d+)$/
 
 /**
- * A function's name as the stack gives it, if it's one of the code's: the app's (its file kept) or
- * the engine's own (`Array.map`, whose frame has no file); never another script's, such as an
- * extension's, whose names can name the extension.
+ * A function's name as the stack gives it, if it reads as one. Kept only on a frame of the code's: the
+ * app's (its file kept) or the engine's own (`Array.map`, whose frame has neither a file nor a line);
+ * never another script's, such as an extension's, whose names can name the extension, even one run
+ * without a file (`<anonymous>:1:20`).
  */
-function functionName(name: string | undefined, location: string, absPath: string | undefined): string | undefined {
-  if (!name || (!absPath && /[:/]/.test(location))) return undefined
+function functionName(name: string | undefined): string | undefined {
+  if (!name) return undefined
   const plain = name.replace(/^new /, '')
   return /^[\w$.<>]{1,80}$/.test(plain) ? plain : undefined
 }
@@ -188,12 +189,12 @@ export function stackFrames(stack: unknown): SentryFrame[] {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
-    const name = functionName(match[1], match[2], absPath)
-    // Sentry asks every frame for a file or a function: one that kept neither says nothing.
-    if (!absPath && !name) continue
-    const frame: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
+    // Every line read here has a line and a column, so one without a file of the code's is another script's.
+    if (!absPath) continue
+    const frame: SentryFrame = { in_app: absPath.startsWith('app:///') }
+    const name = functionName(match[1])
     if (name) frame.function = name
-    if (absPath) Object.assign(frame, { filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
+    Object.assign(frame, { filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
     frames.push(frame)
     if (frames.length === MAX_FRAMES) break
   }
@@ -373,7 +374,8 @@ export function routeOfUrl(url: string, page?: RoutePage): string {
   const onPage = !page || (under !== undefined && (!page.webui || /^\/?(?:index\.html)?$/.test(under)))
   if (onPage && parsed.hash.startsWith('#/')) return routeTemplate(parsed.hash.slice(1))
   if (!page) return routeTemplate(path)
-  if (under !== undefined && (!page.webui || onPage)) return routeTemplate(under || '/')
+  // The WebUI page by its file, before its router writes the `#`, is its first screen too.
+  if (onPage) return page.webui ? '/' : routeTemplate(under ?? '/')
   const api = [...path.matchAll(API_PREFIX)].at(-1)?.index ?? path.search(OWN_PREFIX)
   return api >= 0 ? routeTemplate(path.slice(api)) : OTHER_ROUTE
 }
@@ -382,7 +384,8 @@ export function routeOfUrl(url: string, page?: RoutePage): string {
 function scrubFrame(frame: SdkFrame): SentryFrame[] {
   const location = frame.abs_path ?? frame.filename ?? ''
   const absPath = framePath(location)
-  const name = functionName(frame.function, location, absPath)
+  // The engine's own frame comes with neither a file nor a line; another script's, run without a file, with a line.
+  const name = absPath || (frame.lineno === undefined && !/[:/]/.test(location)) ? functionName(frame.function) : undefined
   if (!absPath && !name) return []
   const scrubbed: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
   if (name) scrubbed.function = name

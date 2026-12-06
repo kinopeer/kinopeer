@@ -219,6 +219,8 @@ describe('the SDK as started', () => {
       sdk: { settings: { infer_ip: 'never' } },
       transaction: '/title/movie/:id',
       user: { id: 'install-1' },
+      // The integrations ran (`httpContextIntegration` adds the request): the client was started, not only made.
+      request: { headers: { 'User-Agent': navigator.userAgent } },
       exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
     })
     expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)

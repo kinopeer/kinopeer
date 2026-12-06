@@ -168,6 +168,8 @@ describe('stackFrames', () => {
       '    at Array.map (<anonymous>)',
       '    at chrome-extension://abcdef/content.js:5:6',
       '    at inject (chrome-extension://abcdef/content.js:5:6)',
+      // A script run without a file (an extension's in the page's world, an `eval`): the engine's own frames have no line.
+      '    at LastPassInjectAutofill (<anonymous>:1:20)',
     ].join('\n')
     expect(stackFrames(stack)).toEqual([
       { function: 'Store', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
@@ -177,7 +179,7 @@ describe('stackFrames', () => {
   })
 
   it("reads SpiderMonkey's and WebKit's stack", () => {
-    const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', 'inject@moz-extension://abcdef/content.js:5:6', ''].join('\n')
+    const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', 'inject@moz-extension://abcdef/content.js:5:6', 'run@debugger eval code:1:15', ''].join('\n')
     expect(stackFrames(stack)).toEqual([
       { filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
       { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
@@ -368,6 +370,7 @@ describe('routeOfUrl', () => {
   it.each([
     ['the page itself', 'https://nas.example.org/johns-qbit/', '/'],
     ['the page without its last slash', 'https://nas.example.org/johns-qbit', '/'],
+    ['the page by its file, before its router writes the #', 'https://nas.example.org/johns-qbit/index.html', '/'],
     ['a call to qBittorrent under it', 'https://nas.example.org/johns-qbit/api/v2/sync/maindata?rid=1', '/api/v2/sync/maindata'],
     ['a call relative to the page', 'api/v2/app/version', '/api/v2/app/version'],
     ['Prowlarr on the page’s origin, under a path of its own', 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x', '/api/v1/search'],
@@ -378,6 +381,8 @@ describe('routeOfUrl', () => {
     ['a path on the page’s origin outside it', 'https://nas.example.org/johns-files/x', OTHER_ROUTE],
     ['another origin’s path that looks like the page’s', 'https://cdn.example.org/johns-qbit/poster.jpg', OTHER_ROUTE],
     ['a URL Base that holds an API’s prefix itself', 'https://nas.example.org/media/3/johns-prowlarr/api/v1/search', '/api/v1/search'],
+    ['a URL Base that holds an API’s own prefix', 'https://nas.example.org/api/v1/johns-prowlarr/api/v1/search', '/api/v1/search'],
+    ['an API’s version of two digits', 'https://nas.example.org/johns-prowlarr/api/v12/search', '/api/v12/search'],
   ])('reads %s against the WebUI page under a path, keeping none of a path of the person’s', (_, url, route) => {
     expect(routeOfUrl(url, WEBUI)).toBe(route)
   })
@@ -405,6 +410,9 @@ describe('routeOfUrl', () => {
     const page = pageOf('http://192.168.1.10:8080/title/movie/603', false)
     expect(routeOfUrl('/qbt/api/v2/torrents/info', page)).toBe('/qbt/api/v2/torrents/info')
     expect(routeOfUrl('http://192.168.1.10:8080/settings', page)).toBe('/settings')
+    // Another origin's, as in the WebUI build: from its API's prefix, and no route after its #.
+    expect(routeOfUrl('https://api.themoviedb.org/3/movie/603', page)).toBe('/:id/movie/:id')
+    expect(routeOfUrl('http://prowlarr.example.org/#/my-words', page)).toBe(OTHER_ROUTE)
   })
 })
 
@@ -553,12 +561,12 @@ describe('scrubEvent', () => {
             type: 'The Matrix',
             value: 'No releases for The Matrix',
             mechanism: { type: 'The Matrix' },
-            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'LastPassInjectAutofill', lineno: 1, colno: 1 }, { filename: '<anonymous>', function: 'Array.map' }] },
+            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'LastPassInjectAutofill', lineno: 1, colno: 1 }, { filename: '<anonymous>', function: 'Array.map' }, { filename: '<anonymous>', function: 'LastPassInjectAutofill', lineno: 1, colno: 20 }, { filename: 'chrome-extension://abc/y.js', function: 'injectStyles' }] },
           },
         ],
       },
     }
-    // The engine's own frame, which has no file, keeps its function's name.
+    // The engine's own frame, which has no file and no line, keeps its function's name; an anonymous script's, with a line, nothing.
     expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [{ function: 'Array.map', in_app: false }] } }] })
   })
 
