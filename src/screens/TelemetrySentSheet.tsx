@@ -1,6 +1,7 @@
 import { useContext, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { followTelemetryConsent, telemetryConsent } from '../api/settings/telemetryState'
+import { forgetInstallId } from '../api/settings'
+import { followTelemetryConsent, followTelemetryStatus, telemetryConsent, telemetryStatus } from '../api/settings/telemetryState'
 import { Banner } from '../components/Banner'
 import { Sheet } from '../components/Sheet'
 import { useFormatters } from '../lib/format'
@@ -9,11 +10,15 @@ import type { ShownEvent } from '../logic/usageCapture'
 import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { shownUsage } from '../telemetry/usage'
 import { MainDataContext } from '../torrents/useMainData'
+import { ActionRow } from './ActionRow'
+import { useTelemetryNotSaved } from './useTelemetryNotSaved'
 import './TelemetrySentSheet.css'
 
 export interface TelemetrySentSheetProps {
   open: boolean
   onClose: () => void
+  /** The server can't read its settings file, which a reset of the install ID would write over. */
+  unreadable?: boolean
 }
 
 /**
@@ -21,14 +26,17 @@ export interface TelemetrySentSheetProps {
  * events, each exactly as PostHog gets it, from the capture that sends them, so it can't show less
  * than goes. What the page sent is taken as the sheet opens, and the heartbeat is asked for then
  * (in the server's build the server sends it), so opening Settings asks nothing more. A section each,
- * so error reports can join them as a third.
+ * so error reports can join them as a third. Over them the install ID every event carries, with its
+ * reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
  */
-export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
+export function TelemetrySentSheet({ open, onClose, unreadable = false }: TelemetrySentSheetProps) {
   const { t } = useTranslation()
   const store = useContext(MainDataContext)
   // What the senders read: nothing goes while the switch is off, before the install was told about
   // telemetry, or while the settings aren't known (a server that can't read them among them).
   const sending = useSyncExternalStore(followTelemetryConsent, telemetryConsent)?.usage === true
+  const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
+  const notSaved = useTelemetryNotSaved()
   // Taken each time it opens: what was sent and waits by then. The count keys the heartbeat's request,
   // so each opening asks afresh.
   const [opened, setOpened] = useState(() => ({ open, count: 0, usage: shownUsage() }))
@@ -52,6 +60,21 @@ export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
           <Banner tone="info">
             {t('telemetrySent.usageOff')}
           </Banner>
+        )}
+        {/* Not while the server can't read settings.json: no ID is known then, and a reset would write over the file. */}
+        {!unreadable && (
+          <SentSection title={t('telemetrySent.installId')} hint={t('telemetrySent.installIdHint')}>
+            <ul className="ks-card settings-rows">
+              <ActionRow
+                icon="refresh"
+                label={t('telemetry.installId')}
+                hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
+                // As the switches: until the settings say them, a reset may meet a server that can't read them.
+                disabled={status === undefined}
+                onClick={() => void forgetInstallId().catch(notSaved)}
+              />
+            </ul>
+          </SentSection>
         )}
         <SentSection title={t('telemetrySent.heartbeat')} hint={t('telemetrySent.heartbeatHint')}>
           {heartbeat.error ? (
