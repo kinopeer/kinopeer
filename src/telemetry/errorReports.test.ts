@@ -1,0 +1,262 @@
+import { breadcrumbsIntegration, close, defaultStackParser, flush, makeFetchTransport, type BrowserOptions, type ErrorEvent } from '@sentry/react'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { TMDB_API } from '../api/tmdb/direct'
+import { RELAY_PATHS, TELEMETRY_RELAY } from '../logic/telemetryConfig'
+import { TELEMETRY_PROJECTS } from '../test/fixtures'
+import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
+
+// The real SDK, its breadcrumbs integration watched for the options it's given.
+vi.mock('@sentry/react', async (importOriginal) => {
+  const sdk = await importOriginal<typeof import('@sentry/react')>()
+  return { ...sdk, breadcrumbsIntegration: vi.fn(sdk.breadcrumbsIntegration) }
+})
+
+const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
+
+/** Starts the reports with a fake start of the SDK's client, and the options it was given. */
+function start(deps: Partial<ErrorReportsDeps> = {}): BrowserOptions {
+  const client = vi.fn()
+  startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, start: client, ...deps })
+  expect(client).toHaveBeenCalledOnce()
+  return client.mock.calls[0][0] as BrowserOptions
+}
+
+const EVENT = { type: undefined, message: 'The Matrix', exception: { values: [{ type: 'TypeError', value: 'Failed to fetch' }] } } as ErrorEvent
+
+describe('startErrorReports', () => {
+  it('starts nothing without a DSN, until Kinopeer’s Sentry project exists', () => {
+    const client = vi.fn()
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: '', start: client })
+    expect(client).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing in a checkout’s dev server', () => {
+    const client = vi.fn()
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, start: client })
+    expect(client).not.toHaveBeenCalled()
+  })
+
+  it('sends the event under the route of the page’s own address', () => {
+    window.history.pushState({}, '', '/title/movie/603?q=The%20Matrix')
+    onTestFinished(() => window.history.pushState({}, '', '/'))
+    expect(start({ url: undefined }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/title/movie/:id' })
+  })
+
+  it.each([
+    [false, '/relay/sentry'],
+    [true, 'https://relay.kinopeer.com/relay/sentry'],
+  ])('sends the build’s envelopes through its relay (WebUI: %s)', (webui, tunnel) => {
+    expect(start({ webui }).tunnel).toBe(tunnel)
+  })
+
+  it('names the version, an edge build in its own environment', () => {
+    expect(start({ version: '1.3.0+abc1234' })).toMatchObject({ release: '1.3.0+abc1234', environment: 'edge' })
+    expect(start()).toMatchObject({ release: '1.3.0', environment: 'production' })
+  })
+
+  it('takes only the integrations listed: no session, console, clicks or wrapped APIs', () => {
+    const options = start()
+    expect((options.integrations as { name: string }[]).map((integration) => integration.name)).toEqual(['GlobalHandlers', 'LinkedErrors', 'Dedupe', 'HttpContext', 'Breadcrumbs'])
+  })
+
+  it('starts the client with what `init` would add: the transport and the stack’s parser', () => {
+    expect(start()).toMatchObject({ transport: makeFetchTransport, stackParser: defaultStackParser })
+  })
+
+  it('takes breadcrumbs only of pages and calls: no clicks or key presses, which carry the page’s text', () => {
+    start()
+    expect(breadcrumbsIntegration).toHaveBeenCalledWith({ dom: false, sentry: false, fetch: true, xhr: true, history: true })
+  })
+
+  it('collects no user fields, cookies, query parameters, bodies or headers but the User-Agent, and sends no outcome counts', () => {
+    expect(start()).toMatchObject({
+      dataCollection: { userInfo: false, cookies: false, httpHeaders: { request: { allow: ['User-Agent'] }, response: false }, urlQueryParams: false, httpBodies: [] },
+      sendClientReports: false,
+      maxBreadcrumbs: MAX_BREADCRUMBS,
+    })
+  })
+
+  it.each([
+    ['while the switch isn’t known', undefined],
+    ['with error reports off', { errors: false }],
+  ])('sends no event %s', (_, consent) => {
+    expect(start({ consent: () => consent }).beforeSend?.(EVENT, {})).toBeNull()
+  })
+
+  it('sends the event scrubbed, under the page’s route, with the install ID read for each event', () => {
+    let consent: { errors: boolean; installId: string | null } = { errors: true, installId: 'install-1' }
+    const options = start({ webui: true, consent: () => consent })
+    expect(options.beforeSend?.(EVENT, {})).toMatchObject({
+      transaction: '/title/movie/:id',
+      tags: { build: 'webui' },
+      user: { id: 'install-1' },
+      exception: { values: [{ type: 'TypeError', value: 'Failed to fetch' }] },
+    })
+    expect(options.beforeSend?.(EVENT, {})).not.toHaveProperty('message')
+    consent = { errors: true, installId: null }
+    expect(options.beforeSend?.(EVENT, {})).not.toHaveProperty('user')
+  })
+
+  it('reads the switch for each event, so turning it off stops the next one', () => {
+    let consent = { errors: true }
+    const options = start({ consent: () => consent })
+    expect(options.beforeSend?.(EVENT, {})).not.toBeNull()
+    consent = { errors: false }
+    expect(options.beforeSend?.(EVENT, {})).toBeNull()
+  })
+
+  it('learns the switch when an error comes while it isn’t known, and sends the error if it’s on then', async () => {
+    let consent: { errors: boolean } | undefined
+    const load = vi.fn(async () => {
+      consent = { errors: true }
+    })
+    const options = start({ consent: () => consent, load })
+    await expect(options.beforeSend?.(EVENT, {})).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+    expect(load).toHaveBeenCalledOnce()
+  })
+
+  it('drops the error when the switch is off, or still unknown, once learned', async () => {
+    const off = start({ consent: () => undefined, load: async () => {} })
+    await expect(off.beforeSend?.(EVENT, {})).resolves.toBeNull()
+    let consent: { errors: boolean } | undefined
+    const turnedOff = start({ consent: () => consent, load: async () => void (consent = { errors: false }) })
+    await expect(turnedOff.beforeSend?.(EVENT, {})).resolves.toBeNull()
+  })
+
+  it(`asks for the switch again only ${LOAD_EVERY_MS / 1000} s after it last asked, so errors in a loop don’t ask with each`, async () => {
+    let at = 0
+    const load = vi.fn(async () => {})
+    const options = start({ consent: () => undefined, load, now: () => at })
+    await options.beforeSend?.(EVENT, {})
+    at = LOAD_EVERY_MS - 1
+    expect(options.beforeSend?.(EVENT, {})).toBeNull()
+    expect(load).toHaveBeenCalledOnce()
+    at = LOAD_EVERY_MS
+    void options.beforeSend?.(EVENT, {})
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends each error that comes while the switch is being learned, once it’s on, asking once however long it takes', async () => {
+    let at = 0
+    let consent: { errors: boolean } | undefined
+    let learn = () => {}
+    const load = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          learn = () => {
+            consent = { errors: true }
+            resolve()
+          }
+        }),
+    )
+    const options = start({ consent: () => consent, load, now: () => at })
+    const first = options.beforeSend?.(EVENT, {})
+    at = LOAD_EVERY_MS
+    const second = options.beforeSend?.(EVENT, {})
+    learn()
+    await expect(first).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+    await expect(second).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+    expect(load).toHaveBeenCalledOnce()
+  })
+
+  it('sends an error that waited for the switch under the page it came on', async () => {
+    let page = PAGE
+    let consent: { errors: boolean } | undefined
+    let learn = () => {}
+    const load = () =>
+      new Promise<void>((resolve) => {
+        learn = () => {
+          consent = { errors: true }
+          resolve()
+        }
+      })
+    const sent = start({ consent: () => consent, load, url: () => page }).beforeSend?.(EVENT, {})
+    page = 'http://192.168.1.10:8080/#/settings'
+    learn()
+    await expect(sent).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+  })
+
+  it('reads the frames from the error that waited for the switch', async () => {
+    let consent: { errors: boolean } | undefined
+    const load = async () => {
+      consent = { errors: true }
+    }
+    const error = Object.assign(new Error('x'), { stack: 'Error: x\n    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:3)' })
+    const event = { exception: { values: [{ type: 'Error' }] } } as ErrorEvent
+    await expect(start({ consent: () => consent, load }).beforeSend?.(event, { originalException: error })).resolves.toMatchObject({
+      exception: { values: [{ stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js' }] } }] },
+    })
+  })
+
+  it('asks nothing while the switch is known', () => {
+    const load = vi.fn(async () => {})
+    expect(start({ consent: () => ({ errors: false }), load }).beforeSend?.(EVENT, {})).toBeNull()
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it.each(['https://nas.example.org/johns-qbit/', 'https://nas.example.org/johns-qbit'])('drops the path a reverse proxy serves the WebUI build under at %s from the breadcrumbs’ and the event’s routes, and Prowlarr’s', (page) => {
+    const options = start({ webui: true, url: () => page })
+    expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata' } })).toMatchObject({ data: { url: '/api/v2/sync/maindata' } })
+    expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x' } })).toMatchObject({ data: { url: '/api/v1/search' } })
+    expect(options.beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
+    expect(start({ webui: false, url: () => 'https://nas.example.org/johns-qbit/' }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
+  })
+
+  it('reads the calls to Kinopeer’s own services from their API’s path, TMDB’s and the relay’s, and no other origin’s', () => {
+    const options = start({ webui: true, url: () => 'https://nas.example.org/' })
+    const route = (url: string) => (options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url } }) as { data: { url: string } }).data.url
+    // From the constants the builds call them by, so a change of a path can't leave these routes behind.
+    expect(route(`${TMDB_API}/movie/603`)).toBe('/:id/movie/:id')
+    expect(route(`${TELEMETRY_RELAY}${RELAY_PATHS.posthog}/batch/`)).toBe(`${RELAY_PATHS.posthog}/batch`)
+    expect(route('https://nas.example.org/johns-files/3/x')).toBe('/:path')
+  })
+
+  it('reads the frames from the error the SDK hands with the event, not the lines of its message the SDK took for frames', () => {
+    const error = Object.assign(new Error('Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)'), {
+      stack: 'Error: Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)\n    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:3)',
+    })
+    const frame = (fn: string) => ({ function: fn, filename: 'https://nas.example.org/assets/index-Bx1.js', abs_path: 'https://nas.example.org/assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true })
+    const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [frame('TitleCard'), frame('Dune')] } }] } } as ErrorEvent
+    const sent = start().beforeSend?.(event, { originalException: error })
+    expect(sent).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ function: 'TitleCard' }] } }] } })
+    expect(JSON.stringify(sent)).not.toMatch(/Dune/)
+  })
+
+  it('keeps a breadcrumb only scrubbed', () => {
+    const options = start()
+    expect(options.beforeBreadcrumb?.({ category: 'ui.click', message: 'Download The Matrix' })).toBeNull()
+    expect(options.beforeBreadcrumb?.({ category: 'navigation', data: { from: '/search?q=x', to: '/settings' } })).toEqual({ category: 'navigation', data: { from: '/search', to: '/settings' } })
+  })
+})
+
+describe('the SDK as started', () => {
+  afterEach(async () => {
+    await close()
+  })
+
+  it('sends nothing as it starts, and a scrubbed envelope to the relay for an error', async () => {
+    const relay = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', relay)
+    startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE })
+    await flush(1000)
+    expect(relay).not.toHaveBeenCalled()
+    reportRenderError(new Error('No releases for The Matrix'))
+    await flush(1000)
+    expect(relay).toHaveBeenCalledOnce()
+    const [url, init] = relay.mock.calls[0]
+    expect(String(url)).toBe('/relay/sentry')
+    // The client resolves a tunnel on the page's origin to the envelope's own type, as `init` would.
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/x-sentry-envelope')
+    const [header, , body] = String(init?.body).split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(header).toMatchObject({ dsn: TELEMETRY_PROJECTS.sentryDsn })
+    expect(body).toMatchObject({
+      sdk: { settings: { infer_ip: 'never' } },
+      transaction: '/title/movie/:id',
+      user: { id: 'install-1' },
+      // The integrations ran (`httpContextIntegration` adds the request): the client was started, not only made.
+      request: { headers: { 'User-Agent': navigator.userAgent } },
+      exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
+    })
+    expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)
+  })
+})

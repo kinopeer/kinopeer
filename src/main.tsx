@@ -16,12 +16,21 @@ import { startUpdateChecks } from './pwa/updates'
 import { ErrorBoundary } from './screens/ErrorBoundary'
 import { getLanguagePreference, initLanguage, resolveLanguage, showLanguage } from './i18n/language'
 import { initSettingsSync } from './settings/settings'
+import { startErrorReports } from './telemetry/errorReports'
+import { loadTelemetryConsent, telemetryConsent } from './api/settings/telemetry'
 import { startUsageStatistics } from './telemetry/usage'
 import { initTheme } from './theme/theme'
 
 // Before anything reads the address or sends a request: the app routes it without the proxy's
 // parameter, and a request a sign-in proxy redirects loads the page through it.
 startProxySignIn()
+startErrorReports({
+  consent: telemetryConsent,
+  load: loadTelemetryConsent,
+  version: __APP_VERSION__,
+  webui: __WEBUI__,
+  dev: import.meta.env.DEV,
+})
 initTheme()
 initLanguage()
 initSettingsSync()

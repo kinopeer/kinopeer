@@ -19,8 +19,12 @@ export const TELEMETRY_ENV_NAMES = { errors: 'KINOPEER_ERROR_REPORTS', usage: 'K
  * Has the page learn the switches, if it doesn't know them yet, from its shared answer of the
  * settings: no request of its own when the app has asked already or is asking. One that fails
  * (Kinopeer's sign-in or qBittorrent's login not passed yet) leaves them unknown, and the next answer
- * of the settings the app gets says them.
+ * of the settings the app gets says them. Resolves once the answer is in, or has failed, so a sender
+ * can wait for it (the error reports' `beforeSend`, which asks only when an error comes).
  */
-export function loadTelemetryConsent(): void {
-  getSharedServerSettings().catch(() => {})
+export function loadTelemetryConsent(): Promise<void> {
+  return getSharedServerSettings().then(
+    () => {},
+    () => {},
+  )
 }

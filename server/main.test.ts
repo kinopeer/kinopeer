@@ -142,6 +142,32 @@ describe('createApp', () => {
   })
 })
 
+describe('a route that throws', () => {
+  it('answers 500 and reports the error with its path', async () => {
+    const error = new Error('x')
+    const report = vi.fn(async () => {})
+    const throwing = createApp(root, {
+      routes: [
+        () => {
+          throw error
+        },
+      ],
+      startJobs: () => async () => {},
+      prepare: async () => {},
+      telemetry: { consent: () => undefined },
+    }, { report })
+    await new Promise<void>((resolve) => throwing.listen(0, '127.0.0.1', resolve))
+    try {
+      const response = await fetch(`http://127.0.0.1:${(throwing.address() as AddressInfo).port}/api/settings?x=1`)
+      expect(response.status).toBe(500)
+      expect(await response.text()).toBe('Internal error')
+      expect(report).toHaveBeenCalledWith(error, { mechanism: 'route', handled: true, path: '/api/settings?x=1' })
+    } finally {
+      await new Promise((resolve) => throwing.close(resolve))
+    }
+  })
+})
+
 describe('loginWarning', () => {
   it('warns that nothing asks for a password with the login off, and only then', () => {
     expect(loginWarning({ KINOPEER_AUTH: 'off' })).toBe('own login off (KINOPEER_AUTH=off): keep a login in front of Kinopeer')

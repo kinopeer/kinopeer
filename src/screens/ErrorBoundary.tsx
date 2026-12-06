@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../components/EmptyState'
+import { reportRenderError } from '../telemetry/errorReports'
 
 function CrashScreen() {
   const { t } = useTranslation()
@@ -24,7 +25,10 @@ interface ErrorBoundaryProps {
   children: ReactNode
 }
 
-/** Shows a crash screen with a Reload button instead of a blank page when rendering throws. */
+/**
+ * Shows a crash screen with a Reload button instead of a blank page when rendering throws, and
+ * reports the error (#643), which React doesn't pass on to the page's error handlers.
+ */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boolean }> {
   state = { failed: false }
 
@@ -34,6 +38,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack)
+    reportRenderError(error)
   }
 
   render() {
