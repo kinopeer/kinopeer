@@ -225,7 +225,7 @@ describe('readHeartbeatFacts', () => {
     return fetch
   }
 
-  it('reads the settings, qBittorrent and Prowlarr at once', async () => {
+  it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status", async () => {
     prowlarrAnswers()
     const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
     expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: 'v5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
