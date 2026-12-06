@@ -71,10 +71,11 @@ export function startTracing(deps: TracingDeps): Tracer {
     try {
       // A call still open goes without its span: it didn't end while the screen was traced.
       const spans = screen.spans.filter((span) => !screen.open.has(span))
-      // It ends as its last call did, as Sentry trims its own idle spans, not when the idle timer, the
-      // final timer or the next screen ended it: the duration is the screen's, without IDLE_MS. Every
-      // kept call ended before this, which runs by MAX_MS after the screen started; with none, now.
-      const end = spans.length > 0 ? Math.max(...spans.map((span) => span.timestamp * 1000)) : now()
+      // With none open, it ends as its latest call did, as Sentry trims its own idle spans, not when the
+      // idle timer or the next screen ended it: the duration is the screen's, without IDLE_MS. With one
+      // still open, when it ended (MAX_MS, or the move), so a call that hangs shows in the duration;
+      // with no call at all, now too.
+      const end = spans.length > 0 && screen.open.size === 0 ? Math.max(...spans.map((span) => span.timestamp * 1000)) : now()
       const traced: TracedTransaction = { ...screen, end, status: 'ok', spans }
       const consent = deps.consent()
       if (consent?.errors !== true) return

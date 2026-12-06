@@ -229,22 +229,30 @@ describe('startTracing', () => {
     ])
   })
 
-  it('ends a screen as its last kept call ended, whichever timer or move ends it', async () => {
-    const answers: Record<string, number> = { '/a': 300, '/b': 700 }
+  it('ends a screen as its latest call ended once none is open, and when it ended while one still is', async () => {
+    const answers: Record<string, number> = { '/a': 700, '/b': 300 }
     const { tracer, target, sent, tick } = setup({}, (input) => new Promise((resolve) => setTimeout(() => resolve(new Response('{}')), answers[String(input)] ?? 1e9)))
+    // In steps at the answers, since the test's clock moves before its timers do.
+    // Idle: as the call that ended last did, though one started after it ended sooner.
     tracer.screen('/')
     void target.fetch('/a')
     void target.fetch('/b')
-    void target.fetch('/never')
-    // In steps at the answers, since the test's clock moves before its timers do.
-    for (const ms of [300, 400, MAX_MS - 700]) await tick(ms)
+    for (const ms of [300, 400, IDLE_MS]) await tick(ms)
+    // The final timer, a call still open, started after the last answer: when it ended, so the hang shows.
     tracer.screen('/settings')
-    void target.fetch('/a')
+    void target.fetch('/b')
+    for (const ms of [300, 100]) await tick(ms)
+    void target.fetch('/never')
+    await tick(MAX_MS - 400)
+    // A move with none open: as its last call did.
+    tracer.screen('/search')
+    void target.fetch('/b')
     for (const ms of [300, 100]) await tick(ms)
     tracer.screen('/')
-    expect(sent.map(({ transaction, timestamp }) => [transaction, timestamp])).toEqual([
-      ['/', 1000.7],
-      ['/settings', 1010.3],
+    expect(sent.map(({ transaction, timestamp, spans }) => [transaction, timestamp, spans.length])).toEqual([
+      ['/', 1000.7, 2],
+      ['/settings', 1011.7, 1],
+      ['/search', 1012, 1],
     ])
   })
 
