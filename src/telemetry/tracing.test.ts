@@ -256,6 +256,18 @@ describe('startTracing', () => {
     ])
   })
 
+  it('ends a screen with a call still open by MAX_MS after it started, however late its timer fired', async () => {
+    let clock = 1_000_000
+    const { tracer, target, sent } = setup({ now: () => clock, opened: clock }, (input) => (String(input) === '/never' ? new Promise(() => {}) : Promise.resolve(new Response('{}'))))
+    tracer.screen('/settings')
+    await target.fetch('/a')
+    void target.fetch('/never')
+    // The page frozen meanwhile (a locked phone): its final timer fires an hour late by the page's clock.
+    clock += 3_600_000
+    await vi.advanceTimersByTimeAsync(MAX_MS)
+    expect(sent.map(({ transaction, start_timestamp, timestamp }) => [transaction, start_timestamp, timestamp])).toEqual([['/settings', 1000, 1010]])
+  })
+
   it('goes idle IDLE_MS after the last of calls that ran together ended', async () => {
     const answers: Record<string, number> = { '/a': 100, '/b': 700 }
     const { tracer, target, sent, tick } = setup({}, (input) => new Promise((resolve) => setTimeout(() => resolve(new Response('{}')), answers[String(input)])))
