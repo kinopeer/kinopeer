@@ -770,7 +770,7 @@ name lookups, route out and interfaces) the test fakes (without it the server ru
 container, even where the tests run in one), `find` for what Find (#511) reads and the ports it tries
 (`SettingsConfig['find']`; without it, the real system with no networks of its own, `NO_NETWORKS`, so
 no test sweeps the network it runs on), `notifyIntervalMs` for how often the notifier's pass runs once
-the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat, so no test sends to Kinopeer's PostHog project; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
+the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat, since the stand is a checkout's server (`checkout`), which mounts no telemetry relay either, so no test sends to Kinopeer's PostHog project; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
 about another route needs no session; a test of the login unsets it (`env: { KINOPEER_AUTH:
 undefined }`).
 
@@ -1134,7 +1134,9 @@ its `clientdata` store and how it serves the files, while the layers above fake 
   the container, since its Host header validation refuses another one. The config's global setup
   waits for qBittorrent and adds a stopped magnet link named as a release; each journey starts
   with Kinopeer's keys removed from `clientdata`, a null each, read back gone (`e2e/webui/test.ts`,
-  `resetClientData`). The journeys run in their file's order, so the second's reset removes the
+  `resetClientData`), then both telemetry switches stored off (`turnTelemetryOff`), so no journey
+  sends to Kinopeer's projects through the relay worker, which the Settings journey checks on the
+  switch (#668). The journeys run in their file's order, so the second's reset removes the
   first's key and match. TMDB is faked in the browser (`context.route`), accepting any key and
   knowing one series, the torrent's, and any other request leaving
   qBittorrent's origin fails the journey. On failure the script prints qBittorrent's log.

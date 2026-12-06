@@ -109,6 +109,12 @@ test("Settings switch to qBittorrent's own interface", async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
 
     await page.getByRole('link', { name: 'Настройки' }).click()
+    // The fixture turned usage statistics off in qBittorrent's store (`turnTelemetryOff`), so the
+    // page, which goes away below, sends nothing to Kinopeer's relay worker (#668).
+    // Enabled first: until the settings say the switches, they show off and disabled.
+    const usage = page.getByRole('switch', { name: 'Статистика использования' })
+    await expect(usage).toBeEnabled()
+    await expect(usage).not.toBeChecked()
     await page.getByRole('button', { name: /Перейти в интерфейс qBittorrent/ }).click()
     const dialog = page.getByRole('alertdialog', { name: 'Перейти в интерфейс qBittorrent?' })
     await dialog.getByRole('button', { name: 'Перейти' }).click()
