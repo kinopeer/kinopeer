@@ -133,7 +133,7 @@ describe('TelemetrySettings', () => {
   it('links to what’s sent and where, in a new tab', () => {
     renderWithRouter(<TelemetrySettings />)
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
-    expect(PRIVACY_URL).toBe('https://github.com/kinopeer/kinopeer#privacy-and-security')
+    expect(PRIVACY_URL).toBe('https://github.com/kinopeer/kinopeer/blob/main/PRIVACY.md')
   })
 
   it('says it sends nothing while the server can’t read its settings file, in place of the hint, and offers no reset of the install ID', () => {
