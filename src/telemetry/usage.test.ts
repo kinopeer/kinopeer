@@ -181,11 +181,13 @@ describe('startUsageStatistics', () => {
 
   it('keeps sending after a stop of an earlier start', () => {
     const first = setup()
+    // Queued by the earlier start, which its stop leaves unsent: it no longer follows the page.
+    captureUsage('$pageview', { $pathname: '/search' })
     const second = setup()
     first.stop()
     captureUsage('$pageview', { $pathname: '/' })
     hide()
-    expect(second.batches()).toHaveLength(1)
+    expect(second.batches().flat().map((event) => event.properties.$pathname)).toEqual(['/'])
     expect(first.send).not.toHaveBeenCalled()
   })
 
