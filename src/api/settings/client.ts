@@ -8,6 +8,7 @@ import type {
   QbittorrentLoginBody,
   ServerSettings,
   SettingsErrorBody,
+  TelemetryBody,
   TelegramChatBody,
   TelegramCheck,
   TelegramFoundChat,
@@ -20,7 +21,17 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { findWebuiProwlarr, forgetWebuiTmdbKey, loadWebuiServerSettings, saveWebuiDownloadDefaults, saveWebuiProwlarr, saveWebuiTmdbKey } from './webui'
+import { holdTelemetry, takeTelemetry, telemetryEpoch } from './telemetryState'
+import {
+  findWebuiProwlarr,
+  forgetWebuiTmdbKey,
+  loadWebuiServerSettings,
+  saveWebuiDownloadDefaults,
+  saveWebuiProwlarr,
+  resetWebuiInstallId,
+  saveWebuiTelemetry,
+  saveWebuiTmdbKey,
+} from './webui'
 
 /** Settings the Kinopeer server keeps (server/settings.ts). */
 export const SETTINGS_BASE = '/api/settings'
@@ -47,6 +58,15 @@ async function errorFor(response: Response): Promise<SettingsError> {
  * literal, so the other way is dropped from its bundle.
  */
 export async function getServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
+  const asked = telemetryEpoch()
+  const settings = await loadServerSettings(signal)
+  // The senders of telemetry learn the switches from this answer alone (./telemetryState.ts), and
+  // only when no telemetry save was on its way or settled since it was asked.
+  takeTelemetry(settings.telemetry, asked)
+  return settings
+}
+
+async function loadServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
   if (__WEBUI__) return loadWebuiServerSettings(signal)
   const response = await fetchKinopeer(SETTINGS_BASE, { signal })
   // No JSON: a server without /api/settings (the SPA fallback answered).
@@ -170,6 +190,44 @@ export function saveQbittorrentLogin(username: string, password: string, url?: s
 export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<ServerSettings> {
   if (__WEBUI__) return saveWebuiDownloadDefaults(changes).then(saved)
   return send<DownloadDefaultsBody>('PATCH', 'downloads', changes)
+}
+
+/**
+ * Changes the telemetry switches in `changes` (#641), the other staying as it is. Settings shows the
+ * change at once; the page's senders stop at once, and start again only once the settings asked
+ * after the save has settled answer, whether it went through or not: its own answer, or one asked
+ * while it was on its way, may be from before it. A save that fails puts back what the settings
+ * said. Rejects with code 'env-telemetry' for a switch the server's environment sets, and in the
+ * WebUI build 'store-full' when qBittorrent's store has no room.
+ */
+export function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
+  return changeTelemetry(changes, () => (__WEBUI__ ? saveWebuiTelemetry(changes).then(saved) : send<TelemetryBody>('PATCH', 'telemetry', changes)))
+}
+
+/**
+ * Forgets the install ID for a new random one (#642), so what's sent from now on can't be tied to
+ * what was sent before. Run as a telemetry save is: the senders send nothing from its start until
+ * the settings asked after it settles say the new one.
+ */
+export function forgetInstallId(): Promise<ServerSettings> {
+  return changeTelemetry({}, () => (__WEBUI__ ? resetWebuiInstallId().then(saved) : forget('telemetry/install-id')))
+}
+
+/** Runs a change of the telemetry settings, `changes` the switches it changes (`saveTelemetry`). */
+async function changeTelemetry(changes: TelemetryBody, run: () => Promise<ServerSettings>): Promise<ServerSettings> {
+  const release = holdTelemetry(changes)
+  try {
+    const settings = await run()
+    release(false)
+    return settings
+  } catch (error) {
+    release(true)
+    throw error
+  } finally {
+    // What the telemetry settings are now, the environment's included (409 env-telemetry); a change
+    // that failed may have reached the server with its answer lost.
+    getServerSettings().catch(() => {})
+  }
 }
 
 /** A GET of one of the Telegram routes that answers something else than the settings. */

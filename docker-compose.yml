@@ -20,6 +20,12 @@ services:
       # Host names to answer at besides the ones it answers at by default, such as a reverse proxy's
       # (the README's settings).
       KINOPEER_ALLOWED_HOSTS: ${KINOPEER_ALLOWED_HOSTS:-}
+      # on or off, for good: error reports and usage statistics (the README's settings). Empty: each
+      # is on until turned off in Kinopeer's settings.
+      KINOPEER_ERROR_REPORTS: ${KINOPEER_ERROR_REPORTS:-}
+      KINOPEER_USAGE_STATISTICS: ${KINOPEER_USAGE_STATISTICS:-}
+      # How Kinopeer was installed, for its usage statistics.
+      KINOPEER_INSTALL: compose
     volumes:
       # Kinopeer's password, settings and which movie or series each torrent is.
       - kinopeer-data:/data

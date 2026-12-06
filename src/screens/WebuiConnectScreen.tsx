@@ -6,6 +6,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
 import { Preferences } from './Preferences'
+import { TelemetryNote } from './TelemetryNote'
 import { UnreachableState } from './UnreachableState'
 import { UnsupportedQbittorrent } from './UnsupportedQbittorrent'
 
@@ -37,6 +38,7 @@ export function WebuiConnectScreen({ unreachable, unsupported, onRetry }: WebuiC
     <main className="screen connect">
       {notice ? <section className="connect-form connect-unreachable">{notice}</section> : <QbittorrentSignInForm onSignedIn={onRetry} />}
       <Preferences />
+      <TelemetryNote />
     </main>
   )
 }

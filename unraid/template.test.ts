@@ -13,7 +13,8 @@ import { parseSync } from 'vite'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { allowedHostsWarning } from '../server/hostCheck.ts'
-import { ignoredSettings, missingSettings } from '../server/main.ts'
+import { ignoredSettings, installWarning, missingSettings } from '../server/main.ts'
+import { installMethod } from '../src/logic/installMethod.ts'
 import { SettingsStore } from '../server/settings.ts'
 import { startKinopeer, stopKinopeer } from '../server/test/integration.ts'
 import { setUpPassword } from '../src/api/auth/index.ts'
@@ -69,6 +70,8 @@ const byTarget = (target: string): Config => {
 
 /** The environment Unraid starts the container with: every variable, an empty one as ''. */
 const environment = Object.fromEntries(ofType('Variable').map((config) => [config.target, config.default]))
+/** The same without the install method, the one variable the template fills in itself. */
+const { KINOPEER_INSTALL: _install, ...optional } = environment
 
 /**
  * The environment variables a TypeScript source reads: `env.NAME`, `env?.NAME`, `env['NAME']` and
@@ -172,7 +175,7 @@ describe("The template's variables", () => {
 
   it('read as unset while empty, as Unraid passes them: the password the first visitor sets, the addresses the app saves', async () => {
     // The stand's own logins and keys unset, and its login on, as Unraid starts the image: only the
-    // template's variables, each empty. An empty KINOPEER_PASSWORD read as set stops the server
+    // template's variables, each empty but the install method. An empty KINOPEER_PASSWORD read as set stops the server
     // here, and an empty address read as set refuses the app's saves as env-address.
     const { qbittorrent, prowlarr } = await startKinopeer({
       env: { KINOPEER_AUTH: undefined, QBITTORRENT_USERNAME: undefined, QBITTORRENT_PASSWORD: undefined, PROWLARR_API_KEY: undefined, TMDB_API_KEY: undefined, ...environment },
@@ -192,10 +195,16 @@ describe("The template's variables", () => {
     const dir = mkdtempSync(join(tmpdir(), 'kinopeer-unraid-'))
     dirs.push(dir)
     const settings = new SettingsStore(dir)
-    expect(Object.values(environment).every((value) => value === '' || value === undefined)).toBe(true)
+    expect(Object.values(optional).every((value) => value === '' || value === undefined)).toBe(true)
     expect(missingSettings(environment, settings)).toEqual(missingSettings({}, settings))
     expect(ignoredSettings(environment)).toEqual([])
     expect(allowedHostsWarning(environment.KINOPEER_ALLOWED_HOSTS)).toBeUndefined()
+    expect(installWarning(environment)).toBeUndefined()
+  })
+
+  it('say the install is Unraid’s, in a variable kept to the advanced view', () => {
+    expect(installMethod(environment.KINOPEER_INSTALL)).toBe('unraid')
+    expect(template.querySelector('Config[Target="KINOPEER_INSTALL"]')?.getAttribute('Display')).toBe('advanced-hide')
   })
 
   it('hide the password Unraid shows in its form', () => {

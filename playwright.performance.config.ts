@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
 import base from './playwright.config.ts'
 
@@ -29,5 +31,7 @@ export default defineConfig({
     // or the dev server, and its counts would be another app's. A busy port fails the run instead.
     reuseExistingServer: false,
     timeout: 60_000,
+    // Not the checkout's ./data, where the server would make its install ID (#642), as for the screenshot tests.
+    env: { KINOPEER_DATA_DIR: join(tmpdir(), 'kinopeer-requests-data') },
   },
 })

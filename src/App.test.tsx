@@ -729,9 +729,9 @@ describe('App', () => {
   it("asks in the WebUI build for a TMDB key where Kinopeer's isn't served, then for Prowlarr as the browser reaches it, each kept in qBittorrent", async () => {
     vi.stubGlobal('__WEBUI__', true)
     // Nothing kept in qBittorrent yet, on an origin the TMDB proxy doesn't answer.
-    const nothing = asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {} }, false)
+    const nothing = asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null }, false)
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(nothing)
-    vi.mocked(serverSettings.saveTmdbKey).mockResolvedValue(asServerSettings({ tmdbKey: 'abc123', prowlarr: null, downloads: {} }, false))
+    vi.mocked(serverSettings.saveTmdbKey).mockResolvedValue(asServerSettings({ tmdbKey: 'abc123', prowlarr: null, downloads: {}, telemetry: {}, installId: null }, false))
     vi.mocked(serverSettings.saveProwlarrKey).mockResolvedValue(nothing)
     renderApp()
 

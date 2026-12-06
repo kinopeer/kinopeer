@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { contentSecurityPolicy, securityHeaders } from './securityHeaders.ts'
+import { RELAY_PATHS, TELEMETRY_RELAY } from '../src/logic/telemetryConfig.ts'
+import { WEBUI_CONTENT_SECURITY_POLICY, contentSecurityPolicy, securityHeaders } from './securityHeaders.ts'
 import { closeServers, serve } from './test/fakes.ts'
 
 afterEach(closeServers)
@@ -50,5 +51,14 @@ describe('securityHeaders', () => {
       // X-Frame-Options for browsers that read only this.
       'frame-ancestors': "'none'",
     })
+  })
+})
+
+describe('WEBUI_CONTENT_SECURITY_POLICY', () => {
+  it('lets the WebUI build’s pages send to the telemetry relay’s worker', () => {
+    const connect = WEBUI_CONTENT_SECURITY_POLICY.split('; ').find((directive) => directive.startsWith('connect-src '))?.split(' ').slice(1) ?? []
+    const relay = new URL(RELAY_PATHS.sentry, TELEMETRY_RELAY)
+    expect(relay.protocol).toBe('https:')
+    expect(connect).toContain(relay.protocol)
   })
 })

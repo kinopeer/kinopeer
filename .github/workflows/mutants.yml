@@ -16,6 +16,7 @@ on:
       # scripts/mutants.mjs mutates these too: checks.json's mutants.folders, each of which
       # checks.test.ts fails on while it's missing here.
       - 'tmdb-proxy/**'
+      - 'telemetry-relay/**'
       - 'scripts/guard/**'
       - 'scripts/size/**'
       - 'scripts/requests/**'

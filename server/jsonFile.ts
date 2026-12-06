@@ -11,6 +11,7 @@ export class JsonFile<T extends object> {
   private readonly dir: string
   private readonly strict: boolean
   private cache: T | undefined
+  private broken = false
   private writing: Promise<unknown> = Promise.resolve()
 
   /**
@@ -30,12 +31,28 @@ export class JsonFile<T extends object> {
       const parsed: unknown = JSON.parse(await readFile(this.path, 'utf8'))
       const object = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       if (!object && this.strict) throw new Error(`${this.path} is not a JSON object`)
+      this.broken = !object
       this.cache = (object ? parsed : {}) as T
     } catch (error) {
-      if (this.strict && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
+      if (this.strict && !missing) throw error
+      this.broken = !missing
       this.cache = {} as T
     }
     return this.cache
+  }
+
+  /** Whether the file has been read, so `current` is its contents rather than the empty object it starts as. */
+  get loaded(): boolean {
+    return this.cache !== undefined
+  }
+
+  /**
+   * Whether the file is there but couldn't be read or parsed, so `current` is the empty object in
+   * place of what it held, until a change writes it anew.
+   */
+  get unreadable(): boolean {
+    return this.broken
   }
 
   /** The last loaded contents, for code that can't wait. */
@@ -57,6 +74,7 @@ export class JsonFile<T extends object> {
       await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
       await rename(temporary, this.path)
       this.cache = next
+      this.broken = false
       return next
     })
     this.writing = run.catch(() => {})

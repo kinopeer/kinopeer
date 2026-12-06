@@ -59,7 +59,7 @@ export function TmdbKeyForm({ onSaved, forget, secondary }: TmdbKeyFormProps) {
     <form className="key-form" onSubmit={handleSubmit}>
       <p className="t-body c2">
         {t('tmdbKey.help')}{' '}
-        <a className="tmdb-key-link" href={TMDB_API_SETTINGS_URL} target="_blank" rel="noreferrer">
+        <a className="text-link" href={TMDB_API_SETTINGS_URL} target="_blank" rel="noreferrer">
           {t('tmdbKey.helpLink')}
         </a>
       </p>

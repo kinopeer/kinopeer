@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
-import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
+import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, installWarning, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
@@ -52,11 +52,12 @@ describe('createApp', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null },
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })
 
-  it('holds every route of the server behind the login, but the app, its version and the health check', async () => {
+  it('holds every route of the server behind the login, but the app, its version, the health check and the telemetry relay', async () => {
     const data = join(root, 'login-on')
     const guarded = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '' }, dataStores(data)))
     await new Promise<void>((resolve) => guarded.listen(0, '127.0.0.1', resolve))
@@ -70,6 +71,10 @@ describe('createApp', () => {
         expect(response.headers.get('content-security-policy'), path).toBe(CONTENT_SECURITY_POLICY)
       }
       expect((await fetch(`${base}/healthz`)).status).toBe(200)
+      // The telemetry relay isn't behind the login: it answers, here refusing a project that isn't Kinopeer's.
+      const relayed = await fetch(`${base}/relay/sentry`, { method: 'POST', body: '{"dsn":"https://key@sentry.example.test/1"}\n{}' })
+      expect(relayed.status).toBe(403)
+      expect(relayed.headers.get('x-kinopeer-auth')).toBeNull()
       expect(await (await fetch(`${base}/settings`)).text()).toContain('Kinopeer')
       expect(await (await fetch(`${base}/version.json`)).json()).toEqual({ version: '1.0.0' })
     } finally {
@@ -121,6 +126,15 @@ describe('loginWarning', () => {
     expect(loginWarning({ KINOPEER_AUTH: 'off' })).toBe('own login off (KINOPEER_AUTH=off): keep a login in front of Kinopeer')
     expect(loginWarning({ KINOPEER_AUTH: 'on' })).toBeUndefined()
     expect(loginWarning({})).toBeUndefined()
+  })
+})
+
+describe('installWarning', () => {
+  it('warns about an install method the server doesn’t know, which the heartbeat reports as other, and only then', () => {
+    expect(installWarning({ KINOPEER_INSTALL: 'umbrell' })).toBe('KINOPEER_INSTALL is none of compose, umbrel, truenas, unraid; leave it unset for the image on its own')
+    expect(installWarning({ KINOPEER_INSTALL: 'umbrel' })).toBeUndefined()
+    expect(installWarning({ KINOPEER_INSTALL: '' })).toBeUndefined()
+    expect(installWarning({})).toBeUndefined()
   })
 })
 
@@ -323,6 +337,84 @@ describe('kinopeerServer', () => {
     expect(() => kinopeerServer({ KINOPEER_AUTH: 'of' }, dataStores(join(root, 'typo')))).toThrow('KINOPEER_AUTH must be "on" or "off", not "of"')
     expect(() => kinopeerServer({ KINOPEER_AUTH: ' OFF ' }, dataStores(join(root, 'typo')))).not.toThrow()
     expect(() => kinopeerServer({ KINOPEER_AUTH: 'on' }, dataStores(join(root, 'typo')))).not.toThrow()
+  })
+
+  it('refuses to start with a telemetry switch’s variable set to anything but on or off, so a typo doesn’t send what it meant to stop', () => {
+    expect(() => kinopeerServer({ KINOPEER_ERROR_REPORTS: 'no' }, dataStores(join(root, 'typo')))).toThrow('KINOPEER_ERROR_REPORTS must be "on" or "off", not "no"')
+    expect(() => kinopeerServer({ KINOPEER_USAGE_STATISTICS: 'disabled' }, dataStores(join(root, 'typo')))).toThrow(/KINOPEER_USAGE_STATISTICS/)
+  })
+
+  it('tells its own senders of telemetry nothing until settings.json is read, then the switches as they are, the environment’s winning', async () => {
+    const dir = join(root, 'telemetry')
+    const saved = new SettingsStore(dir)
+    await saved.update({ telemetry: { errors: false, usage: false } })
+    const stores = dataStores(dir)
+    const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off', KINOPEER_USAGE_STATISTICS: 'on' }, stores)
+    expect(kinopeer.telemetry.consent()).toBeUndefined()
+    await loadStores(stores)
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: false, usage: true, installId: null })
+    // A switch turned on from the app reaches the next event.
+    await stores.settings.updateTelemetry({ errors: true })
+    expect(kinopeer.telemetry.consent()).toEqual({ errors: true, usage: true, installId: null })
+  })
+
+  it('tells its own senders of telemetry nothing while settings.json can’t be read, since a switch saved off would read as on', async () => {
+    const dir = join(root, 'telemetry-broken')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const stores = dataStores(dir)
+    const kinopeer = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+    await loadStores(stores)
+    expect(kinopeer.telemetry.consent()).toBeUndefined()
+  })
+
+  it('makes the install ID on the first start with a data directory, and keeps it through restarts (#642)', async () => {
+    const dir = join(root, 'install-id')
+    const first = dataStores(dir)
+    await loadStores(first)
+    const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, first)
+    // Loading the stores alone, as reading Vite's config does, makes none.
+    expect(server.telemetry.consent()?.installId).toBeNull()
+    await server.prepare()
+    const installId = server.telemetry.consent()?.installId
+    expect(installId).toMatch(/^[0-9a-f-]{36}$/)
+    const again = dataStores(dir)
+    await loadStores(again)
+    const restarted = kinopeerServer({ KINOPEER_AUTH: 'off' }, again)
+    await restarted.prepare()
+    expect(restarted.telemetry.consent()?.installId).toBe(installId)
+  })
+
+  it('makes an install ID in place of a hand-edited value it wouldn’t send', async () => {
+    for (const [name, edited] of [['number', 42], ['empty', ''], ['not an ID', 'alice-home']] as const) {
+      const dir = join(root, `install-id-hand-edited-${name}`)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'settings.json'), JSON.stringify({ installId: edited }))
+      const stores = dataStores(dir)
+      await loadStores(stores)
+      const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+      await server.prepare()
+      expect(server.telemetry.consent()?.installId, name).toMatch(/^[0-9a-f-]{36}$/)
+    }
+  })
+
+  it('starts without making an install ID over a settings.json it can’t read, which a write would replace, or when it can’t write one', async () => {
+    const dir = join(root, 'install-id-broken')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const broken = dataStores(dir)
+    await loadStores(broken)
+    await kinopeerServer({ KINOPEER_AUTH: 'off' }, broken).prepare()
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "telemetry": { "errors": false }, }')
+
+    const stores = dataStores(join(root, 'install-id-read-only'))
+    vi.spyOn(stores.settings, 'newInstallId').mockRejectedValue(new Error('EROFS'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await loadStores(stores)
+    const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
+    await expect(server.prepare()).resolves.toBeUndefined()
+    expect(server.telemetry.consent()).toEqual({ errors: true, usage: true, installId: null })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('settings.json'))
   })
 
   it('refuses to start with a KINOPEER_PASSWORD no sign-in could send, so it never locks everyone out', () => {

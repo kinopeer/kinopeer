@@ -2,6 +2,7 @@
 // its `clientdata` store (5.2+), so every device that signs in to that qBittorrent has the same. The
 // client (./client.ts) sends its calls here in that build and answers with the same `ServerSettings`,
 // so the screens read one shape on both builds (docs/ARCHITECTURE.md → Settings in qBittorrent).
+import { installIdFrom, isInstallId } from '../../logic/installId'
 import { isPrivateOrigin } from '../../logic/privateOrigin'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { withTimeout } from '../../logic/withTimeout'
@@ -9,7 +10,7 @@ import { checkProwlarrKey } from '../../releases/prowlarrResults'
 import { isStoreFull, loadClientData, storeClientData, type ClientData } from '../qbittorrent/webui'
 import { checkTmdbKey } from '../tmdb/direct'
 import { SettingsError } from './errors'
-import type { DownloadDefaults, ServerSettings } from './types'
+import type { DownloadDefaults, ServerSettings, TelemetryBody, TelemetryKind, TelemetryStatus } from './types'
 
 /**
  * The key of each setting in qBittorrent's store, with Kinopeer's prefix, since qBittorrent's own
@@ -29,7 +30,10 @@ export const SETTING_KEYS = {
   notify: 'kinopeer.downloads.notify',
   mediaNames: 'kinopeer.downloads.mediaNames',
   tmdbIds: 'kinopeer.downloads.tmdbIds',
-} as const satisfies Record<'tmdbKey' | 'prowlarr' | keyof DownloadDefaults, `kinopeer.${string}`>
+  errors: 'kinopeer.telemetry.errors',
+  usage: 'kinopeer.telemetry.usage',
+  installId: 'kinopeer.installId',
+} as const satisfies Record<'tmdbKey' | 'prowlarr' | keyof DownloadDefaults | TelemetryKind | 'installId', `kinopeer.${string}`>
 
 /** Prowlarr as the browser calls it: its address and API key, saved together. */
 export interface StoredProwlarr {
@@ -45,6 +49,10 @@ export interface WebuiSettings {
   prowlarr: StoredProwlarr | null
   /** The download defaults saved so far, as the server's `downloads` has them: null picks a category automatically. */
   downloads: Partial<DownloadDefaults>
+  /** The telemetry switches saved so far (#641); a missing one is on. */
+  telemetry: TelemetryBody
+  /** The install's ID for telemetry (#642); null until made, or for anything else kept under its key. */
+  installId: string | null
 }
 
 /**
@@ -80,6 +88,13 @@ const DEFAULT_KINDS = {
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
+const TELEMETRY_KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
+
+/** A switch as the store keeps it: saved from the app, else the default, on. There's no environment here. */
+function telemetrySwitch(saved: boolean | undefined): TelemetryStatus[TelemetryKind] {
+  return saved === undefined ? { on: true, source: null } : { on: saved, source: 'saved' }
+}
+
 /** Kinopeer's settings in `data`, the store's answer; what isn't the shape it writes is left out. */
 export function readSettings(data: ClientData): WebuiSettings {
   const downloads: Record<string, string | boolean | null> = {}
@@ -90,10 +105,17 @@ export function readSettings(data: ClientData): WebuiSettings {
   }
   const prowlarr = data[SETTING_KEYS.prowlarr] as Partial<StoredProwlarr> | null | undefined
   const tmdbKey = data[SETTING_KEYS.tmdbKey]
+  const telemetry: TelemetryBody = {}
+  for (const kind of TELEMETRY_KINDS) {
+    const value = data[SETTING_KEYS[kind]]
+    if (typeof value === 'boolean') telemetry[kind] = value
+  }
   return {
     tmdbKey: nonEmpty(tmdbKey) ? tmdbKey : null,
     prowlarr: nonEmpty(prowlarr?.url) && nonEmpty(prowlarr.apiKey) ? { url: prowlarr.url, apiKey: prowlarr.apiKey } : null,
     downloads: downloads as Partial<DownloadDefaults>,
+    telemetry,
+    installId: isInstallId(data[SETTING_KEYS.installId]) ? (data[SETTING_KEYS.installId] as string) : null,
   }
 }
 
@@ -128,6 +150,7 @@ export function asServerSettings(stored: WebuiSettings, shared: boolean): Server
     // The page's own qBittorrent: no login or address to keep.
     qbittorrent: { configured: true, source: null, address: { source: null } },
     downloads: stored.downloads,
+    telemetry: { errors: telemetrySwitch(stored.telemetry.errors), usage: telemetrySwitch(stored.telemetry.usage), installId: stored.installId },
   }
 }
 
@@ -144,9 +167,21 @@ export async function getWebuiSettings(signal?: AbortSignal, renew = false): Pro
   return readSettings(await sharedRequests.get(WEBUI_SETTINGS_KEY, loadStored, { freshFor: WEBUI_SETTINGS_FRESH_MS, signal, renew }))
 }
 
-/** `GET /api/settings` in this build: asked of qBittorrent anew, which the page's settings answer (`SERVER_SETTINGS_KEY`) shares. */
+/**
+ * `GET /api/settings` in this build: asked of qBittorrent anew, which the page's settings answer
+ * (`SERVER_SETTINGS_KEY`) shares. Makes the install ID the first time (#642), kept for every browser
+ * of this qBittorrent; when qBittorrent doesn't take it, the settings say none, and the next load
+ * tries again.
+ */
 export async function loadWebuiServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
-  return asServerSettings(await getWebuiSettings(signal, true), sharedTmdbAvailable())
+  const stored = await getWebuiSettings(signal, true)
+  if (stored.installId !== null) return asServerSettings(stored, sharedTmdbAvailable())
+  return resetWebuiInstallId().catch(() => asServerSettings(stored, sharedTmdbAvailable()))
+}
+
+/** Keeps a new random install ID in place of the one kept (#642). */
+export function resetWebuiInstallId(): Promise<ServerSettings> {
+  return store({ [SETTING_KEYS.installId]: installIdFrom(crypto.getRandomValues(new Uint8Array(16))) })
 }
 
 /**
@@ -318,6 +353,16 @@ export function saveWebuiDownloadDefaults(changes: Partial<DownloadDefaults>): P
   const values: ClientData = {}
   for (const [key, value] of Object.entries(changes) as [keyof DownloadDefaults, DownloadDefaults[keyof DownloadDefaults] | undefined][]) {
     if (value !== undefined) values[SETTING_KEYS[key]] = value ?? AUTOMATIC
+  }
+  return store(values)
+}
+
+/** Saves the telemetry switches in `changes`, each under its own key; the other stays as it is. */
+export function saveWebuiTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
+  const values: ClientData = {}
+  for (const kind of TELEMETRY_KINDS) {
+    const on = changes[kind]
+    if (on !== undefined) values[SETTING_KEYS[kind]] = on
   }
   return store(values)
 }

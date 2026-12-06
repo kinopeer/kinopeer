@@ -16,6 +16,13 @@ export const MB = 1024 ** 2
 /** 2026-10-24 12:00 UTC, the time the tests freeze the clock at. */
 export const NOW = Date.UTC(2026, 9, 24, 12)
 
+/** Telemetry projects the relay's tests pass, in place of Kinopeer's (`src/logic/telemetryConfig.ts`). */
+export const TELEMETRY_PROJECTS = {
+  sentryDsn: 'https://abc123@o1.ingest.de.sentry.test/42',
+  posthogKey: 'phc_kinopeer',
+  posthogHost: 'https://eu.posthog.test',
+}
+
 const hour = 3600
 const day = 86_400_000
 

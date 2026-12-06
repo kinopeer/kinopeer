@@ -41,6 +41,12 @@
   gap: var(--space-8);
 }
 
+/* The telemetry line under a first run's screens (TelemetryNote), as wide as their form. */
+.telemetry-note {
+  max-width: 420px;
+  text-align: center;
+}
+
 .connect-form {
   width: 100%;
   max-width: 420px;
@@ -86,7 +92,8 @@
   gap: var(--space-2);
 }
 
-.tmdb-key-link {
+/* A link inside a sentence: the TMDB key form's, the telemetry hint's and the onboarding line's. */
+.text-link {
   color: var(--accent-text);
   font-weight: 500;
   text-decoration: underline;

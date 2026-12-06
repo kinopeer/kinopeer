@@ -65,7 +65,7 @@ export interface StandState {
   tmdb: { seen: { url?: string; authorization?: string; cookie?: string }[] }
   prowlarr: { seen: { url?: string; key?: string }[] }
   /** settings.json (server/settings.ts), or null before the server saved anything. */
-  settings: { tmdbApiKey?: string; qbittorrentUsername?: string; qbittorrentPassword?: string } | null
+  settings: { tmdbApiKey?: string; qbittorrentUsername?: string; qbittorrentPassword?: string; installId?: string } | null
   /** matches.json, or null while nothing was saved. */
   matches: Matches | null
 }

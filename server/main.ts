@@ -5,10 +5,11 @@ import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
 import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
+import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
 import { finishedTitle } from './finishedTitle.ts'
 import { liveActivityChannel } from './liveActivityChannel.ts'
 import { MatchesStore, matchesMiddleware, qbittorrentHashes, startMatchesCleanup } from './matches.ts'
-import type { NotifyLanguage } from '../src/api/settings/types.ts'
+import type { NotifyLanguage, TelemetryConsent } from '../src/api/settings/types.ts'
 import { removeNotifyTag, startNotifier, taggedTorrents, type NotifyTorrent } from './notifier.ts'
 import { prowlarrMiddleware, type Middleware } from './prowlarr.ts'
 import { PushStore, pushMiddleware } from './push.ts'
@@ -28,12 +29,14 @@ import {
 } from './settings.ts'
 import { staticMiddleware } from './static.ts'
 import { telegramChannel } from './telegramChannel.ts'
+import { telemetryConsent, telemetryEnv, telemetryStatus } from './telemetry.ts'
+import { telemetryRelayMiddleware } from './telemetryRelay.ts'
 import { tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
 import { VERSION } from './version.ts'
 
 /**
  * The production server: the built app plus the same /api/settings, /api/matches, /qbt, /prowlarr,
- * /tmdb and /tmdb-img routes the dev server has. Configured through environment variables (see .env.example)
+ * /tmdb, /tmdb-img and /relay routes the dev server has. Configured through environment variables (see .env.example)
  * and the settings saved from the app:
  *
  *   node server/main.ts
@@ -80,6 +83,24 @@ export interface KinopeerServer {
    * STOP_WITHIN_MS has passed, never rejecting.
    */
   startJobs: () => () => Promise<void>
+  /**
+   * Makes what the server keeps from its first start with a data directory: the install ID (#642).
+   * Run where a server serves (the production server, Vite's dev and preview servers), never where only
+   * the config is read (a build, Vitest), which would write into a clone's ./data.
+   */
+  prepare: () => Promise<void>
+  /** What the server's own senders of telemetry read (#641). */
+  telemetry: ServerTelemetry
+}
+
+/**
+ * The telemetry switches for senders on the server. `consent` is undefined until settings.json has
+ * been read, and while it can't be (a switch saved off would read as on), so nothing is sent before
+ * the setting is known; then the switches as they are now, in
+ * memory, so a sender reads it for every event and stops with the next one once a switch goes off.
+ */
+export interface ServerTelemetry {
+  consent: () => TelemetryConsent | undefined
 }
 
 /**
@@ -144,6 +165,16 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
 }
 
 /**
+ * What the server warns about at startup when `KINOPEER_INSTALL`, the install method a package sets
+ * for the usage heartbeat (`src/logic/installMethod.ts`), is none it knows, which the heartbeat
+ * reports as `other`; undefined when it's unset or known.
+ */
+export function installWarning(env: Record<string, string | undefined>): string | undefined {
+  if (installMethod(env.KINOPEER_INSTALL) !== 'other') return undefined
+  return `KINOPEER_INSTALL is none of ${PACKAGE_INSTALL_METHODS.join(', ')}; leave it unset for the image on its own`
+}
+
+/**
  * The server's routes and jobs. Besides the variables in .env.example, PROWLARR_CONFIG_XML points
  * at Prowlarr's config.xml to read its API key from (the Umbrel package mounts it), used when
  * neither a key saved from the app nor PROWLARR_API_KEY is set. Both, like QBITTORRENT_USERNAME and
@@ -154,7 +185,8 @@ export function loginWarning(env: Record<string, string | undefined>): string | 
  * Telegram's Bot API and NOTIFY_APP_URL Notify!'s (the integration tests point them at fakes), and PUSH_TEST_ORIGIN adds a push service
  * besides the known ones (the integration tests' fake). KINOPEER_ALLOWED_HOSTS adds the host names it answers at
  * (`allowedHosts`). KINOPEER_AUTH=off turns Kinopeer's own login off (server/auth.ts), and throws
- * for a value it doesn't know, so the server doesn't start, as it does for a KINOPEER_PASSWORD
+ * for a value it doesn't know, so the server doesn't start, as it does for KINOPEER_ERROR_REPORTS and
+ * KINOPEER_USAGE_STATISTICS other than on or off (server/telemetry.ts) and for a KINOPEER_PASSWORD
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
  * the real ones unless a test fakes them, how often the notifier's pass runs (`notifyIntervalMs`,
@@ -168,6 +200,7 @@ export function kinopeerServer(
 ): KinopeerServer {
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
+  const envTelemetry = telemetryEnv(env)
   // The environment's login and key go only to the environment's address: where an address comes
   // from the app, a browser chose where they'd be sent, so only a login or key saved from the app is.
   const envQbittorrent = baseOf(env.QBITTORRENT_URL) ? { username: env.QBITTORRENT_USERNAME, password: env.QBITTORRENT_PASSWORD } : {}
@@ -213,6 +246,7 @@ export function kinopeerServer(
     notifyApp,
     container: inside,
     find: options.find,
+    envTelemetry,
   }
   return {
     routes: [
@@ -221,6 +255,9 @@ export function kinopeerServer(
       // Before every route, the health check included: a page rebound to Kinopeer's address gets nothing.
       hostCheck(allowedHosts(env.KINOPEER_ALLOWED_HOSTS).allowed),
       health,
+      // Not behind the login, so the sign-in screen's errors are reported too: it passes only to
+      // Kinopeer's own Sentry and PostHog projects, which anyone can send to directly.
+      telemetryRelayMiddleware(),
       auth.middleware,
       settingsMiddleware(settings),
       // PUSH_TEST_ORIGIN adds a push service besides the known ones: the integration tests' fake.
@@ -233,6 +270,10 @@ export function kinopeerServer(
       }),
       tmdbMiddleware(tmdb),
     ],
+    telemetry: {
+      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId)) : undefined),
+    },
+    prepare: () => stores.settings.ensureInstallId(),
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
     startJobs: () => {
@@ -304,6 +345,7 @@ async function main() {
   const stores = dataStores(resolve(env.KINOPEER_DATA_DIR || 'data'))
   await loadStores(stores)
   const kinopeer = kinopeerServer(env, stores)
+  await kinopeer.prepare()
   const server = createApp(root, kinopeer)
   const stopJobs = kinopeer.startJobs()
 
@@ -315,6 +357,8 @@ async function main() {
     if (ignored.length) console.warn(`[kinopeer] ignored: ${ignored.join(', ')}`)
     const login = loginWarning(env)
     if (login) console.warn(`[kinopeer] ${login}`)
+    const install = installWarning(env)
+    if (install) console.warn(`[kinopeer] ${install}`)
     const hostsWarning = allowedHostsWarning(env.KINOPEER_ALLOWED_HOSTS)
     if (hostsWarning) console.warn(`[kinopeer] ${hostsWarning}`)
   })
