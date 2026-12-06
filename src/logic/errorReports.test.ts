@@ -418,6 +418,13 @@ describe('routeOfUrl', () => {
     expect(routeOfUrl(url, WEBUI)).toBe(route)
   })
 
+  it('lets a service given without an API’s path claim nothing, even on the page’s own origin', () => {
+    const page = pageOf('https://nas.example.org/qbt/', true, ['https://nas.example.org/', 'https://root.example.com'])
+    expect(page.services).toEqual([])
+    expect(routeOfUrl('https://nas.example.org/johns-prowlarr/1/download?apikey=x', page)).toBe(OTHER_ROUTE)
+    expect(routeOfUrl('https://root.example.com/movie/603', page)).toBe(OTHER_ROUTE)
+  })
+
   it('reads a service under a path of its own from its API’s last segment, and leaves out one that isn’t an address', () => {
     const page = pageOf('https://nas.example.org/', true, ['https://worker.example.com/kp/3', '', 'not an address', 'https://relay.example.com/relay/'])
     expect(page.services).toEqual([
@@ -425,7 +432,6 @@ describe('routeOfUrl', () => {
       { origin: 'https://relay.example.com', path: '/relay' },
     ])
     expect(routeOfUrl('https://worker.example.com/kp/3/movie/603', page)).toBe('/:id/movie/:id')
-    expect(routeOfUrl('https://root.example.com/movie/603', pageOf('https://nas.example.org/', true, ['https://root.example.com/']))).toBe('/movie/:id')
   })
 
   it('reads the server build’s page and its calls as they are', () => {

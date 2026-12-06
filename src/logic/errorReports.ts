@@ -344,11 +344,14 @@ export interface RoutePage {
 export function pageOf(url: string, webui: boolean, services: readonly string[] = []): RoutePage {
   const parsed = new URL(url)
   const base = webui ? `${parsed.pathname.replace(/\/(?:index\.html)?$/, '')}/` : '/'
-  // A service's address: none for one this build has none of (an empty TMDB proxy), or one that isn't an address.
+  // A service's address: none for one this build has none of (an empty TMDB proxy), one that isn't an
+  // address, or one without an API's path (at its origin's root), which would claim every path there,
+  // the page's own among them: its calls go as `OTHER_ROUTE`.
   const own = services.flatMap((service) => {
     try {
       const address = new URL(service)
-      return [{ origin: address.origin, path: address.pathname.replace(/\/$/, '') }]
+      const path = address.pathname.replace(/\/$/, '')
+      return path ? [{ origin: address.origin, path }] : []
     } catch {
       return []
     }
@@ -360,15 +363,18 @@ export function pageOf(url: string, webui: boolean, services: readonly string[] 
 const API_PREFIX = /\/api\/v\d+\//g
 /**
  * Where the path of a call to one of Kinopeer's own services starts: its API's last segment (`/3`,
- * `/relay`), on its own origin and under its own path only.
+ * `/relay`), on its own origin and under its own path only (a service has one: `pageOf` leaves out one at its origin's root).
  */
 function serviceStart(url: URL, page: RoutePage): number {
   const service = page.services.find(({ origin, path }) => url.origin === origin && `${url.pathname}/`.startsWith(`${path}/`))
-  // A service at its origin's root (a proxy at a worker's root) starts at the path's own start.
-  return service ? Math.max(service.path.lastIndexOf('/'), 0) : -1
+  return service ? service.path.lastIndexOf('/') : -1
 }
 
-/** The route of a URL outside the page whose path has no API's prefix to start from. */
+/**
+ * The route of a URL outside the page whose path has no known prefix to start from. Outside the page a
+ * path keeps its words only after a known prefix: `/api/vN/` on any origin, a service's API path
+ * (`/3/`, `/relay/`) on that service's own origin. Anything else goes as this.
+ */
 export const OTHER_ROUTE = '/:path'
 
 /**
