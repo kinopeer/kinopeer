@@ -1,10 +1,11 @@
 import type { ServerSettings, TelemetryConsent } from '../src/api/settings/types.ts'
-import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, factOf, heartbeatProperties, type HeartbeatFacts } from '../src/logic/heartbeat.ts'
+import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, SHOWN_HEARTBEAT_PATH, factOf, heartbeatProperties, type HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { InstallMethod } from '../src/logic/installMethod.ts'
 import { postHogBatchTransport } from '../src/logic/posthogBatch.ts'
 import { POSTHOG_HOST, POSTHOG_PROJECT_KEY } from '../src/logic/telemetryConfig.ts'
-import { createUsageCapture } from '../src/logic/usageCapture.ts'
-import { readProwlarrStatus } from './prowlarr.ts'
+import { createUsageCapture, type ShownEvent, type UsageCapture } from '../src/logic/usageCapture.ts'
+import { readProwlarrStatus, type Middleware } from './prowlarr.ts'
+import { sendJson } from './json.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
 
@@ -37,15 +38,30 @@ export interface HeartbeatOptions {
   readonly firstMs?: number
   readonly checkMs?: number
   readonly now?: () => number
+  /** A checkout's servers (Vite's, the tests'), which are no install: no checks, and nothing shown as going (#668). */
+  readonly checkout?: boolean
 }
 
-/** Starts the heartbeat's checks; gives back the stop, after which nothing more is sent. */
-export function startHeartbeat(options: HeartbeatOptions): () => void {
+export interface ServerHeartbeat {
+  /** Starts the checks, none in a checkout or without a key; gives back the stop, after which nothing more is sent. */
+  start(): () => void
+  /**
+   * The heartbeat as Settings shows it (#652): the last one sent, else one made now from the facts
+   * as it would go, through the same capture, so it says what a sent one would. When it was sent is
+   * kept in memory only, so after a restart it's one made now until the next goes. Undefined where
+   * none goes at all (a checkout's servers, no project key).
+   */
+  shown(): Promise<ShownEvent | undefined>
+}
+
+/** The server's heartbeat: its checks, and what it sent for Settings to show. */
+export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
   const { consent, now = Date.now } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
-  // Without a key (a fork that empties it) there's nothing to send to.
-  if (!apiKey) return () => {}
   const allowed = () => consent()?.usage === true
+  const sends = Boolean(apiKey) && !options.checkout
+  let last: ShownEvent | undefined
+  let reading: Promise<HeartbeatFacts> | undefined
   const capture = createUsageCapture({
     transport: postHogBatchTransport({
       url: SERVER_BATCH_URL,
@@ -58,7 +74,25 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
     installId: () => consent()?.installId ?? null,
     version: VERSION,
     build: 'server',
+    onSend: (batch, sentAt) => {
+      last = { event: batch[batch.length - 1], sentAt }
+    },
   })
+  return {
+    start: () => (sends ? startChecks(options, capture, allowed, now) : () => {}),
+    async shown() {
+      if (!sends) return undefined
+      if (last) return last
+      // One read of the facts at a time, however many Settings ask while it's on its way.
+      reading ??= options.facts().finally(() => (reading = undefined))
+      // The contract names the heartbeat, so the capture always makes one.
+      return { event: capture.preview('heartbeat', heartbeatProperties(await reading))! }
+    },
+  }
+}
+
+// Only with a key: without one (a fork that empties it) there's nothing to send to.
+function startChecks(options: HeartbeatOptions, capture: UsageCapture, allowed: () => boolean, now: () => number): () => void {
   let sentAt: number | undefined
   let checking = false
   let stopped = false
@@ -93,6 +127,25 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
     stopped = true
     clearTimeout(first)
     clearInterval(interval)
+  }
+}
+
+/**
+ * Answers `GET /api/telemetry/heartbeat` (`SHOWN_HEARTBEAT_PATH`, behind Kinopeer's login as the rest
+ * of `/api`) with the heartbeat as Settings shows it (`ServerHeartbeat.shown`), null where none goes.
+ */
+export function heartbeatMiddleware(heartbeat: Pick<ServerHeartbeat, 'shown'>): Middleware {
+  return (request, response, next) => {
+    const path = new URL(request.url ?? '/', 'http://kinopeer.local').pathname
+    if (path !== SHOWN_HEARTBEAT_PATH) return next()
+    if (request.method !== 'GET') return sendJson(response, 405, { error: 'bad-request' })
+    heartbeat.shown().then(
+      (shown) => sendJson(response, 200, shown ?? null),
+      (error: unknown) => {
+        console.warn('[kinopeer] could not read what the usage heartbeat says:', error)
+        sendJson(response, 500, { error: 'unknown' })
+      },
+    )
   }
 }
 

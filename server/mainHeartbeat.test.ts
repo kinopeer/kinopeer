@@ -5,12 +5,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TORRENTS } from '../src/test/fixtures.ts'
 import { dataStores, kinopeerServer, loadStores } from './main.ts'
 import { closeServers, fakeQbittorrent } from './test/fakes.ts'
-import { startHeartbeat } from './usage.ts'
+import { serverHeartbeat } from './usage.ts'
 
 // How the jobs start the heartbeat is checked on its start, mocked, so no test sends to Kinopeer's
 // PostHog project; its checks and sends are server/usage.test.ts's, through a fake fetch.
-vi.mock('./usage.ts', async (actual) => ({ ...(await actual<typeof import('./usage.ts')>()), startHeartbeat: vi.fn(() => stopHeartbeat) }))
+vi.mock('./usage.ts', async (actual) => ({
+  ...(await actual<typeof import('./usage.ts')>()),
+  serverHeartbeat: vi.fn(() => ({ start: startHeartbeat, shown: vi.fn() })),
+}))
 const stopHeartbeat = vi.fn()
+const startHeartbeat = vi.fn(() => stopHeartbeat)
 
 let root: string
 
@@ -28,9 +32,12 @@ describe("the server's jobs", () => {
     const stores = dataStores(join(root, 'on'))
     await loadStores(stores)
     const kinopeer = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', KINOPEER_INSTALL: 'umbrel' }, stores)
+    expect(serverHeartbeat).toHaveBeenCalledOnce()
+    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].checkout).toBeUndefined()
+    expect(startHeartbeat).not.toHaveBeenCalled()
     const stop = kinopeer.startJobs()
     expect(startHeartbeat).toHaveBeenCalledOnce()
-    const [{ consent, facts }] = vi.mocked(startHeartbeat).mock.calls[0]
+    const [{ consent, facts }] = vi.mocked(serverHeartbeat).mock.calls[0]
     expect(consent).toBe(kinopeer.telemetry.consent)
     // qBittorrent and Prowlarr have no address here: only what the server knows by itself.
     const read = await facts()
@@ -42,12 +49,13 @@ describe("the server's jobs", () => {
 
   it("read qBittorrent's version and torrents for the heartbeat through the server's session", async () => {
     const qbt = await fakeQbittorrent()
-    vi.mocked(startHeartbeat).mockClear()
+    vi.mocked(serverHeartbeat).mockClear()
+    startHeartbeat.mockClear()
     const stores = dataStores(join(root, 'qbittorrent'))
     await loadStores(stores)
     const env = { TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', QBITTORRENT_URL: qbt.base, QBITTORRENT_USERNAME: 'admin', QBITTORRENT_PASSWORD: 'pass word' }
     const stop = kinopeerServer(env, stores).startJobs()
-    const [{ facts }] = vi.mocked(startHeartbeat).mock.calls[0]
+    const [{ facts }] = vi.mocked(serverHeartbeat).mock.calls[0]
     expect(await facts()).toMatchObject({ qbittorrentVersion: '5.2.4', torrents: TORRENTS.length })
     await stop()
   })
@@ -61,11 +69,12 @@ describe("the server's jobs", () => {
       Response.json(String(url).endsWith('/api/v1/system/status') ? { version: '1.30.2.4939' } : [{ enable: true }]),
     )
     vi.stubGlobal('fetch', fetch)
-    vi.mocked(startHeartbeat).mockClear()
+    vi.mocked(serverHeartbeat).mockClear()
+    startHeartbeat.mockClear()
     const stores = dataStores(join(root, `prowlarr-${asked}-${Object.keys(env).join('-')}`))
     await loadStores(stores)
     const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', ...env }, stores).startJobs()
-    const [{ facts }] = vi.mocked(startHeartbeat).mock.calls[0]
+    const [{ facts }] = vi.mocked(serverHeartbeat).mock.calls[0]
     const read = await facts()
     expect(read.prowlarr).toEqual(asked ? { version: '1.30.2.4939', indexers: 1 } : undefined)
     expect(fetch.mock.calls.some(([url]) => new URL(String(url)).host === 'prowlarr.test')).toBe(asked)
@@ -73,9 +82,11 @@ describe("the server's jobs", () => {
   })
 
   it("start no heartbeat from a checkout's Vite servers", async () => {
-    vi.mocked(startHeartbeat).mockClear()
+    vi.mocked(serverHeartbeat).mockClear()
+    startHeartbeat.mockClear()
     const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { checkout: true }).startJobs()
-    expect(startHeartbeat).not.toHaveBeenCalled()
+    // Told it's a checkout, so its start starts no checks and Settings shows none as going (server/usage.test.ts).
+    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].checkout).toBe(true)
     await stop()
   })
 })
