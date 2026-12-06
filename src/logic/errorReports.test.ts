@@ -31,8 +31,6 @@ function errorWith(stack: string, message = "Cannot read properties of undefined
 
 describe('safeMessage', () => {
   it.each([
-    "Cannot read properties of undefined (reading 'name')",
-    "Cannot set properties of null (setting 'textContent')",
     'torrent.files.map is not a function',
     'x is not defined',
     'items is not iterable',
@@ -40,7 +38,6 @@ describe('safeMessage', () => {
     "undefined is not an object (evaluating 'a.b.c')",
     "Can't find variable: ResizeObserver",
     'a.b is undefined',
-    `can't access property "name", torrent is null`,
     'Maximum call stack size exceeded',
     'too much recursion',
     'Failed to fetch',
@@ -68,11 +65,20 @@ describe('safeMessage', () => {
     ['a known message with more before it', 'Error: Load failed'],
     ['a name too long for the code’s', `${'a'.repeat(81)} is not a function`],
     ['spaces where the code’s name would be', 'The Matrix Reloaded is not a function'],
-    ['a path where a property would be', "Cannot read properties of undefined (reading '/downloads/movie.mkv')"],
     ['a quota message with more after it', 'The quota has been exceeded. kinopeer.titles'],
     ['an empty message', ''],
   ])('drops a message with %s', (_, message) => {
     expect(safeMessage(message)).toBeUndefined()
+  })
+
+  it.each([
+    ["Cannot read properties of undefined (reading '8c4f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f')", "Cannot read properties of undefined (reading '…')"],
+    ["Cannot read properties of null (reading '603')", "Cannot read properties of null (reading '…')"],
+    ["Cannot read properties of undefined (reading '/downloads/The Matrix (1999).mkv')", "Cannot read properties of undefined (reading '…')"],
+    ["Cannot set properties of null (setting 'textContent')", "Cannot set properties of null (setting '…')"],
+    [`can't access property "603", torrents is undefined`, `can't access property "…", torrents is undefined`],
+  ])('drops the key a property was read with, which is a value the code had, not its text: %j', (message, safe) => {
+    expect(safeMessage(message)).toBe(safe)
   })
 
   it("keeps a React production error's number without its link and arguments", () => {
@@ -102,6 +108,9 @@ describe('routeTemplate', () => {
     ['/prowlarr/api/v1/search?query=x&indexerIds=1', '/prowlarr/api/v1/search'],
     ['/Movies/The.Matrix.1999.mkv', '/:id/:id'],
     ['/a/b/c/d/e/f/g/h/i/j', '/a/b/c/d/e/f/g/h'],
+    ['http://nas/api/settings?x=1', '/api/settings'],
+    ['HTTPS://nas.example.com:8443/title/movie/603', '/title/movie/:id'],
+    ['//nas/api/settings', '/api/settings'],
   ])('templates %j as %j', (path, template) => {
     expect(routeTemplate(path)).toBe(template)
   })
@@ -125,6 +134,9 @@ describe('framePath', () => {
   it.each([
     ['the page’s own address', 'http://192.168.1.10:8080/'],
     ['an extension’s script', 'chrome-extension://abcdef/content.js'],
+    ['an extension’s own assets', 'chrome-extension://abcdef/assets/content.js'],
+    ['a Firefox extension’s assets', 'moz-extension://abcdef/assets/index.js'],
+    ['a Safari extension’s assets', 'safari-web-extension://abcdef/assets/index.js'],
     ['another site’s script', 'https://cdn.example.org/lib.js'],
     ['a file outside the app', '/downloads/The.Matrix.1999/run.js'],
     ['a path that climbs out', '/app/server/../../etc/x.ts'],
@@ -208,7 +220,7 @@ describe('errorEvent', () => {
         values: [
           {
             type: 'TypeError',
-            value: "Cannot read properties of undefined (reading 'name')",
+            value: "Cannot read properties of undefined (reading '…')",
             stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
             mechanism: { type: 'onerror', handled: false },
           },
@@ -412,7 +424,7 @@ describe('scrubEvent', () => {
         values: [
           {
             type: 'TypeError',
-            value: "Cannot read properties of undefined (reading 'name')",
+            value: "Cannot read properties of undefined (reading '…')",
             stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
             mechanism: { type: 'auto.browser.global_handlers.onerror', handled: false },
           },

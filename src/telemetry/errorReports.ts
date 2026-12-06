@@ -58,6 +58,8 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   const url = deps.url ?? (() => window.location.href)
   const now = deps.now ?? Date.now
   let askedAt = -Infinity
+  // The page learning the switch, which every error that comes meanwhile waits for.
+  let asking: Promise<void> | undefined
   const send = (event: ErrorEvent, consent: { errors: boolean } | undefined) =>
     consent?.errors === true ? (scrubEvent(event, { url: url(), build, installId: deps.installId() }) as unknown as ErrorEvent) : null
   ;(deps.init ?? init)({
@@ -87,9 +89,12 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     // page to learn it, and goes only if it's on then.
     beforeSend: (event) => {
       const consent = deps.consent()
-      if (consent || !deps.load || now() - askedAt < LOAD_EVERY_MS) return send(event, consent)
-      askedAt = now()
-      return deps.load().then(() => send(event, deps.consent()))
+      if (consent || !deps.load) return send(event, consent)
+      if (!asking && now() - askedAt >= LOAD_EVERY_MS) {
+        askedAt = now()
+        asking = deps.load().finally(() => (asking = undefined))
+      }
+      return asking ? asking.then(() => send(event, deps.consent())) : send(event, consent)
     },
   })
 }

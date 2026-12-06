@@ -50,9 +50,12 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
   let sentInWindow = 0
   let pausedUntil = -Infinity
 
-  const allowed = () => {
+  // An uncaught exception goes past the minute's limit, which a route failing on every request may
+  // have used up, as the one report that says why the server stopped; Sentry's 429 holds it too.
+  const allowed = (mechanism: ErrorMechanism) => {
     const at = now()
     if (at < pausedUntil) return false
+    if (mechanism === 'uncaught') return true
     if (at - windowStart >= 60_000) {
       windowStart = at
       sentInWindow = 0
@@ -64,8 +67,8 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
 
   return {
     report: async (error, where) => {
-      if (!dsn || deps.consent()?.errors !== true || !allowed()) return
       try {
+        if (!dsn || deps.consent()?.errors !== true || !allowed(where.mechanism)) return
         const event = errorEvent(error, { version: deps.version, build: 'server', installId: deps.installId(), ...where }, now())
         const request = new Request(`http://kinopeer.invalid${RELAY_PATHS.sentry}`, {
           method: 'POST',
@@ -101,6 +104,8 @@ export function reportUncaught(reporter: ErrorReporter, process: Pick<NodeJS.Pro
     if (exiting) return
     exiting = true
     const flushed = new Promise<void>((resolve) => setTimeout(resolve, FLUSH_MS).unref())
-    void Promise.race([reporter.report(error, { mechanism: 'uncaught', handled: false }), flushed]).then(() => process.exit(1))
+    // A report that rejects despite its promise still lets the server exit.
+    const reported = reporter.report(error, { mechanism: 'uncaught', handled: false }).catch(() => {})
+    void Promise.race([reported, flushed]).then(() => process.exit(1))
   })
 }

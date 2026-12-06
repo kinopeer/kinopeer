@@ -106,17 +106,40 @@ describe('startErrorReports', () => {
     await expect(turnedOff.beforeSend?.(EVENT, {})).resolves.toBeNull()
   })
 
-  it(`asks for the switch again only ${LOAD_EVERY_MS / 1000} s after it last asked, so errors in a loop don’t ask with each`, () => {
+  it(`asks for the switch again only ${LOAD_EVERY_MS / 1000} s after it last asked, so errors in a loop don’t ask with each`, async () => {
     let at = 0
     const load = vi.fn(async () => {})
     const options = start({ consent: () => undefined, load, now: () => at })
-    void options.beforeSend?.(EVENT, {})
+    await options.beforeSend?.(EVENT, {})
     at = LOAD_EVERY_MS - 1
     expect(options.beforeSend?.(EVENT, {})).toBeNull()
     expect(load).toHaveBeenCalledOnce()
     at = LOAD_EVERY_MS
     void options.beforeSend?.(EVENT, {})
     expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends each error that comes while the switch is being learned, once it’s on, asking once however long it takes', async () => {
+    let at = 0
+    let consent: { errors: boolean } | undefined
+    let learn = () => {}
+    const load = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          learn = () => {
+            consent = { errors: true }
+            resolve()
+          }
+        }),
+    )
+    const options = start({ consent: () => consent, load, now: () => at })
+    const first = options.beforeSend?.(EVENT, {})
+    at = LOAD_EVERY_MS
+    const second = options.beforeSend?.(EVENT, {})
+    learn()
+    await expect(first).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+    await expect(second).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+    expect(load).toHaveBeenCalledOnce()
   })
 
   it('asks nothing while the switch is known', () => {

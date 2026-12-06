@@ -84,10 +84,18 @@ export function environmentOf(version: string): ErrorEnvironment {
  * message with anything else in it (an address, a title, a server's answer) isn't sent.
  */
 const CODE = String.raw`[\w$.\[\]'"]{1,80}`
+
+/**
+ * The engines' messages that name the key a property was read or set with: that key is a value the
+ * code had as it ran (`torrents[hash]`, a TMDB id), not its text, so it goes as `…`.
+ */
+const KEYED_MESSAGES: [RegExp, string][] = [
+  [/^Cannot (read|set) properties of (undefined|null) \((reading|setting) '.{0,300}'\)$/s, "Cannot $1 properties of $2 ($3 '…')"],
+  [new RegExp(String.raw`^can't access property ".{0,300}", (${CODE}) is (undefined|null)$`, 's'), `can't access property "…", $1 is $2`],
+]
+
 const SAFE_MESSAGES: RegExp[] = [
   // V8 (Chrome, Edge, Node)
-  new RegExp(String.raw`^Cannot read properties of (undefined|null) \(reading '[\w$]{1,60}'\)$`),
-  new RegExp(String.raw`^Cannot set properties of (undefined|null) \(setting '[\w$]{1,60}'\)$`),
   new RegExp(String.raw`^${CODE} is not (a function|defined|iterable|a constructor)$`),
   new RegExp(String.raw`^Cannot access '[\w$]{1,60}' before initialization$`),
   new RegExp(String.raw`^Assignment to constant variable\.$`),
@@ -96,7 +104,6 @@ const SAFE_MESSAGES: RegExp[] = [
   new RegExp(String.raw`^Can't find variable: [\w$]{1,60}$`),
   // SpiderMonkey (Firefox)
   new RegExp(String.raw`^${CODE} is (undefined|null)$`),
-  new RegExp(String.raw`^can't access property "[\w$]{1,60}", ${CODE} is (undefined|null)$`),
   new RegExp(String.raw`^can't access lexical declaration '[\w$]{1,60}' before initialization$`),
   // Every engine's own words, naming nothing
   /^(Maximum call stack size exceeded|too much recursion)$/,
@@ -109,12 +116,16 @@ const SAFE_MESSAGES: RegExp[] = [
   /^The quota has been exceeded\.$/,
 ]
 
-/** The message if it's one of the engines' own that names nothing but the code; otherwise undefined. */
+/**
+ * The message if it's one of the engines' own that names nothing but the code, with the key of a
+ * property read as `…` (`KEYED_MESSAGES`); otherwise undefined.
+ */
 export function safeMessage(message: unknown): string | undefined {
   if (typeof message !== 'string') return undefined
   // React's production errors give their number, then its arguments in a link: the number is enough.
   const react = /^Minified React error #(\d{1,4});/.exec(message)
   if (react) return `Minified React error #${react[1]}`
+  for (const [keyed, safe] of KEYED_MESSAGES) if (keyed.test(message)) return message.replace(keyed, safe)
   return SAFE_MESSAGES.some((safe) => safe.test(message)) ? message : undefined
 }
 
@@ -124,7 +135,9 @@ export function safeMessage(message: unknown): string | undefined {
  * name never goes: `/title/movie/550/releases?q=…` is `/title/movie/:id/releases`.
  */
 export function routeTemplate(path: string): string {
-  const bare = path.split(/[?#]/, 1)[0]
+  // A request's target in absolute form (`http://nas/api/…`, from a proxy) or a path starting `//`
+  // names a host before the path: it goes with the scheme.
+  const bare = path.split(/[?#]/, 1)[0].replace(/^(?:[a-z][\w+.-]*:)?\/\/[^/]*/i, '')
   const segments = bare.split('/').filter(Boolean).slice(0, 8)
   return '/' + segments.map((segment) => (/^([a-z][a-z-]{0,30}|v\d{1,2})$/.test(segment) ? segment : ':id')).join('/')
 }
@@ -139,6 +152,9 @@ export function routeTemplate(path: string): string {
 export function framePath(location: string): string | undefined {
   if (/^node:[\w/-]{1,80}$/.test(location)) return location
   const bare = location.split(/[?#]/, 1)[0]
+  // A page's files come over http(s), the server's from a path or a file URL: an extension's own
+  // `/assets/` (`chrome-extension://…`) aren't the app's.
+  if (/^[a-z][\w+.-]*:/i.test(bare) && !/^(?:https?|file):/i.test(bare)) return undefined
   const asset = /\/assets\/([\w.-]{1,120}\.m?js)$/.exec(bare)
   if (asset) return `app:///assets/${asset[1]}`
   // The last `server/` or `src/` in the path, so nothing of the folder it was installed in goes.

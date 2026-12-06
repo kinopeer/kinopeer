@@ -108,6 +108,32 @@ describe('errorReporter', () => {
     await expect(reporter.report(new Error('x'), WHERE)).resolves.toBeUndefined()
   })
 
+  it('resolves when the switch can’t be read', async () => {
+    const { reporter, sentry } = setup({
+      consent: () => {
+        throw new Error('unreadable')
+      },
+    })
+    await expect(reporter.report(new Error('x'), WHERE)).resolves.toBeUndefined()
+    expect(sentry).not.toHaveBeenCalled()
+  })
+
+  it('sends an uncaught exception past the minute’s limit, which a route failing on every request may have used up', async () => {
+    const { reporter, sentry } = setup()
+    for (let i = 0; i < MAX_REPORTS_PER_MINUTE; i++) await reporter.report(new Error('x'), WHERE)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(MAX_REPORTS_PER_MINUTE)
+    await reporter.report(new Error('x'), { mechanism: 'uncaught', handled: false })
+    expect(sentry).toHaveBeenCalledTimes(MAX_REPORTS_PER_MINUTE + 1)
+  })
+
+  it('holds an uncaught exception too while Sentry’s 429 asks to wait', async () => {
+    const { reporter, sentry } = setup({}, () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }))
+    await reporter.report(new Error('x'), WHERE)
+    await reporter.report(new Error('x'), { mechanism: 'uncaught', handled: false })
+    expect(sentry).toHaveBeenCalledOnce()
+  })
+
   it('resolves when the event can’t be made', async () => {
     const { reporter, sentry } = setup({
       installId: () => {
@@ -150,6 +176,13 @@ describe('reportUncaught', () => {
     raise(error)
     expect(log).toHaveBeenCalledWith(error)
     expect(report).toHaveBeenCalledWith(error, { mechanism: 'uncaught', handled: false })
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+  })
+
+  it('exits with 1 when the report rejects', async () => {
+    const { process, exit, raise } = fakeProcess()
+    reportUncaught({ report: () => Promise.reject(new Error('report')) }, process, () => {})
+    raise(new Error('x'))
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
   })
 
