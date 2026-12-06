@@ -184,8 +184,10 @@ export function stackFrames(stack: unknown): SentryFrame[] {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
-    const frame: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
     const name = functionName(match[1])
+    // Sentry asks every frame for a file or a function: one that kept neither says nothing.
+    if (!absPath && !name) continue
+    const frame: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
     if (name) frame.function = name
     if (absPath) Object.assign(frame, { filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
     frames.push(frame)
@@ -230,7 +232,7 @@ export function eventId(): string {
 export function errorEvent(error: unknown, context: ErrorReportContext, now = Date.now(), id = eventId()): SentryEvent {
   const mechanism = { type: context.mechanism, handled: context.handled }
   const chain: unknown[] = [error]
-  for (let cause = (error as { cause?: unknown } | null)?.cause; cause !== undefined && chain.length <= MAX_CAUSES; cause = (cause as { cause?: unknown } | null)?.cause) {
+  for (let cause = (error as { cause?: unknown } | null)?.cause; cause != null && chain.length <= MAX_CAUSES; cause = (cause as { cause?: unknown } | null)?.cause) {
     chain.push(cause)
   }
   // Sentry lists the error caught last, after what caused it.
@@ -330,17 +332,19 @@ export function routeOfUrl(url: string): string {
   return routeTemplate(parsed.hash.startsWith('#/') ? parsed.hash.slice(1) : parsed.pathname)
 }
 
-function scrubFrame(frame: SdkFrame): SentryFrame {
+/** The frame as `stackFrames` would give it, or nothing when it keeps neither its file nor its function. */
+function scrubFrame(frame: SdkFrame): SentryFrame[] {
   const absPath = framePath(frame.abs_path ?? frame.filename ?? '')
-  const scrubbed: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
   const name = functionName(frame.function)
+  if (!absPath && !name) return []
+  const scrubbed: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
   if (name) scrubbed.function = name
   if (absPath) {
     Object.assign(scrubbed, { filename: absPath, abs_path: absPath })
     if (Number.isInteger(frame.lineno)) scrubbed.lineno = frame.lineno
     if (Number.isInteger(frame.colno)) scrubbed.colno = frame.colno
   }
-  return scrubbed
+  return [scrubbed]
 }
 
 // The SDK's longest is `auto.browser.global_handlers.onunhandledrejection`, 49 characters.
@@ -350,7 +354,7 @@ function scrubException(exception: SdkException): Omit<SentryException, 'mechani
   const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }
   const value = safeMessage(exception.value)
   if (value) scrubbed.value = value
-  const frames = exception.stacktrace?.frames?.slice(-MAX_FRAMES).map(scrubFrame)
+  const frames = exception.stacktrace?.frames?.slice(-MAX_FRAMES).flatMap(scrubFrame)
   if (frames?.length) scrubbed.stacktrace = { frames }
   const mechanism = exception.mechanism
   if (mechanism?.type && MECHANISMS.test(mechanism.type)) {

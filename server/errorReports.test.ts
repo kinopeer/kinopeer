@@ -49,6 +49,12 @@ describe('errorReporter', () => {
     })
   })
 
+  it('sends to the DSN it was given when no projects are, the relay checking the envelope against that DSN', async () => {
+    const { reporter, sentry } = setup({ projects: undefined })
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry.mock.calls.map(([url]) => String(url))).toEqual([ENVELOPE_URL])
+  })
+
   it('sends nothing without a DSN, until Kinopeer’s Sentry project exists', async () => {
     const { reporter, sentry } = setup({ dsn: '' })
     await reporter.report(new Error('x'), WHERE)

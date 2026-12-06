@@ -167,7 +167,6 @@ describe('stackFrames', () => {
       '    at chrome-extension://abcdef/content.js:5:6',
     ].join('\n')
     expect(stackFrames(stack)).toEqual([
-      { in_app: false },
       { function: 'Store', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
       { function: 'loadTitle', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
       { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
@@ -291,6 +290,10 @@ describe('errorEvent', () => {
     }
   })
 
+  it('ends the chain at a cause of null, which caused nothing', () => {
+    expect(errorEvent(new Error('x', { cause: null }), CONTEXT, NOW, ID).exception.values).toHaveLength(1)
+  })
+
   it(`follows at most ${MAX_CAUSES} causes, so a cycle ends`, () => {
     const error = new Error('x')
     error.cause = error
@@ -376,6 +379,10 @@ describe('scrubBreadcrumb', () => {
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'The Matrix', url: '/a', status_code: '200' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'The GET', url: '/a' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: ['GET'], url: '/a' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
+  })
+
+  it('drops an empty type and level', () => {
+    expect(scrubBreadcrumb({ type: '', level: '' as never, category: 'navigation', data: { from: '/', to: '/settings' } })).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
   })
 
   it('drops a timestamp that isn’t a number', () => {
@@ -480,6 +487,17 @@ describe('scrubEvent', () => {
       },
     }
     expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [{ function: 'f', in_app: false }] } }] })
+  })
+
+  it('drops a frame left with neither a file nor a function, and a stack left with no frames', () => {
+    const frames = [
+      { filename: 'chrome-extension://abc/x.js', function: 'The Matrix (1999)', lineno: 1, colno: 1 },
+      { filename: 'http://a.test/assets/index.js', function: 'f', lineno: 2, colno: 3 },
+    ]
+    expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] } }, { url: '/', build: 'app', installId: null }).exception).toEqual({
+      values: [{ type: 'Error', stacktrace: { frames: [{ function: 'f', filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', lineno: 2, colno: 3, in_app: true }] } }],
+    })
+    expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames: frames.slice(0, 1) } }] } }, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error' }] })
   })
 
   it(`keeps the error and its ${MAX_CAUSES} nearest causes, and the newest ${MAX_FRAMES} frames`, () => {
