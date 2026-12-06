@@ -1,6 +1,6 @@
 // Error reports to Sentry (#643), with the same rules for the server and both browser builds: only
 // what can't reveal anything about the person or what they download goes (the Telemetry milestone's
-// red line, docs/PRIVACY.md). The server makes its events here (`errorEvent`, `errorEnvelope`), sent
+// red line, docs/TELEMETRY_LAW.md). The server makes its events here (`errorEvent`, `errorEnvelope`), sent
 // through the relay (server/errorReports.ts); the browser builds' SDK hands its events and
 // breadcrumbs to `scrubEvent` and `scrubBreadcrumb` (src/telemetry/errorReports.ts). Whatever isn't
 // known to be safe is left out rather than cleaned: a message passes only when one of the engines'

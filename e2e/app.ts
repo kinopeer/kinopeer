@@ -186,12 +186,6 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
 
   if (!options.realTmdb) await mockTmdb(page, options)
 
-  // The telemetry relay, answered here: the build's error reports never reach Kinopeer's Sentry.
-  await page.route(
-    (url) => url.pathname.startsWith('/relay/'),
-    (route) => route.fulfill({ status: 200, json: {} }),
-  )
-
   const telegram = options.telegram && { bot: options.telegram.bot, chat: options.telegram.chat, refused: options.telegram.refused }
   let noticed = !options.telemetryNotice
   await page.route(
