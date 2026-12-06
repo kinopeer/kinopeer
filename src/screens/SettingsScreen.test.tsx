@@ -19,7 +19,8 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { TELEGRAM_TOKEN } from '../test/fixtures'
 import { russianUnreachable } from '../test/languages'
 import { findToastOnPage, renderWithRouter, saying } from '../test/render'
-import { SettingsScreen } from './SettingsScreen'
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { SettingsScreen, type SettingsLocationState } from './SettingsScreen'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof qbt>()),
@@ -82,6 +83,26 @@ function kept(answer: Promise<serverSettings.ServerSettings>) {
 /** Answers with these settings, kept as the page's as they come. */
 function keeps(settings: serverSettings.ServerSettings) {
   return () => kept(Promise.resolve(settings))
+}
+
+/** Back and Forward through the router's history, as the browser's buttons. */
+function HistoryButtons() {
+  const navigate = useNavigate()
+  return (
+    <>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Back
+      </button>
+      <button type="button" onClick={() => void navigate(1)}>
+        Forward
+      </button>
+    </>
+  )
+}
+
+/** The current history entry's state, which a reload keeps. */
+function EntryState() {
+  return <output aria-label="Entry state">{JSON.stringify(useLocation().state)}</output>
 }
 
 function renderScreen(state?: unknown) {
@@ -702,6 +723,54 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('button', { name: /Switch to qBittorrent’s interface/ })).not.toBeInTheDocument()
   })
 
+  it('opens at its Privacy section when sent from Downloads’ line about telemetry, once the server’s settings have come, and not when come back to', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+    const answer = held<serverSettings.ServerSettings>()
+    const settings = await serverSettings.getServerSettings()
+    vi.mocked(serverSettings.getServerSettings).mockReturnValueOnce(answer.promise)
+    renderWithRouter(
+      <>
+        <HistoryButtons />
+        <EntryState />
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <>
+                <Link to="/settings">Settings</Link>
+                <Link to="/settings" state={{ privacy: true } satisfies SettingsLocationState}>
+                  Privacy settings
+                </Link>
+              </>
+            }
+          />
+          <Route path="/settings" element={<SettingsScreen signIn={serverSettings.saveQbittorrentLogin} />} />
+        </Routes>
+      </>,
+    )
+    await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
+    // The rows that read the server's settings, above Privacy, aren't there yet.
+    await act(async () => {})
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    await act(async () => answer.resolve(settings))
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
+    // The entry forgets it, so a reload, which keeps the entry's state, keeps where the page was left.
+    expect(screen.getByRole('status', { name: 'Entry state' })).toHaveTextContent('null')
+    // Back, then Forward to it, and Settings opened any other way: where the page was left, or the top.
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
+    await act(async () => {})
+    expect(scrollIntoView).toHaveBeenCalledOnce()
+  })
+
   it('opens the TMDB key sheet when sent from a screen that needs the key', async () => {
     renderScreen({ editTmdbKey: true })
     expect(screen.getByRole('dialog', { name: 'TMDB key' })).toBeInTheDocument()
@@ -862,7 +931,7 @@ describe('SettingsScreen', () => {
       prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
       qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
       downloads: null,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: true },
     }))
     expect(within(privacy).getByText(/^Neither tells what you search for/)).toBeInTheDocument()
     expect(within(privacy).queryByText(/can’t read its settings file/)).not.toBeInTheDocument()

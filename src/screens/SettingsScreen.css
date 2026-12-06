@@ -24,6 +24,8 @@
 
 .settings-section-title {
   padding: 0 var(--space-1);
+  /* Scrolled to (Privacy, from Downloads' line): clear of the status bar in the installed app, with the page's own top room. */
+  scroll-margin-top: calc(var(--safe-top) + var(--space-4));
 }
 
 .settings-hint {

@@ -48,6 +48,8 @@
         "desktop-select-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 },
         "desktop-sort-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-speed-limits-keyboard-dark-ru": {},
+        "desktop-telemetry-notice-dark-ru": { "label-content-name-mismatch": 0 },
+        "desktop-telemetry-notice-offline-dark-ru": { "label-content-name-mismatch": 0 },
         "empty-dark-ru": {},
         "full-hd-list-dark-ru": { "label-content-name-mismatch": 0 },
         "full-hd-sorted-dark-ru": { "label-content-name-mismatch": 0 },
@@ -72,6 +74,8 @@
         "speed-limits-dark-ru": {},
         "speed-limits-keyboard-dark-ru": {},
         "tablet-list-dark-ru": {},
+        "telemetry-notice-dark-ru": {},
+        "telemetry-notice-offline-dark-ru": {},
         "unreachable-unreached-dark-ru": {}
       },
       "onboarding": {
@@ -157,6 +161,7 @@
         "folders-dark-ru": {},
         "live-activity-connected-dark-ru": {},
         "live-activity-device-dark-ru": {},
+        "privacy-safe-area-dark-ru": {},
         "prowlarr-address-dark-ru": {},
         "qbittorrent-address-dark-ru": {},
         "rail-dark-ru": {},

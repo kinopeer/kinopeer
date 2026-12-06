@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, type To } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as authApi from './api/auth'
 import { SignInRequiredError } from './api/fetchKinopeer'
 import * as matchesApi from './api/matches'
@@ -9,6 +9,7 @@ import * as prowlarr from './api/prowlarr'
 import * as api from './api/qbittorrent'
 import * as webui from './api/qbittorrent/webui'
 import * as serverSettings from './api/settings'
+import { takeTelemetry, telemetryEpoch } from './api/settings/telemetryState'
 import { asServerSettings } from './api/settings/webui'
 import * as tmdb from './api/tmdb'
 import App from './App'
@@ -471,6 +472,23 @@ describe('App', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  it('opens Settings at its Privacy section from Downloads’ line about telemetry, after the new screen’s top', async () => {
+    getMainData.mockResolvedValue({ rid: 1, full_update: true, torrents: {}, server_state: {} })
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+    renderApp('/')
+    act(() => takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch()))
+    await userEvent.click(await screen.findByRole('link', { name: 'Privacy settings' }))
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    expect(scrollIntoView.mock.invocationCallOrder[0]).toBeGreaterThan(scrollTo.mock.invocationCallOrder.at(-1)!)
+  })
+
   /** One torrent in qBittorrent, and its folders, for the move steps below. */
   const givenDuneToMove = () => {
     getMainData.mockResolvedValue({
@@ -729,9 +747,9 @@ describe('App', () => {
   it("asks in the WebUI build for a TMDB key where Kinopeer's isn't served, then for Prowlarr as the browser reaches it, each kept in qBittorrent", async () => {
     vi.stubGlobal('__WEBUI__', true)
     // Nothing kept in qBittorrent yet, on an origin the TMDB proxy doesn't answer.
-    const nothing = asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null }, false)
+    const nothing = asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false }, false)
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(nothing)
-    vi.mocked(serverSettings.saveTmdbKey).mockResolvedValue(asServerSettings({ tmdbKey: 'abc123', prowlarr: null, downloads: {}, telemetry: {}, installId: null }, false))
+    vi.mocked(serverSettings.saveTmdbKey).mockResolvedValue(asServerSettings({ tmdbKey: 'abc123', prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false }, false))
     vi.mocked(serverSettings.saveProwlarrKey).mockResolvedValue(nothing)
     renderApp()
 

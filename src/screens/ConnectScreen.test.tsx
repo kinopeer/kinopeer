@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as settings from '../api/settings'
@@ -20,6 +20,7 @@ vi.mock('../pwa/proxySignIn', async (importOriginal) => ({
 vi.mock('../api/settings', async (importOriginal) => ({
   ...(await importOriginal<typeof settings>()),
   getServerSettings: vi.fn(),
+  noticeTelemetry: vi.fn(),
 }))
 
 /** The server's settings with qBittorrent's address from `address` and Kinopeer's own login as given. */
@@ -36,6 +37,7 @@ function serverSettings(address: ServerSettings['qbittorrent']['address'], auth:
 beforeEach(() => {
   // The environment's address by default, as on Umbrel: nothing to change here.
   vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }))
+  vi.mocked(settings.noticeTelemetry).mockResolvedValue()
 })
 
 type StateProps = Partial<Pick<ConnectScreenProps, 'unreachable' | 'failure' | 'unsupported' | 'noAddress' | 'source'>>
@@ -59,6 +61,25 @@ describe('ConnectScreen', () => {
     const { onSignIn } = setup()
     await fillAndSubmit()
     expect(onSignIn).toHaveBeenCalledWith('admin', 'secret')
+  })
+
+  it('has the install told about telemetry as its line shows, with the form or with qBittorrent not answering', () => {
+    const { rerender } = setup()
+    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
+    // Not again for each state the session moves through.
+    rerender({ unreachable: 'qbittorrent' })
+    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
+    cleanup()
+    setup(undefined, { unreachable: 'qbittorrent' })
+    expect(settings.noticeTelemetry).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the install untold while Kinopeer’s server doesn’t answer, and tells it once it does', () => {
+    const { rerender } = setup(undefined, { unreachable: 'unreached' })
+    rerender({ unreachable: 'kinopeer' })
+    expect(settings.noticeTelemetry).not.toHaveBeenCalled()
+    rerender({ unreachable: 'qbittorrent' })
+    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
   })
 
   it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent, beside the form and when qBittorrent doesn’t answer', () => {
