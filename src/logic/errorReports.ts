@@ -485,7 +485,7 @@ export interface ScrubContext {
 
 /**
  * The event the SDK made, with only what `errorEvent` would send and what the SDK adds that is safe:
- * the breadcrumbs `scrubBreadcrumb` keeps, the trace context (which ties an error to its trace, #645)
+ * the breadcrumbs `scrubBreadcrumb` keeps, the trace context (the SDK's own trace of the page, not request tracing's: an error isn't tied to a traced request, #645)
  * and the browser's `User-Agent`, which names the browser and the system, not the person. The IP
  * address isn't inferred (`SDK`'s settings), the page's address goes as its route's template, and the
  * debug IDs only for the app's own files, under the path their frames carry.

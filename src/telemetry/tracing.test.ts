@@ -45,7 +45,8 @@ describe('startTracing', () => {
     await tick(IDLE_MS)
     expect(sent).toHaveLength(1)
     const [event] = sent
-    expect(event).toMatchObject({ transaction: '/title/:type/:id', start_timestamp: 900, timestamp: 1001, contexts: { trace: { op: 'pageload', status: 'ok' } }, tags: { build: 'app' }, user: { id: 'install-1' } })
+    // It ends as its last call did, not IDLE_MS later, as Sentry's own idle spans are trimmed.
+    expect(event).toMatchObject({ transaction: '/title/:type/:id', start_timestamp: 900, timestamp: 1000, contexts: { trace: { op: 'pageload', status: 'ok' } }, tags: { build: 'app' }, user: { id: 'install-1' } })
     expect(event.spans.map(({ description, status, tags, data }) => ({ description, status, tags, data }))).toEqual([
       { description: 'GET /tmdb/movie/:id', status: 'ok', tags: { link: 'kinopeer' }, data: { 'http.response.status_code': 200 } },
       { description: 'POST /qbt/api/v2/torrents/add', status: 'ok', tags: { link: 'kinopeer' }, data: { 'http.response.status_code': 200 } },
@@ -62,7 +63,8 @@ describe('startTracing', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({ transaction: '/', contexts: { trace: { op: 'pageload' } } })
     await tick(IDLE_MS)
-    expect(sent[1]).toMatchObject({ transaction: '/settings', start_timestamp: 1000.1, contexts: { trace: { op: 'navigation' } }, spans: [] })
+    // With no call, it ends when it went idle.
+    expect(sent[1]).toMatchObject({ transaction: '/settings', start_timestamp: 1000.1, timestamp: 1001.1, contexts: { trace: { op: 'navigation' } }, spans: [] })
   })
 
   it('starts nothing again for the same path', async () => {
@@ -224,6 +226,25 @@ describe('startTracing', () => {
     expect(sent.map(({ transaction, spans }) => [transaction, spans.map(({ description }) => description)])).toEqual([
       ['/', []],
       ['/settings', ['GET /later']],
+    ])
+  })
+
+  it('ends a screen as its last kept call ended, whichever timer or move ends it', async () => {
+    const answers: Record<string, number> = { '/a': 300, '/b': 700 }
+    const { tracer, target, sent, tick } = setup({}, (input) => new Promise((resolve) => setTimeout(() => resolve(new Response('{}')), answers[String(input)] ?? 1e9)))
+    tracer.screen('/')
+    void target.fetch('/a')
+    void target.fetch('/b')
+    void target.fetch('/never')
+    // In steps at the answers, since the test's clock moves before its timers do.
+    for (const ms of [300, 400, MAX_MS - 700]) await tick(ms)
+    tracer.screen('/settings')
+    void target.fetch('/a')
+    for (const ms of [300, 100]) await tick(ms)
+    tracer.screen('/')
+    expect(sent.map(({ transaction, timestamp }) => [transaction, timestamp])).toEqual([
+      ['/', 1000.7],
+      ['/settings', 1010.3],
     ])
   })
 

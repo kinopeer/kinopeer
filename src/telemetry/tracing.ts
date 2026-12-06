@@ -70,7 +70,12 @@ export function startTracing(deps: TracingDeps): Tracer {
     // A transaction that can't be built or sent is dropped: tracing mustn't cost the page a screen or a request.
     try {
       // A call still open goes without its span: it didn't end while the screen was traced.
-      const traced: TracedTransaction = { ...screen, end: now(), status: 'ok', spans: screen.spans.filter((span) => !screen.open.has(span)) }
+      const spans = screen.spans.filter((span) => !screen.open.has(span))
+      // It ends as its last call did, as Sentry trims its own idle spans, not when the idle timer, the
+      // final timer or the next screen ended it: the duration is the screen's, without IDLE_MS. Every
+      // kept call ended before this, which runs by MAX_MS after the screen started; with none, now.
+      const end = spans.length > 0 ? Math.max(...spans.map((span) => span.timestamp * 1000)) : now()
+      const traced: TracedTransaction = { ...screen, end, status: 'ok', spans }
       const consent = deps.consent()
       if (consent?.errors !== true) return
       // The event's ID from `traceId`, random bytes: `crypto.randomUUID` is missing from a page on plain HTTP, Kinopeer's usual LAN address.
