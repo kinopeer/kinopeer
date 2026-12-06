@@ -1,7 +1,13 @@
-import { captureException, close, flush, type BrowserOptions, type ErrorEvent } from '@sentry/react'
+import { breadcrumbsIntegration, captureException, close, flush, type BrowserOptions, type ErrorEvent } from '@sentry/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
+
+// The real SDK, its breadcrumbs integration watched for the options it's given.
+vi.mock('@sentry/react', async (importOriginal) => {
+  const sdk = await importOriginal<typeof import('@sentry/react')>()
+  return { ...sdk, breadcrumbsIntegration: vi.fn(sdk.breadcrumbsIntegration) }
+})
 
 const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
 
@@ -38,6 +44,11 @@ describe('startErrorReports', () => {
     const options = start()
     expect(options.defaultIntegrations).toBe(false)
     expect((options.integrations as { name: string }[]).map((integration) => integration.name)).toEqual(['GlobalHandlers', 'LinkedErrors', 'Dedupe', 'HttpContext', 'Breadcrumbs'])
+  })
+
+  it('takes breadcrumbs only of pages and calls: no clicks or key presses, which carry the page’s text', () => {
+    start()
+    expect(breadcrumbsIntegration).toHaveBeenCalledWith({ dom: false, sentry: false, fetch: true, xhr: true, history: true })
   })
 
   it('collects no user fields, cookies, query parameters, bodies or headers but the User-Agent, and sends no outcome counts', () => {

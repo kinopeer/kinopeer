@@ -375,7 +375,7 @@ describe('scrubEvent', () => {
       user: { ip_address: '{{auto}}', username: 'someone' },
       sdk: { name: 'sentry.javascript.react', version: '11.20.0', integrations: ['GlobalHandlers'], settings: { infer_ip: 'auto' } },
       request: { url: PAGE, headers: { 'User-Agent': 'Mozilla/5.0', Referer: PAGE } },
-      contexts: { trace: { trace_id: 't', span_id: 's', data: { url: PAGE } }, culture: { locale: 'ru-RU' } },
+      contexts: { trace: { trace_id: 't', span_id: 's', parent_span_id: 'p', data: { url: PAGE } }, culture: { locale: 'ru-RU' } },
       exception: {
         values: [
           {
@@ -419,7 +419,7 @@ describe('scrubEvent', () => {
         ],
       },
       breadcrumbs: [{ category: 'navigation', data: { from: '/search', to: '/title/movie/:id' } }],
-      contexts: { trace: { trace_id: 't', span_id: 's' } },
+      contexts: { trace: { trace_id: 't', span_id: 's', parent_span_id: 'p' } },
       request: { headers: { 'User-Agent': 'Mozilla/5.0' } },
       debug_meta: { images: [{ type: 'sourcemap', code_file: 'app:///assets/index-Bx1.js', debug_id: 'id-1' }] },
     })
@@ -448,6 +448,11 @@ describe('scrubEvent', () => {
     expect(scrubbed.values.map((value) => value.type)).toEqual(['E2', 'E3', 'E4', 'E5'])
     expect(scrubbed.values[0].stacktrace.frames).toHaveLength(MAX_FRAMES)
     expect(scrubbed.values[0].stacktrace.frames.at(-1)?.function).toBe(`f${MAX_FRAMES + 4}`)
+  })
+
+  it('keeps at most 512 characters of the User-Agent', () => {
+    const agent = 'Mozilla/5.0 '.padEnd(600, 'x')
+    expect(scrubEvent({ request: { headers: { 'User-Agent': agent } } }, { url: '/', build: 'app', installId: null }).request).toEqual({ headers: { 'User-Agent': agent.slice(0, 512) } })
   })
 
   it('goes without a user, breadcrumbs, a trace, a request or debug IDs it doesn’t have', () => {
