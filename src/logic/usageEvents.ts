@@ -12,8 +12,11 @@
  * version number, and never free text or a number: a count goes as a bucket. When unsure whether a
  * field may reveal one of these, it isn't sent.
  *
- * Pure logic the server will send through too (#648): no imports but types, `.ts` paths.
+ * Pure logic the server sends through too: `.ts` paths, and only modules the `Dockerfile` copies.
  */
+
+import { INDEXER_BUCKETS, TORRENT_BUCKETS } from './heartbeat.ts'
+import { INSTALL_METHODS } from './installMethod.ts'
 
 /** One of the named values. */
 export interface EnumRule {
@@ -83,6 +86,32 @@ export const USAGE_EVENTS = {
     description: 'A screen is opened',
     properties: {
       $pathname: { rule: { kind: 'enum', values: USAGE_ROUTES }, description: "The screen's route as a template, such as `/title/:type/:id`, never its address" },
+      // The browser's own setup, which only the page knows (#648): the server's heartbeat can't say it.
+      language: { rule: { kind: 'enum', values: ['en', 'ru'] }, description: "The interface's language" },
+      theme: { rule: { kind: 'enum', values: ['system', 'dark', 'light'] }, description: 'The theme chosen, or following the system' },
+      display: { rule: { kind: 'enum', values: ['browser', 'app'] }, description: 'Opened in a browser tab, or as the app installed to the Home Screen or the Dock' },
+    },
+  },
+  heartbeat: {
+    description: "Once a day per install, by Kinopeer's server: how many installs are active and how they're set up",
+    properties: {
+      install_method: { rule: { kind: 'enum', values: INSTALL_METHODS }, description: 'How Kinopeer was installed, as its package says' },
+      qbittorrent_version: { rule: { kind: 'version' }, description: "qBittorrent's version" },
+      prowlarr_version: { rule: { kind: 'version' }, description: "Prowlarr's version" },
+      indexers: { rule: { kind: 'enum', values: INDEXER_BUCKETS }, description: 'How many indexers Prowlarr has enabled, as a range' },
+      torrents: { rule: { kind: 'enum', values: TORRENT_BUCKETS }, description: 'How many torrents qBittorrent has, as a range' },
+      own_tmdb_key: { rule: { kind: 'boolean' }, description: "A TMDB key of the user's own is set, not Kinopeer's shared one (never the key)" },
+      telegram: { rule: { kind: 'boolean' }, description: 'Telegram notifications are set up, whether or not Telegram still takes them (never the bot or the chat)' },
+      push: { rule: { kind: 'boolean' }, description: 'Some device gets push notifications' },
+      live_activities: { rule: { kind: 'boolean' }, description: 'Live Activities are set up for an iPhone, whether or not it still takes them' },
+      kinopeer_login: { rule: { kind: 'boolean' }, description: "Kinopeer's own login is on" },
+      error_reports: { rule: { kind: 'boolean' }, description: 'Error reports are on' },
+      start_paused: { rule: { kind: 'boolean' }, description: 'New downloads start stopped' },
+      sequential: { rule: { kind: 'boolean' }, description: 'New downloads fetch pieces in order' },
+      first_last_pieces: { rule: { kind: 'boolean' }, description: "New downloads fetch each file's first and last pieces first" },
+      notify_by_default: { rule: { kind: 'boolean' }, description: 'New downloads tell when they finish' },
+      media_names: { rule: { kind: 'boolean' }, description: 'New downloads get their files named for a media server' },
+      tmdb_ids: { rule: { kind: 'boolean' }, description: "Naming for a media server adds the title's TMDB id to the folder (never the id)" },
     },
   },
 } as const satisfies Record<string, EventSpec>
@@ -175,7 +204,7 @@ function propertyRows(properties: Readonly<Record<string, PropertySpec>>): strin
 export function usageFieldsMarkdown(): string {
   const header = ['| Field | What it says | Values |', '| --- | --- | --- |']
   const intro =
-    "Every event carries the install ID (where none could be kept, a random ID for the visit, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:"
+    "Every event carries the install ID (where none could be kept, a random ID for the visit or the server's run, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:"
   const sections = [[intro, '', ...header, ...propertyRows(COMMON_PROPERTIES)].join('\n')]
   for (const [name, spec] of Object.entries(USAGE_EVENTS) as [string, EventSpec][]) {
     sections.push([`\`${name}\`: ${spec.description}.`, '', ...header, ...propertyRows(spec.properties)].join('\n'))

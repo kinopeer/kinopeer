@@ -605,7 +605,7 @@ describe('App', () => {
     expect(captureUsage).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
-    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/' })
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', expect.objectContaining({ $pathname: '/' }))
   })
 
   it('counts no screen in usage statistics while qBittorrent’s connection screen shows in their place', async () => {

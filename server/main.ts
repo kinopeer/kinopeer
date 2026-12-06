@@ -32,6 +32,7 @@ import { telegramChannel } from './telegramChannel.ts'
 import { telemetryConsent, telemetryEnv, telemetryStatus } from './telemetry.ts'
 import { telemetryRelayMiddleware } from './telemetryRelay.ts'
 import { tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
+import { readHeartbeatFacts, startHeartbeat } from './usage.ts'
 import { VERSION } from './version.ts'
 
 /**
@@ -196,7 +197,14 @@ export function installWarning(env: Record<string, string | undefined>): string 
 export function kinopeerServer(
   env: Record<string, string | undefined>,
   stores: DataStores,
-  options: { container?: ContainerSystem; find?: SettingsConfig['find']; notifyIntervalMs?: number; stopWithinMs?: number } = {},
+  options: {
+    container?: ContainerSystem
+    find?: SettingsConfig['find']
+    notifyIntervalMs?: number
+    stopWithinMs?: number
+    /** Whether the jobs send the usage heartbeat: not from a checkout's Vite servers, which are no install. */
+    heartbeat?: boolean
+  } = {},
 ): KinopeerServer {
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
@@ -248,6 +256,19 @@ export function kinopeerServer(
     find: options.find,
     envTelemetry,
   }
+  const consent = () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId, store.current.telemetryNoticed)) : undefined)
+  // What the usage heartbeat says (server/usage.ts).
+  const heartbeatFacts = () =>
+    readHeartbeatFacts({
+      installMethod: installMethod(env.KINOPEER_INSTALL),
+      settings: () => serverSettings(settings),
+      qbittorrent: qbittorrent.get,
+      prowlarr: async () => {
+        const base = prowlarrAddress(store, env.PROWLARR_URL)
+        const apiKey = await prowlarrKey(store, envProwlarrKey, prowlarrConfig)
+        return base && apiKey ? { base, apiKey } : undefined
+      },
+    })
   return {
     routes: [
       // First, so every answer has them, a 404 included.
@@ -270,9 +291,7 @@ export function kinopeerServer(
       }),
       tmdbMiddleware(tmdb),
     ],
-    telemetry: {
-      consent: () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId, store.current.telemetryNoticed)) : undefined),
-    },
+    telemetry: { consent },
     prepare: () => stores.settings.ensureInstallId(),
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.
@@ -286,8 +305,10 @@ export function kinopeerServer(
         },
         options.notifyIntervalMs,
       )
+      const stopHeartbeat = options.heartbeat === false ? () => {} : startHeartbeat({ consent, facts: heartbeatFacts })
       return async () => {
         stopCleanup()
+        stopHeartbeat()
         // As the server stops, so its tiles don't stay up for hours showing a download that no longer
         // moves; after the pass that's running, so it starts none after them.
         // Neither rejects: a pass catches its own failures, and an end Notify! didn't answer is only logged.

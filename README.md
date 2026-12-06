@@ -319,7 +319,7 @@ Live Activities need none of that: Kinopeer's server sends them to the free Noti
 The list is written from the code that sends them, which drops anything not in it. A field takes one of a few named values, a yes or no, or a version number, never free text.
 
 <!-- usage-fields:start: written by usageFieldsMarkdown in src/logic/usageEvents.ts, which a test holds this to -->
-Every event carries the install ID (where none could be kept, a random ID for the visit, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:
+Every event carries the install ID (where none could be kept, a random ID for the visit or the server's run, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:
 
 | Field | What it says | Values |
 | --- | --- | --- |
@@ -331,6 +331,31 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | Field | What it says | Values |
 | --- | --- | --- |
 | `$pathname` | The screen's route as a template, such as `/title/:type/:id`, never its address | `/`, `/search`, `/torrent/:hash`, `/title/:type/:id`, `/title/:type/:id/releases`, `/settings` |
+| `language` | The interface's language | `en`, `ru` |
+| `theme` | The theme chosen, or following the system | `system`, `dark`, `light` |
+| `display` | Opened in a browser tab, or as the app installed to the Home Screen or the Dock | `browser`, `app` |
+
+`heartbeat`: Once a day per install, by Kinopeer's server: how many installs are active and how they're set up.
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `install_method` | How Kinopeer was installed, as its package says | `docker`, `compose`, `umbrel`, `truenas`, `unraid`, `webui`, `other` |
+| `qbittorrent_version` | qBittorrent's version | a version number |
+| `prowlarr_version` | Prowlarr's version | a version number |
+| `indexers` | How many indexers Prowlarr has enabled, as a range | `0`, `1`, `2-5`, `6-10`, `11+` |
+| `torrents` | How many torrents qBittorrent has, as a range | `0`, `1-10`, `11-100`, `101+` |
+| `own_tmdb_key` | A TMDB key of the user's own is set, not Kinopeer's shared one (never the key) | yes or no |
+| `telegram` | Telegram notifications are set up, whether or not Telegram still takes them (never the bot or the chat) | yes or no |
+| `push` | Some device gets push notifications | yes or no |
+| `live_activities` | Live Activities are set up for an iPhone, whether or not it still takes them | yes or no |
+| `kinopeer_login` | Kinopeer's own login is on | yes or no |
+| `error_reports` | Error reports are on | yes or no |
+| `start_paused` | New downloads start stopped | yes or no |
+| `sequential` | New downloads fetch pieces in order | yes or no |
+| `first_last_pieces` | New downloads fetch each file's first and last pieces first | yes or no |
+| `notify_by_default` | New downloads tell when they finish | yes or no |
+| `media_names` | New downloads get their files named for a media server | yes or no |
+| `tmdb_ids` | Naming for a media server adds the title's TMDB id to the folder (never the id) | yes or no |
 <!-- usage-fields:end -->
 
 </details>

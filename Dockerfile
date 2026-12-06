@@ -43,6 +43,12 @@ COPY --from=build /app/src/logic/telemetryConfig.ts ./src/logic/telemetryConfig.
 COPY --from=build /app/src/logic/installMethod.ts ./src/logic/installMethod.ts
 # The install ID's shape, which the server and the WebUI build check it by (#642).
 COPY --from=build /app/src/logic/installId.ts ./src/logic/installId.ts
+# The usage heartbeat (server/usage.ts): the event contract, its capture, PostHog's batch API and
+# the heartbeat's properties, shared with the WebUI build.
+COPY --from=build /app/src/logic/usageEvents.ts ./src/logic/usageEvents.ts
+COPY --from=build /app/src/logic/usageCapture.ts ./src/logic/usageCapture.ts
+COPY --from=build /app/src/logic/posthogBatch.ts ./src/logic/posthogBatch.ts
+COPY --from=build /app/src/logic/heartbeat.ts ./src/logic/heartbeat.ts
 COPY --from=build /app/dist ./dist
 # Settings saved from the app (the TMDB key). Mount a volume here to keep them across updates.
 COPY --from=build --chown=node:node /data /data

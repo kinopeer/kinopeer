@@ -119,21 +119,29 @@ async function download(base: string, apiKey: string, query: URLSearchParams, re
   fail(response, 502, 'upstream')
 }
 
-async function status(base: string, apiKey: string, _query: URLSearchParams, response: ServerResponse, signal: AbortSignal): Promise<void> {
+/**
+ * Prowlarr's version and how many indexers it has enabled, for Settings' check and the usage
+ * heartbeat (server/usage.ts); 'unauthorized' when Prowlarr refuses the key, 'upstream' when it
+ * answers anything else. Rejects when nothing answers.
+ */
+export async function readProwlarrStatus(base: string, apiKey: string, signal: AbortSignal): Promise<ProwlarrStatus | 'unauthorized' | 'upstream'> {
   const headers = { 'X-Api-Key': apiKey, Accept: 'application/json' }
   const [system, indexers] = await Promise.all([
     fetch(`${base}/api/v1/system/status`, { headers, signal }),
     fetch(`${base}/api/v1/indexer`, { headers, signal }),
   ])
-  if (system.status === 401 || indexers.status === 401) return fail(response, 502, 'unauthorized')
-  if (!system.ok || !indexers.ok) return fail(response, 502, 'upstream')
+  if (system.status === 401 || indexers.status === 401) return 'unauthorized'
+  if (!system.ok || !indexers.ok) return 'upstream'
 
   const { version } = (await system.json()) as { version?: string }
   const list = (await indexers.json()) as ProwlarrIndexer[]
-  send(response, 200, {
-    version: version ?? '',
-    indexers: enabledIndexers(list),
-  } satisfies ProwlarrStatus)
+  return { version: version ?? '', indexers: enabledIndexers(list) }
+}
+
+async function status(base: string, apiKey: string, _query: URLSearchParams, response: ServerResponse, signal: AbortSignal): Promise<void> {
+  const answer = await readProwlarrStatus(base, apiKey, signal)
+  if (typeof answer === 'string') return fail(response, 502, answer)
+  send(response, 200, answer)
 }
 
 /**
