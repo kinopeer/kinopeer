@@ -86,7 +86,8 @@ export function startTracing(deps: TracingDeps): Tracer {
   }
   const idle = (screen: Screen) => {
     clearTimeout(screen.idle)
-    // Only the screen's own timers end it: `finish` clears them as the next starts.
+    // Only the screen's own timers end it: `finish` clears them as the next starts, and a call that
+    // ends after its screen did sets none (`ended`).
     screen.idle = setTimeout(() => screen.open.size === 0 && finish(), IDLE_MS)
   }
 
@@ -112,9 +113,10 @@ export function startTracing(deps: TracingDeps): Tracer {
     }
     const ended = (answer: Parameters<typeof endSpan>[2]) => {
       try {
-        if (!screen!.open.delete(span)) return
+        // A call that outlived its screen leaves it as it was sent, and the screen open now to its own end.
+        if (screen !== current || !screen.open.delete(span)) return
         endSpan(span, now(), answer)
-        idle(screen!)
+        idle(screen)
       } catch {
         // The call is answered as it was; its span stays unended.
       }

@@ -176,7 +176,8 @@ describe('request tracing', () => {
     const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace })
     await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve))
     try {
-      const finished = new Promise<void>((resolve) => app.once('request', (_, response: ServerResponse) => response.once('close', () => setImmediate(resolve))))
+      // Listened to after the app's own handler, so it runs after the tracer's on the same close.
+      const finished = new Promise<void>((resolve) => app.once('request', (_, response: ServerResponse) => response.once('close', () => resolve())))
       await (await fetch(`http://127.0.0.1:${(app.address() as AddressInfo).port}/api/nothing`, { headers: { 'sentry-trace': `${'a'.repeat(32)}-${'b'.repeat(16)}-1` } })).arrayBuffer()
       await finished
     } finally {

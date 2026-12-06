@@ -27,6 +27,10 @@ describe('spanStatus', () => {
     [504, 'deadline_exceeded'],
     [undefined, 'unknown_error'],
     [200.5, 'unknown_error'],
+    // An opaque answer's, or one the page's fetch was given by a service worker or an extension: not an HTTP status.
+    [0, 'unknown_error'],
+    [99, 'unknown_error'],
+    [100, 'ok'],
   ])('reads %s as %s', (status, expected) => {
     expect(spanStatus(status)).toBe(expected)
   })
@@ -107,9 +111,13 @@ describe('startSpan and endSpan', () => {
     expect(span).not.toHaveProperty('data')
   })
 
-  it('goes without an HTTP status that isn’t a whole number', () => {
+  it.each([
+    ['none', undefined],
+    ['one that isn’t a whole number', 200.5],
+    ['one below 100, an opaque answer’s 0', 0],
+  ])('goes without an HTTP status for %s', (_, status) => {
     const span = startSpan(PARENT, { link: 'tmdb', method: 'GET', route: '/3/movie/:id' }, 1000)
-    endSpan(span, 2000, { status: undefined })
+    endSpan(span, 2000, { status })
     expect(span).toMatchObject({ status: 'unknown_error' })
     expect(span).not.toHaveProperty('data')
   })

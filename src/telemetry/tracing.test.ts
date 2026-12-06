@@ -210,6 +210,23 @@ describe('startTracing', () => {
     expect(sent.map(({ transaction }) => transaction)).toEqual(['/', '/settings'])
   })
 
+  it('leaves the next screen to its own end when a call of the screen before it ends late', async () => {
+    const answers: Record<string, number> = { '/slow': 2000, '/later': 3000 }
+    const { tracer, target, sent, tick } = setup({}, (input) => new Promise((resolve) => setTimeout(() => resolve(new Response('{}')), answers[String(input)])))
+    tracer.screen('/')
+    void target.fetch('/slow')
+    await tick(500)
+    tracer.screen('/settings')
+    void target.fetch('/later')
+    await tick(1500 + IDLE_MS)
+    expect(sent.map(({ transaction }) => transaction)).toEqual(['/'])
+    await tick(1000 + IDLE_MS)
+    expect(sent.map(({ transaction, spans }) => [transaction, spans.map(({ description }) => description)])).toEqual([
+      ['/', []],
+      ['/settings', ['GET /later']],
+    ])
+  })
+
   it('goes idle IDLE_MS after the last of calls that ran together ended', async () => {
     const answers: Record<string, number> = { '/a': 100, '/b': 700 }
     const { tracer, target, sent, tick } = setup({}, (input) => new Promise((resolve) => setTimeout(() => resolve(new Response('{}')), answers[String(input)])))

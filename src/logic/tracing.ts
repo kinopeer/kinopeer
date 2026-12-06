@@ -68,13 +68,21 @@ export interface SentryTransaction {
 }
 
 /**
+ * Whether `status` is an HTTP status: a whole number from 100. An opaque answer's is 0, as is one a
+ * service worker or an extension made up, which says nothing of how the call went.
+ */
+function httpStatus(status: number | undefined): status is number {
+  return Number.isInteger(status) && status! >= 100
+}
+
+/**
  * A span's status from the answer's HTTP status, as Sentry's SDKs map it, or from why there was no
  * answer (`connectionFailure`'s classes, or `cancelled`): a time limit is `deadline_exceeded`, a call
- * given up `cancelled`, the rest `unavailable`.
+ * given up `cancelled`, the rest `unavailable`. A status that isn't an HTTP status is `unknown_error`.
  */
 export function spanStatus(status: number | undefined, failure?: string): SpanStatus {
   if (failure) return failure === 'timeout' ? 'deadline_exceeded' : failure === 'cancelled' ? 'cancelled' : 'unavailable'
-  if (status === undefined || !Number.isInteger(status)) return 'unknown_error'
+  if (!httpStatus(status)) return 'unknown_error'
   if (status < 400) return 'ok'
   const known: Record<number, SpanStatus> = { 401: 'unauthenticated', 403: 'permission_denied', 404: 'not_found', 409: 'already_exists', 413: 'failed_precondition', 429: 'resource_exhausted', 499: 'cancelled', 501: 'unimplemented', 503: 'unavailable', 504: 'deadline_exceeded' }
   return known[status] ?? (status < 500 ? 'invalid_argument' : 'internal_error')
@@ -126,12 +134,12 @@ export function startSpan(trace: { traceId: string; spanId: string }, call: { li
   }
 }
 
-/** Ends a call's span with its answer's HTTP status, or with why there was none (`spanStatus`). */
+/** Ends a call's span with its answer's HTTP status, or with why there was none (`spanStatus`); a status that isn't an HTTP status goes as none. */
 export function endSpan(span: SentrySpan, at: number, answer: { status?: number; failure?: string }): void {
   span.timestamp = at / 1000
   span.status = spanStatus(answer.status, answer.failure)
   if (answer.failure) span.tags = { link: span.tags.link, failure: answer.failure }
-  else if (Number.isInteger(answer.status)) span.data = { 'http.response.status_code': answer.status! }
+  else if (httpStatus(answer.status)) span.data = { 'http.response.status_code': answer.status }
 }
 
 /** What a tracer knows of a transaction: its trace, name (a route template), times, status and calls. */

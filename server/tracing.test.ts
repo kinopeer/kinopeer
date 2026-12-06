@@ -22,10 +22,16 @@ async function listen(handler: (request: IncomingMessage, response: ServerRespon
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
 
+/** What the fake qBittorrent does as a request to `/slow` reaches it, before it answers half a second later. */
+let slowArrived = () => {}
+
 /** A fake qBittorrent that answers each path with its status, and another host no link names. */
 async function upstreams() {
   const qbittorrent = await listen((request, response) => {
-    if (request.url?.startsWith('/slow')) return setTimeout(() => response.end(), 500)
+    if (request.url?.startsWith('/slow')) {
+      slowArrived()
+      return setTimeout(() => response.end(), 500)
+    }
     response.statusCode = request.url?.startsWith('/missing') ? 404 : 200
     response.end('{}')
   })
@@ -33,10 +39,16 @@ async function upstreams() {
   return { qbittorrent, other }
 }
 
-/** A signal that aborts as `abandoned` does, with no reason: an `AbortError`. */
-function abortSoon(): AbortSignal {
+/**
+ * A signal that aborts as `abandoned` does, with no reason (an `AbortError`), once the call to `/slow`
+ * has reached the fake qBittorrent: the call is open then, whatever the machine's speed.
+ */
+function abortOnArrival(): AbortSignal {
   const controller = new AbortController()
-  setTimeout(() => controller.abort(), 20)
+  slowArrived = () => {
+    slowArrived = () => {}
+    controller.abort()
+  }
   return controller.signal
 }
 
@@ -166,7 +178,7 @@ describe('requestTracing', () => {
 
   it('names a call the server gave up cancelled', async () => {
     const { qbittorrent } = await upstreams()
-    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: abortSoon() })], { links: () => ({ qbittorrent: [qbittorrent] }) })
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: abortOnArrival() })], { links: () => ({ qbittorrent: [qbittorrent] }) })
     const { reported } = await get('/qbt/slow')
     await reported
     expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([{ status: 'cancelled', tags: { link: 'qbittorrent', failure: 'cancelled' } }])
