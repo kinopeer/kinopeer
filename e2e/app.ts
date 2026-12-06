@@ -57,6 +57,12 @@ export interface AppOptions {
   /** The line about telemetry in Downloads not yet dismissed (Got it, #679); dismissed by default. */
   telemetryNotice?: boolean
   /**
+   * Every screen is traced (#645), its transaction sent to `/relay/sentry` once it settles; by default
+   * none is. Tracing samples a tenth of screens by `Math.random`, which the page gets pinned either way,
+   * so no count or screenshot rests on the draw.
+   */
+  traced?: boolean
+  /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
    * /start; without it the server says nothing of notifications, as one before 1.1.
    */
@@ -382,6 +388,11 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
       installCard: options.installCard,
     },
   )
+  // The only draw in the app's code is tracing's sampling (src/telemetry/tracing.ts): below
+  // TRACES_SAMPLE_RATE traces the screen. Sentry's SDK sends every error at 0.99 too (`sampleRate` 1).
+  await page.addInitScript((traced) => {
+    Math.random = () => (traced ? 0 : 0.99)
+  }, options.traced ?? false)
   if (options.serviceWorkerAnswers) {
     await page.addInitScript(() => Object.defineProperty(navigator.serviceWorker, 'controller', { get: () => ({}) }))
   }

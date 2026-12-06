@@ -463,6 +463,8 @@ set up, whose count would follow those options more than the app. Their budgets 
 0 included. The test sets its own three torrents, so a change to the shared fixtures for a
 screenshot doesn't move a budget; the titles, releases and posters come from the shared fixtures.
 
+**Request tracing's one request.** A traced screen (a tenth of them, `.claude/rules/architecture/errors.md` → Request tracing) sends its transaction to `/relay/sentry` once no call has been open for `IDLE_MS`, after it opened, never while it opens: the one request a screen sends that its budget doesn't count. Tracing samples by `Math.random`, which `prepareApp` (`e2e/app.ts`) pins for every test, so no screen is traced and no count rests on the draw. One case, `requests.perf.ts` › a traced screen sends its transaction once it settles, pins it so Settings is traced, and checks that nothing goes to the relay before `IDLE_MS` and exactly one transaction after. A change that sends it sooner, or sends more, fails there (decided by the coordinator on #684, 2026-12-06: one request after the screen settles rather than a queue sent as the page is hidden, which would still be one request a transaction).
+
 **Moves between screens.** A screen can also cost more when it's reached from another than when
 it's opened by its address: a request for what the screen before it already had, a poll started
 again. `e2e/performance/journeys.perf.ts`, in the same config and the same `npm run test:requests`,

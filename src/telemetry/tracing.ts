@@ -1,5 +1,7 @@
 import type { ErrorBuild, RoutePage } from '../logic/errorReports'
 import {
+  IDLE_MS,
+  MAX_MS,
   TRACES_SAMPLE_RATE,
   browserCall,
   endSpan,
@@ -40,11 +42,6 @@ export interface TracingDeps {
   now?: () => number
   opened?: number
 }
-
-/** A screen's transaction ends once no call has been open for this long. */
-export const IDLE_MS = 1000
-/** And at most this long after it started: a screen that polls never goes idle. */
-export const MAX_MS = 10_000
 
 interface Screen extends TracedTransaction {
   open: Set<SentrySpan>

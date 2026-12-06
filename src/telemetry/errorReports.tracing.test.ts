@@ -2,7 +2,8 @@ import { close, flush } from '@sentry/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { startErrorReports } from './errorReports'
-import { IDLE_MS, traceScreen } from './tracing'
+import { IDLE_MS } from '../logic/tracing'
+import { traceScreen } from './tracing'
 
 // A file of its own: the SDK and the tracer each wrap `fetch` once per page, so a test after another
 // that started them would see neither through its own fake.

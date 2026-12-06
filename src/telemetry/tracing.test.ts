@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pageOf } from '../logic/errorReports'
-import type { SentryTransaction } from '../logic/tracing'
+import { IDLE_MS, MAX_MS, type SentryTransaction } from '../logic/tracing'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
-import { IDLE_MS, MAX_MS, startTracing, type TracingDeps } from './tracing'
+import { startTracing, type TracingDeps } from './tracing'
 
 const TRACE_HEADER = /^[0-9a-f]{32}-[0-9a-f]{16}-1$/
 

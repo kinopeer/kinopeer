@@ -18,6 +18,11 @@ import { routeTemplate as screenRoute } from './usageEvents.ts'
  */
 export const TRACES_SAMPLE_RATE = 0.1
 
+/** A browser's screen's transaction ends once no call has been open for this long, which the requests budget's tests run the clock past. */
+export const IDLE_MS = 1000
+/** And at most this long after it started: a screen that polls never goes idle. */
+export const MAX_MS = 10_000
+
 /** At most this many spans go with a transaction, the first. */
 export const MAX_SPANS = 100
 
