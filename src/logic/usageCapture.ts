@@ -86,7 +86,7 @@ export function createUsageCapture(options: UsageCaptureOptions): UsageCapture {
         // PostHog keeps no person profile for these: the install ID is all it knows of who sent them.
         properties: { ...kept, ...common, $process_person_profile: false },
       })
-      if (queue.length > maxQueued) queue = queue.slice(-maxQueued)
+      if (queue.length > maxQueued) queue.shift()
     },
 
     async flush() {

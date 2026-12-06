@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { allowedProperties, allows, routeTemplate, USAGE_EVENTS, USAGE_ROUTES, usageFieldsMarkdown, VERSION_PATTERN } from './usageEvents'
 
 describe('VERSION_PATTERN', () => {
-  it.each(['0.6.0', '0.6.0+abc1234', 'v5.0.1', '5.2.0-beta1', '1.20.1.4603', '2.0.0-beta.1'])('takes %s', (version) => {
+  it.each(['0.6.0', '0.6.0+abc1234', 'v5.0.1', '5.2.0-beta1', '1.20.1.4603', '2.0.0-beta.1', '10.0.0'])('takes %s', (version) => {
     expect(VERSION_PATTERN.test(version)).toBe(true)
   })
 

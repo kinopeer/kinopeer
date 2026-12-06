@@ -105,6 +105,22 @@ describe('startUsageStatistics', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('sends nothing as the page becomes visible again', async () => {
+    const { send } = setup()
+    captureUsage('$pageview', { $pathname: '/' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await settle()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing as the consent changes while usage statistics stay on', async () => {
+    const { send, setConsent } = setup()
+    captureUsage('$pageview', { $pathname: '/' })
+    setConsent({ usage: true, installId: INSTALL_ID })
+    await settle()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('drops what is captured before the switch is known, and sends nothing for it once it is', async () => {
     const { send, setConsent } = setup('unknown')
     captureUsage('$pageview', { $pathname: '/' })
@@ -137,6 +153,18 @@ describe('startUsageStatistics', () => {
     captureUsage('$pageview', { $pathname: '/' })
     hide()
     await settle()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing on the interval once stopped', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { send, stop } = setup()
+    captureUsage('$pageview', { $pathname: '/' })
+    stop()
+    await vi.advanceTimersByTimeAsync(FLUSH_EVERY_MS)
     expect(send).not.toHaveBeenCalled()
   })
 
