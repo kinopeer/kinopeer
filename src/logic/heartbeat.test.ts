@@ -109,7 +109,7 @@ describe('heartbeatProperties', () => {
   })
 
   it('leaves out what the sender could not read', () => {
-    expect(heartbeatProperties({ installMethod: 'webui' })).toEqual({ install_method: 'webui' })
+    expect(heartbeatProperties({ installMethod: 'webui' })).toStrictEqual({ install_method: 'webui' })
   })
 
   it("starts each download default where the app's do, off", () => {
