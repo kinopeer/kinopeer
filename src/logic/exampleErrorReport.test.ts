@@ -7,6 +7,7 @@ const INPUT: ExampleErrorInput = {
   eventId: 'e'.repeat(32),
   traceId: 't'.repeat(32),
   spanId: 's'.repeat(16),
+  parentSpanId: 'p'.repeat(16),
   release: '1.3.0',
   environment: 'production',
   sdk: { name: 'sentry.javascript.react', version: '11.20.0' },
@@ -51,7 +52,7 @@ describe('exampleSdkEvent', () => {
         { type: 'navigation', category: 'navigation', timestamp: INPUT.now / 1000 - 42, data: { from: '/title/movie/:id', to: '/settings' } },
         { type: 'http', category: 'fetch', level: 'info', timestamp: INPUT.now / 1000 - 41, data: { url: '/api/v2/torrents/properties', method: 'GET', status_code: 200 } },
       ],
-      contexts: { trace: { trace_id: INPUT.traceId, span_id: INPUT.spanId } },
+      contexts: { trace: { trace_id: INPUT.traceId, span_id: INPUT.spanId, parent_span_id: INPUT.parentSpanId } },
       request: { headers: { 'User-Agent': 'Mozilla/5.0' } },
       debug_meta: { images: [{ type: 'sourcemap', code_file: 'app:///assets/index-Bx1.js', debug_id: '7a1e5c3b-9d2f-4e8a-b6c0-1f4d3e2a5b9c' }] },
     })

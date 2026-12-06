@@ -235,6 +235,8 @@ describe('the SDK as started', () => {
       exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
     })
     expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)
+    // Settings' example names the SDK as the sent event does: the browser client's, not React's.
+    expect(exampleErrorReport('install-1')).toMatchObject({ sdk: body.sdk as Record<string, unknown> })
   })
 })
 
@@ -258,13 +260,20 @@ describe('exampleErrorReport', () => {
       transaction: '/settings',
       tags: { build: 'webui' },
       user: { id: 'install-2' },
-      sdk: { name: 'sentry.javascript.react', settings: { infer_ip: 'never' } },
+      sdk: { name: 'sentry.javascript.browser', settings: { infer_ip: 'never' } },
       request: { headers: { 'User-Agent': navigator.userAgent } },
       breadcrumbs: [{ data: { from: '/title/movie/:id', to: '/settings' } }, { data: { url: '/api/v2/torrents/properties' } }],
     })
     expect(JSON.stringify(report)).not.toMatch(/proxy|Matrix|hash=/)
     // Random IDs as Sentry has them: 32 hex digits, a span's 16.
     expect(report).toMatchObject({ event_id: expect.stringMatching(/^[\da-f]{32}$/), contexts: { trace: { trace_id: expect.stringMatching(/^[\da-f]{32}$/), span_id: expect.stringMatching(/^[\da-f]{16}$/) } } })
+  })
+
+  // `crypto.randomUUID` is only there in a secure context: not on a LAN address over plain HTTP, as Umbrel's.
+  it('makes its IDs without crypto.randomUUID, which a page over plain HTTP doesn’t have', () => {
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    start()
+    expect(exampleErrorReport(null)).toMatchObject({ event_id: expect.stringMatching(/^[\da-f]{32}$/), contexts: { trace: { span_id: expect.stringMatching(/^[\da-f]{16}$/) } } })
   })
 
   it('goes without a user when the reports have no install ID, and reads the server build’s own calls as they are', () => {

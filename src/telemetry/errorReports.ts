@@ -4,6 +4,7 @@ import {
   captureException,
   dedupeIntegration,
   defaultStackParser,
+  getClient,
   globalHandlersIntegration,
   httpContextIntegration,
   linkedErrorsIntegration,
@@ -13,7 +14,7 @@ import {
   type Breadcrumb,
   type ErrorEvent,
 } from '@sentry/react'
-import { MAX_CAUSES, environmentOf, eventId, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild, type RoutePage } from '../logic/errorReports'
+import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild, type RoutePage } from '../logic/errorReports'
 import { exampleSdkEvent } from '../logic/exampleErrorReport'
 import { QBITTORRENT_BASE, WEBUI_BASE } from '../api/qbittorrent/transport'
 import { RELAY_BASE, RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
@@ -139,18 +140,21 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
 export function exampleErrorReport(installId: string | null, now = Date.now()): Record<string, unknown> | undefined {
   if (!reporting) return undefined
   const { page, build, version, url } = reporting
+  // As the started client names itself: `BrowserClient`'s, not React's, which only its `init` sets.
+  const sdk = getClient()?.getOptions()._metadata?.sdk ?? FALLBACK_SDK
   const address = url()
   // The page's own routes: after the `#` in the WebUI build, as a path in the server's.
   const at = (route: string) => (page.webui ? `${page.origin}${page.base}#${route}` : `${page.origin}${route}`)
   const calls = page.webui ? `${page.origin}${page.base}${WEBUI_BASE}` : `${page.origin}${QBITTORRENT_BASE}`
   const event = exampleSdkEvent({
     now,
-    eventId: eventId(),
-    traceId: eventId(),
-    spanId: eventId().slice(0, 16),
+    eventId: randomHex(16),
+    traceId: randomHex(16),
+    spanId: randomHex(8),
+    parentSpanId: randomHex(8),
     release: version,
     environment: environmentOf(version),
-    sdk: { name: 'sentry.javascript.react', version: SDK_VERSION },
+    sdk: { name: sdk.name ?? FALLBACK_SDK.name, version: sdk.version ?? FALLBACK_SDK.version },
     url: address,
     titleUrl: at('/title/movie/603?q=The%20Matrix'),
     callUrl: `${calls}/torrents/properties?hash=c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c`,
@@ -158,7 +162,19 @@ export function exampleErrorReport(installId: string | null, now = Date.now()): 
     script: new URL(import.meta.url, address).href,
     userAgent: navigator.userAgent,
   })
-  return scrubEvent(event, { url: address, page, build, installId })
+  const scrubbed = scrubEvent(event, { url: address, page, build, installId })
+  // What the SDK adds to every event after `beforeSend`, as it puts it in the envelope (its
+  // `_enhanceEventWithSdkInfo`): the client's packages and integrations beside the scrubbed name.
+  scrubbed.sdk = { ...(scrubbed.sdk as object), integrations: [...(sdk.integrations ?? [])], packages: [...(sdk.packages ?? [])] }
+  return scrubbed
+}
+
+/** The client's metadata where none started (the tests' own start): what `BrowserClient` gives. */
+const FALLBACK_SDK = { name: 'sentry.javascript.browser', version: SDK_VERSION, integrations: [] as string[], packages: [{ name: 'npm:@sentry/browser', version: SDK_VERSION }] }
+
+/** Random hex digits, `bytes` of them in pairs: `crypto.randomUUID` is only there in a secure context, which a LAN address over plain HTTP isn't. */
+function randomHex(bytes: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** Reports a screen's crash, which the error boundary caught: the app went on, with its crash screen. */

@@ -14,6 +14,7 @@ export interface ExampleErrorInput {
   eventId: string
   traceId: string
   spanId: string
+  parentSpanId: string
   release: string
   environment: string
   /** The SDK's own name and version, as it gives them. */
@@ -64,7 +65,7 @@ export function exampleSdkEvent(input: ExampleErrorInput): SdkEvent {
       { category: 'ui.click', message: 'button.ks-btn "Download"' },
       { category: 'console', level: 'warning', message: HASH },
     ],
-    contexts: { trace: { trace_id: input.traceId, span_id: input.spanId } },
+    contexts: { trace: { trace_id: input.traceId, span_id: input.spanId, parent_span_id: input.parentSpanId } },
     request: { headers },
     sdk: input.sdk,
     debug_meta: { images: [{ type: 'sourcemap', code_file: input.script, debug_id: '7a1e5c3b-9d2f-4e8a-b6c0-1f4d3e2a5b9c' }] },
