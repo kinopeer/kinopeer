@@ -136,7 +136,7 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     consent: deps.consent,
     page,
     services: { tmdb: TMDB_API, tmdbProxy: __TMDB_PROXY__, relay: deps.webui ? `${TELEMETRY_RELAY}${RELAY_BASE}` : RELAY_BASE },
-    send: (envelope) => void getClient()?.getTransport()?.send(envelope as unknown as Envelope),
+    send: (envelope) => getClient()?.getTransport()?.send(envelope as unknown as Envelope),
   })
 }
 

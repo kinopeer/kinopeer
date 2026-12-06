@@ -1,4 +1,4 @@
-import { eventId, type ErrorBuild, type RoutePage } from '../logic/errorReports'
+import type { ErrorBuild, RoutePage } from '../logic/errorReports'
 import {
   TRACES_SAMPLE_RATE,
   browserCall,
@@ -32,7 +32,7 @@ export interface TracingDeps {
   page: RoutePage
   services: BrowserServices
   /** Hands an envelope to the SDK's transport, which sends it through the relay and keeps Sentry's waits. */
-  send: (envelope: [ReturnType<typeof transactionEnvelopeParts>[0], [[ReturnType<typeof transactionEnvelopeParts>[1], SentryTransaction]]]) => void
+  send: (envelope: [ReturnType<typeof transactionEnvelopeParts>[0], [[ReturnType<typeof transactionEnvelopeParts>[1], SentryTransaction]]]) => unknown
   /** The object whose `fetch` is traced: the page's `globalThis`. */
   target?: { fetch: typeof fetch }
   /** For tests: the sampling, the clock (milliseconds since the epoch) and when the page was opened. */
@@ -70,38 +70,54 @@ export function startTracing(deps: TracingDeps): Tracer {
     current = undefined
     clearTimeout(screen.idle)
     clearTimeout(screen.final)
-    // A call still open goes without its span: it didn't end while the screen was traced.
-    const traced: TracedTransaction = { ...screen, end: now(), status: 'ok', spans: screen.spans.filter((span) => !screen.open.has(span)) }
-    const consent = deps.consent()
-    if (consent?.errors !== true) return
-    const event = transactionEvent(traced, { build: deps.build, version: deps.version, installId: consent.installId ?? null, id: eventId() })
-    const [header, item] = transactionEnvelopeParts(event, deps.dsn)
-    deps.send([header, [[item, event]]])
+    // A transaction that can't be built or sent is dropped: tracing mustn't cost the page a screen or a request.
+    try {
+      // A call still open goes without its span: it didn't end while the screen was traced.
+      const traced: TracedTransaction = { ...screen, end: now(), status: 'ok', spans: screen.spans.filter((span) => !screen.open.has(span)) }
+      const consent = deps.consent()
+      if (consent?.errors !== true) return
+      // The event's ID from `traceId`, random bytes: `crypto.randomUUID` is missing from a page on plain HTTP, Kinopeer's usual LAN address.
+      const event = transactionEvent(traced, { build: deps.build, version: deps.version, installId: consent.installId ?? null, id: traceId() })
+      const [header, item] = transactionEnvelopeParts(event, deps.dsn)
+      void Promise.resolve(deps.send([header, [[item, event]]])).catch(() => {})
+    } catch {
+      // Dropped.
+    }
   }
   const idle = (screen: Screen) => {
     clearTimeout(screen.idle)
-    screen.idle = setTimeout(() => screen.open.size === 0 && current === screen && finish(), IDLE_MS)
+    // Only the screen's own timers end it: `finish` clears them as the next starts.
+    screen.idle = setTimeout(() => screen.open.size === 0 && finish(), IDLE_MS)
   }
 
   const original = target.fetch
   target.fetch = function traced(this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const screen = current
     const request = input instanceof Request ? input : undefined
-    const call = screen && browserCall(request ? request.url : String(input), deps.page, deps.services)
-    if (!screen || !call) return original.call(this, input, init)
-    const span = startSpan(screen, { link: call.link, method: (init?.method ?? request?.method ?? 'GET').toUpperCase(), route: call.route }, now())
-    screen.spans.push(span)
-    screen.open.add(span)
-    clearTimeout(screen.idle)
-    if (call.link === 'kinopeer') {
-      const headers = new Headers(init?.headers ?? request?.headers)
-      headers.set('sentry-trace', traceHeader(screen.traceId, span.span_id))
-      init = { ...init, headers }
+    let span: SentrySpan
+    try {
+      const call = screen && browserCall(request ? request.url : String(input), deps.page, deps.services)
+      if (!screen || !call) return original.call(this, input, init)
+      span = startSpan(screen, { link: call.link, method: (init?.method ?? request?.method ?? 'GET').toUpperCase(), route: call.route }, now())
+      if (call.link === 'kinopeer') {
+        const headers = new Headers(init?.headers ?? request?.headers)
+        headers.set('sentry-trace', traceHeader(screen.traceId, span.span_id))
+        init = { ...init, headers }
+      }
+      screen.spans.push(span)
+      screen.open.add(span)
+    } catch {
+      // A call goes as the page sent it whenever its span can't be made.
+      return original.call(this, input, init)
     }
     const ended = (answer: Parameters<typeof endSpan>[2]) => {
-      if (!screen.open.delete(span)) return
-      endSpan(span, now(), answer)
-      idle(screen)
+      try {
+        if (!screen!.open.delete(span)) return
+        endSpan(span, now(), answer)
+        idle(screen!)
+      } catch {
+        // The call is answered as it was; its span stays unended.
+      }
     }
     return original.call(this, input, init).then(
       (response) => (ended({ status: response.status }), response),
@@ -124,7 +140,7 @@ export function startTracing(deps: TracingDeps): Tracer {
       const screen: Screen = { traceId: traceId(), spanId: spanId(), op: first ? 'pageload' : 'navigation', name: screenName(next), start, end: start, status: 'ok', spans: [], open: new Set() }
       current = screen
       idle(screen)
-      screen.final = setTimeout(() => current === screen && finish(), MAX_MS)
+      screen.final = setTimeout(finish, MAX_MS)
     },
   }
 }

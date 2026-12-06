@@ -125,9 +125,13 @@ export function requestTracing(deps: TracingDeps) {
     // send's own call gets no span; a call still open then ends there, cancelled.
     response.once('close', () => {
       const end = now()
-      for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
+      // A call still open once the answer has gone is the server's own work beyond the request, which
+      // goes without its span; one still open as the browser left was cut off with it.
+      const finished = response.writableFinished
+      if (finished) trace.spans = trace.spans.filter((span) => !trace.open.has(span))
+      else for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
       trace.open.clear()
-      const status = response.writableFinished ? response.statusCode : CLIENT_CLOSED
+      const status = finished ? response.statusCode : CLIENT_CLOSED
       const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans }
       current.exit(() => void deps.reporter.trace(traced))
     })

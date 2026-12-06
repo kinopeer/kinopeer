@@ -39,8 +39,8 @@ function setup(deps: Partial<TracingDeps> = {}, answer: (input: RequestInfo | UR
 describe('startTracing', () => {
   it('sends the first screen as the page load, from when the page opened, with a span for each call, by its route template', async () => {
     const { tracer, target, sent, tick } = setup()
-    tracer.screen('/title/movie/603')
-    await target.fetch('/tmdb/movie/603?language=ru')
+    tracer.screen('/title/movie/9876543210')
+    await target.fetch('/tmdb/movie/9876543210?language=ru')
     await target.fetch('/qbt/api/v2/torrents/add', { method: 'post' })
     await tick(IDLE_MS)
     expect(sent).toHaveLength(1)
@@ -50,7 +50,7 @@ describe('startTracing', () => {
       { description: 'GET /tmdb/movie/:id', status: 'ok', tags: { link: 'kinopeer' }, data: { 'http.response.status_code': 200 } },
       { description: 'POST /qbt/api/v2/torrents/add', status: 'ok', tags: { link: 'kinopeer' }, data: { 'http.response.status_code': 200 } },
     ])
-    expect(JSON.stringify(event)).not.toMatch(/603|language|192\.168/)
+    expect(JSON.stringify(event)).not.toMatch(/9876543210|language|192\.168/)
   })
 
   it('sends another path as a navigation from when it was opened, and ends the screen before it', async () => {
@@ -162,5 +162,74 @@ describe('startTracing', () => {
     tracer.screen('/')
     await tick(IDLE_MS)
     expect(sent[0]).not.toHaveProperty('user')
+  })
+
+  it('sends from a page on plain HTTP, which has no crypto.randomUUID', async () => {
+    const { tracer, sent, tick } = setup()
+    vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => array.fill(7) })
+    tracer.screen('/')
+    await tick(IDLE_MS)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].event_id).toMatch(/^[0-9a-f]{32}$/)
+  })
+
+  it('lets a call through as the page sent it when its span can’t be made', async () => {
+    const { tracer, target, fetch } = setup({ now: () => { throw new Error('clock') } })
+    tracer.screen('/')
+    const init = { headers: { 'X-Kinopeer': '1' } }
+    await expect(target.fetch('/api/settings', init)).resolves.toBeInstanceOf(Response)
+    expect(fetch.mock.calls[0][1]).toBe(init)
+  })
+
+  it('answers a call as fetch did when its span can’t be ended', async () => {
+    let clock = 0
+    const { tracer, target } = setup({ now: () => (clock++ ? (() => { throw new Error('clock') })() : 0) })
+    tracer.screen('/')
+    await expect(target.fetch('/api/settings')).resolves.toBeInstanceOf(Response)
+    await expect(target.fetch('/fails-later')).resolves.toBeInstanceOf(Response)
+  })
+
+  it('drops a transaction it can’t build or send, without a throw or an unhandled rejection', async () => {
+    const { tracer, tick } = setup({ send: () => Promise.reject(new Error('offline')) })
+    tracer.screen('/')
+    await tick(IDLE_MS)
+    const throwing = setup({ consent: () => { throw new Error('consent') } })
+    throwing.tracer.screen('/')
+    expect(() => throwing.tracer.screen('/settings')).not.toThrow()
+  })
+
+  it('ends a screen only by its own timers, not those of the screen before it', async () => {
+    const { tracer, target, sent, tick } = setup({}, (input) => (String(input) === '/slow' ? new Promise(() => {}) : Promise.resolve(new Response('{}'))))
+    tracer.screen('/')
+    await tick(100)
+    tracer.screen('/settings')
+    void target.fetch('/slow')
+    await tick(MAX_MS - 50)
+    expect(sent.map(({ transaction }) => transaction)).toEqual(['/'])
+    await tick(100)
+    expect(sent.map(({ transaction }) => transaction)).toEqual(['/', '/settings'])
+  })
+
+  it('goes idle IDLE_MS after the last of calls that ran together ended', async () => {
+    const answers: Record<string, number> = { '/a': 100, '/b': 700 }
+    const { tracer, target, sent, tick } = setup({}, (input) => new Promise((resolve) => setTimeout(() => resolve(new Response('{}')), answers[String(input)])))
+    tracer.screen('/')
+    void target.fetch('/a')
+    void target.fetch('/b')
+    await tick(700 + IDLE_MS - 50)
+    expect(sent).toHaveLength(0)
+    await tick(100)
+    expect(sent).toHaveLength(1)
+  })
+
+  it.each([
+    ['a string', 'offline'],
+    ['null', null],
+  ])('passes on a rejection with %s as it came, its span failed as other', async (_, reason) => {
+    const { tracer, target, sent, tick } = setup({}, () => Promise.reject(reason))
+    tracer.screen('/')
+    await expect(target.fetch('/a')).rejects.toBe(reason)
+    await tick(IDLE_MS)
+    expect(sent[0].spans[0].tags).toEqual({ link: 'kinopeer', failure: 'other' })
   })
 })

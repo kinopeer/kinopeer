@@ -142,6 +142,15 @@ describe('requestTracing', () => {
     expect(traced[0].spans[0].timestamp).toBe(traced[0].end / 1000)
   })
 
+  it('leaves out a call still open once the answer has gone: the server’s own work beyond the request', async () => {
+    const { qbittorrent } = await upstreams()
+    const { get, traced } = await kinopeer([async () => void fetch(`${qbittorrent}/slow`).catch(() => {}), () => fetch(`${qbittorrent}/api/v2/app/version`)], { links: () => ({ qbittorrent: [qbittorrent] }) })
+    const { reported } = await get('/qbt/api/v2/app/version')
+    await reported
+    expect(traced[0]).toMatchObject({ status: 'internal_error' })
+    expect(traced[0].spans.map(({ description }) => description)).toEqual(['GET /api/v2/app/version'])
+  })
+
   it('names a TMDB call its bridge gave up for time as a timeout', async () => {
     const tmdb = await silentService()
     const traced: TracedTransaction[] = []

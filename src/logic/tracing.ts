@@ -186,8 +186,17 @@ export interface BrowserServices {
   relay: string
 }
 
+/** `url` read against `base`, or null: `new URL` in a try, since `URL.parse` is missing from browsers before 2024 (Safari 17). */
+function parse(url: string, base: string): URL | null {
+  try {
+    return new URL(url, base)
+  } catch {
+    return null
+  }
+}
+
 function under(url: URL, address: string | undefined): boolean {
-  const parsed = address ? URL.parse(address, url.origin) : null
+  const parsed = address ? parse(address, url.origin) : null
   return !!parsed && parsed.origin === url.origin && `${url.pathname}/`.startsWith(parsed.pathname.replace(/\/*$/, '/'))
 }
 
@@ -200,7 +209,7 @@ function under(url: URL, address: string | undefined): boolean {
  * choosing isn't sent.
  */
 export function browserCall(input: string, page: RoutePage, services: BrowserServices): { link: TraceLink; route: string } | undefined {
-  const url = URL.parse(input, `${page.origin}${page.base}`)
+  const url = parse(input, `${page.origin}${page.base}`)
   if (!url || !/^https?:$/.test(url.protocol) || under(url, services.relay)) return undefined
   const own = url.origin === page.origin
   const route = routeOfUrl(url.href, page)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OTHER_ROUTE, SDK, pageOf } from './errorReports'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { MAX_SPANS, browserCall, endSpan, sampledTrace, screenName, spanId, spanMethod, spanStatus, startSpan, traceHeader, traceId, transactionEnvelope, transactionEvent, type TracedTransaction } from './tracing'
@@ -76,6 +76,7 @@ describe('spanMethod', () => {
     ['X'.repeat(11), 'GET'],
     ['GET /x', 'GET'],
     [undefined, 'GET'],
+    [{ toString: (): string => 'POST' }, 'GET'],
   ])('keeps %s as %s', (method, expected) => {
     expect(spanMethod(method)).toBe(expected)
   })
@@ -143,6 +144,11 @@ describe('transactionEvent', () => {
     expect(event).not.toHaveProperty('user')
   })
 
+  it('has no parent span in the browser, where the trace starts', () => {
+    const event = transactionEvent(TRACED, { build: 'app', version: '1.3.0', installId: null, id: 'e'.repeat(32) })
+    expect(event.contexts.trace).not.toHaveProperty('parent_span_id')
+  })
+
   it(`sends the first ${MAX_SPANS} spans`, () => {
     const spans = Array.from({ length: MAX_SPANS + 5 }, (_, n) => startSpan(PARENT, { link: 'kinopeer', method: 'GET', route: `/${n}` }, 1000))
     expect(transactionEvent({ ...TRACED, spans }, { build: 'app', version: '1.3.0', installId: null, id: 'e'.repeat(32) }).spans).toEqual(spans.slice(0, MAX_SPANS))
@@ -198,7 +204,23 @@ describe('browserCall', () => {
     expect(browserCall(url, webui, { ...SERVICES, relay: 'https://relay.kinopeer.test/relay' })).toEqual(expected)
   })
 
+  it('reads a call’s URL where the browser has no URL.parse (before Safari 18)', () => {
+    vi.spyOn(URL, 'parse').mockImplementation(() => {
+      throw new TypeError('URL.parse is not a function')
+    })
+    expect(browserCall('https://api.themoviedb.org/3/movie/603', webui, { ...SERVICES, relay: 'https://relay.kinopeer.test/relay' })).toEqual({ link: 'tmdb', route: '/:id/movie/:id' })
+    expect(browserCall('/relay/sentry', app, { relay: '/relay' })).toBeUndefined()
+  })
+
   it('in the WebUI build, gives the relay no span', () => {
     expect(browserCall('https://relay.kinopeer.test/relay/sentry', webui, { ...SERVICES, relay: 'https://relay.kinopeer.test/relay' })).toBeUndefined()
+  })
+
+  it.each(['data:text/plain,x', 'blob:https://nas.example.org:8080/1f2e', 'xhttp://nas.example.org/api/v2/x'])('in the WebUI build, gives a call that isn’t HTTP no span: %s', (url) => {
+    expect(browserCall(url, webui, { ...SERVICES, relay: 'https://relay.kinopeer.test/relay' })).toBeUndefined()
+  })
+
+  it('reads a service’s address as a whole segment: a path that only starts with its letters isn’t under it', () => {
+    expect(browserCall('/relayed/x', app, { relay: '/relay' })).toEqual({ link: 'kinopeer', route: '/relayed/x' })
   })
 })
