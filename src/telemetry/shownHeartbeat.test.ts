@@ -115,6 +115,19 @@ describe('loadShownHeartbeat in the WebUI build', () => {
     expect(readWebuiHeartbeatFacts).not.toHaveBeenCalled()
   })
 
+  it("sends qBittorrent's list already given up for a sheet closed before it was asked", async () => {
+    startUsage()
+    const controller = new AbortController()
+    controller.abort()
+    let abortedAtCall: boolean | undefined
+    vi.mocked(qbittorrent.getTorrents).mockImplementationOnce(async (_, signal) => {
+      abortedAtCall = signal?.aborted
+      throw new DOMException('Aborted', 'AbortError')
+    })
+    await expect(loadShownHeartbeat({ torrents: () => undefined }, controller.signal)).rejects.toHaveProperty('name', 'AbortError')
+    expect(abortedAtCall).toBe(true)
+  })
+
   it("gives qBittorrent's list up by the facts' time limit, with the sheet open", async () => {
     vi.useFakeTimers()
     onTestFinished(() => void vi.useRealTimers())
