@@ -1,6 +1,6 @@
 import { useContext, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
+import { followTelemetryConsent, telemetryConsent } from '../api/settings/telemetryState'
 import { Banner } from '../components/Banner'
 import { Sheet } from '../components/Sheet'
 import { useFormatters } from '../lib/format'
@@ -26,7 +26,9 @@ export interface TelemetrySentSheetProps {
 export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
   const { t } = useTranslation()
   const store = useContext(MainDataContext)
-  const usageOn = useSyncExternalStore(followTelemetryStatus, telemetryStatus)?.usage.on
+  // What the senders read: nothing goes while the switch is off, before the install was told about
+  // telemetry, or while the settings aren't known (a server that can't read them among them).
+  const sending = useSyncExternalStore(followTelemetryConsent, telemetryConsent)?.usage === true
   // Taken each time it opens: what was sent and waits by then. The count keys the heartbeat's request,
   // so each opening asks afresh.
   const [opened, setOpened] = useState(() => ({ open, count: 0, usage: shownUsage() }))
@@ -46,7 +48,7 @@ export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
   return (
     <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg">
       <div className="telemetry-sent">
-        {usageOn === false && (
+        {!sending && (
           <Banner tone="info">
             {t('telemetrySent.usageOff')}
           </Banner>

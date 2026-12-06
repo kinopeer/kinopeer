@@ -13,7 +13,6 @@ import {
   SERVER_BATCH_URL,
   qbittorrentVersion,
   readHeartbeatFacts,
-  startHeartbeat,
   torrentCount,
 } from './usage.ts'
 
@@ -33,13 +32,13 @@ function setup(initial: TelemetryConsent | undefined = ON, facts: () => Promise<
   let consent: TelemetryConsent | undefined = initial
   const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
   const read = vi.fn(facts)
-  const stop = startHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send })
+  const stop = serverHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send }).start()
   onTestFinished(stop)
   const events = () => send.mock.calls.flatMap(([, init]) => JSON.parse(String(init?.body)).batch as { event: string; distinct_id: string; properties: Record<string, unknown> }[])
   return { send, read, stop, events, setConsent: (next: TelemetryConsent | undefined) => (consent = next) }
 }
 
-describe('startHeartbeat', () => {
+describe('serverHeartbeat: its checks', () => {
   it('sends the heartbeat to PostHog EU once the first check comes, as Kinopeer under the install ID', async () => {
     const { send, events } = setup()
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS - 1)
@@ -179,6 +178,19 @@ describe('serverHeartbeat: what Settings shows (#652)', () => {
       },
     })
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('reads the facts once for the openings that ask while that read is on its way, and afresh after', async () => {
+    const { made, read } = heartbeat({ ...ON, usage: false })
+    let answer: (facts: HeartbeatFacts) => void = () => {}
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const first = made.shown()
+    const second = made.shown()
+    answer(FACTS)
+    expect(await first).toEqual(await second)
+    expect(read).toHaveBeenCalledTimes(1)
+    await made.shown()
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
   it('shows the one sent, as it was sent, once one went, reading no facts for it', async () => {

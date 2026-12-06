@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as qbittorrent from '../api/qbittorrent'
 import type { ShownEvent } from '../logic/usageCapture'
-import { SHOWN_HEARTBEAT_PATH } from '../logic/heartbeat'
-import { HeartbeatUnavailableError, loadShownHeartbeat } from './shownHeartbeat'
+import { getShownHeartbeat } from '../api/settings/shownHeartbeat'
+import { FACT_TIMEOUT_MS } from '../logic/heartbeat'
+import { loadShownHeartbeat } from './shownHeartbeat'
 import { captureUsage, forgetShownUsage, startUsageStatistics } from './usage'
 import { readWebuiHeartbeatFacts } from './webuiHeartbeat'
 
@@ -11,6 +12,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getAppVersion: vi.fn(async () => '5.1.2'),
   getTorrents: vi.fn(async () => [{}, {}, {}]),
 }))
+vi.mock('../api/settings/shownHeartbeat', () => ({ getShownHeartbeat: vi.fn() }))
 vi.mock('./webuiHeartbeat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./webuiHeartbeat')>()),
   readWebuiHeartbeatFacts: vi.fn(async (qbittorrentVersion: string | undefined, torrents: number | undefined) => ({
@@ -46,36 +48,12 @@ beforeEach(() => {
 })
 
 describe("loadShownHeartbeat in the server's build", () => {
-  it('reads what the server says it sent or would send', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json(SHOWN))
-    expect(await loadShownHeartbeat()).toEqual(SHOWN)
-    expect(String(fetchMock.mock.calls[0][0])).toBe(SHOWN_HEARTBEAT_PATH)
-  })
-
-  it('is nothing where the server sends none (a checkout, no project key)', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json(null))
-    expect(await loadShownHeartbeat()).toBeUndefined()
-  })
-
-  it.each([
-    ['a failure', () => Response.json({ error: 'unknown' }, { status: 500 })],
-    ['an answer that is no JSON (the app answered for a server without the route)', () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })],
-  ])('says Kinopeer did not answer with it on %s', async (_, answer) => {
-    fetchMock.mockResolvedValueOnce(answer())
-    await expect(loadShownHeartbeat()).rejects.toBeInstanceOf(HeartbeatUnavailableError)
-  })
-
-  it('says Kinopeer did not answer when nothing answered', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    await expect(loadShownHeartbeat()).rejects.toBeInstanceOf(HeartbeatUnavailableError)
-  })
-
-  it('gives up as the sheet closes, rather than saying Kinopeer did not answer', async () => {
+  it('has the server say it, as the sheet asks it', async () => {
+    vi.mocked(getShownHeartbeat).mockResolvedValueOnce(SHOWN)
     const controller = new AbortController()
-    fetchMock.mockImplementationOnce((_, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))))
-    const loading = loadShownHeartbeat({}, controller.signal)
-    controller.abort()
-    await expect(loading).rejects.toHaveProperty('name', 'AbortError')
+    expect(await loadShownHeartbeat({ torrents: () => 1 }, controller.signal)).toEqual(SHOWN)
+    expect(getShownHeartbeat).toHaveBeenCalledWith(controller.signal)
+    expect(readWebuiHeartbeatFacts).not.toHaveBeenCalled()
   })
 })
 
@@ -121,10 +99,35 @@ describe('loadShownHeartbeat in the WebUI build', () => {
     expect(readWebuiHeartbeatFacts).not.toHaveBeenCalled()
   })
 
-  it("gives qBittorrent's list up as the sheet closes", async () => {
+  it("gives qBittorrent's list up as the sheet closes, and reads no more facts for it", async () => {
     startUsage()
     const controller = new AbortController()
-    await loadShownHeartbeat({ torrents: () => undefined }, controller.signal)
-    expect(vi.mocked(qbittorrent.getTorrents).mock.calls[0][1]).toBe(controller.signal)
+    let listSignal: AbortSignal | undefined
+    vi.mocked(qbittorrent.getTorrents).mockImplementationOnce((_, signal) => {
+      listSignal = signal
+      return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+    })
+    const loading = loadShownHeartbeat({ torrents: () => undefined }, controller.signal)
+    await vi.waitFor(() => expect(listSignal).toBeDefined())
+    controller.abort()
+    await expect(loading).rejects.toHaveProperty('name', 'AbortError')
+    expect(listSignal?.aborted).toBe(true)
+    expect(readWebuiHeartbeatFacts).not.toHaveBeenCalled()
+  })
+
+  it("gives qBittorrent's list up by the facts' time limit, with the sheet open", async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    startUsage()
+    let listSignal: AbortSignal | undefined
+    vi.mocked(qbittorrent.getTorrents).mockImplementationOnce((_, signal) => {
+      listSignal = signal
+      return new Promise(() => {})
+    })
+    const loading = loadShownHeartbeat({ torrents: () => undefined }, new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
+    await loading
+    expect(listSignal?.aborted).toBe(true)
+    expect(readWebuiHeartbeatFacts).toHaveBeenCalledWith('5.1.2', undefined)
   })
 })

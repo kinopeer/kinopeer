@@ -801,7 +801,7 @@
   "telemetrySent": {
     "title": "Data sent",
     "subtitle": "Exactly as it goes out",
-    "usageOff": "Usage statistics are off: none of this goes out.",
+    "usageOff": "Usage statistics aren’t being sent now, so none of this goes out.",
     "heartbeat": "Daily summary",
     "heartbeatHint": "Once a day: how this install is set up, without addresses, keys or names.",
     "events": "Usage events",

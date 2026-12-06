@@ -61,6 +61,7 @@ export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
   const allowed = () => consent()?.usage === true
   const sends = Boolean(apiKey) && !options.checkout
   let last: ShownEvent | undefined
+  let reading: Promise<HeartbeatFacts> | undefined
   const capture = createUsageCapture({
     transport: postHogBatchTransport({
       url: SERVER_BATCH_URL,
@@ -82,15 +83,12 @@ export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
     async shown() {
       if (!sends) return undefined
       if (last) return last
+      // One read of the facts at a time, however many Settings ask while it's on its way.
+      reading ??= options.facts().finally(() => (reading = undefined))
       // The contract names the heartbeat, so the capture always makes one.
-      return { event: capture.preview('heartbeat', heartbeatProperties(await options.facts()))! }
+      return { event: capture.preview('heartbeat', heartbeatProperties(await reading))! }
     },
   }
-}
-
-/** Starts the heartbeat's checks; gives back the stop, after which nothing more is sent. */
-export function startHeartbeat(options: HeartbeatOptions): () => void {
-  return serverHeartbeat(options).start()
 }
 
 // Only with a key: without one (a fork that empties it) there's nothing to send to.

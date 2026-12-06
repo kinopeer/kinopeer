@@ -5,7 +5,8 @@ import type { TelemetryStatus } from '../api/settings'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { ShownEvent } from '../logic/usageCapture'
 import { renderWithRouter } from '../test/render'
-import { HeartbeatUnavailableError, loadShownHeartbeat } from '../telemetry/shownHeartbeat'
+import { HeartbeatUnavailableError } from '../api/settings/shownHeartbeat'
+import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { captureUsage, forgetShownUsage, startUsageStatistics } from '../telemetry/usage'
 import { MainDataContext, type MainDataStore } from '../torrents/useMainData'
 import { TelemetrySentSheet } from './TelemetrySentSheet'
@@ -60,6 +61,14 @@ describe('TelemetrySentSheet', () => {
     expect(await within(section('Daily summary')).findByText('None sent since Kinopeer started: one goes like this')).toBeInTheDocument()
   })
 
+  it('says the daily summary is on its way while it is, not that nothing is sent', async () => {
+    vi.mocked(loadShownHeartbeat).mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    const daily = section('Daily summary')
+    expect(within(daily).getByRole('status', { name: 'Loading the daily summary' })).toBeInTheDocument()
+    expect(within(daily).queryByText('This copy of Kinopeer sends no usage statistics.')).not.toBeInTheDocument()
+  })
+
   it('says where the page sends nothing at all', async () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(undefined)
     renderSheet()
@@ -81,10 +90,12 @@ describe('TelemetrySentSheet', () => {
     flush()
     captureUsage('search_submitted', { type: 'movie', with_year: false })
     renderSheet()
-    const items = within(section('Usage events')).getAllByRole('listitem')
-    expect(items.map((item) => item.querySelector('p')?.textContent)).toEqual(['Waiting to be sent', 'Sent just now'])
-    expect(JSON.parse(items[0].querySelector('pre')?.textContent ?? '')).toMatchObject({ event: 'search_submitted', distinct_id: INSTALL_ID, properties: { type: 'movie', with_year: false } })
-    expect(JSON.parse(items[1].querySelector('pre')?.textContent ?? '')).toMatchObject({ event: '$pageview', properties: { $pathname: '/' } })
+    const [waiting, sent] = within(section('Usage events')).getAllByRole('listitem')
+    expect(within(waiting).getByText('Waiting to be sent')).toBeInTheDocument()
+    expect(within(sent).getByText('Sent just now')).toBeInTheDocument()
+    const json = (item: HTMLElement) => JSON.parse(within(item).getByText(/"event":/).textContent ?? '') as unknown
+    expect(json(waiting)).toMatchObject({ event: 'search_submitted', distinct_id: INSTALL_ID, properties: { type: 'movie', with_year: false } })
+    expect(json(sent)).toMatchObject({ event: '$pageview', properties: { $pathname: '/' } })
     // The heartbeat's request settles too, so nothing updates after the test.
     await within(section('Daily summary')).findByText('Sent just now')
   })
@@ -93,16 +104,21 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
     renderSheet()
     act(() => takeTelemetry(ON, telemetryEpoch()))
-    expect(screen.queryByText('Usage statistics are off: none of this goes out.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Usage statistics aren’t being sent now, so none of this goes out.')).not.toBeInTheDocument()
     expect(within(section('Usage events')).getByText('Nothing sent from this page since it opened.')).toBeInTheDocument()
     await screen.findByText('Sent just now')
   })
 
-  it('says usage statistics are off, so none of it is sent', async () => {
+  // Whatever keeps the senders from sending: the switch off, the install not yet told, or the settings not known.
+  it.each<[string, TelemetryStatus | undefined]>([
+    ['usage statistics are off', { ...ON, usage: { on: false, source: 'saved' } }],
+    ['the install was not told about telemetry yet', { ...ON, noticed: false }],
+    ['the settings are not known', undefined],
+  ])('says none of it is sent while %s', async (_, status) => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
     renderSheet()
-    act(() => takeTelemetry({ ...ON, usage: { on: false, source: 'saved' } }, telemetryEpoch()))
-    expect(screen.getByText('Usage statistics are off: none of this goes out.')).toBeInTheDocument()
+    act(() => takeTelemetry(status, telemetryEpoch()))
+    expect(screen.getByText('Usage statistics aren’t being sent now, so none of this goes out.')).toBeInTheDocument()
     await screen.findByText('None sent since Kinopeer started: one goes like this')
   })
 

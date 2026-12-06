@@ -331,12 +331,14 @@ describe('shownUsage', () => {
     const { batches } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     captureUsage('$pageview', { $pathname: '/search' })
+    // Sent as the page is hidden, at the time pinned here.
+    const sentAt = '2026-12-06T10:00:00.000Z'
+    vi.setSystemTime(sentAt)
+    onTestFinished(() => void vi.useRealTimers())
     hide()
     captureUsage('search_submitted', { type: 'all', with_year: false })
     const { events } = shownUsage()
-    // Sent as the page was hidden, now by the test's clock.
-    const sentAt = new Date().toISOString().slice(0, 16)
-    expect(events.map(({ event, sentAt: at }) => [event.event, at?.slice(0, 16)])).toEqual([
+    expect(events.map(({ event, sentAt: at }) => [event.event, at])).toEqual([
       ['search_submitted', undefined],
       ['$pageview', sentAt],
       ['$pageview', sentAt],
