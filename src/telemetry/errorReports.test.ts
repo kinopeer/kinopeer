@@ -268,7 +268,7 @@ describe('exampleErrorReport', () => {
       breadcrumbs: [{ data: { from: '/title/movie/:id', to: '/settings' } }, { data: { url: '/api/v2/torrents/properties' } }],
     })
     expect(JSON.stringify(report)).not.toMatch(/proxy|Matrix|hash=/)
-    // Its frame is in the file this code came in, the page's own script, as a real report's is once
+    // Its frame is in the file this code came in, the page's own script, as a real report's is since
     // #663 stamps the builds: here the module's own file, in a build an `/assets/` chunk (e2e).
     const own = 'app:///src/telemetry/errorReports.ts'
     expect(report).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ abs_path: own, filename: own }] } }] }, debug_meta: { images: [{ code_file: own }] } })

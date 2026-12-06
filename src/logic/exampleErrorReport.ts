@@ -43,7 +43,7 @@ const HASH = 'c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c'
 
 /**
  * The SDK's event for an error thrown on the page now, after a title's page, and caught by the page's own handler, with
- * the file it's in stamped with a debug ID. The debug ID is made up: the builds stamp none yet (#663).
+ * the file it's in stamped with a debug ID. The debug ID is made up, in the form the builds' stamp gives (#663).
  */
 export function exampleSdkEvent(input: ExampleErrorInput): SdkEvent {
   const seconds = input.now / 1000

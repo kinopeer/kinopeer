@@ -590,7 +590,7 @@ describe('scrubEvent', () => {
     })
 
     it.each([
-      ['no debug IDs, until the builds stamp them (#663)', undefined],
+      ['no debug IDs (a build that isn’t stamped)', undefined],
       ['an image of another type', { images: [{ type: 'elf', code_file: REAL, debug_id: 'id-1' }] }],
       ['an image without a debug ID', { images: [{ type: 'sourcemap', code_file: REAL }] }],
     ])('sends no frames with %s', (_, debug_meta) => {

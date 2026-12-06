@@ -134,7 +134,7 @@ test('the data sent shows an example error report as the build scrubs it', async
   const json = JSON.parse((await report.locator('pre').textContent()) ?? '') as Record<string, unknown>
   expect(json).toMatchObject({ transaction: '/settings', tags: { build: 'app' }, sdk: { settings: { infer_ip: 'never' } } })
   expect(JSON.stringify(json)).not.toMatch(/TorrentRow|Matrix|hash=/)
-  // Its frame is in one of the build's own chunks, as a real report's is once #663 stamps them.
+  // Its frame is in one of the build's own chunks, as a real report's is since #663 stamps them.
   expect(json).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ abs_path: expect.stringMatching(/^app:\/\/\/assets\/[\w.-]+\.js$/) }] } }] } })
 })
 

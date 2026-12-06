@@ -816,7 +816,7 @@
     "heartbeatFailed": "Kinopeer didn’t answer with the daily summary. Try again.",
     "loading": "Loading the daily summary",
     "errorReport": "Error report",
-    "errorReportHint": "An example: a made-up error on this page, cleaned exactly as a real one is before it goes. The page’s real reports carry no stack frame yet.",
+    "errorReportHint": "An example: a made-up error on this page, cleaned exactly as a real one is before it goes.",
     "errorsOff": "Error reports aren’t being sent now, so none goes out.",
     "example": "An example, not sent",
     "noErrorReports": "This copy of Kinopeer sends no error reports."

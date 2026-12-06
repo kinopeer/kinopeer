@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, normalizePath, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -39,7 +40,9 @@ const pwa = VitePWA({
       { src: '/icons/icon-monochrome-512.png', sizes: '512x512', type: 'image/png', purpose: 'monochrome' },
     ],
   },
-  injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'] },
+  // No map of the worker: Sentry's plugin turns hidden maps on where it uploads, which this build of
+  // the worker would take, and nothing would keep its map out of the image and the WebUI's zip (#663).
+  injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'], sourcemap: false },
 })
 
 /**
@@ -221,13 +224,52 @@ export function webuiPolicyPlugin(): Plugin {
  */
 const WEBUI_MODE = 'webui'
 
+/**
+ * Sentry's Vite plugin (#663): each built file gets a debug ID, which the SDK lists in an error's
+ * `debug_meta` and the scrubber keeps a frame only for (`.claude/rules/architecture/errors.md`), and,
+ * with Sentry's token, its source map goes to Kinopeer's Sentry project, so a report's frames
+ * read as Kinopeer's own code. Every build is stamped, a checkout's too, so the size budget measures
+ * what ships; the maps are hidden ones, never written to the output (`delete`), so no build serves
+ * or precaches them. Only the release and edge workflows have the token (docs/DEVELOPMENT.md → Sentry),
+ * which the config reads as `KINOPEER_SENTRY_AUTH_TOKEN`, a name only they set, so a token a shell
+ * exports as `SENTRY_AUTH_TOKEN`, another org's or a maintainer's own, uploads nothing from a checkout.
+ */
+export function sentryPlugins(authToken: string | undefined) {
+  // The CLI the plugin uploads through reports its own runs to Sentry's project for it, in the US,
+  // unless told not to; it reads the environment as each call runs. Its store under the home folder
+  // (`cli.db`) is off already: the SDK the plugin starts it through turns it off by default.
+  if (authToken) process.env.SENTRY_CLI_NO_TELEMETRY = '1'
+  return sentryVitePlugin({
+    org: 'kinopeer',
+    project: 'kinopeer',
+    url: 'https://de.sentry.io/',
+    // An empty string, not undefined, which would fall back to the environment's token, so a build
+    // given none uploads nothing whatever the shell has.
+    authToken: authToken || '',
+    // The plugin's own errors and timings would go to Sentry's project for it.
+    telemetry: false,
+    // Without the token, a checkout's build, its warnings that nothing is uploaded say nothing new.
+    silent: !authToken,
+    // A failed upload fails the build, so a release or an edge image doesn't ship without its maps;
+    // the plugin would only log it.
+    errorHandler: (error) => {
+      throw error
+    },
+    // No Sentry release: the events say their version themselves (`release`), and the maps are
+    // matched by debug ID. Each step is off on its own, since the plugin names a release by the
+    // commit when it isn't given one.
+    release: { inject: false, create: false, finalize: false, setCommits: false },
+    sourcemaps: { delete: true },
+  })
+}
+
 function buildTarget(mode: string): { webui: boolean; outDir: string } {
   const webui = mode === WEBUI_MODE
   return { webui, outDir: webui ? 'dist-webui/public' : 'dist' }
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const dataDir = resolve(env.KINOPEER_DATA_DIR || 'data')
   const stores = dataStores(dataDir)
@@ -263,6 +305,7 @@ export default defineConfig(({ mode }) => {
       versionFilePlugin(appVersion),
       inlineTouchIconPlugin(),
       ...(target.webui ? [webuiPolicyPlugin()] : []),
+      ...(command === 'build' ? [sentryPlugins(env.KINOPEER_SENTRY_AUTH_TOKEN)] : []),
       // A checkout runs main's code, which only the edge worker of the TMDB proxy keeps up with: the
       // release worker gets a new path at the release (docs/DEVELOPMENT.md → The TMDB proxy).
       // No usage heartbeat and no telemetry relay from a checkout: it's no install (server/main.ts).
