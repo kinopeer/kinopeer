@@ -1,17 +1,17 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer as createNetServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createServer, loadEnv, preview, resolveConfig } from 'vite'
+import { build, createServer, loadEnv, preview, resolveConfig } from 'vite'
 import { refusal } from './server/hostCheck.ts'
 import { tmdbProxy } from './server/main.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLICY } from './server/securityHeaders.ts'
 import { getWithHost } from './server/test/fakes.ts'
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from 'vitest/node'
 import { KINOPEER_PAGE_MARK } from './src/pwa/swWebui.ts'
-import { chunkFileName, inlineTouchIconPlugin, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
+import { chunkFileName, inlineTouchIconPlugin, sentryPlugins, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
 
 /**
  * `npm run dev` and `npm run preview` from this config. loadEnv lets process.env win over
@@ -79,6 +79,18 @@ const preflight = (port: number) =>
       'Access-Control-Request-Headers': 'x-kinopeer',
     },
   })
+
+/** A build of an entry and its lazy chunk with Sentry's plugin given no token, into the folder it resolves to. */
+async function buildApp(): Promise<string> {
+  const root = join(dir, 'app')
+  await mkdir(root)
+  await writeFile(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
+  await writeFile(join(root, 'main.js'), 'document.title = "Kinopeer"; void import("./later.js")')
+  await writeFile(join(root, 'later.js'), 'export const later = 1')
+  const outDir = join(root, 'out')
+  await build({ root, configFile: false, logLevel: 'silent', build: { outDir }, plugins: [sentryPlugins(undefined)] })
+  return outDir
+}
 
 describe('vite.config.ts', () => {
   it('answers no cross-origin preflight on the dev server, so another local page can’t send /qbt the header', async () => {
@@ -224,6 +236,59 @@ describe('vite.config.ts', () => {
     vi.stubEnv('TMDB_PROXY_URL', '')
     expect(await proxyOf()).toBe('""')
   })
+
+  // The scrubber keeps a browser frame only of a file a bundle stamped with a debug ID (#683), so both builds are stamped.
+  it('stamps both builds’ files with debug IDs for Sentry, and not the dev server’s (#663)', async () => {
+    const stamps = async (command: 'build' | 'serve', mode: string) =>
+      (await resolveConfig(options, command, mode)).plugins.some(({ name }) => name === 'sentry-vite-plugin')
+    expect([await stamps('build', 'production'), await stamps('build', 'webui'), await stamps('serve', 'development')]).toStrictEqual([true, true, false])
+  })
+
+  // What the SDK reads a file's debug ID from as it loads (`_sentryDebugIds`), and no map in the output, so none is served or precached.
+  // The plugin would fall back to the environment's `SENTRY_AUTH_TOKEN`: a build given none (`sentryPlugins(undefined)`) sends nothing.
+  it('stamps each built file with a debug ID and writes no source map, with no token to upload one (#663)', async () => {
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
+    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', sent)
+    const out = await buildApp()
+    const files = await readdir(join(out, 'assets'))
+    expect(files.filter((file) => file.endsWith('.js'))).toHaveLength(2)
+    expect(files.filter((file) => !file.endsWith('.js'))).toStrictEqual([])
+    for (const file of files) expect(await readFile(join(out, 'assets', file), 'utf8')).toMatch(/_sentryDebugIds\[\w+\]\s*=\s*[`'"][\da-f-]{36}[`'"]/)
+    expect(sent).not.toHaveBeenCalled()
+  })
+
+  // The plugin would only log a failed upload, and name a Sentry release by the commit to finalize.
+  // Through the real config, so it holds the workflows' token reaching the plugin too.
+  it('fails the build when the source maps can’t be uploaded with the workflows’ token, having asked nothing but Kinopeer’s Sentry (#663)', async () => {
+    vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', 'a-token')
+    vi.stubEnv('SENTRY_CLI_NO_TELEMETRY', undefined)
+    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', sent)
+    await expect(build({ ...options, build: { outDir: join(dir, 'dist') } })).rejects.toThrow()
+    expect(sent).toHaveBeenCalled()
+    for (const [input] of sent.mock.calls) expect(new URL(input instanceof Request ? input.url : String(input)).host).toBe('de.sentry.io')
+    expect(sent.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).not.toContainEqual(expect.stringMatching(/releases/))
+    // The CLI's own telemetry, which goes as the process exits, past this test: its documented switch.
+    expect(process.env.SENTRY_CLI_NO_TELEMETRY).toBe('1')
+    // The real config's build, then the CLI's retries of a failed request after a backoff of its own,
+    // about 4 s in all: a real wait, the same each run, as long as the build test below allows.
+  }, 120_000)
+
+  // Where it uploads, the plugin turns hidden maps on, which the service worker's own build would take too.
+  // A checkout's build, Before pushing's included, uploads with no token a shell exports: only the workflows set the config's.
+  it('uploads nothing with the shell’s Sentry token, and writes no source map of the app or its service worker where the maps are turned on (#663)', async () => {
+    vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', '')
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
+    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', sent)
+    const outDir = join(dir, 'dist')
+    await build({ ...options, build: { outDir, sourcemap: 'hidden' } })
+    expect(sent).not.toHaveBeenCalled()
+    const written = await readdir(outDir, { recursive: true })
+    expect(written.filter((file) => file.endsWith('.map'))).toStrictEqual([])
+    expect(written).toContain('sw.js')
+  }, 120_000)
 
   // qBittorrent serves the WebUI with no policy but frame-ancestors; Kinopeer's server sends its own as a header.
   // qBittorrent sends an Alternative WebUI no Referrer-Policy either: a link out would tell the site the page's address.
