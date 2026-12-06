@@ -1,15 +1,18 @@
 import {
+  BrowserClient,
   breadcrumbsIntegration,
   captureException,
   dedupeIntegration,
+  defaultStackParser,
   globalHandlersIntegration,
   httpContextIntegration,
-  init,
   linkedErrorsIntegration,
+  makeFetchTransport,
+  setCurrentClient,
   type Breadcrumb,
   type ErrorEvent,
 } from '@sentry/react'
-import { MAX_CAUSES, environmentOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
+import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
 import { RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 
 /**
@@ -39,9 +42,19 @@ export interface ErrorReportsDeps {
   dsn?: string
   /** The page's address, which an event goes under as its route's template. */
   url?: () => string
-  /** For tests: the SDK's `init` and the clock. */
-  init?: typeof init
+  /** For tests: the SDK's start (`startClient`) and the clock. */
+  start?: typeof startClient
   now?: () => number
+}
+
+/**
+ * Starts the SDK's client as Sentry documents for leaving its default integrations out of the build:
+ * `init` refers to every one of them, so the build would keep their code though none runs.
+ */
+export function startClient(options: ConstructorParameters<typeof BrowserClient>[0]): void {
+  const client = new BrowserClient(options)
+  setCurrentClient(client)
+  client.init()
 }
 
 /** At most this many breadcrumbs go with an event: the last pages and calls before it. */
@@ -59,23 +72,26 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   if (!dsn || deps.dev) return
   const build: ErrorBuild = deps.webui ? 'webui' : 'app'
   const url = deps.url ?? (() => window.location.href)
-  // The WebUI build's page stays where qBittorrent serves it, routing after its `#`, so its folder is
-  // the path a reverse proxy may put qBittorrent under; the server build's routes start at `/`.
-  const base = deps.webui ? new URL('.', url()).pathname : '/'
+  // The page the routes are read against, which a single-page app stays on.
+  const page = pageOf(url(), deps.webui)
   const now = deps.now ?? Date.now
   let askedAt = -Infinity
   // The page learning the switch, which every error that comes meanwhile waits for.
   let asking: Promise<void> | undefined
-  const send = (event: ErrorEvent, consent: ReturnType<ErrorReportsDeps['consent']>, page: string) =>
-    consent?.errors === true ? (scrubEvent(event, { url: page, base, build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
-  ;(deps.init ?? init)({
+  const send = (event: ErrorEvent, consent: ReturnType<ErrorReportsDeps['consent']>, address: string) =>
+    consent?.errors === true ? (scrubEvent(event, { url: address, page, build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
+  ;(deps.start ?? startClient)({
     dsn,
     tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,
+    // What `init` would add: the transport, the stack's parser, and to Kinopeer's own server, the
+    // envelope's own type (to the relay worker, another origin, it would cost a CORS preflight).
+    transport: makeFetchTransport,
+    stackParser: defaultStackParser,
+    transportOptions: deps.webui ? undefined : { headers: { 'Content-Type': 'application/x-sentry-envelope' } },
     release: deps.version,
     environment: environmentOf(deps.version),
     // Only what's listed: no session (a request as each page opens), no console lines or clicks
     // (the page's text: console lines come with `consoleIntegration`, left out), no wrapping of the browser's APIs.
-    defaultIntegrations: false,
     integrations: [
       globalHandlersIntegration(),
       linkedErrorsIntegration({ limit: MAX_CAUSES }),
@@ -90,19 +106,19 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     sendClientReports: false,
     maxBreadcrumbs: MAX_BREADCRUMBS,
     // The scrubber's objects are new ones of the SDK's fields, which it reads loosely, so it imports nothing.
-    beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb, base) as Breadcrumb | null,
+    beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb, page) as Breadcrumb | null,
     // The switch as it is now, never a copy: an error that comes while it isn't known waits for the
     // page to learn it, and goes only if it's on then.
     beforeSend: (event) => {
       // The page the error came on, though the person may move on while the switch is asked.
-      const page = url()
+      const address = url()
       const consent = deps.consent()
-      if (consent || !deps.load) return send(event, consent, page)
+      if (consent || !deps.load) return send(event, consent, address)
       if (!asking && now() - askedAt >= LOAD_EVERY_MS) {
         askedAt = now()
         asking = deps.load().finally(() => (asking = undefined))
       }
-      return asking ? asking.then(() => send(event, deps.consent(), page)) : send(event, consent, page)
+      return asking ? asking.then(() => send(event, deps.consent(), address)) : send(event, consent, address)
     },
   })
 }

@@ -1,4 +1,4 @@
-import { breadcrumbsIntegration, captureException, close, flush, type BrowserOptions, type ErrorEvent } from '@sentry/react'
+import { breadcrumbsIntegration, captureException, close, defaultStackParser, flush, makeFetchTransport, type BrowserOptions, type ErrorEvent } from '@sentry/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
@@ -11,27 +11,27 @@ vi.mock('@sentry/react', async (importOriginal) => {
 
 const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
 
-/** Starts the reports with a fake `init`, and the options it was given. */
+/** Starts the reports with a fake start of the SDK's client, and the options it was given. */
 function start(deps: Partial<ErrorReportsDeps> = {}): BrowserOptions {
-  const init = vi.fn()
-  startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, init, ...deps })
-  expect(init).toHaveBeenCalledOnce()
-  return init.mock.calls[0][0] as BrowserOptions
+  const client = vi.fn()
+  startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, start: client, ...deps })
+  expect(client).toHaveBeenCalledOnce()
+  return client.mock.calls[0][0] as BrowserOptions
 }
 
 const EVENT = { type: undefined, message: 'The Matrix', exception: { values: [{ type: 'TypeError', value: 'Failed to fetch' }] } } as ErrorEvent
 
 describe('startErrorReports', () => {
   it('starts nothing without a DSN, until Kinopeer’s Sentry project exists', () => {
-    const init = vi.fn()
-    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: '', init })
-    expect(init).not.toHaveBeenCalled()
+    const client = vi.fn()
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: '', start: client })
+    expect(client).not.toHaveBeenCalled()
   })
 
   it('starts nothing in a checkout’s dev server', () => {
-    const init = vi.fn()
-    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, init })
-    expect(init).not.toHaveBeenCalled()
+    const client = vi.fn()
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, start: client })
+    expect(client).not.toHaveBeenCalled()
   })
 
   it('sends the event under the route of the page’s own address', () => {
@@ -54,8 +54,12 @@ describe('startErrorReports', () => {
 
   it('takes only the integrations listed: no session, console, clicks or wrapped APIs', () => {
     const options = start()
-    expect(options.defaultIntegrations).toBe(false)
     expect((options.integrations as { name: string }[]).map((integration) => integration.name)).toEqual(['GlobalHandlers', 'LinkedErrors', 'Dedupe', 'HttpContext', 'Breadcrumbs'])
+  })
+
+  it('starts the client with what `init` would add: the transport, the stack’s parser, and the envelope’s type only to Kinopeer’s own server', () => {
+    expect(start()).toMatchObject({ transport: makeFetchTransport, stackParser: defaultStackParser, transportOptions: { headers: { 'Content-Type': 'application/x-sentry-envelope' } } })
+    expect(start({ webui: true }).transportOptions).toBeUndefined()
   })
 
   it('takes breadcrumbs only of pages and calls: no clicks or key presses, which carry the page’s text', () => {
@@ -177,9 +181,10 @@ describe('startErrorReports', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
-  it('drops the path a reverse proxy serves the WebUI build under from the breadcrumbs’ and the event’s routes', () => {
-    const options = start({ webui: true, url: () => 'https://nas.example.org/johns-qbit/' })
+  it.each(['https://nas.example.org/johns-qbit/', 'https://nas.example.org/johns-qbit'])('drops the path a reverse proxy serves the WebUI build under at %s from the breadcrumbs’ and the event’s routes, and Prowlarr’s', (page) => {
+    const options = start({ webui: true, url: () => page })
     expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata' } })).toMatchObject({ data: { url: '/api/v2/sync/maindata' } })
+    expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x' } })).toMatchObject({ data: { url: '/api/v1/search' } })
     expect(options.beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
     expect(start({ webui: false, url: () => 'https://nas.example.org/johns-qbit/' }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
   })

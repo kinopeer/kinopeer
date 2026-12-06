@@ -244,6 +244,9 @@ export default defineConfig(({ mode }) => {
       __APP_VERSION__: JSON.stringify(appVersion),
       __WEBUI__: JSON.stringify(target.webui),
       __TMDB_PROXY__: JSON.stringify(tmdbProxy(env) ?? ''),
+      // Sentry's SDK leaves its debug logging out of the build (its tree-shaking flags). Its tracing
+      // (`__SENTRY_TRACING__`) stays in: request tracing (#645) runs on it.
+      __SENTRY_DEBUG__: 'false',
     },
     // Vite answers CORS preflights from any localhost origin before server/ middleware runs, which
     // would let a page on another local port send /qbt the X-Kinopeer header (server/qbittorrent.ts).

@@ -166,9 +166,13 @@ export function framePath(location: string): string | undefined {
 const V8_FRAME = /^\s*at (?:(?:async )?(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 const GECKO_FRAME = /^\s*(?:(.*?)@)(.+?):(\d+):(\d+)$/
 
-/** A function's name as the stack gives it, if it's one of the code's. */
-function functionName(name: string | undefined): string | undefined {
-  if (!name) return undefined
+/**
+ * A function's name as the stack gives it, if it's one of the code's: the app's (its file kept) or
+ * the engine's own (`Array.map`, whose frame has no file); never another script's, such as an
+ * extension's, whose names can name the extension.
+ */
+function functionName(name: string | undefined, location: string, absPath: string | undefined): string | undefined {
+  if (!name || (!absPath && /[:/]/.test(location))) return undefined
   const plain = name.replace(/^new /, '')
   return /^[\w$.<>]{1,80}$/.test(plain) ? plain : undefined
 }
@@ -184,7 +188,7 @@ export function stackFrames(stack: unknown): SentryFrame[] {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
-    const name = functionName(match[1])
+    const name = functionName(match[1], match[2], absPath)
     // Sentry asks every frame for a file or a function: one that kept neither says nothing.
     if (!absPath && !name) continue
     const frame: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
@@ -318,27 +322,57 @@ export interface SdkBreadcrumb {
   data?: Record<string, unknown>
 }
 
+/** The page the routes are read against: its origin, and the path it's served under, ending in `/`. */
+export interface RoutePage {
+  origin: string
+  base: string
+}
+
 /**
- * The route a page's address shows: the path, or for the WebUI build, which routes after the `#`
- * (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it. `base` is the path the page is
- * served under, which a path under it drops: the WebUI build's page and its calls to qBittorrent sit
- * under the path a reverse proxy may put qBittorrent under, a word of the person's choosing.
+ * The page `url` is: the server build's routes start at `/`; the WebUI build's page stays where
+ * qBittorrent serves it, routing after its `#`, so its own path (without `index.html`, with or without
+ * its last `/`) is the path it's served under. README advises against serving qBittorrent under a path,
+ * but a proxy may still, and that path is a word of the person's choosing.
  */
-export function routeOfUrl(url: string, base = '/'): string {
+export function pageOf(url: string, webui: boolean): RoutePage {
+  const parsed = new URL(url)
+  return { origin: parsed.origin, base: webui ? `${parsed.pathname.replace(/\/(?:index\.html)?$/, '')}/` : '/' }
+}
+
+/** Where an API's own path starts on another origin: Prowlarr's and qBittorrent's `/api/v1/`, TMDB's `/3/` (the proxy's), the relay's `/relay/`. */
+const API_PREFIX = /\/(?:api\/v\d+|3|relay)\//g
+
+/** The route of a URL outside the page whose path has no API's prefix to start from. */
+export const OTHER_ROUTE = '/:path'
+
+/**
+ * The route a page's address or a call's URL shows: the path, or for the WebUI build, which routes
+ * after the `#` (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it. Against `page`, a
+ * path under the page's `base` drops it, and any other URL (Prowlarr, which the WebUI build calls at
+ * the address the person saved, on the page's origin or another; the TMDB proxy; the relay) keeps its
+ * path only from its API's prefix, else goes as `OTHER_ROUTE`: the path before it may be a reverse
+ * proxy's or Prowlarr's URL Base, words of the person's choosing.
+ */
+export function routeOfUrl(url: string, page?: RoutePage): string {
   let parsed: URL
   try {
-    parsed = new URL(url, 'http://kinopeer.invalid')
+    parsed = new URL(url, page ? `${page.origin}${page.base}` : 'http://kinopeer.invalid')
   } catch {
     return '/'
   }
   if (parsed.hash.startsWith('#/')) return routeTemplate(parsed.hash.slice(1))
-  return routeTemplate(parsed.pathname.startsWith(base) ? parsed.pathname.slice(base.length - 1) : parsed.pathname)
+  const path = parsed.pathname
+  if (!page) return routeTemplate(path)
+  if (parsed.origin === page.origin && `${path}/`.startsWith(page.base)) return routeTemplate(path.slice(page.base.length - 1) || '/')
+  const api = [...path.matchAll(API_PREFIX)].at(-1)
+  return api ? routeTemplate(path.slice(api.index)) : OTHER_ROUTE
 }
 
 /** The frame as `stackFrames` would give it, or nothing when it keeps neither its file nor its function. */
 function scrubFrame(frame: SdkFrame): SentryFrame[] {
-  const absPath = framePath(frame.abs_path ?? frame.filename ?? '')
-  const name = functionName(frame.function)
+  const location = frame.abs_path ?? frame.filename ?? ''
+  const absPath = framePath(location)
+  const name = functionName(frame.function, location, absPath)
   if (!absPath && !name) return []
   const scrubbed: SentryFrame = { in_app: absPath?.startsWith('app:///') ?? false }
   if (name) scrubbed.function = name
@@ -372,17 +406,17 @@ function scrubException(exception: SdkException): Omit<SentryException, 'mechani
  * the addresses they went to. Any other (a click with the element's text, a console line) is dropped:
  * null.
  */
-export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb, base = '/'): SdkBreadcrumb | null {
+export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb, page?: RoutePage): SdkBreadcrumb | null {
   const kept: SdkBreadcrumb = { category: breadcrumb.category }
   if (breadcrumb.type) kept.type = breadcrumb.type
   if (breadcrumb.level) kept.level = breadcrumb.level
   if (typeof breadcrumb.timestamp === 'number') kept.timestamp = breadcrumb.timestamp
   const data = breadcrumb.data ?? {}
   if (breadcrumb.category === 'navigation') {
-    return { ...kept, data: { from: routeOfUrl(String(data.from ?? ''), base), to: routeOfUrl(String(data.to ?? ''), base) } }
+    return { ...kept, data: { from: routeOfUrl(String(data.from ?? ''), page), to: routeOfUrl(String(data.to ?? ''), page) } }
   }
   if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr') {
-    const scrubbed: Record<string, unknown> = { url: routeOfUrl(String(data.url ?? ''), base) }
+    const scrubbed: Record<string, unknown> = { url: routeOfUrl(String(data.url ?? ''), page) }
     if (typeof data.method === 'string' && /^[A-Z]{1,10}$/.test(data.method)) scrubbed.method = data.method
     if (Number.isInteger(data.status_code)) scrubbed.status_code = data.status_code
     return { ...kept, data: scrubbed }
@@ -394,8 +428,8 @@ export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb, base = '/'): SdkBread
 export interface ScrubContext {
   /** The page's address, which the event goes under as its route's template. */
   url: string
-  /** The path the page is served under, which its routes drop (`routeOfUrl`); `/` but for the WebUI build. */
-  base?: string
+  /** The page the routes are read against (`pageOf`, `routeOfUrl`). */
+  page?: RoutePage
   build: ErrorBuild
   installId: string | null
 }
@@ -413,12 +447,12 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
     if (event[key] !== undefined) scrubbed[key] = event[key]
   }
   scrubbed.sdk = { name: event.sdk?.name, version: event.sdk?.version, settings: SDK.settings }
-  scrubbed.transaction = routeOfUrl(context.url, context.base)
+  scrubbed.transaction = routeOfUrl(context.url, context.page)
   scrubbed.tags = { build: context.build }
   if (context.installId) scrubbed.user = { id: context.installId }
   const values = event.exception?.values?.slice(-(MAX_CAUSES + 1)).map(scrubException)
   if (values?.length) scrubbed.exception = { values }
-  const breadcrumbs = event.breadcrumbs?.map((one) => scrubBreadcrumb(one, context.base)).filter((one) => one !== null)
+  const breadcrumbs = event.breadcrumbs?.map((one) => scrubBreadcrumb(one, context.page)).filter((one) => one !== null)
   if (breadcrumbs?.length) scrubbed.breadcrumbs = breadcrumbs
   if (event.contexts?.trace) {
     const { trace_id, span_id, parent_span_id } = event.contexts.trace

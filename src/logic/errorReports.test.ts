@@ -9,6 +9,8 @@ import {
   errorEvent,
   eventId,
   framePath,
+  OTHER_ROUTE,
+  pageOf,
   routeOfUrl,
   routeTemplate,
   safeMessage,
@@ -157,7 +159,7 @@ describe('framePath', () => {
 })
 
 describe('stackFrames', () => {
-  it("reads V8's stack, oldest frame first, with the app's files only", () => {
+  it("reads V8's stack, oldest frame first, with the app's files only and nothing of another script's", () => {
     const stack = [
       "TypeError: Cannot read properties of undefined (reading 'name')",
       '    at TitleCard (http://192.168.1.10:8080/assets/index-Bx1.js:12:345)',
@@ -168,7 +170,6 @@ describe('stackFrames', () => {
       '    at inject (chrome-extension://abcdef/content.js:5:6)',
     ].join('\n')
     expect(stackFrames(stack)).toEqual([
-      { function: 'inject', in_app: false },
       { function: 'Store', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
       { function: 'loadTitle', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
       { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
@@ -176,7 +177,7 @@ describe('stackFrames', () => {
   })
 
   it("reads SpiderMonkey's and WebKit's stack", () => {
-    const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', ''].join('\n')
+    const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', 'inject@moz-extension://abcdef/content.js:5:6', ''].join('\n')
     expect(stackFrames(stack)).toEqual([
       { filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
       { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
@@ -360,6 +361,47 @@ describe('routeOfUrl', () => {
   ])('gives %s as its template', (_, url, route) => {
     expect(routeOfUrl(url)).toBe(route)
   })
+
+  const WEBUI = { origin: 'https://nas.example.org', base: '/johns-qbit/' }
+
+  it.each([
+    ['the page itself', 'https://nas.example.org/johns-qbit/', '/'],
+    ['the page without its last slash', 'https://nas.example.org/johns-qbit', '/'],
+    ['a call to qBittorrent under it', 'https://nas.example.org/johns-qbit/api/v2/sync/maindata?rid=1', '/api/v2/sync/maindata'],
+    ['a call relative to the page', 'api/v2/app/version', '/api/v2/app/version'],
+    ['Prowlarr on the page’s origin, under a path of its own', 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x', '/api/v1/search'],
+    ['Prowlarr on another origin, with a URL Base', 'http://192.168.1.10:9696/johns-prowlarr/api/v1/indexer/12', '/api/v1/indexer/:id'],
+    ['the TMDB proxy', 'https://tmdb.example.com/3/movie/603?language=en', '/:id/movie/:id'],
+    ['the relay', 'https://relay.example.com/relay/posthog/batch/', '/relay/posthog/batch'],
+    ['another origin with no API’s prefix', 'https://cdn.example.org/johns-files/poster.jpg', OTHER_ROUTE],
+    ['a path on the page’s origin outside it', 'https://nas.example.org/johns-files/x', OTHER_ROUTE],
+    ['another origin’s path that looks like the page’s', 'https://cdn.example.org/johns-qbit/poster.jpg', OTHER_ROUTE],
+    ['a URL Base that holds an API’s prefix itself', 'https://nas.example.org/media/3/johns-prowlarr/api/v1/search', '/api/v1/search'],
+  ])('reads %s against the WebUI page under a path, keeping none of a path of the person’s', (_, url, route) => {
+    expect(routeOfUrl(url, WEBUI)).toBe(route)
+  })
+
+  it('reads the server build’s page and its calls as they are', () => {
+    const page = pageOf('http://192.168.1.10:8080/title/movie/603', false)
+    expect(routeOfUrl('/qbt/api/v2/torrents/info', page)).toBe('/qbt/api/v2/torrents/info')
+    expect(routeOfUrl('http://192.168.1.10:8080/settings', page)).toBe('/settings')
+  })
+})
+
+describe('pageOf', () => {
+  it.each([
+    ['https://nas.example.org/johns-qbit/', '/johns-qbit/'],
+    ['https://nas.example.org/johns-qbit', '/johns-qbit/'],
+    ['https://nas.example.org/johns-qbit/index.html#/settings', '/johns-qbit/'],
+    ['http://192.168.1.10:8080/#/title/movie/603', '/'],
+    ['http://192.168.1.10:8080/index.html', '/'],
+  ])('serves the WebUI page at %s under %s', (url, base) => {
+    expect(pageOf(url, true)).toEqual({ origin: new URL(url).origin, base })
+  })
+
+  it('serves the server build’s page at the root, whatever its route', () => {
+    expect(pageOf('http://192.168.1.10:8080/title/movie/603', false)).toEqual({ origin: 'http://192.168.1.10:8080', base: '/' })
+  })
 })
 
 describe('scrubBreadcrumb', () => {
@@ -383,8 +425,9 @@ describe('scrubBreadcrumb', () => {
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: ['GET'], url: '/a' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
   })
 
-  it('drops the path a reverse proxy serves the WebUI build under, which the page and its calls sit under', () => {
-    const base = '/johns-qbit/'
+  it('drops the path a reverse proxy serves the WebUI build under, which the page and its calls sit under, and the path Prowlarr is saved under', () => {
+    const base = { origin: 'https://nas.example.org', base: '/johns-qbit/' }
+    expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v1/search' } })
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata?rid=1' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v2/sync/maindata' } })
     expect(scrubBreadcrumb({ category: 'navigation', data: { from: 'https://nas.example.org/johns-qbit/', to: 'https://nas.example.org/johns-qbit/#/settings' } }, base)).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
     expect(scrubBreadcrumb({ category: 'xhr', data: { method: 'GET', url: 'https://proxy.example.org/3/movie/603' } }, base)).toEqual({ category: 'xhr', data: { method: 'GET', url: '/:id/movie/:id' } })
@@ -482,7 +525,7 @@ describe('scrubEvent', () => {
     })
   })
 
-  it('drops a message the engines don’t own, a class name and a mechanism that aren’t the code’s, and a frame’s file outside the app', () => {
+  it('drops a message the engines don’t own, a class name and a mechanism that aren’t the code’s, and another script’s frame, its function name too', () => {
     const event = {
       exception: {
         values: [
@@ -490,12 +533,13 @@ describe('scrubEvent', () => {
             type: 'The Matrix',
             value: 'No releases for The Matrix',
             mechanism: { type: 'The Matrix' },
-            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'f', lineno: 1, colno: 1 }] },
+            stacktrace: { frames: [{ filename: 'chrome-extension://abc/x.js', function: 'LastPassInjectAutofill', lineno: 1, colno: 1 }, { filename: '<anonymous>', function: 'Array.map' }] },
           },
         ],
       },
     }
-    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [{ function: 'f', in_app: false }] } }] })
+    // The engine's own frame, which has no file, keeps its function's name.
+    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [{ function: 'Array.map', in_app: false }] } }] })
   })
 
   it('drops a frame left with neither a file nor a function, and a stack left with no frames', () => {
@@ -555,7 +599,7 @@ describe('scrubEvent', () => {
 
   it('goes under the route the WebUI build’s page shows, without the path a reverse proxy serves it under', () => {
     const event = { breadcrumbs: [{ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/app/version' } }] }
-    expect(scrubEvent(event, { url: 'https://nas.example.org/johns-qbit/', base: '/johns-qbit/', build: 'webui', installId: null })).toMatchObject({
+    expect(scrubEvent(event, { url: 'https://nas.example.org/johns-qbit', page: { origin: 'https://nas.example.org', base: '/johns-qbit/' }, build: 'webui', installId: null })).toMatchObject({
       transaction: '/',
       breadcrumbs: [{ category: 'fetch', data: { method: 'GET', url: '/api/v2/app/version' } }],
     })
