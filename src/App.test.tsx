@@ -549,7 +549,7 @@ describe('App', () => {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     })
     renderApp('/')
-    act(() => takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch()))
+    act(() => takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false }, telemetryEpoch()))
     await userEvent.click(await screen.findByRole('link', { name: 'Privacy settings' }))
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
     expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
@@ -854,9 +854,9 @@ describe('App', () => {
   it("asks in the WebUI build for a TMDB key where Kinopeer's isn't served, then for Prowlarr as the browser reaches it, each kept in qBittorrent", async () => {
     vi.stubGlobal('__WEBUI__', true)
     // Nothing kept in qBittorrent yet, on an origin the TMDB proxy doesn't answer.
-    const nothing = asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false }, false)
+    const nothing = asServerSettings({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false }, false)
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(nothing)
-    vi.mocked(serverSettings.saveTmdbKey).mockResolvedValue(asServerSettings({ tmdbKey: 'abc123', prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false }, false))
+    vi.mocked(serverSettings.saveTmdbKey).mockResolvedValue(asServerSettings({ tmdbKey: 'abc123', prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false }, false))
     vi.mocked(serverSettings.saveProwlarrKey).mockResolvedValue(nothing)
     renderApp()
 

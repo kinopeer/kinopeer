@@ -18,10 +18,15 @@ let saves = 0
 /** Telemetry saves on their way. */
 let saving = 0
 /**
- * Whether this visit has told the install about telemetry (`noticeTelemetry` started), so Downloads'
- * line stays gone for the visit, kept or not, and before the settings say it; the senders don't read it.
+ * Whether this visit has told the install about telemetry (`noticeTelemetry` or `dismissTelemetry`
+ * started), so it isn't asked again in the visit, kept or not; the senders don't read it.
  */
 let told = false
+/**
+ * Whether this visit has dismissed Downloads' line about telemetry (`dismissTelemetry` started), so
+ * the line stays gone for the visit, kept or not, and before the settings say it.
+ */
+let dismissed = false
 /**
  * Moves on as each telemetry save starts and settles, so an answer asked before can be told; the
  * senders send only while the last answer taken was asked at the current one.
@@ -40,7 +45,7 @@ function update(): void {
     const held = pending.get(kind)
     return held ? { ...status[kind], on: held.on } : status[kind]
   }
-  shown = known && { ...known, errors: switchOf(known, 'errors'), usage: switchOf(known, 'usage'), noticed: known.noticed || told }
+  shown = known && { ...known, errors: switchOf(known, 'errors'), usage: switchOf(known, 'usage'), noticed: known.noticed || told, dismissed: known.dismissed || dismissed }
   // A save on its way has moved the epoch on, and no answer is taken until it settles; and nothing is
   // sent before the install was told about telemetry (GDPR Art. 13 and 21(4)).
   const sends = takenAt === epoch && known?.noticed === true
@@ -74,12 +79,14 @@ export function telemetryEpoch(): number {
 /**
  * Applies `changes` at once, for a save on its way, and stops the senders until an answer asked after
  * it settles; the returned call settles it. Ended as `failed`, each switch it changed is put back to
- * what the settings said, unless a later save changed it meanwhile. `notice` shows the install told
- * about telemetry from now on in this visit, for Downloads' line; the senders still wait for an answer after it.
+ * what the settings said, unless a later save changed it meanwhile. `mark` shows the install told
+ * about telemetry (`notice`), or that and Downloads' line dismissed (`dismiss`), from now on in this
+ * visit; the senders still wait for an answer after it.
  */
-export function holdTelemetry(changes: TelemetryBody, notice: boolean): (failed: boolean) => void {
+export function holdTelemetry(changes: TelemetryBody, mark?: 'notice' | 'dismiss'): (failed: boolean) => void {
   const save = ++saves
-  if (notice) told = true
+  if (mark) told = true
+  if (mark === 'dismiss') dismissed = true
   saving++
   epoch++
   for (const [kind, on] of Object.entries(changes) as [TelemetryKind, boolean | undefined][]) {
@@ -114,6 +121,25 @@ export function telemetryTold(): boolean {
   return told
 }
 
+/**
+ * Shows Downloads' line dismissed from now on in this visit, for a dismissal that changes nothing the
+ * senders read: the last answer taken says the install told already (`telemetryKeptTold`).
+ */
+export function dismissTelemetryLine(): void {
+  dismissed = true
+  update()
+}
+
+/** Whether the last answer taken says the install was told about telemetry, which is what the senders read. */
+export function telemetryKeptTold(): boolean {
+  return known?.noticed === true
+}
+
+/** Whether this visit has dismissed Downloads' line about telemetry, known settings or not (`dismissTelemetry` asks once). */
+export function telemetryDismissed(): boolean {
+  return dismissed
+}
+
 /** The switches with where each comes from, for Settings; undefined while not known. */
 export function telemetryStatus(): TelemetryStatus | undefined {
   return shown
@@ -131,6 +157,7 @@ export function resetTelemetry(): void {
   pending.clear()
   saving = 0
   told = false
+  dismissed = false
   takenAt = -1
   shown = undefined
   consent = undefined

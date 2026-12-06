@@ -12,15 +12,21 @@ let fetchMock: Mock<typeof fetch>
 
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>()
+  // The line shown tells the install (`noticeTelemetry`); the server answers no test but those that say so.
+  fetchMock.mockReturnValue(new Promise(() => {}))
   vi.stubGlobal('fetch', fetchMock)
 })
 
-const status = (on: { errors: boolean; usage: boolean }, noticed: boolean): TelemetryStatus => ({
+/** `dismissed` dismissed the line (and so told the install); `noticed` only told it, as the line shown does. */
+const status = (on: { errors: boolean; usage: boolean }, mark: 'none' | 'noticed' | 'dismissed'): TelemetryStatus => ({
   errors: { on: on.errors, source: null },
   usage: { on: on.usage, source: 'saved' },
   installId: null,
-  noticed,
+  noticed: mark !== 'none',
+  dismissed: mark === 'dismissed',
 })
+
+const calls = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path)
 
 /** The switches as an answer of the settings says them, taken as `getServerSettings` takes one. */
 const said = (telemetry: TelemetryStatus) => act(() => takeTelemetry(telemetry, telemetryEpoch()))
@@ -38,7 +44,7 @@ describe('TelemetryNotice', () => {
   it('says nothing until the settings say whether it was dismissed, then tells what’s sent, with a link to where', () => {
     renderWithRouter(<TelemetryNotice />)
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
-    said(status({ errors: true, usage: true }, false))
+    said(status({ errors: true, usage: true }, 'none'))
     expect(screen.getByText(NOTE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
     expect(screen.getByRole('link', { name: 'Privacy settings' })).toHaveAttribute('href', '/settings')
@@ -53,38 +59,68 @@ describe('TelemetryNotice', () => {
         <Route path="/settings" element={<SentTo />} />
       </Routes>,
     )
-    said(status({ errors: true, usage: true }, false))
+    said(status({ errors: true, usage: true }, 'none'))
     await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
     expect(screen.getByRole('status', { name: 'Sent to' })).toHaveTextContent('/settings {"privacy":true}')
   })
 
-  it('isn’t shown once dismissed, nor while both switches are off, but is with either on', () => {
+  it('isn’t shown once dismissed, nor while both switches are off, but is with either on, told or not', () => {
     renderWithRouter(<TelemetryNotice />)
-    said(status({ errors: true, usage: true }, true))
+    said(status({ errors: true, usage: true }, 'dismissed'))
     expect(gotIt()).not.toBeInTheDocument()
-    said(status({ errors: false, usage: false }, false))
-    expect(gotIt()).not.toBeInTheDocument()
-    said(status({ errors: false, usage: true }, false))
+    // Told by the line shown on an earlier visit, but not dismissed: it shows on each visit until Got it.
+    said(status({ errors: true, usage: true }, 'noticed'))
     expect(gotIt()).toBeInTheDocument()
-    said(status({ errors: true, usage: false }, false))
+    said(status({ errors: false, usage: false }, 'none'))
+    expect(gotIt()).not.toBeInTheDocument()
+    said(status({ errors: false, usage: true }, 'none'))
+    expect(gotIt()).toBeInTheDocument()
+    said(status({ errors: true, usage: false }, 'none'))
     expect(gotIt()).toBeInTheDocument()
   })
 
-  it('goes at once on Got it, and has the server keep it dismissed', async () => {
-    fetchMock.mockReturnValueOnce(new Promise(() => {}))
+  it('tells the install as it shows, so the senders may start, once a visit', () => {
+    const { unmount } = renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'none'))
+    expect(calls('/api/settings/telemetry/noticed')).toEqual([['/api/settings/telemetry/noticed', expect.objectContaining({ method: 'PUT' })]])
+    // Downloads opened again, or its other layout, before the settings say it: asked once.
+    unmount()
     renderWithRouter(<TelemetryNotice />)
-    said(status({ errors: true, usage: true }, false))
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+    expect(calls('/api/settings/telemetry/noticed')).toHaveLength(1)
+  })
+
+  it('doesn’t tell the install while it isn’t shown', () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: false, usage: false }, 'none'))
+    expect(fetchMock).not.toHaveBeenCalled()
+    // Shown now, so its effect has run: this test's status asks nothing of the server either way.
+    said(status({ errors: true, usage: true }, 'noticed'))
+    expect(gotIt()).toBeInTheDocument()
+  })
+
+  it('tells the install as it shows, then has the server keep it dismissed on Got it, in one visit', async () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'none'))
+    // Its notice still on its way, as right after Downloads opens.
+    expect(calls('/api/settings/telemetry/noticed')).toHaveLength(1)
     await userEvent.click(gotIt()!)
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith('/api/settings/telemetry/noticed', expect.objectContaining({ method: 'PUT' }))
+    expect(calls('/api/settings/telemetry/dismissed')).toEqual([['/api/settings/telemetry/dismissed', expect.objectContaining({ method: 'PUT' })]])
+  })
+
+  it('goes at once on Got it, and has the server keep it dismissed', async () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'noticed'))
+    await userEvent.click(gotIt()!)
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+    expect(calls('/api/settings/telemetry/dismissed')).toEqual([['/api/settings/telemetry/dismissed', expect.objectContaining({ method: 'PUT' })]])
   })
 
   it('stays gone for this visit when the server didn’t keep it, saying nothing', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    // The settings asked after it, which still say it wasn't kept.
-    fetchMock.mockReturnValueOnce(new Promise(() => {}))
     const { unmount } = renderWithRouter(<TelemetryNotice />)
-    said(status({ errors: true, usage: true }, false))
+    said(status({ errors: true, usage: true }, 'noticed'))
     await userEvent.click(gotIt()!)
     await act(async () => {})
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()

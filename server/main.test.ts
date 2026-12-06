@@ -52,7 +52,7 @@ describe('createApp', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
-      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false },
+      telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })

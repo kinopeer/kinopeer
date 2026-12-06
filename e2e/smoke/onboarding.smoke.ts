@@ -45,13 +45,14 @@ test('onboarding: the qBittorrent session and the keys stay on the server', asyn
   )
   expect((await context.cookies()).map((cookie) => cookie.name)).toEqual([PROXY_COOKIE])
   // With the install ID the server made as it started (#642), and the install told about telemetry by
-  // the connect screen's line (#641).
+  // the connect screen's line, which also dismisses Downloads' (#641, #679).
   expect(stand.settings).toEqual({
     qbittorrentUsername: LOGIN.username,
     qbittorrentPassword: LOGIN.password,
     tmdbApiKey: TMDB_KEY,
     installId: expect.any(String),
     telemetryNoticed: true,
+    telemetryDismissed: true,
   })
   expect(stand.tmdb.seen.map((request) => request.url)).toContain(`/3/authentication?api_key=${TMDB_KEY}`)
 
