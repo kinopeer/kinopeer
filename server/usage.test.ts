@@ -4,13 +4,10 @@ import type { HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { ServerSettings } from '../src/api/settings/types.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
+import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS } from '../src/logic/heartbeat.ts'
 import {
-  FACT_TIMEOUT_MS,
-  HEARTBEAT_CHECK_MS,
-  HEARTBEAT_EVERY_MS,
   HEARTBEAT_FIRST_MS,
   SERVER_BATCH_URL,
-  factOf,
   qbittorrentVersion,
   readHeartbeatFacts,
   startHeartbeat,
@@ -19,7 +16,7 @@ import {
 
 const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
 const ON: TelemetryConsent = { errors: true, usage: true, installId: INSTALL_ID }
-const FACTS: HeartbeatFacts = { installMethod: 'umbrel', qbittorrentVersion: 'v5.1.2', torrents: 42 }
+const FACTS: HeartbeatFacts = { installMethod: 'umbrel', qbittorrentVersion: '5.1.2', torrents: 42 }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -55,7 +52,7 @@ describe('startHeartbeat', () => {
       expect.objectContaining({
         event: 'heartbeat',
         distinct_id: INSTALL_ID,
-        properties: { install_method: 'umbrel', qbittorrent_version: 'v5.1.2', torrents: '11-100', version: VERSION, build: 'server', $process_person_profile: false },
+        properties: { install_method: 'umbrel', qbittorrent_version: '5.1.2', torrents: '11-100', version: VERSION, build: 'server', $process_person_profile: false },
       }),
     ])
   })
@@ -158,32 +155,12 @@ describe('startHeartbeat', () => {
   })
 })
 
-describe('factOf', () => {
-  it('gives what the read answers', async () => {
-    await expect(factOf(async () => 'v5.1.2')).resolves.toBe('v5.1.2')
-  })
-
-  it('gives nothing for a read that fails', async () => {
-    await expect(factOf(() => Promise.reject(new Error('no address')))).resolves.toBeUndefined()
-  })
-
-  it('gives nothing for a read that takes longer than the time', async () => {
-    const fact = factOf(() => new Promise<string>(() => {}))
-    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
-    await expect(fact).resolves.toBeUndefined()
-  })
-
-  it('waits for a read up to the time', async () => {
-    const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
-    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
-    await expect(fact).resolves.toBe('late')
-  })
-})
-
 describe('qbittorrentVersion', () => {
   it("reads qBittorrent's version through the server's session", async () => {
     const get = vi.fn(async () => new Response('v5.1.2\n'))
-    await expect(qbittorrentVersion(get)).resolves.toBe('v5.1.2')
+    await expect(qbittorrentVersion(get)).resolves.toBe('5.1.2')
+    // Only a leading "v": a suffix's own stays (round 1).
+    await expect(qbittorrentVersion(async () => new Response('5.2.0-dev'))).resolves.toBe('5.2.0-dev')
     expect(get).toHaveBeenCalledWith('/api/v2/app/version')
   })
 
@@ -228,7 +205,7 @@ describe('readHeartbeatFacts', () => {
   it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status", async () => {
     prowlarrAnswers()
     const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
-    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: 'v5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
+    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: '5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
   })
 
   it("asks Prowlarr nothing while its address or key is missing", async () => {

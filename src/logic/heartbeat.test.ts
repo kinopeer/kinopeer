@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettings } from '../api/settings/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
-import { heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
+import { FACT_TIMEOUT_MS, factOf, heartbeatDue, sameUtcDay, heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
 import { allowedProperties } from './usageEvents'
 
 /** An install with nothing set up: Kinopeer's shared TMDB key, no channel, no login, no default saved. */
@@ -53,9 +53,9 @@ describe('indexerBucket', () => {
 
 describe('heartbeatProperties', () => {
   it('says how the install is set up, with every count as a range', () => {
-    expect(heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })).toEqual({
+    expect(heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: '5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })).toEqual({
       install_method: 'umbrel',
-      qbittorrent_version: 'v5.1.2',
+      qbittorrent_version: '5.1.2',
       prowlarr_version: '1.30.2.4939',
       indexers: '6-10',
       torrents: '11-100',
@@ -128,7 +128,74 @@ describe('heartbeatProperties', () => {
   })
 
   it('gives only what the event contract allows, each as it is', () => {
-    const properties = heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })
+    const properties = heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: '5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })
     expect(allowedProperties('heartbeat', properties)).toEqual(properties)
+  })
+})
+
+describe('factOf', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('gives what the read answers', async () => {
+    await expect(factOf(async () => '5.1.2')).resolves.toBe('5.1.2')
+  })
+
+  it('gives nothing for a read that fails', async () => {
+    await expect(factOf(() => Promise.reject(new Error('no address')))).resolves.toBeUndefined()
+  })
+
+  it('gives nothing for a read that takes longer than the time', async () => {
+    const fact = factOf(() => new Promise<string>(() => {}))
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
+    await expect(fact).resolves.toBeUndefined()
+  })
+
+  it("aborts the read's requests once the time is up, not before (round 1)", async () => {
+    let given: AbortSignal | undefined
+    void factOf((signal) => {
+      given = signal
+      return new Promise<string>(() => {})
+    })
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
+    expect(given?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(given?.aborted).toBe(true)
+  })
+
+  it('waits for a read up to the time', async () => {
+    const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
+    await expect(fact).resolves.toBe('late')
+  })
+})
+
+describe('heartbeatDue', () => {
+  const NOW = Date.UTC(2026, 11, 6, 12)
+
+  it('is due with no stamp, or one from an earlier UTC day, however close', () => {
+    expect(heartbeatDue(undefined, NOW)).toBe(true)
+    expect(heartbeatDue(Date.UTC(2026, 11, 5, 23, 59, 59, 999), Date.UTC(2026, 11, 6))).toBe(true)
+  })
+
+  it('is not due on the same UTC day, a stamp a little ahead of this clock included', () => {
+    expect(heartbeatDue(Date.UTC(2026, 11, 6), NOW)).toBe(false)
+    expect(heartbeatDue(NOW + 60_000, NOW)).toBe(false)
+  })
+
+  it('is due when the stamp is from a later UTC day, a clock set wrong', () => {
+    expect(heartbeatDue(Date.UTC(2026, 11, 7), NOW)).toBe(true)
+  })
+})
+
+describe('sameUtcDay', () => {
+  it('tells days apart at UTC midnight', () => {
+    expect(sameUtcDay(Date.UTC(2026, 11, 6), Date.UTC(2026, 11, 6, 23, 59, 59, 999))).toBe(true)
+    expect(sameUtcDay(Date.UTC(2026, 11, 6), Date.UTC(2026, 11, 5, 23, 59, 59, 999))).toBe(false)
   })
 })

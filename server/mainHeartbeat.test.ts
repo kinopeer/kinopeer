@@ -48,7 +48,7 @@ describe("the server's jobs", () => {
     const env = { TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', QBITTORRENT_URL: qbt.base, QBITTORRENT_USERNAME: 'admin', QBITTORRENT_PASSWORD: 'pass word' }
     const stop = kinopeerServer(env, stores).startJobs()
     const [{ facts }] = vi.mocked(startHeartbeat).mock.calls[0]
-    expect(await facts()).toMatchObject({ qbittorrentVersion: 'v5.2.4', torrents: TORRENTS.length })
+    expect(await facts()).toMatchObject({ qbittorrentVersion: '5.2.4', torrents: TORRENTS.length })
     await stop()
   })
 

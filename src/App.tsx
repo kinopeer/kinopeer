@@ -32,6 +32,7 @@ import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
 import { usePageviews } from './telemetry/usePageviews'
+import { useWebuiHeartbeat } from './telemetry/useWebuiHeartbeat'
 import './App.css'
 
 /**
@@ -86,6 +87,7 @@ function SignedIn() {
       return (
         <MainDataProvider onUnauthorized={onSessionLost}>
           <UpdatedToast />
+          <WebuiHeartbeat version={session.version} />
           <TorrentRequestsProvider>
             <div className="app-shell">
               {/* Keyed by screen, so a crash on one screen goes away when the user switches tabs. */}
@@ -160,6 +162,12 @@ function UpdatedToast() {
   useEffect(() => {
     if (takeJustUpdated()) toast.show(t('app.updated', { version: __APP_VERSION__ }), { icon: 'check' })
   }, [t, toast])
+  return null
+}
+
+/** The WebUI build's daily heartbeat, from the shared poll (`useWebuiHeartbeat`); nothing in the server build. */
+function WebuiHeartbeat({ version }: { version: string }) {
+  useWebuiHeartbeat(version)
   return null
 }
 
