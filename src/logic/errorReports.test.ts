@@ -67,6 +67,7 @@ describe('safeMessage', () => {
     ['spaces where the code’s name would be', 'The Matrix Reloaded is not a function'],
     ['a quota message with more after it', 'The quota has been exceeded. kinopeer.titles'],
     ['an empty message', ''],
+    ['React’s words inside another message', 'No releases for The Matrix: Minified React error #185; x'],
   ])('drops a message with %s', (_, message) => {
     expect(safeMessage(message)).toBeUndefined()
   })
@@ -111,6 +112,8 @@ describe('routeTemplate', () => {
     ['http://nas/api/settings?x=1', '/api/settings'],
     ['HTTPS://nas.example.com:8443/title/movie/603', '/title/movie/:id'],
     ['//nas/api/settings', '/api/settings'],
+    ['/api//settings', '/api/settings'],
+    ['/api/v10/torrents', '/api/v10/torrents'],
   ])('templates %j as %j', (path, template) => {
     expect(routeTemplate(path)).toBe(template)
   })
@@ -124,6 +127,7 @@ describe('framePath', () => {
     ['the image’s server file', '/app/server/main.ts', 'app:///server/main.ts'],
     ['a server file as a file URL', 'file:///app/server/telemetryRelay.ts', 'app:///server/telemetryRelay.ts'],
     ['a file of src/ the image copies', '/app/src/logic/titleMatches.ts', 'app:///src/logic/titleMatches.ts'],
+    ['a server module in its own form', '/app/server/worker.mjs', 'app:///server/worker.mjs'],
     ['a checkout under a person’s home', '/Users/someone/Dev/kinopeer/server/main.ts', 'app:///server/main.ts'],
     ['a checkout in a folder named src', '/home/someone/src/kinopeer/server/settings.ts', 'app:///server/settings.ts'],
     ['Node’s own module', 'node:internal/process/task_queues', 'node:internal/process/task_queues'],
@@ -142,6 +146,10 @@ describe('framePath', () => {
     ['a path that climbs out', '/app/server/../../etc/x.ts'],
     ['an eval', '<anonymous>'],
     ['Node’s module with more in it', 'node:internal/x (/home/someone/a.js)'],
+    ['a path ending in a name like Node’s', '/home/someone/node:fs'],
+    ['an extension’s address with https in it', 'chrome-extension://abcdef/https:/assets/a.js'],
+    ['an asset that isn’t a script', 'https://kinopeer.example.com/assets/data.json'],
+    ['a copy of a server file', '/app/server/main.ts.orig'],
   ])('names nothing for %s', (_, location) => {
     expect(framePath(location)).toBeUndefined()
   })
@@ -183,6 +191,7 @@ describe('stackFrames', () => {
 
   it('drops a function name that isn’t one of the code’s', () => {
     expect(stackFrames('    at The Matrix (1999) (http://a.test/assets/index.js:1:2)')).toEqual([{ filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', lineno: 1, colno: 2, in_app: true }])
+    expect(stackFrames('    at renew Matrix (http://a.test/assets/index.js:1:2)')[0]).not.toHaveProperty('function')
   })
 
   it(`keeps the newest ${MAX_FRAMES} frames of a longer stack`, () => {
@@ -196,6 +205,7 @@ describe('stackFrames', () => {
   it('reads nothing from what isn’t a stack', () => {
     expect(stackFrames(undefined)).toEqual([])
     expect(stackFrames('just a message')).toEqual([])
+    expect(stackFrames('f@https://kinopeer.example.com/assets/index.js:1:2 The Matrix')).toEqual([])
   })
 })
 
@@ -252,6 +262,9 @@ describe('errorEvent', () => {
     const odd = new Error('x')
     odd.name = 'The Matrix'
     expect(errorEvent(odd, CONTEXT, NOW, ID).exception.values[0].type).toBe('Error')
+    const notAName = new Error('x')
+    notAName.name = { toString: () => 'TypeError' } as unknown as string
+    expect(errorEvent(notAName, CONTEXT, NOW, ID).exception.values[0].type).toBe('Error')
   })
 
   it('sends what was thrown that isn’t an Error by its class alone', () => {
@@ -272,8 +285,9 @@ describe('errorEvent', () => {
   })
 
   it('drops an error code that isn’t a system’s', () => {
-    const error = Object.assign(new Error('x'), { code: 'The Matrix' })
-    expect(errorEvent(error, CONTEXT, NOW, ID).tags).toEqual({ build: 'app' })
+    for (const code of ['The Matrix', 'x ECONNREFUSED', 'ECONNREFUSED 192.168.1.10', { toString: () => 'ECONNREFUSED' }]) {
+      expect(errorEvent(Object.assign(new Error('x'), { code }), CONTEXT, NOW, ID).tags).toEqual({ build: 'app' })
+    }
   })
 
   it(`follows at most ${MAX_CAUSES} causes, so a cycle ends`, () => {
@@ -336,6 +350,7 @@ describe('routeOfUrl', () => {
     ['a path alone', '/api/v2/torrents/info?hash=abc', '/api/v2/torrents/info'],
     ['a fragment that isn’t a route', 'https://kinopeer.example.com/settings#privacy', '/settings'],
     ['nothing', '', '/'],
+    ['an address that isn’t one', 'http://', '/'],
   ])('gives %s as its template', (_, url, route) => {
     expect(routeOfUrl(url)).toBe(route)
   })
@@ -358,6 +373,12 @@ describe('scrubBreadcrumb', () => {
 
   it('drops a method or status that isn’t one', () => {
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'The Matrix', url: '/a', status_code: '200' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
+    expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'The GET', url: '/a' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
+    expect(scrubBreadcrumb({ category: 'fetch', data: { method: ['GET'], url: '/a' } })).toEqual({ category: 'fetch', data: { url: '/a' } })
+  })
+
+  it('drops a timestamp that isn’t a number', () => {
+    expect(scrubBreadcrumb({ category: 'navigation', timestamp: 'The Matrix' as unknown as number, data: { from: '/', to: '/settings' } })).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
   })
 
   it.each([
@@ -460,6 +481,36 @@ describe('scrubEvent', () => {
     expect(scrubbed.values.map((value) => value.type)).toEqual(['E2', 'E3', 'E4', 'E5'])
     expect(scrubbed.values[0].stacktrace.frames).toHaveLength(MAX_FRAMES)
     expect(scrubbed.values[0].stacktrace.frames.at(-1)?.function).toBe(`f${MAX_FRAMES + 4}`)
+  })
+
+  it('drops a frame’s line and column that aren’t whole numbers, a class that isn’t a name, a handled that isn’t yes or no, and a stack without frames', () => {
+    const event = {
+      exception: {
+        values: [
+          { type: 'TypeError', mechanism: { type: 'onerror', handled: 'The Matrix' as unknown as boolean } },
+          {
+            type: { toString: () => 'TypeError' } as unknown as string,
+            stacktrace: { frames: [{ filename: 'http://a.test/assets/index.js', lineno: '12' as unknown as number, colno: 1.5 }] },
+          },
+        ],
+      },
+    }
+    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({
+      values: [
+        { type: 'TypeError', mechanism: { type: 'onerror' } },
+        { type: 'Error', stacktrace: { frames: [{ filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', in_app: true }] } },
+      ],
+    })
+  })
+
+  it('keeps the debug IDs of the source maps of the app’s files alone', () => {
+    const images = [
+      { type: 'macho', code_file: 'https://a.test/assets/a.js', debug_id: '1' },
+      { type: 'sourcemap', debug_id: '2' },
+      { type: 'sourcemap', code_file: 'https://a.test/assets/b.js', debug_id: 3 as unknown as string },
+      { type: 'sourcemap', code_file: 'https://a.test/assets/c.js', debug_id: '4' },
+    ]
+    expect(scrubEvent({ debug_meta: { images } }, { url: '/', build: 'app', installId: null }).debug_meta).toEqual({ images: [{ type: 'sourcemap', code_file: 'app:///assets/c.js', debug_id: '4' }] })
   })
 
   it('keeps at most 512 characters of the User-Agent', () => {

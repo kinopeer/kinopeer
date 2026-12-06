@@ -23,17 +23,15 @@ import { initTheme } from './theme/theme'
 // Before anything reads the address or sends a request: the app routes it without the proxy's
 // parameter, and a request a sign-in proxy redirects loads the page through it.
 startProxySignIn()
-// A checkout's dev server reports nothing: only the builds do.
-if (!import.meta.env.DEV) {
-  startErrorReports({
-    consent: telemetryConsent,
-    load: loadTelemetryConsent,
-    // The install ID comes with #642.
-    installId: () => null,
-    version: __APP_VERSION__,
-    webui: __WEBUI__,
-  })
-}
+startErrorReports({
+  consent: telemetryConsent,
+  load: loadTelemetryConsent,
+  // The install ID comes with #642.
+  installId: () => null,
+  version: __APP_VERSION__,
+  webui: __WEBUI__,
+  dev: import.meta.env.DEV,
+})
 initTheme()
 initLanguage()
 initSettingsSync()

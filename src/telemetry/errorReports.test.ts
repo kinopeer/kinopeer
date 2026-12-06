@@ -1,5 +1,5 @@
 import { breadcrumbsIntegration, captureException, close, flush, type BrowserOptions, type ErrorEvent } from '@sentry/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
 
@@ -26,6 +26,18 @@ describe('startErrorReports', () => {
     const init = vi.fn()
     startErrorReports({ consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', webui: false, dsn: '', init })
     expect(init).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing in a checkout’s dev server', () => {
+    const init = vi.fn()
+    startErrorReports({ consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, init })
+    expect(init).not.toHaveBeenCalled()
+  })
+
+  it('sends the event under the route of the page’s own address', () => {
+    window.history.pushState({}, '', '/title/movie/603?q=The%20Matrix')
+    onTestFinished(() => window.history.pushState({}, '', '/'))
+    expect(start({ url: undefined }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/title/movie/:id' })
   })
 
   it.each([

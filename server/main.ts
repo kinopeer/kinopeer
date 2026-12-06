@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
-import { errorReporter, reportUncaught, serverVersion, type ErrorReporter } from './errorReports.ts'
+import { serverVersion, startErrorReports, type ErrorReporter } from './errorReports.ts'
 import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
 import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
 import { finishedTitle } from './finishedTitle.ts'
@@ -341,13 +341,15 @@ async function main() {
   await loadStores(stores)
   const kinopeer = kinopeerServer(env, stores)
   // Only the production server reports errors: neither the dev server of a checkout nor the tests.
-  const errors = errorReporter({
-    consent: kinopeer.telemetry.consent,
-    // The install ID comes with #642.
-    installId: () => null,
-    version: serverVersion(VERSION, env.KINOPEER_COMMIT),
-  })
-  reportUncaught(errors, process)
+  const errors = startErrorReports(
+    {
+      consent: kinopeer.telemetry.consent,
+      // The install ID comes with #642.
+      installId: () => null,
+      version: serverVersion(VERSION, env.KINOPEER_COMMIT),
+    },
+    process,
+  )
   const server = createApp(root, kinopeer, errors)
   const stopJobs = kinopeer.startJobs()
 

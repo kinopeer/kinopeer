@@ -88,6 +88,13 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
   }
 }
 
+/** The production server's reporter, its uncaught exceptions reported too: `main()` alone calls it. */
+export function startErrorReports(deps: ErrorReporterDeps, process: Pick<NodeJS.Process, 'on' | 'exit'>, log?: (error: unknown) => void): ErrorReporter {
+  const reporter = errorReporter(deps)
+  reportUncaught(reporter, process, log)
+  return reporter
+}
+
 /** How long an uncaught exception waits for its report before the server exits. */
 export const FLUSH_MS = 2000
 

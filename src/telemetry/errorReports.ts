@@ -32,6 +32,8 @@ export interface ErrorReportsDeps {
   /** Kinopeer's version, with the commit for an edge build. */
   version: string
   webui: boolean
+  /** A checkout's dev server (`import.meta.env.DEV`), which reports nothing: only the builds do. */
+  dev?: boolean
   /** Kinopeer's Sentry DSN; empty starts nothing. */
   dsn?: string
   /** The page's address, which an event goes under as its route's template. */
@@ -50,10 +52,10 @@ export const MAX_BREADCRUMBS = 20
  */
 export const LOAD_EVERY_MS = 60_000
 
-/** Starts the SDK, unless there's no DSN yet; it sends nothing as it starts, only an event. */
+/** Starts the SDK, unless there's no DSN yet or it's a dev server; it sends nothing as it starts, only an event. */
 export function startErrorReports(deps: ErrorReportsDeps): void {
   const dsn = deps.dsn ?? SENTRY_DSN
-  if (!dsn) return
+  if (!dsn || deps.dev) return
   const build: ErrorBuild = deps.webui ? 'webui' : 'app'
   const url = deps.url ?? (() => window.location.href)
   const now = deps.now ?? Date.now

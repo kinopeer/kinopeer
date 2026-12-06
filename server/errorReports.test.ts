@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
-import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, reportUncaught, serverVersion, type ErrorReporterDeps } from './errorReports.ts'
+import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, reportUncaught, serverVersion, startErrorReports, type ErrorReporterDeps } from './errorReports.ts'
 
 const ENVELOPE_URL = 'https://o1.ingest.de.sentry.test/api/42/envelope/'
 const WHERE = { mechanism: 'route', handled: true, path: '/api/settings/telegram?token=x' } as const
@@ -21,6 +21,16 @@ function setup(deps: Partial<ErrorReporterDeps> = {}, answer = () => new Respons
   })
   const events = () => sentry.mock.calls.map(([, init]) => JSON.parse(new TextDecoder().decode(init?.body as Uint8Array).split('\n')[2]) as Record<string, unknown>)
   return { reporter, sentry, events, later: (ms: number) => (at += ms) }
+}
+
+/** A process whose `uncaughtException` listener the test calls, with its exits. */
+function fakeProcess() {
+  let listener: ((error: Error) => void) | undefined
+  const exit = vi.fn()
+  const on = vi.fn((event: string, handler: (error: Error) => void) => {
+    if (event === 'uncaughtException') listener = handler
+  })
+  return { process: { on, exit } as never, exit, raise: (error: Error) => listener?.(error) }
 }
 
 describe('errorReporter', () => {
@@ -145,6 +155,23 @@ describe('errorReporter', () => {
   })
 })
 
+describe('startErrorReports', () => {
+  it('reports an uncaught exception to Kinopeer’s Sentry project, then exits with 1', async () => {
+    const { process, exit, raise } = fakeProcess()
+    const sentry = vi.fn(async () => new Response('{}', { status: 200 }))
+    const reporter = startErrorReports(
+      { consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', dsn: TELEMETRY_PROJECTS.sentryDsn, projects: TELEMETRY_PROJECTS, fetch: sentry as typeof fetch },
+      process,
+      () => {},
+    )
+    raise(new Error('x'))
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+    expect(sentry).toHaveBeenCalledOnce()
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('serverVersion', () => {
   it('names the commit an edge image was built from after the version', () => {
     expect(serverVersion('1.3.0', 'abc1234')).toBe('1.3.0+abc1234')
@@ -157,16 +184,6 @@ describe('serverVersion', () => {
 })
 
 describe('reportUncaught', () => {
-  /** A process whose `uncaughtException` listener the test calls, with its exits. */
-  function fakeProcess() {
-    let listener: ((error: Error) => void) | undefined
-    const exit = vi.fn()
-    const on = vi.fn((event: string, handler: (error: Error) => void) => {
-      if (event === 'uncaughtException') listener = handler
-    })
-    return { process: { on, exit } as never, exit, raise: (error: Error) => listener?.(error) }
-  }
-
   it('logs the error, reports it, then exits with 1, as Node would', async () => {
     const { process, exit, raise } = fakeProcess()
     const report = vi.fn(async () => {})
