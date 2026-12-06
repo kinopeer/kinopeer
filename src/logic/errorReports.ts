@@ -515,7 +515,7 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
   const agent = event.request?.headers?.['User-Agent']
   if (typeof agent === 'string') scrubbed.request = { headers: { 'User-Agent': agent.slice(0, 512) } }
   const images = (event.debug_meta?.images ?? []).flatMap((image) => {
-    const file = image.type === 'sourcemap' && image.code_file ? framePath(image.code_file) : undefined
+    const file = image.type === 'sourcemap' && typeof image.code_file === 'string' ? framePath(image.code_file) : undefined
     return file && typeof image.debug_id === 'string' ? [{ type: 'sourcemap' as const, code_file: file, debug_id: image.debug_id }] : []
   })
   if (images.length) scrubbed.debug_meta = { images }

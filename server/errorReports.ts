@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { errorEnvelope, errorEvent, type ErrorMechanism } from '../src/logic/errorReports.ts'
@@ -47,13 +47,16 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
 /**
  * Whether a stack's location, a path or a file URL, is a file inside Kinopeer's own folder that is
- * there: the only files the server's frames name, so a line of a message that reads as a frame of a
- * made-up file carries none of its words (`errorEvent`'s `isOwnFile`).
+ * there, named as it is on the disk: the only files the server's frames name, so a line of a message
+ * that reads as a frame of a made-up file carries none of its words (`errorEvent`'s `isOwnFile`). As
+ * it is on the disk: one that ignores letter case (macOS) finds a file named in other cases too, and a
+ * link could lead out of the folder.
  */
 export function ownFile(location: string, root = ROOT): boolean {
   try {
     const path = resolve(location.startsWith('file:') ? fileURLToPath(location) : location)
-    return path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`) && existsSync(path)
+    // Throws for a file that isn't there.
+    return path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`) && realpathSync.native(path) === path
   } catch {
     return false
   }

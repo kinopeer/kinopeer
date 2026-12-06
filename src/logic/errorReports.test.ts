@@ -598,6 +598,12 @@ describe('scrubEvent', () => {
       expect(scrubbed.exception).toEqual({ values: [{ type: 'Error' }] })
     })
 
+    it('reads only an image’s file that is a string, so a frame naming another value is dropped, not thrown on', () => {
+      const frame = { abs_path: 1 as unknown as string, lineno: 1 }
+      const debug_meta = { images: [{ type: 'sourcemap', code_file: 1 as unknown as string, debug_id: 'id-1' }] }
+      expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames: [frame] } }] }, debug_meta }, CONTEXT).exception).toEqual({ values: [{ type: 'Error' }] })
+    })
+
     it('drops a frame’s line and column that aren’t whole numbers, and reads the path the frame has, its file name failing that', () => {
       const frames = [{ filename: REAL, lineno: '12' as unknown as number, colno: 1.5 }, { filename: 'x', abs_path: REAL, lineno: 7 }]
       expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] }, debug_meta: STAMPED }, CONTEXT).exception).toEqual({

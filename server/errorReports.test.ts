@@ -213,6 +213,11 @@ describe('ownFile', () => {
     expect(ownFile(location, name === 'a file outside the folder' ? `${ROOT}src/` : ROOT)).toBe(false)
   })
 
+  it('takes a file only by its name as it is on the disk, not in other letter cases, which a disk that ignores them finds too', () => {
+    const name = HERE.slice(HERE.lastIndexOf('/') + 1)
+    expect(ownFile(`${HERE.slice(0, -name.length)}${name.toUpperCase()}`)).toBe(false)
+  })
+
   it('reads a folder given without its last slash as the folder, not a name it starts', () => {
     // `server/` starts with `serv`: a folder of that name doesn't hold it.
     expect(ownFile(HERE, `${ROOT}serv`)).toBe(false)
