@@ -12,6 +12,7 @@ import { sharedRequests } from '../logic/sharedRequests'
 import { parseRelease } from '../releases/parseRelease'
 import { resetSettings, updateSettings } from '../settings/settings'
 import * as torrentFile from '../torrents/torrentFile'
+import { captureUsage } from '../telemetry/usage'
 import { MainDataContext, createMainDataStore, type MainDataStore } from '../torrents/useMainData'
 import { AddReleaseSheet, type AddReleaseSheetProps } from './AddReleaseSheet'
 import { namesTheFailedLink } from '../test/failedLinks'
@@ -30,6 +31,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getTorrents: vi.fn(),
 }))
 vi.mock('../releases/addRelease', async (importOriginal) => ({ ...(await importOriginal<typeof adding>()), addRelease: vi.fn() }))
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 vi.mock('../torrents/torrentFile', async (importOriginal) => ({
   ...(await importOriginal<typeof torrentFile>()),
   readTorrentFile: vi.fn(),
@@ -930,4 +932,64 @@ namesTheFailedLink('The add sheet, when the add fails', {
     return within(screen.getByRole('dialog', { name: 'Add to downloads' })).findByRole('alert')
   },
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
+})
+
+describe('AddReleaseSheet in usage statistics', () => {
+  const added = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'release_added').map(([, properties]) => properties)
+
+  it('counts a release added, with how it was sent and the options chosen, never the release', async () => {
+    const { onAdded } = renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await waitFor(() => expect(onAdded).toHaveBeenCalled())
+    expect(added()).toStrictEqual([{ outcome: 'added', source: 'torrent', media_names: false, notify: false, start_paused: false, files_skipped: false }])
+  })
+
+  it('says the options as set: named for a media server, told when it finishes, started stopped', async () => {
+    serverHasChannel(true)
+    updateSettings({ mediaNames: true, notify: true, startPaused: true })
+    readTorrentFile.mockResolvedValue(MOVIE_META)
+    const { onAdded } = renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await waitFor(() => expect(onAdded).toHaveBeenCalled())
+    expect(added()).toStrictEqual([{ outcome: 'added', source: 'torrent', media_names: true, notify: true, start_paused: true, files_skipped: false }])
+  })
+
+  it('says some files were left out', async () => {
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
+    const picker = screen.getByRole('dialog', { name: 'Select files' })
+    await userEvent.click(within(picker).getByRole('checkbox', { name: 'Season 1' }))
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Download/ }))
+    await waitFor(() => expect(added()).toMatchObject([{ files_skipped: true }]))
+  })
+
+  it('says a magnet link', async () => {
+    fetchRelease.mockResolvedValue({ kind: 'magnet', uri: 'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056' })
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await waitFor(() => expect(added()).toMatchObject([{ source: 'magnet', files_skipped: false }]))
+  })
+
+  it('counts a refusal qBittorrent could not then be asked about as maybe there', async () => {
+    addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
+    getTorrents.mockResolvedValueOnce([]).mockRejectedValueOnce(qbittorrentDown())
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await waitFor(() => expect(added()).toMatchObject([{ outcome: 'maybe_there' }]))
+  })
+
+  it.each([
+    ['refused', () => new qbt.TorrentRefusedError(200), [[]]],
+    ['already_there', () => new qbt.TorrentRefusedError(409), [[], [torrent(META.infoHash)]]],
+    ['qbittorrent_failed', () => new qbt.QbittorrentError('Internal error', 500), [[]]],
+    ['kinopeer_unreachable', () => new qbt.KinopeerUnreachableError(502), [[]]],
+    ['added_unnamed', () => new adding.MediaNamesError(new qbt.QbittorrentError('The file already exists', 409)), [[]]],
+  ] as const)('counts a Download that ended as %s', async (outcome, error, lists) => {
+    addRelease.mockRejectedValue(error())
+    for (const list of lists) getTorrents.mockResolvedValueOnce([...list])
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await waitFor(() => expect(added()).toMatchObject([{ outcome }]))
+  })
 })

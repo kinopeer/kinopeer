@@ -31,6 +31,8 @@ import { readTorrentFile, type TorrentMeta } from '../torrents/torrentFile'
 import { estimatedFreeSpace, withFreed, type FreedSpace } from '../torrents/freeUpSpace'
 import { useFreeSpace } from '../torrents/useMainData'
 import { qbtFailedText, unreachableText } from '../lib/unreachable'
+import type { UsageProperties } from '../logic/usageEvents'
+import { captureUsage } from '../telemetry/usage'
 import { FilePicker } from './FilePicker'
 import { FreeUpSpace } from './FreeUpSpace'
 import { IndexerLink } from './IndexerLink'
@@ -191,6 +193,10 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
     if (!prepared.data) return
     setAdding(true)
     setAddError(undefined)
+    // Counted in usage statistics as qBittorrent answers: the options chosen, never the release.
+    const source = prepared.data.source.kind
+    const count = (outcome: UsageProperties<'release_added'>['outcome']) =>
+      captureUsage('release_added', { outcome, source, media_names: mediaNames, notify, start_paused: paused, files_skipped: skipped.size > 0 })
     try {
       await addRelease(
         prepared.data.source,
@@ -208,9 +214,11 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
         },
         meta && { meta, skip: [...skipped] },
       )
+      count('added')
       onAdded()
     } catch (error) {
       if (error instanceof MediaNamesError) {
+        count('added_unnamed')
         // qBittorrent has it, started as asked: the sheet says what didn't happen and opens it.
         const there = id === undefined ? undefined : await inDownloads(id).catch(() => undefined)
         setAdding(false)
@@ -221,6 +229,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
         return
       }
       if (!(error instanceof TorrentRefusedError)) {
+        count(unreachableText(unreachable(error)) ? 'kinopeer_unreachable' : 'qbittorrent_failed')
         setAdding(false)
         setAddError(qbtFailedText(t, error))
         return
@@ -228,6 +237,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       // qBittorrent refuses a torrent it already has, among other reasons: ask it which.
       const there = id === undefined ? undefined : await inDownloads(id).catch(() => undefined)
       setAdding(false)
+      count(there ? 'already_there' : there === null && hash.certain ? 'refused' : 'maybe_there')
       if (there) setRefusedAsAdded(there)
       else setAddError(there === null && hash.certain ? t('add.notAdded') : t('add.addFailed'))
     }

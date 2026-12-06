@@ -15,6 +15,7 @@ import { resetOneOffTorrents } from '../torrents/oneOffTorrents'
 import { POLL_INTERVAL_MS } from '../torrents/pollIntervals'
 import { useMainData } from '../torrents/useMainData'
 import { ROUTER_OPTIONS } from '../lib/routerOptions'
+import { captureUsage } from '../telemetry/usage'
 import { useReleases } from './useReleases'
 
 /** `renderHook` under a router at `at`, the hook reading the edited query from the address; inside `wrapper` when given. */
@@ -38,6 +39,8 @@ vi.mock('../api/prowlarr', async (importOriginal) => {
 vi.mock('../api/tmdb', async (importOriginal) => ({ ...(await importOriginal<typeof tmdb>()), getMovie: vi.fn(), getTv: vi.fn() }))
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({ ...(await importOriginal<typeof qbt>()), getTorrents: vi.fn(), getMainData: vi.fn() }))
+
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const movie = (id: number, title: string): TitleDetails =>
   ({ type: 'movie', id, title, original_title: title, release_date: '2024-02-27' }) as { type: 'movie' } & MovieDetails
@@ -97,6 +100,58 @@ describe('useReleases', () => {
     const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(result.current.unreachable).toBeUndefined()
+  })
+
+  describe('in usage statistics', () => {
+    const listed = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'releases_listed').map(([, properties]) => properties)
+
+    it('counts a search that found releases once, with how many as a range, not again as its filters change', async () => {
+      const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      act(() => result.current.updateFilters({ indexer: ['Indexer D'] }))
+      expect(listed()).toStrictEqual([{ outcome: 'found', edited_query: false, results: '1-10' }])
+    })
+
+    it('counts a search that found nothing, and one by a query the user edited', async () => {
+      vi.mocked(prowlarr.searchReleases).mockResolvedValue([])
+      const { result } = renderHook(() => useReleases(movie(1, 'Dune')), {}, '/?q=dune%202')
+      await waitFor(() => expect(result.current.status).toBe('none'))
+      expect(listed()).toStrictEqual([{ outcome: 'none', edited_query: true, results: '0' }])
+    })
+
+    it.each([
+      ['setup', () => new prowlarr.ProwlarrSetupError(503, 'not-configured')],
+      ['rejected', () => new prowlarr.ProwlarrSetupError(502, 'unauthorized')],
+      ['error', () => new prowlarr.ProwlarrError('down', 502, 'unreachable')],
+      ['unreachable', () => new qbt.KinopeerUnreachableError(502)],
+    ] as const)('counts a search that failed as %s, with no count', async (outcome, error) => {
+      vi.mocked(prowlarr.searchReleases).mockRejectedValue(error())
+      renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(listed()).toStrictEqual([{ outcome, edited_query: false }]))
+    })
+
+    it("counts in the WebUI build a search for which qBittorrent didn't give Prowlarr's address and key as unread", async () => {
+      vi.stubGlobal('__WEBUI__', true)
+      vi.mocked(prowlarr.searchReleases).mockRejectedValue(new prowlarr.ProwlarrKeyReadError(new TypeError('Failed to fetch')))
+      renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(listed()).toStrictEqual([{ outcome: 'unread', edited_query: false }]))
+    })
+
+    it('counts in the WebUI build a search Prowlarr failed as failing, not unread (round 1)', async () => {
+      vi.stubGlobal('__WEBUI__', true)
+      vi.mocked(prowlarr.searchReleases).mockRejectedValue(new prowlarr.ProwlarrError('down', 502, 'unreachable'))
+      renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(listed()).toStrictEqual([{ outcome: 'error', edited_query: false }]))
+    })
+
+    it('counts the answer of a Try again too', async () => {
+      vi.mocked(prowlarr.searchReleases).mockRejectedValueOnce(new prowlarr.ProwlarrError('down', 502, 'unreachable'))
+      const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
+      await waitFor(() => expect(result.current.status).toBe('error'))
+      act(() => result.current.retry())
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      expect(listed()).toMatchObject([{ outcome: 'error' }, { outcome: 'found' }])
+    })
   })
 
   it("starts another title's search without the last one's picks", async () => {
