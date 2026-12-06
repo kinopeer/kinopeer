@@ -1,9 +1,14 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLanguagePreference } from '../i18n/language'
+import { setThemePreference } from '../theme/theme'
 import { captureUsage } from './usage'
 import { usePageviews } from './usePageviews'
 
 vi.mock('./usage', () => ({ captureUsage: vi.fn() }))
+
+/** A browser tab in English with the theme following the system, as every test starts. */
+const SETUP = { language: 'en', theme: 'system', display: 'browser' }
 
 describe('usePageviews', () => {
   beforeEach(() => {
@@ -12,7 +17,7 @@ describe('usePageviews', () => {
 
   it("captures the route's template, never the path", () => {
     renderHook(() => usePageviews('/title/movie/603', true))
-    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/title/:type/:id' })
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/title/:type/:id', ...SETUP })
   })
 
   it('captures again on each new path, the same template included', () => {
@@ -32,7 +37,7 @@ describe('usePageviews', () => {
     const { rerender } = renderHook(({ showing }) => usePageviews('/', showing), { initialProps: { showing: false } })
     expect(captureUsage).not.toHaveBeenCalled()
     rerender({ showing: true })
-    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/' })
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/', ...SETUP })
   })
 
   it('captures nothing again when the screens show again on the same path, as after a lost connection', () => {
@@ -45,5 +50,19 @@ describe('usePageviews', () => {
   it('captures nothing for a path that is none of the routes', () => {
     renderHook(() => usePageviews('/elsewhere', true))
     expect(captureUsage).not.toHaveBeenCalled()
+  })
+
+  it("says this browser's setup as it is at each view: the language shown, the theme chosen, the installed app", async () => {
+    await act(() => setLanguagePreference('ru'))
+    act(() => setThemePreference('light'))
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)' }))
+    renderHook(() => usePageviews('/settings', true))
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/settings', language: 'ru', theme: 'light', display: 'app' })
+  })
+
+  it('says the app installed on an iPhone, which reads it from navigator.standalone', () => {
+    vi.stubGlobal('navigator', { ...navigator, standalone: true })
+    renderHook(() => usePageviews('/', true))
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', expect.objectContaining({ display: 'app' }))
   })
 })

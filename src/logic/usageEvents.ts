@@ -86,10 +86,14 @@ export const USAGE_EVENTS = {
     description: 'A screen is opened',
     properties: {
       $pathname: { rule: { kind: 'enum', values: USAGE_ROUTES }, description: "The screen's route as a template, such as `/title/:type/:id`, never its address" },
+      // The browser's own setup, which only the page knows (#648): the server's heartbeat can't say it.
+      language: { rule: { kind: 'enum', values: ['en', 'ru'] }, description: "The interface's language" },
+      theme: { rule: { kind: 'enum', values: ['system', 'dark', 'light'] }, description: 'The theme chosen, or following the system' },
+      display: { rule: { kind: 'enum', values: ['browser', 'app'] }, description: 'Opened in a browser tab, or as the app installed to the Home Screen or the Dock' },
     },
   },
   heartbeat: {
-    description: "Once a day per install, by Kinopeer's server (the WebUI build: by a browser that opens it): how many installs are active and how they're set up",
+    description: "Once a day per install, by Kinopeer's server: how many installs are active and how they're set up",
     properties: {
       install_method: { rule: { kind: 'enum', values: INSTALL_METHODS }, description: 'How Kinopeer was installed, as its package says' },
       qbittorrent_version: { rule: { kind: 'version' }, description: "qBittorrent's version" },
@@ -200,7 +204,7 @@ function propertyRows(properties: Readonly<Record<string, PropertySpec>>): strin
 export function usageFieldsMarkdown(): string {
   const header = ['| Field | What it says | Values |', '| --- | --- | --- |']
   const intro =
-    "Every event carries the install ID (where none could be kept, a random ID for the visit, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:"
+    "Every event carries the install ID (where none could be kept, a random ID for the visit or the server's run, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:"
   const sections = [[intro, '', ...header, ...propertyRows(COMMON_PROPERTIES)].join('\n')]
   for (const [name, spec] of Object.entries(USAGE_EVENTS) as [string, EventSpec][]) {
     sections.push([`\`${name}\`: ${spec.description}.`, '', ...header, ...propertyRows(spec.properties)].join('\n'))
