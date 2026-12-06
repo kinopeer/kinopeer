@@ -31,6 +31,7 @@ import { downloadStatus } from './torrents/status'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
+import { usePageviews } from './telemetry/usePageviews'
 import './App.css'
 
 /**
@@ -60,6 +61,7 @@ function SignedIn() {
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
+  usePageviews(location.pathname, session.status === 'connected' && setup.step === 'done')
 
   const connecting = (
     <main className="screen home" aria-busy="true">
