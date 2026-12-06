@@ -280,6 +280,14 @@ describe('the settings in qBittorrent', () => {
     expect((await getServerSettings()).telemetry).toMatchObject({ errors: { on: true }, installId: null })
   })
 
+  it('makes one install ID for two loads at once, as the app’s first and the notice’s after a first login', async () => {
+    kept = {}
+    const [first, second] = await Promise.all([getServerSettings(), getServerSettings()])
+    expect(stored().filter((data) => 'kinopeer.installId' in data)).toHaveLength(1)
+    expect(second.telemetry?.installId).toBe(first.telemetry?.installId)
+    expect(kept['kinopeer.installId']).toBe(first.telemetry?.installId)
+  })
+
   it('forgets the install ID for a new one, which the senders take (#642)', async () => {
     await getServerSettings()
     const answer = await forgetInstallId()

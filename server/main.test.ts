@@ -416,7 +416,7 @@ describe('kinopeerServer', () => {
     await loadStores(stores)
     const server = kinopeerServer({ KINOPEER_AUTH: 'off' }, stores)
     await expect(server.prepare()).resolves.toBeUndefined()
-    expect(server.telemetry.consent()).toMatchObject({ installId: null })
+    expect(server.telemetry.consent()).toEqual({ errors: false, usage: false, installId: null })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('settings.json'))
   })
 

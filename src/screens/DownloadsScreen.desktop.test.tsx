@@ -9,7 +9,7 @@ import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
 import { mainData, searchPage, torrent as fixtureTorrent } from '../test/fixtures'
-import { renderWithRouter, saying } from '../test/render'
+import { qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
@@ -98,12 +98,20 @@ describe('DownloadsScreen on desktop', () => {
     ])
   })
 
-  it('tells about telemetry under the header, and not while selecting', async () => {
+  it('tells about telemetry on desktop, under the offline banner as on a phone, and not while selecting', async () => {
     takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
     renderScreen()
     expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Select' }))
     expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
+    // Nor with the offline banner, which stays while selecting.
+    getMainData.mockRejectedValueOnce(qbittorrentDown())
+    window.dispatchEvent(new Event('online'))
+    const offline = await screen.findByRole('status', { name: saying('qBittorrent isn’t answering') })
+    expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
+    // Then under it, on both layouts.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(offline.compareDocumentPosition(screen.getByRole('button', { name: 'Got it' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('leaves the speed limits switch and the poll’s ring to the sidebar', async () => {

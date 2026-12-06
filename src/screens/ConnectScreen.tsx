@@ -32,15 +32,17 @@ export function ConnectScreen({ unreachable: unreachableProp, failure, unsupport
   const { t } = useTranslation()
   // Only an address saved from the app can be changed here, and only behind Kinopeer's own login:
   // the server refuses one otherwise. Not asked while the server itself doesn't answer.
-  const settingsKey = noAddress || unreachableProp === 'unreached' || unreachableProp === 'kinopeer' ? null : SERVER_SETTINGS_KEY
+  const serverAnswers = unreachableProp !== 'unreached' && unreachableProp !== 'kinopeer'
+  const settingsKey = noAddress || !serverAnswers ? null : SERVER_SETTINGS_KEY
   const settings = useRequest(settingsKey, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS }).data
   const saved = settings?.auth?.enabled && settings.qbittorrent.address.source === 'saved' ? settings.qbittorrent.address.url : undefined
   const [changing, setChanging] = useState(false)
   // Its line about telemetry shows in every state, and Kinopeer takes the mark here, past its own
-  // login: the install has been told (`noticeTelemetry`). One Kinopeer doesn't take leaves Downloads' line.
+  // login: the install has been told (`noticeTelemetry`, once a visit). Not while Kinopeer's server
+  // doesn't answer, since the mark can't land then; one it doesn't take leaves Downloads' line.
   useEffect(() => {
-    noticeTelemetry().catch(() => {})
-  }, [])
+    if (serverAnswers) noticeTelemetry().catch(() => {})
+  }, [serverAnswers])
   // Change shows only with an address saved from the app.
   const askAddress = noAddress || changing
 

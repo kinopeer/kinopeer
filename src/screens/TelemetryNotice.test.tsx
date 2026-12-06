@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { type TelemetryStatus } from '../api/settings'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { PRIVACY_URL } from '../lib/links'
+import { Route, Routes, useLocation } from 'react-router'
 import { renderWithRouter } from '../test/render'
 import { TelemetryNotice } from './TelemetryNotice'
 
@@ -24,6 +25,12 @@ const status = (on: { errors: boolean; usage: boolean }, noticed: boolean): Tele
 /** The switches as an answer of the settings says them, taken as `getServerSettings` takes one. */
 const said = (telemetry: TelemetryStatus) => act(() => takeTelemetry(telemetry, telemetryEpoch()))
 
+/** Where a link took the app, with its state. */
+function SentTo() {
+  const location = useLocation()
+  return <output aria-label="Sent to">{`${location.pathname} ${JSON.stringify(location.state)}`}</output>
+}
+
 const NOTE = /Kinopeer sends error reports and usage statistics/
 const gotIt = () => screen.queryByRole('button', { name: 'Got it' })
 
@@ -34,8 +41,21 @@ describe('TelemetryNotice', () => {
     said(status({ errors: true, usage: true }, false))
     expect(screen.getByText(NOTE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
+    expect(screen.getByRole('link', { name: 'Privacy settings' })).toHaveAttribute('href', '/settings')
     // It comes with Downloads as it opens, not as news to announce over what the screen reader reads.
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('takes the switches’ link to Settings at its Privacy section', async () => {
+    renderWithRouter(
+      <Routes>
+        <Route path="/" element={<TelemetryNotice />} />
+        <Route path="/settings" element={<SentTo />} />
+      </Routes>,
+    )
+    said(status({ errors: true, usage: true }, false))
+    await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
+    expect(screen.getByRole('status', { name: 'Sent to' })).toHaveTextContent('/settings {"privacy":true}')
   })
 
   it('isn’t shown once dismissed, nor while both switches are off, but is with either on', () => {
@@ -68,6 +88,8 @@ describe('TelemetryNotice', () => {
     await userEvent.click(gotIt()!)
     await act(async () => {})
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     // Downloads opened again, or its other layout: still gone.
     unmount()
     renderWithRouter(<TelemetryNotice />)

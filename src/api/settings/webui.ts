@@ -176,6 +176,9 @@ export async function getWebuiSettings(signal?: AbortSignal, renew = false): Pro
   return readSettings(await sharedRequests.get(WEBUI_SETTINGS_KEY, loadStored, { freshFor: WEBUI_SETTINGS_FRESH_MS, signal, renew }))
 }
 
+/** The install ID being made and stored by a load that found none, for a load meanwhile to share. */
+let makingInstallId: Promise<string | null> | undefined
+
 /**
  * `GET /api/settings` in this build: asked of qBittorrent anew, which the page's settings answer
  * (`SERVER_SETTINGS_KEY`) shares. Makes the install ID the first time (#642), kept for every browser
@@ -185,7 +188,12 @@ export async function getWebuiSettings(signal?: AbortSignal, renew = false): Pro
 export async function loadWebuiServerSettings(signal?: AbortSignal): Promise<ServerSettings> {
   const stored = await getWebuiSettings(signal, true)
   if (stored.installId !== null) return asServerSettings(stored, sharedTmdbAvailable())
-  return resetWebuiInstallId().catch(() => asServerSettings(stored, sharedTmdbAvailable()))
+  // One at a time: two loads at once (the app's first and the notice's after a first login) would
+  // each store an ID of their own, qBittorrent keeping the last and this page sending under the other.
+  makingInstallId ??= resetWebuiInstallId()
+    .then((settings) => settings.telemetry?.installId ?? null, () => null)
+    .finally(() => (makingInstallId = undefined))
+  return asServerSettings({ ...stored, installId: await makingInstallId }, sharedTmdbAvailable())
 }
 
 /** Keeps a new random install ID in place of the one kept (#642). */

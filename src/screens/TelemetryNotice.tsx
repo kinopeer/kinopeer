@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { noticeTelemetry } from '../api/settings'
 import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
 import { Banner } from '../components/Banner'
 import { PRIVACY_URL } from '../lib/links'
+import type { SettingsLocationState } from './SettingsScreen'
 
 /**
  * The one-time line about telemetry in Downloads, for an install that passed no first-run screen
@@ -22,6 +24,9 @@ export function TelemetryNotice() {
   return (
     <Banner tone="info" live={false} actionLabel={t('install.gotIt')} onAction={dismiss}>
       {t('telemetry.note')}{' '}
+      <Link className="text-link" to="/settings" state={{ privacy: true } satisfies SettingsLocationState}>
+        {t('telemetry.privacySettings')}
+      </Link>{' '}
       <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
         {t('telemetry.whatsSent')}
         <span className="sr-only"> {t('settings.opensInNewTab')}</span>

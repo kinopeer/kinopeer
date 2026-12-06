@@ -221,6 +221,14 @@ describe('noticeTelemetry', () => {
     expect(telemetryStatus()).toMatchObject({ errors: { on: false }, noticed: false })
   })
 
+  it('asks once a visit, though no settings are known yet, as on the connect screen mounted again', async () => {
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true, null, true))))
+    fetchMock.mockReturnValueOnce(new Promise(() => {}))
+    await noticeTelemetry()
+    await noticeTelemetry()
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/settings/telemetry/noticed')).toHaveLength(1)
+  })
+
   it('asks nothing once the settings say the install was told', async () => {
     await knowing(status(true, true))
     await noticeTelemetry()

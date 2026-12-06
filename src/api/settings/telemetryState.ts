@@ -109,6 +109,11 @@ export function followTelemetryConsent(listener: (consent: TelemetryConsent | un
   return () => listeners.delete(listener)
 }
 
+/** Whether this visit has told the install about telemetry, known settings or not (`noticeTelemetry` asks once). */
+export function telemetryTold(): boolean {
+  return told
+}
+
 /** The switches with where each comes from, for Settings; undefined while not known. */
 export function telemetryStatus(): TelemetryStatus | undefined {
   return shown

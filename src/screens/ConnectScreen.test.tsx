@@ -74,6 +74,14 @@ describe('ConnectScreen', () => {
     expect(settings.noticeTelemetry).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves the install untold while Kinopeer’s server doesn’t answer, and tells it once it does', () => {
+    const { rerender } = setup(undefined, { unreachable: 'unreached' })
+    rerender({ unreachable: 'kinopeer' })
+    expect(settings.noticeTelemetry).not.toHaveBeenCalled()
+    rerender({ unreachable: 'qbittorrent' })
+    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
+  })
+
   it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent, beside the form and when qBittorrent doesn’t answer', () => {
     const { rerender } = setup()
     expect(screen.getByText(/^Kinopeer sends error reports and usage statistics/)).toBeInTheDocument()

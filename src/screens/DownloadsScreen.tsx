@@ -408,11 +408,11 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
                 {selectButton}
               </div>
               {totals}
-              <TelemetryNotice />
             </>
           )}
 
           {offlineBanner}
+          {!selecting && <TelemetryNotice />}
         </header>
       )}
 

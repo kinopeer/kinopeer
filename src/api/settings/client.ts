@@ -21,7 +21,7 @@ import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { holdTelemetry, takeTelemetry, telemetryEpoch, telemetryStatus } from './telemetryState'
+import { holdTelemetry, takeTelemetry, telemetryEpoch, telemetryStatus, telemetryTold } from './telemetryState'
 import {
   findWebuiProwlarr,
   forgetWebuiTmdbKey,
@@ -221,7 +221,8 @@ export function forgetInstallId(): Promise<ServerSettings> {
  * it. Asks nothing once the settings say it's kept.
  */
 export async function noticeTelemetry(): Promise<void> {
-  if (telemetryStatus()?.noticed) return
+  // Once a visit, or not at all once the settings say it: the connect screen calls it each time it shows.
+  if (telemetryStatus()?.noticed || telemetryTold()) return
   await changeTelemetry({}, () => (__WEBUI__ ? noticeWebuiTelemetry().then(saved) : send<Record<string, never>>('PUT', 'telemetry/noticed', {})), true)
 }
 

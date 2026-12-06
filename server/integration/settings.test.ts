@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
+import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
 import { setUpPassword } from '../../src/api/auth/index.ts'
+import { resetTelemetry } from '../../src/api/settings/telemetryState.ts'
 import { getProwlarrStatus } from '../../src/api/prowlarr/client.ts'
 import { NoAddressError, getAppVersion } from '../../src/api/qbittorrent/client.ts'
 import { fakeProwlarr, fakeQbittorrent } from '../test/fakes.ts'
@@ -117,6 +118,20 @@ describe('settings client through /api/settings', () => {
 
     await startKinopeer({ settingsFile: '{ "telemetry": { "errors": false }, }' })
     const error = await forgetInstallId().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(SettingsError)
+    expect(error).toMatchObject({ status: 409, code: 'unreadable' })
+  })
+
+  it('keeps the install told about telemetry, which the settings then say, refusing while it can’t read settings.json (#641)', async () => {
+    const { stores } = await startKinopeer()
+    await noticeTelemetry()
+    expect(stores.settings.current.telemetryNoticed).toBe(true)
+    await expect(getServerSettings()).resolves.toMatchObject({ telemetry: { noticed: true } })
+
+    // Another visit: this one has told the install already, and asks no more.
+    resetTelemetry()
+    await startKinopeer({ settingsFile: '{ "telemetry": { "errors": false }, }' })
+    const error = await noticeTelemetry().catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(SettingsError)
     expect(error).toMatchObject({ status: 409, code: 'unreadable' })
   })

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { AuthError, signOut } from '../api/auth'
@@ -52,9 +52,14 @@ import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
 import './SettingsScreen.css'
 
-/** Location state that opens the TMDB key sheet, e.g. from Search when the key is missing. */
+/** The history entries opened at the Privacy section already (`SettingsLocationState.privacy`). */
+const privacyShown = new Set<string>()
+
+/** Location state from another screen: the TMDB key sheet open (from Search when the key is missing), or the page at its Privacy section. */
 export interface SettingsLocationState {
   editTmdbKey?: boolean
+  /** Sent from Downloads' line about telemetry: the page opens at its Privacy section, where the switches are. */
+  privacy?: boolean
 }
 
 /**
@@ -206,6 +211,14 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const toast = useToast()
   // Its checks and loads change no heights, so the page is ready to scroll back at once.
   useScrollRestoration(true, '/settings')
+  // Sent to the switches: the page starts at them, once per entry, so Back and Forward to it keep
+  // where it was left. After the layout effects, App's new screen at the top among them.
+  const toPrivacy = (location.state as SettingsLocationState | null)?.privacy === true
+  useEffect(() => {
+    if (!toPrivacy || privacyShown.has(location.key)) return
+    privacyShown.add(location.key)
+    document.getElementById('settings-privacy')?.scrollIntoView?.({ block: 'start' })
+  }, [toPrivacy, location.key])
   // Asked after each passing qBittorrent check (on opening, on Test) while
   // they're missing, so a check that finds it back loads them, and loaded selects don't empty on Test.
   const [categoriesLoad, setCategoriesLoad] = useState(0)

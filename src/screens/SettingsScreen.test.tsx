@@ -19,7 +19,8 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { TELEGRAM_TOKEN } from '../test/fixtures'
 import { russianUnreachable } from '../test/languages'
 import { findToastOnPage, renderWithRouter, saying } from '../test/render'
-import { SettingsScreen } from './SettingsScreen'
+import { Link, Route, Routes, useNavigate } from 'react-router'
+import { SettingsScreen, type SettingsLocationState } from './SettingsScreen'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof qbt>()),
@@ -82,6 +83,21 @@ function kept(answer: Promise<serverSettings.ServerSettings>) {
 /** Answers with these settings, kept as the page's as they come. */
 function keeps(settings: serverSettings.ServerSettings) {
   return () => kept(Promise.resolve(settings))
+}
+
+/** Back and Forward through the router's history, as the browser's buttons. */
+function HistoryButtons() {
+  const navigate = useNavigate()
+  return (
+    <>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Back
+      </button>
+      <button type="button" onClick={() => void navigate(1)}>
+        Forward
+      </button>
+    </>
+  )
 }
 
 function renderScreen(state?: unknown) {
@@ -700,6 +716,31 @@ describe('SettingsScreen', () => {
     expect(await screen.findByRole('status', { name: saying('Cache cleared') })).toBeInTheDocument()
     // Beside it only in the WebUI build: Kinopeer's server has no qBittorrent interface to switch to.
     expect(screen.queryByRole('button', { name: /Switch to qBittorrent’s interface/ })).not.toBeInTheDocument()
+  })
+
+  it('opens at its Privacy section when sent from Downloads’ line about telemetry, and not when come back to', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+    renderWithRouter(
+      <>
+        <HistoryButtons />
+        <Routes>
+          <Route path="/" element={<Link to="/settings" state={{ privacy: true } satisfies SettingsLocationState}>Privacy settings</Link>} />
+          <Route path="/settings" element={<SettingsScreen signIn={serverSettings.saveQbittorrentLogin} />} />
+        </Routes>
+      </>,
+    )
+    await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
+    // Back, then Forward to it: where the page was left, as any other.
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
+    expect(scrollIntoView).toHaveBeenCalledOnce()
   })
 
   it('opens the TMDB key sheet when sent from a screen that needs the key', async () => {
