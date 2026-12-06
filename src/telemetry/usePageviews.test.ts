@@ -35,6 +35,13 @@ describe('usePageviews', () => {
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/' })
   })
 
+  it('captures nothing again when the screens show again on the same path, as after a lost connection', () => {
+    const { rerender } = renderHook(({ showing }) => usePageviews('/settings', showing), { initialProps: { showing: true } })
+    rerender({ showing: false })
+    rerender({ showing: true })
+    expect(captureUsage).toHaveBeenCalledTimes(1)
+  })
+
   it('captures nothing for a path that is none of the routes', () => {
     renderHook(() => usePageviews('/elsewhere', true))
     expect(captureUsage).not.toHaveBeenCalled()

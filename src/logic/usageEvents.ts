@@ -120,7 +120,15 @@ export function isUsageEvent(name: string): name is UsageEventName {
  */
 export function allowedProperties(event: string, properties: Readonly<Record<string, unknown>>): Record<string, string | boolean> | null {
   if (!isUsageEvent(event)) return null
-  const specs: Readonly<Record<string, PropertySpec>> = USAGE_EVENTS[event].properties
+  return kept(USAGE_EVENTS[event].properties, properties)
+}
+
+/** The properties every event carries (`COMMON_PROPERTIES`) of `values`, each only with a value its rule allows. */
+export function allowedCommonProperties(values: Readonly<Record<string, unknown>>): Record<string, string | boolean> {
+  return kept(COMMON_PROPERTIES, values)
+}
+
+function kept(specs: Readonly<Record<string, PropertySpec>>, properties: Readonly<Record<string, unknown>>): Record<string, string | boolean> {
   const allowed: Record<string, string | boolean> = {}
   for (const [name, value] of Object.entries(properties)) {
     const spec = Object.hasOwn(specs, name) ? specs[name] : undefined
@@ -165,7 +173,7 @@ function propertyRows(properties: Readonly<Record<string, PropertySpec>>): strin
 export function usageFieldsMarkdown(): string {
   const header = ['| Field | What it says | Values |', '| --- | --- | --- |']
   const intro =
-    "Every event carries the install ID, the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:"
+    "Every event carries the install ID (where none could be kept, a random ID for the visit, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:"
   const sections = [[intro, '', ...header, ...propertyRows(COMMON_PROPERTIES)].join('\n')]
   for (const [name, spec] of Object.entries(USAGE_EVENTS) as [string, EventSpec][]) {
     sections.push([`\`${name}\`: ${spec.description}.`, '', ...header, ...propertyRows(spec.properties)].join('\n'))

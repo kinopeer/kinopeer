@@ -121,6 +121,24 @@ describe('createUsageCapture', () => {
     expect(second).toBe(first)
   })
 
+  it("makes the run's ID where the page isn't a secure context, which has no crypto.randomUUID", async () => {
+    // qBittorrent serving the WebUI build over plain HTTP.
+    vi.spyOn(crypto, 'randomUUID').mockImplementation(() => {
+      throw new TypeError('crypto.randomUUID is not a function')
+    })
+    const { usage, sent } = setup({ installId: () => null })
+    usage.capture('$pageview', { $pathname: '/' })
+    await usage.flush()
+    expect(sent[0][0].distinct_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+
+  it('leaves out a version or a build the contract does not allow, rather than send it', async () => {
+    const { usage, sent } = setup({ version: '0.9.0+a-commit-longer-than-sixteen', build: 'desktop' as never })
+    usage.capture('$pageview', { $pathname: '/' })
+    await usage.flush()
+    expect(sent[0][0].properties).toEqual({ $pathname: '/', $process_person_profile: false })
+  })
+
   it('gives another run another ID where there is no install ID', async () => {
     const one = setup({ installId: () => null })
     const two = setup({ installId: () => null })

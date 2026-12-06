@@ -60,7 +60,7 @@ export function captureUsage<E extends UsageEventName>(event: E, properties: Usa
   usage?.capture(event, properties)
 }
 
-/** Starts the page's usage statistics; gives back the stop, which sends nothing more. */
+/** Starts the page's usage statistics; gives back the stop, after which nothing is sent. */
 export function startUsageStatistics(options: UsageStatisticsOptions = {}): () => void {
   const { consent = SETTINGS_CONSENT } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
@@ -92,6 +92,5 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', flush)
     clearInterval(timer)
-    if (usage === capture) usage = undefined
   }
 }

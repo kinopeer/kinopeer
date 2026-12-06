@@ -319,7 +319,7 @@ Live Activities need none of that: Kinopeer's server sends them to the free Noti
 The list is written from the code that sends them, which drops anything not in it. A field takes one of a few named values, a yes or no, or a version number, never free text.
 
 <!-- usage-fields:start: written by usageFieldsMarkdown in src/logic/usageEvents.ts, which a test holds this to -->
-Every event carries the install ID, the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:
+Every event carries the install ID (where none could be kept, a random ID for the visit, kept nowhere), the time it happened, PostHog's `$process_person_profile: false`, which keeps no profile of whoever sent it, and:
 
 | Field | What it says | Values |
 | --- | --- | --- |

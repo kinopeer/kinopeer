@@ -22,8 +22,8 @@ function capturesOutsideContract(source: string): string[] {
   const outside: string[] = []
   for (const match of source.matchAll(/\bcapture(?:Usage)?\(\s*([^,)]*)/g)) {
     const argument = match[1].trim()
-    // A quoted string, or a template with no value in it.
-    const literal = /^(?:'([^']*)'|"([^"]*)"|`((?:[^`$]|\$(?!\{))*)`)$/.exec(argument)
+    // A quoted string or a template; one with a value in it (`${`) names no event of the contract.
+    const literal = /^(?:'([^']*)'|"([^"]*)"|`([^`]*)`)$/.exec(argument)
     const event = literal && (literal[1] ?? literal[2] ?? literal[3])
     if (event == null || !isUsageEvent(event)) outside.push(argument)
   }

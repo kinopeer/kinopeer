@@ -1,4 +1,5 @@
-import { allowedProperties, type UsageBuild, type UsageEventName, type UsageProperties } from './usageEvents.ts'
+import { installIdFrom } from './installId.ts'
+import { allowedCommonProperties, allowedProperties, type UsageBuild, type UsageEventName, type UsageProperties } from './usageEvents.ts'
 
 /**
  * The one way usage statistics are sent: `capture` keeps only what the event contract
@@ -65,7 +66,11 @@ export function createUsageCapture(options: UsageCaptureOptions): UsageCapture {
   // Where there's no install ID to keep, the events of one run share an ID that isn't kept anywhere.
   let runId: string | undefined
 
-  const distinctId = () => installId() ?? (runId ??= crypto.randomUUID())
+  // From random bytes, as the install ID is: `crypto.randomUUID` needs a secure context, which
+  // qBittorrent serving the WebUI build over plain HTTP isn't.
+  const distinctId = () => installId() ?? (runId ??= installIdFrom(crypto.getRandomValues(new Uint8Array(16))))
+  // Held to the contract like the rest: a version or a build it doesn't allow is left out, not sent.
+  const common = allowedCommonProperties({ version, build })
 
   return {
     capture(event, properties) {
@@ -79,7 +84,7 @@ export function createUsageCapture(options: UsageCaptureOptions): UsageCapture {
         distinctId: distinctId(),
         timestamp: now().toISOString(),
         // PostHog keeps no person profile for these: the install ID is all it knows of who sent them.
-        properties: { ...kept, version, build, $process_person_profile: false },
+        properties: { ...kept, ...common, $process_person_profile: false },
       })
       if (queue.length > maxQueued) queue = queue.slice(-maxQueued)
     },

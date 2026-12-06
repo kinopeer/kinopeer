@@ -26,7 +26,7 @@ function setup(initial: Consent | 'unknown' = { usage: true, installId: INSTALL_
     for (const listener of listeners) listener()
   }
   const batches = () => send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).batch as { event: string; distinct_id: string; properties: Record<string, unknown> }[])
-  return { send, stop, setConsent, batches }
+  return { send, stop, setConsent, batches, listeners }
 }
 
 function hide() {
@@ -148,8 +148,8 @@ describe('startUsageStatistics', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('captures and sends nothing once stopped', async () => {
-    const { send, stop } = setup()
+  it('sends nothing once stopped, and follows the switch no more', async () => {
+    const { send, stop, listeners } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     stop()
     captureUsage('$pageview', { $pathname: '/search' })
@@ -157,6 +157,7 @@ describe('startUsageStatistics', () => {
     window.dispatchEvent(new Event('pagehide'))
     await settle()
     expect(send).not.toHaveBeenCalled()
+    expect(listeners.size).toBe(0)
   })
 
   describe("with the settings' telemetry consent", () => {

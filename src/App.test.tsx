@@ -17,6 +17,7 @@ import { stubDesktop } from './lib/stubDesktop'
 import { forgetTabPlaces } from './lib/tabPlaces'
 import { markReloadedFor } from './pwa/updates'
 import { resetSettings } from './settings/settings'
+import { captureUsage } from './telemetry/usage'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
 
 vi.mock('./api/qbittorrent', async (importOriginal) => {
@@ -58,6 +59,11 @@ vi.mock('./api/settings', async (importOriginal) => {
   const actual = await importOriginal<typeof serverSettings>()
   return { ...actual, getServerSettings: vi.fn(), saveTmdbKey: vi.fn(), saveProwlarrKey: vi.fn(), saveQbittorrentLogin: vi.fn() }
 })
+
+vi.mock('./telemetry/usage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./telemetry/usage')>()),
+  captureUsage: vi.fn(),
+}))
 
 vi.mock('./api/tmdb', async (importOriginal) => {
   const actual = await importOriginal<typeof tmdb>()
@@ -590,6 +596,45 @@ describe('App', () => {
     renderApp()
     await userEvent.click(await screen.findByRole('button', { name: 'Skip for now' }))
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+  })
+
+  it('counts the screen opened in usage statistics once the app’s screens show, not onboarding’s steps before them', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ tmdb: { configured: false, source: null, fallback: null }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null })
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'Connect TMDB' })).toBeInTheDocument()
+    expect(captureUsage).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/' })
+  })
+
+  it('counts no screen in usage statistics while qBittorrent’s connection screen shows in their place', async () => {
+    const fromApp: serverSettings.ServerSettings = {
+      tmdb: { configured: true, source: 'saved', fallback: null },
+      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+      qbittorrent: { configured: true, source: 'saved', address: { source: 'saved', url: 'http://192.168.1.10:8080' } },
+      downloads: null,
+      auth: { enabled: true, source: 'saved' },
+    }
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(fromApp)
+    // An address change from outside the screen shown, as going Back would be.
+    renderWithRouter(
+      <>
+        <App />
+        <Link to="/search">Search</Link>
+      </>,
+      ['/settings'],
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Change qBittorrent address and login' }))
+    getAppVersion.mockResolvedValue('4.5.5')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'qBittorrent connection' })).getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'qBittorrent 4.5.5 is too old' })).toBeInTheDocument()
+    vi.mocked(captureUsage).mockClear()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Search' }))
+    expect(screen.getByRole('heading', { name: 'qBittorrent 4.5.5 is too old' })).toBeInTheDocument()
+    expect(captureUsage).not.toHaveBeenCalled()
   })
 
   it('asks for qBittorrent’s address when the server has none, then for the TMDB key and Prowlarr, each skippable, then goes in', async () => {

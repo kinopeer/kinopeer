@@ -107,8 +107,8 @@ describe('usageFieldsMarkdown', () => {
     expect(markdown).toContain('| a version number |')
   })
 
-  it("says what every event carries besides its fields: the install ID, its time and PostHog's no-profile flag", () => {
-    expect(usageFieldsMarkdown()).toMatch(/^Every event carries the install ID, the time it happened, PostHog's `\$process_person_profile: false`/)
+  it("says what every event carries besides its fields: the install ID or the visit's, its time and PostHog's no-profile flag", () => {
+    expect(usageFieldsMarkdown()).toMatch(/^Every event carries the install ID \(where none could be kept, a random ID for the visit, kept nowhere\), the time it happened, PostHog's `\$process_person_profile: false`/)
   })
 
   it("is what README's privacy section lists between its markers", () => {
