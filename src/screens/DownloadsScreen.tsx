@@ -88,10 +88,10 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
     updateSettings(isDesktop ? { downloadsDesktopView: next } : { downloadsView: next })
   const grid = view === 'grid'
   const order = useMemo<DownloadOrder>(() => ({ key: sort, descending }), [sort, descending])
-  // Each pick of the sort, the status or the type is counted in usage statistics, never the name filter.
+  // Each pick that changes the sort, the status or the type is counted in usage statistics, never the name filter.
   const setOrder = (next: DownloadOrder) => {
     updateSettings({ downloadsSort: next.key, downloadsSortDescending: next.descending })
-    captureUsage('downloads_sorted', { sort: next.key, descending: next.descending })
+    if (next.key !== sort || next.descending !== descending) captureUsage('downloads_sorted', { sort: next.key, descending: next.descending })
   }
   // A pick from the menu or the sheet is that sort in its usual direction.
   const pickSort = (next: DownloadSort) => setOrder(usualOrder(next, DOWNLOADS_USUALLY_DESCENDING))

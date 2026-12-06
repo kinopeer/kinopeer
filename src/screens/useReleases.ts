@@ -299,15 +299,15 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
     })
   }, [answer, status, found, isEdited])
 
-  // A pick of the filters or the sort is counted in usage statistics: each value picked or cleared,
-  // an indexer only as one, never its name.
+  // A pick that changes the filters or the sort is counted in usage statistics: each value picked or
+  // cleared, an indexer only as one, never its name.
   const pick = (next: Filters) => {
     setPicked({ key: title, filters: next })
     for (const properties of filterPicks(filters, next)) captureUsage('releases_filtered', properties)
   }
   const setSort = (next: Sort) => {
     updateSettings({ releaseSort: next })
-    captureUsage('releases_sorted', { sort: next.key, descending: next.descending })
+    if (next.key !== sort.key || next.descending !== sort.descending) captureUsage('releases_sorted', { sort: next.key, descending: next.descending })
   }
 
   return {

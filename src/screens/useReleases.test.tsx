@@ -192,11 +192,15 @@ describe('useReleases', () => {
       act(() => result.current.clickSort('size'))
       act(() => result.current.reverseSort())
       act(() => result.current.cycleSort())
+      // A pick of the order already shown changes nothing (code review).
+      act(() => result.current.pickSort('size'))
+      act(() => result.current.pickSort('size'))
       expect(picks('releases_sorted')).toStrictEqual([
         { sort: 'size', descending: true },
         { sort: 'size', descending: false },
         { sort: 'size', descending: true },
         { sort: 'size', descending: false },
+        { sort: 'size', descending: true },
       ])
     })
   })

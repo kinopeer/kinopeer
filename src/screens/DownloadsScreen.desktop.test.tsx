@@ -13,6 +13,7 @@ import { qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
+import * as usage from '../telemetry/usage'
 import { DownloadsScreen } from './DownloadsScreen'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => {
@@ -30,6 +31,8 @@ vi.mock('../api/matches', async (importOriginal) => ({
   getMatches: vi.fn(),
   saveMatches: vi.fn(),
 }))
+
+vi.mock('../telemetry/usage', async (importOriginal) => ({ ...(await importOriginal<typeof usage>()), captureUsage: vi.fn() }))
 
 const getMainData = vi.mocked(api.getMainData)
 const searchTitles = vi.mocked(tmdb.searchTitles)
@@ -244,6 +247,15 @@ describe('DownloadsScreen on desktop', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More actions: Andor.S02.1080p' }))
     expect(screen.getByRole('menu', { name: 'More actions: Andor.S02.1080p' })).toBeInTheDocument()
     expect(screen.getAllByRole('menu')).toHaveLength(1)
+  })
+
+  it('counts no sort in usage statistics for the order already shown, picked again from the menu (code review)', async () => {
+    updateSettings({ downloadsDesktopView: 'list', downloadsSort: 'name', downloadsSortDescending: false })
+    renderScreen()
+    await tableRows()
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: Name' }))
+    await userEvent.click(within(screen.getByRole('menu', { name: 'Sort' })).getByRole('menuitemradio', { name: 'Name' }))
+    expect(vi.mocked(usage.captureUsage).mock.calls.filter(([event]) => event === 'downloads_sorted')).toEqual([])
   })
 
   it('sorts from a menu and filters by type beside it', async () => {
