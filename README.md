@@ -356,6 +356,39 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `notify_by_default` | New downloads tell when they finish | yes or no |
 | `media_names` | New downloads get their files named for a media server | yes or no |
 | `tmdb_ids` | Naming for a media server adds the title's TMDB id to the folder (never the id) | yes or no |
+
+`search_submitted`: A search for titles goes to TMDB, once the typing pauses (never the query).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `type` | The type searched for | `all`, `movie`, `tv` |
+| `with_year` | A year narrows it (never the year) | yes or no |
+
+`title_opened`: A title's page or its releases is opened (never the title or its TMDB id).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `type` | A movie or a series | `movie`, `tv` |
+| `from` | The screen it was opened from: Search's results or its suggestions, Downloads or a torrent, another title, another screen, or none (a link, a reload) | `search`, `browse`, `downloads`, `related`, `direct`, `other` |
+
+`releases_listed`: A search for a title's releases answers (never the query, a release or an indexer).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `outcome` | Releases found, none, Prowlarr not set up, its key refused, Prowlarr failing, Kinopeer's server not answering, or (the Alternative WebUI) Prowlarr's address and key not read from qBittorrent | `found`, `none`, `setup`, `rejected`, `error`, `unreachable`, `unread` |
+| `results` | How many releases, as a range | `0`, `1-10`, `11-50`, `51+` |
+| `edited_query` | Searched by a query the user edited (never the query) | yes or no |
+
+`release_added`: Download is pressed in the add sheet and qBittorrent answers (never the release, its hash or its size).
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `outcome` | Added; added but its files not named for a media server; qBittorrent has it already; refused, and it doesn't have it; refused, and it may have it; Kinopeer's server or qBittorrent not answering | `added`, `added_unnamed`, `already_there`, `refused`, `maybe_there`, `kinopeer_unreachable`, `qbittorrent_failed` |
+| `source` | Sent as a .torrent file, a magnet link, or a link qBittorrent fetches | `torrent`, `magnet`, `link` |
+| `media_names` | Its files to be named for a media server | yes or no |
+| `notify` | To tell when it finishes | yes or no |
+| `start_paused` | To start stopped | yes or no |
+| `files_skipped` | Some of its files left out | yes or no |
 <!-- usage-fields:end -->
 
 </details>

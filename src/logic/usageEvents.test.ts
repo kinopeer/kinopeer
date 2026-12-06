@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allowedProperties, allows, routeTemplate, USAGE_EVENTS, USAGE_ROUTES, usageFieldsMarkdown, VERSION_PATTERN } from './usageEvents'
+import { allowedProperties, allows, resultBucket, routeTemplate, titleOpened, USAGE_EVENTS, USAGE_ROUTES, usageFieldsMarkdown, VERSION_PATTERN } from './usageEvents'
 
 describe('VERSION_PATTERN', () => {
   it.each(['0.6.0', '0.6.0+abc1234', 'v5.0.1', '5.2.0-beta1', '1.20.1.4603', '2.0.0-beta.1', '10.0.0'])('takes %s', (version) => {
@@ -115,5 +115,61 @@ describe('usageFieldsMarkdown', () => {
     const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8')
     const listed = /<!-- usage-fields:start[^>]*-->\n([\s\S]*?)\n<!-- usage-fields:end -->/.exec(readme)
     expect(listed?.[1]).toBe(usageFieldsMarkdown())
+  })
+})
+
+describe('resultBucket', () => {
+  it.each([
+    [0, '0'],
+    [1, '1-10'],
+    [10, '1-10'],
+    [11, '11-50'],
+    [50, '11-50'],
+    [51, '51+'],
+  ])('puts %i releases in %s', (count, bucket) => {
+    expect(resultBucket(count)).toBe(bucket)
+  })
+})
+
+describe('titleOpened', () => {
+  const at = (pathname: string, searched = false) => ({ pathname, searched })
+
+  it.each([
+    [at('/search', true), 'search'],
+    [at('/search'), 'browse'],
+    [at('/'), 'downloads'],
+    [at('/torrent/abc'), 'downloads'],
+    [at('/title/movie/550'), 'related'],
+    [at('/title/tv/1399/releases'), 'related'],
+    [at('/settings'), 'other'],
+    [null, 'direct'],
+  ] as const)('opened after %o says it came from %s', (previous, from) => {
+    expect(titleOpened(previous, '/title/movie/603')).toStrictEqual({ type: 'movie', from })
+  })
+
+  it("says a series, and counts a title opened at its releases' address", () => {
+    expect(titleOpened(null, '/title/tv/1399/releases')).toStrictEqual({ type: 'tv', from: 'direct' })
+  })
+
+  it("opens nothing between a title's page and its releases, either way", () => {
+    expect(titleOpened(at('/title/movie/603'), '/title/movie/603/releases')).toBeNull()
+    expect(titleOpened(at('/title/movie/603/releases'), '/title/movie/603')).toBeNull()
+  })
+
+  it('opens a title of the other type with the same id', () => {
+    expect(titleOpened(at('/title/tv/603'), '/title/movie/603')).toStrictEqual({ type: 'movie', from: 'related' })
+  })
+
+  it('opens nothing on another screen, or at a type the app has no page for', () => {
+    expect(titleOpened(at('/'), '/search')).toBeNull()
+    expect(titleOpened(at('/'), '/title/person/603')).toBeNull()
+    // Another route whose second segment reads as a type (round 1).
+    expect(titleOpened(at('/'), '/torrent/movie')).toBeNull()
+  })
+
+  it('takes the page under a torrent as the title showing, and the torrent as where another title comes from (round 1)', () => {
+    const torrent = { pathname: '/torrent/abc', searched: false, page: '/title/movie/603' }
+    expect(titleOpened(torrent, '/title/movie/603')).toBeNull()
+    expect(titleOpened(torrent, '/title/movie/604')).toStrictEqual({ type: 'movie', from: 'downloads' })
   })
 })
