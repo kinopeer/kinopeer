@@ -15,6 +15,7 @@ const INPUT: ExampleErrorInput = {
   titleUrl: 'http://192.168.1.10:8080/proxy/#/title/movie/603?q=The%20Matrix',
   callUrl: 'http://192.168.1.10:8080/proxy/api/v2/torrents/properties?hash=c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c',
   script: 'http://192.168.1.10:8080/proxy/assets/index-Bx1.js',
+  referrer: 'http://192.168.1.10:8080/proxy/?from=The%20Matrix',
   userAgent: 'Mozilla/5.0',
 }
 

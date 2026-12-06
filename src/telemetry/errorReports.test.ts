@@ -241,10 +241,13 @@ describe('the SDK as started', () => {
 })
 
 describe('exampleErrorReport', () => {
-  it('makes none before the reports start, as where none start (no DSN, a dev server)', async () => {
+  it.each<[string, Partial<ErrorReportsDeps>]>([
+    ['no DSN', { dsn: '' }],
+    ['a checkout’s dev server', { dev: true }],
+  ])('makes none where the reports don’t start: %s', async (_, deps) => {
     vi.resetModules()
     const fresh = await import('./errorReports')
-    fresh.startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: '', start: vi.fn() })
+    fresh.startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, start: vi.fn(), ...deps })
     expect(fresh.exampleErrorReport('install-1')).toBeUndefined()
   })
 
@@ -265,6 +268,10 @@ describe('exampleErrorReport', () => {
       breadcrumbs: [{ data: { from: '/title/movie/:id', to: '/settings' } }, { data: { url: '/api/v2/torrents/properties' } }],
     })
     expect(JSON.stringify(report)).not.toMatch(/proxy|Matrix|hash=/)
+    // Its frame is in the file this code came in, the page's own script, as a real report's is once
+    // #663 stamps the builds: here the module's own file, in a build an `/assets/` chunk (e2e).
+    const own = 'app:///src/telemetry/errorReports.ts'
+    expect(report).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ abs_path: own, filename: own }] } }] }, debug_meta: { images: [{ code_file: own }] } })
     // Random IDs as Sentry has them: 32 hex digits, a span's 16.
     expect(report).toMatchObject({ event_id: expect.stringMatching(/^[\da-f]{32}$/), contexts: { trace: { trace_id: expect.stringMatching(/^[\da-f]{32}$/), span_id: expect.stringMatching(/^[\da-f]{16}$/) } } })
   })

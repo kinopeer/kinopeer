@@ -160,6 +160,7 @@ export function exampleErrorReport(installId: string | null, now = Date.now()): 
     callUrl: `${calls}/torrents/properties?hash=c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c`,
     // The script this code came in, as the browser loaded it.
     script: new URL(import.meta.url, address).href,
+    referrer: document.referrer,
     userAgent: navigator.userAgent,
   })
   const scrubbed = scrubEvent(event, { url: address, page, build, installId })

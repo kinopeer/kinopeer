@@ -21,13 +21,21 @@ export interface ExampleErrorInput {
   sdk: { name?: string; version?: string }
   /** The page's address now, where the error is thrown. */
   url: string
-  /** A title page of this build, with its search: the page the person came from, which the SDK gives as the referrer. */
+  /** A title page of this build, with its search: the page the person came from. */
   titleUrl: string
+  /** The page that opened this one (`document.referrer`), which the SDK sends as `Referer`; empty for none. */
+  referrer: string
   /** A call to qBittorrent's API with a torrent's hash in its query, as this build makes it. */
   callUrl: string
   /** One of the page's own scripts, as the browser loaded it. */
   script: string
   userAgent: string
+}
+
+/** A page's address as the SDK's history breadcrumbs give one on the page's own origin: its path, query and fragment. */
+function relative(url: string): string {
+  const { pathname, search, hash } = new URL(url)
+  return `${pathname}${search}${hash}`
 }
 
 /** A torrent's hash, made up: the key a property was read with, and a call's query. */
@@ -41,7 +49,7 @@ export function exampleSdkEvent(input: ExampleErrorInput): SdkEvent {
   const seconds = input.now / 1000
   // As the SDK makes it, with its function's name and the browser's address of the file.
   const frame = { function: 'TorrentRow', filename: input.script, abs_path: input.script, lineno: 1, colno: 48213 }
-  const headers = { 'User-Agent': input.userAgent, Referer: input.titleUrl, Cookie: 'kinopeer_session=…' }
+  const headers = { 'User-Agent': input.userAgent, ...(input.referrer ? { Referer: input.referrer } : {}), Cookie: 'kinopeer_session=…' }
   return {
     event_id: input.eventId,
     timestamp: seconds,
@@ -60,7 +68,7 @@ export function exampleSdkEvent(input: ExampleErrorInput): SdkEvent {
       ],
     },
     breadcrumbs: [
-      { type: 'navigation', category: 'navigation', timestamp: seconds - 42, data: { from: input.titleUrl, to: input.url } },
+      { type: 'navigation', category: 'navigation', timestamp: seconds - 42, data: { from: relative(input.titleUrl), to: relative(input.url) } },
       { type: 'http', category: 'fetch', level: 'info', timestamp: seconds - 41, data: { method: 'GET', url: input.callUrl, status_code: 200 } },
       { category: 'ui.click', message: 'button.ks-btn "Download"' },
       { category: 'console', level: 'warning', message: HASH },

@@ -202,7 +202,7 @@ describe('TelemetrySentSheet', () => {
     ['error reports are off', { ...ON, errors: { on: false, source: 'saved' } }],
     ['the install was not told about telemetry yet', { ...ON, noticed: false }],
     ['the settings are not known', undefined],
-  ])('says no error report goes while %s, in its own section, as usage statistics stay on', async (_, status) => {
+  ])('says no error report goes while %s, in its own section', async (_, status) => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
     vi.mocked(exampleErrorReport).mockReturnValue({ event_id: 'e1' })
     takeTelemetry(status, telemetryEpoch())
