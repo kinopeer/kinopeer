@@ -231,6 +231,8 @@ describe('startWebuiHeartbeat', () => {
     stop()
     load({})
     await vi.advanceTimersByTimeAsync(0)
+    // Nor asks Prowlarr or the store for the facts.
+    expect(getProwlarrStatus).not.toHaveBeenCalled()
     expect(storeClientData).not.toHaveBeenCalled()
     expect(captureUsage).not.toHaveBeenCalled()
     expect(unwatch).toHaveBeenCalledTimes(1)
