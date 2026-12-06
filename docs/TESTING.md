@@ -1052,7 +1052,11 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   statistics (#668), `main.tsx`'s `startUsageStatistics`, which no unit test runs: with them on and
   the install told, opening screens sends nothing, and hiding the page sends the screens opened as
   one batch to Kinopeer's relay, with the project key and under the install's ID, answered in the
-  browser (`page.route`, the service worker blocked for it) so nothing leaves the test. Every
+  browser (`page.route`, the service worker blocked for it) so nothing leaves the test. Error
+  reports (#666), `main.tsx`'s `startErrorReports`, which no unit test runs either: with them on
+  and the install told, an error thrown in the page goes as an envelope to Kinopeer's relay, for
+  Kinopeer's DSN, under the install's ID and without its message, answered in the browser the same
+  way, and the stand has them off for every other journey. Every
   journey also asserts the proxy refused nothing, so every fetch carried its cookie, and, through
   the `test` they import from `e2e/smoke/test.ts`, that the Content-Security-Policy blocked nothing
   the built app loads or runs.
@@ -1065,7 +1069,7 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`, and both
   telemetry switches off, `KINOPEER_ERROR_REPORTS=off` and `KINOPEER_USAGE_STATISTICS=off`, so no
   journey sends to Kinopeer's Sentry and PostHog projects, the page's batches and errors or the
-  server's heartbeat, but for usage statistics in the one that turns them on), and in
+  server's heartbeat, but for each in the one journey that turns it on), and in
   front of it a reverse proxy on the tests' `baseURL` that stands in for Umbrel's app_proxy: a
   page load gets a session cookie, and every other request without it is redirected to a sign-in
   on another origin (marked with a header of its own), as Umbrel's app_proxy does, so a fetch

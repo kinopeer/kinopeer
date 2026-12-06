@@ -6,11 +6,10 @@
 
 /**
  * Kinopeer's Sentry project, as Sentry's DSN: `https://<public key>@<ingest host>/<project id>`, in
- * Sentry's EU region (`ingest.de.sentry.io`, Frankfurt). Empty for now, so no build or server starts
- * reporting and the relay passes no envelope: it's set once #654's information is in, in #666
- * (`docs/DEVELOPMENT.md` → Sentry).
+ * Sentry's EU region (`ingest.de.sentry.io`, Frankfurt), project `kinopeer` (#666). Empty would start
+ * no reporting, and the relay would pass no envelope.
  */
-export const SENTRY_DSN = ''
+export const SENTRY_DSN = 'https://e9949ccc4abb72543f8cc34d41bfa4ec@o4512551511916544.ingest.de.sentry.io/4512551557857360'
 
 /** Kinopeer's PostHog project key (`phc_…`), its EU Cloud project (#668). */
 export const POSTHOG_PROJECT_KEY = 'phc_nMgthmAagnhUWVue2YLEBV5xUo9LVSPLA2Bm7qzRTBsQ'
