@@ -84,6 +84,17 @@ export async function resetClientData(): Promise<void> {
   if (left.length > 0) throw new Error(`qBittorrent kept ${left.join(', ')} after a null`)
 }
 
+/**
+ * Turns both telemetry switches off in `clientdata`, as Settings would, so no journey sends to
+ * Kinopeer's projects through the relay worker (#668), whether or not the journeys' route, which
+ * refuses what leaves qBittorrent and TMDB, would see a batch a page sends as it's replaced.
+ */
+export async function turnTelemetryOff(): Promise<void> {
+  const cookie = await signIn()
+  const off = { 'kinopeer.telemetry.errors': false, 'kinopeer.telemetry.usage': false }
+  await call(cookie, '/clientdata/store', { method: 'POST', body: new URLSearchParams({ data: JSON.stringify(off) }) })
+}
+
 /** qBittorrent's Alternative WebUI as its preferences say: on or off, and the folder it names. */
 export async function alternativeWebui(): Promise<{ enabled: unknown; path: unknown }> {
   const cookie = await signIn()

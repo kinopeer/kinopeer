@@ -10,8 +10,8 @@
  */
 export const SENTRY_DSN = ''
 
-/** Kinopeer's PostHog project key (`phc_…`). Empty until the project exists, and the relay passes no event then. */
-export const POSTHOG_PROJECT_KEY = ''
+/** Kinopeer's PostHog project key (`phc_…`), its EU Cloud project (#668). */
+export const POSTHOG_PROJECT_KEY = 'phc_nMgthmAagnhUWVue2YLEBV5xUo9LVSPLA2Bm7qzRTBsQ'
 
 /** PostHog Cloud EU's ingestion host (Frankfurt), where the relay sends the events it passes. */
 export const POSTHOG_HOST = 'https://eu.i.posthog.com'

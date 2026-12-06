@@ -94,6 +94,15 @@ describe('vite.config.ts', () => {
     }
   })
 
+  // A checkout is no install: a page they serve sends nothing to Kinopeer's Sentry and PostHog projects (#668).
+  it('mounts no telemetry relay on the dev and preview servers', async () => {
+    for (const [server, port] of [['dev', await startDev()], ['preview', await startPreview()]] as const) {
+      for (const path of ['/relay/posthog/batch/', '/relay/sentry']) {
+        expect((await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: '{}' })).status, `${server} ${path}`).toBe(404)
+      }
+    }
+  })
+
   // Vite's own allowedHosts refuses such a host first; with it off, the server's check is still there.
   it('runs the server’s host check on the dev and preview servers too', async () => {
     for (const [server, port] of [['dev', await startDev({ allowedHosts: true })], ['preview', await startPreview(true)]] as const) {

@@ -43,6 +43,13 @@ export interface ResetOptions {
    * default: the proxy in front stands for Umbrel's, where the package turns it off.
    */
   ownLogin?: boolean
+  /**
+   * Usage statistics on, as an install has them by default, and the install told about telemetry,
+   * so the page may send its batch, for the journey that checks it does. Off by default
+   * (`KINOPEER_USAGE_STATISTICS=off`), so no journey sends to Kinopeer's PostHog project, the
+   * page's batches through the server's relay or the server's daily heartbeat (#668).
+   */
+  usageStatistics?: boolean
 }
 
 /**
@@ -65,7 +72,7 @@ export interface StandState {
   tmdb: { seen: { url?: string; authorization?: string; cookie?: string }[] }
   prowlarr: { seen: { url?: string; key?: string }[] }
   /** settings.json (server/settings.ts), or null before the server saved anything. */
-  settings: { tmdbApiKey?: string; qbittorrentUsername?: string; qbittorrentPassword?: string; installId?: string } | null
+  settings: { tmdbApiKey?: string; qbittorrentUsername?: string; qbittorrentPassword?: string; installId?: string; telemetryNoticed?: boolean } | null
   /** matches.json, or null while nothing was saved. */
   matches: Matches | null
 }
