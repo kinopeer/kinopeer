@@ -194,6 +194,7 @@ describe('torrentCount', () => {
   it('gives nothing when qBittorrent refuses or answers something else', async () => {
     await expect(torrentCount(async () => new Response('Forbidden', { status: 403 }))).resolves.toBeUndefined()
     await expect(torrentCount(async () => Response.json({ torrents: [] }))).resolves.toBeUndefined()
+    await expect(torrentCount(async () => Response.json('Ok.'))).resolves.toBeUndefined()
   })
 })
 

@@ -84,9 +84,28 @@ describe('heartbeatProperties', () => {
     expect(heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, tmdb: { configured: false, source: null, fallback: null } } }).own_tmdb_key).toBe(false)
   })
 
-  it('says Telegram is set up only once a chat is chosen, and push only with a device', () => {
-    const properties = heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, telegram: { bot: 'kinopeer_bot', chat: null, refused: null }, push: { devices: 0 } } })
-    expect([properties.telegram, properties.push]).toEqual([false, false])
+  it('says Telegram is set up only once a chat is chosen, push only with a device, and the rest only when on', () => {
+    const properties = heartbeatProperties({
+      installMethod: 'docker',
+      settings: {
+        ...BARE,
+        telegram: { bot: 'kinopeer_bot', chat: null, refused: null },
+        push: { devices: 0 },
+        liveActivity: { device: null, refused: null },
+        auth: { enabled: false },
+        telemetry: { ...FULL.telemetry!, errors: { on: false, source: 'saved' } },
+      },
+    })
+    expect([properties.telegram, properties.push, properties.live_activities, properties.kinopeer_login, properties.error_reports]).toEqual([false, false, false, false, false])
+  })
+
+  it('says each download default on its own', () => {
+    const properties = heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, downloads: { mediaNames: true } } })
+    expect([properties.media_names, properties.tmdb_ids]).toEqual([true, false])
+  })
+
+  it('says no torrents as a range of its own', () => {
+    expect(heartbeatProperties({ installMethod: 'docker', torrents: 0 }).torrents).toBe('0')
   })
 
   it('leaves out what the sender could not read', () => {
