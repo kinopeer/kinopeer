@@ -27,10 +27,10 @@ it('sends a traced screen through the SDK’s transport to the relay, with the t
   expect(header).toMatchObject({ dsn: TELEMETRY_PROJECTS.sentryDsn })
   expect(item).toMatchObject({ type: 'transaction' })
   expect(body).toMatchObject({ type: 'transaction', transaction: '/title/:type/:id', spans: [{ description: 'GET /tmdb/movie/:id', tags: { link: 'kinopeer' } }] })
-  // By the page's own clock: seconds since the epoch, the end after the start, both by now.
+  // By the page's own clock, in seconds since the epoch: the page load from when the page opened, its end after that, by now.
   const [start, end] = [body.start_timestamp as number, body.timestamp as number]
-  expect(end).toBeGreaterThanOrEqual(start)
+  expect(start).toBe(performance.timeOrigin / 1000)
+  expect(end).toBeGreaterThan(start)
   expect(end).toBeLessThanOrEqual(Date.now() / 1000)
-  expect(start).toBeGreaterThan(Date.now() / 1000 - 60)
   expect(String(envelope?.[1]?.body)).not.toMatch(/9876543210|language|192\.168/)
 }, 10_000)
