@@ -46,6 +46,6 @@ export function useSetupSteps(enabled: boolean) {
   }, [enabled, known])
 
   const finish = useCallback((step: SetupStep) => setSteps((current) => current?.filter((each) => each !== step) ?? current), [])
-  const step: SetupStep | 'checking' | 'done' = steps === null ? 'checking' : (steps[0] ?? 'done')
+  const step: SetupStep | 'checking' | 'done' = steps === null ? 'checking' : (steps.at(0) ?? 'done')
   return { step, finish }
 }

@@ -44,7 +44,7 @@ function withCors(response: Response, origin: string | null, preflight: boolean)
   answer.headers.set('Access-Control-Expose-Headers', EXPOSED_HEADERS)
   if (preflight) {
     answer.headers.set('Access-Control-Allow-Methods', 'POST')
-    // A JSON body (a thin PostHog client's) is preflighted for its Content-Type.
+    // Kept for a sender of a JSON body, preflighted for its Content-Type; Kinopeer's page sends plain text, which needs none.
     answer.headers.set('Access-Control-Allow-Headers', 'Content-Type')
     answer.headers.set('Access-Control-Max-Age', PREFLIGHT_MAX_AGE)
   }

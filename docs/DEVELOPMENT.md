@@ -175,6 +175,17 @@ What the relay passes is a contract with every released WebUI build, as the TMDB
 
 To try the worker locally, run `npx wrangler dev` in `telemetry-relay/` with the Wrangler in `tmdb-proxy/node_modules` (`../tmdb-proxy/node_modules/.bin/wrangler dev`, after `npm ci` there). With the projects still empty, everything it's sent gets a 403 or a 404.
 
+## PostHog
+
+Usage statistics go to Kinopeer's PostHog project in EU Cloud (Frankfurt), through the relay (above, and `.claude/rules/architecture/usage.md`). Until its key is in `src/logic/telemetryConfig.ts` ([#668](https://github.com/kinopeer/kinopeer/issues/668)), nothing is sent and the relay passes no event. The owner sets the project up once, before the key goes in:
+
+- Created in EU Cloud (`eu.posthog.com`), which `POSTHOG_HOST` sends to.
+- Settings → Project → IP data capture configuration → **Discard client IP data** on, so no event keeps an IP address.
+- GeoIP runs before the IP is discarded, so it would still add a city, a postal code and coordinates. A **Filter Properties** transformation, placed after the GeoIP one, sets to null `$geoip_city_name`, `$geoip_postal_code`, `$geoip_latitude`, `$geoip_longitude`, `$geoip_accuracy_radius`, `$geoip_subdivision_1_code`, `$geoip_subdivision_1_name`, `$geoip_subdivision_2_code`, `$geoip_subdivision_2_name` and `$geoip_time_zone`, and `$set` and `$set_once` whole (each name it's given, so the event keeps `$set: null`), where GeoIP copies every one of them as `$geoip_*` and `$initial_geoip_*` (the events carry no person properties, so nothing else is lost), and keeps the country and the continent (README → Privacy and security promises nothing finer than the country). What GeoIP writes and how Filter Properties takes a name (one it sets to null; a dotted path reaches into `$set`) are in their templates' code in PostHog's repository, `nodejs/src/cdp/templates/_transformations/geoip/` and `filter-properties/`.
+- Its DPA signed in PostHog's app ([#654](https://github.com/kinopeer/kinopeer/issues/654)).
+
+The events carry no person properties: each says `$process_person_profile: false`, and the fields are only those of the event contract (`src/logic/usageEvents.ts`). A checkout's dev server sends nothing; a build run from a checkout (`npm run build && npm start`, `npm run preview`) sends like a release once the key is set.
+
 ## Design
 
 The canvas with every screen and the design system live in Claude Design (links in CLAUDE.md). Colors, type and spacing come from the design system's tokens. The canvas is a reference as of 0.4.0 and is no longer kept in sync; the app is the reference for screens.

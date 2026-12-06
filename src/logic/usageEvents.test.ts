@@ -1,0 +1,119 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { allowedProperties, allows, routeTemplate, USAGE_EVENTS, USAGE_ROUTES, usageFieldsMarkdown, VERSION_PATTERN } from './usageEvents'
+
+describe('VERSION_PATTERN', () => {
+  it.each(['0.6.0', '0.6.0+abc1234', 'v5.0.1', '5.2.0-beta1', '1.20.1.4603', '2.0.0-beta.1', '10.0.0'])('takes %s', (version) => {
+    expect(VERSION_PATTERN.test(version)).toBe(true)
+  })
+
+  it.each([
+    ['text', 'unknown'],
+    ['a path', '/downloads/1.2'],
+    ['an address', '192.168.1.10:8080'],
+    ['five parts', '1.2.3.4.5'],
+    ['a suffix longer than 16', '1.0.0-abcdefghijklmnopq'],
+    ['a suffix with a slash', '1.0.0+a/b'],
+    ['a suffix with a space', '1.0.0-a b'],
+    ['an empty string', ''],
+  ])('refuses %s', (_, version) => {
+    expect(VERSION_PATTERN.test(version)).toBe(false)
+  })
+})
+
+describe('allows', () => {
+  it('takes only the named values of an enum', () => {
+    const rule = { kind: 'enum', values: ['a', 'b'] } as const
+    expect(allows(rule, 'a')).toBe(true)
+    expect(allows(rule, 'c')).toBe(false)
+    expect(allows(rule, 1)).toBe(false)
+  })
+
+  it('takes only true and false for a yes or no', () => {
+    expect(allows({ kind: 'boolean' }, true)).toBe(true)
+    expect(allows({ kind: 'boolean' }, false)).toBe(true)
+    expect(allows({ kind: 'boolean' }, 'true')).toBe(false)
+    expect(allows({ kind: 'boolean' }, 0)).toBe(false)
+  })
+
+  it('takes only a string that is a version', () => {
+    expect(allows({ kind: 'version' }, '1.2.3')).toBe(true)
+    expect(allows({ kind: 'version' }, 'Some Movie 2024')).toBe(false)
+    expect(allows({ kind: 'version' }, 123)).toBe(false)
+  })
+})
+
+describe('allowedProperties', () => {
+  it('is null for an event the contract does not name', () => {
+    expect(allowedProperties('search', { query: 'a' })).toBeNull()
+  })
+
+  it("is null for a name an object has by its prototype, which isn't an event", () => {
+    expect(allowedProperties('toString', {})).toBeNull()
+    expect(allowedProperties('__proto__', {})).toBeNull()
+  })
+
+  it('keeps a property the event allows with a value its rule allows', () => {
+    expect(allowedProperties('$pageview', { $pathname: '/title/:type/:id' })).toEqual({ $pathname: '/title/:type/:id' })
+  })
+
+  it('drops a value the rule does not allow, such as an address in place of a template', () => {
+    expect(allowedProperties('$pageview', { $pathname: '/title/movie/603' })).toEqual({})
+  })
+
+  it('drops a property the event does not name, and one an object has by its prototype', () => {
+    expect(allowedProperties('$pageview', { $pathname: '/', $current_url: 'https://example.org/title/movie/603', toString: '/' })).toEqual({ $pathname: '/' })
+  })
+})
+
+describe('routeTemplate', () => {
+  it.each([
+    ['/', '/'],
+    ['/search', '/search'],
+    ['/torrent/0123456789abcdef0123456789abcdef01234567', '/torrent/:hash'],
+    ['/title/movie/603', '/title/:type/:id'],
+    ['/title/tv/1399/releases', '/title/:type/:id/releases'],
+    ['/settings', '/settings'],
+    ['/settings/', '/settings'],
+  ])('gives %s as %s', (pathname, template) => {
+    expect(routeTemplate(pathname)).toBe(template)
+  })
+
+  it.each(['/elsewhere', '/title/movie', '/title/movie/603/releases/more', '/search/more'])('gives null for %s, a path that is no route', (pathname) => {
+    expect(routeTemplate(pathname)).toBeNull()
+  })
+
+  it('gives every route as itself', () => {
+    expect(USAGE_ROUTES.map(routeTemplate)).toEqual([...USAGE_ROUTES])
+  })
+})
+
+describe('usageFieldsMarkdown', () => {
+  it('lists every field every event carries and each event with each of its own', () => {
+    const markdown = usageFieldsMarkdown()
+    expect(markdown).toContain('| `version` |')
+    expect(markdown).toContain('| `build` |')
+    for (const [event, spec] of Object.entries(USAGE_EVENTS)) {
+      expect(markdown).toContain(`\`${event}\`: ${spec.description}.`)
+      for (const property of Object.keys(spec.properties)) expect(markdown).toContain(`| \`${property}\` |`)
+    }
+  })
+
+  it('writes out the values each field takes', () => {
+    const markdown = usageFieldsMarkdown()
+    expect(markdown).toContain('`server`, `webui`')
+    expect(markdown).toContain('`/title/:type/:id/releases`')
+    expect(markdown).toContain('| a version number |')
+  })
+
+  it("says what every event carries besides its fields: the install ID or the visit's, its time and PostHog's no-profile flag", () => {
+    expect(usageFieldsMarkdown()).toMatch(/^Every event carries the install ID \(where none could be kept, a random ID for the visit, kept nowhere\), the time it happened, PostHog's `\$process_person_profile: false`/)
+  })
+
+  it("is what README's privacy section lists between its markers", () => {
+    const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8')
+    const listed = /<!-- usage-fields:start[^>]*-->\n([\s\S]*?)\n<!-- usage-fields:end -->/.exec(readme)
+    expect(listed?.[1]).toBe(usageFieldsMarkdown())
+  })
+})
