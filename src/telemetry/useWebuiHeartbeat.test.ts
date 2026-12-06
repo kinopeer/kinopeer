@@ -29,6 +29,15 @@ describe('useWebuiHeartbeat', () => {
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
+  it("starts again with qBittorrent's version as the session reads it anew (round 1)", () => {
+    vi.stubGlobal('__WEBUI__', true)
+    const store = createMainDataStore()
+    const { rerender } = renderHook(({ version }) => useWebuiHeartbeat(version), { wrapper: withStore(store), initialProps: { version: '5.2.0' } })
+    rerender({ version: '5.2.1' })
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(startWebuiHeartbeat).toHaveBeenLastCalledWith(expect.objectContaining({ qbittorrentVersion: '5.2.1' }))
+  })
+
   it("counts the torrents of the poll's last answer, none before its first", () => {
     vi.stubGlobal('__WEBUI__', true)
     const store = createMainDataStore()

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettings } from '../api/settings/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
-import { FACT_TIMEOUT_MS, HEARTBEAT_EVERY_MS, factOf, heartbeatDue, heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
+import { FACT_TIMEOUT_MS, factOf, heartbeatDue, sameUtcDay, heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
 import { allowedProperties } from './usageEvents'
 
 /** An install with nothing set up: Kinopeer's shared TMDB key, no channel, no login, no default saved. */
@@ -156,6 +156,18 @@ describe('factOf', () => {
     await expect(fact).resolves.toBeUndefined()
   })
 
+  it("aborts the read's requests once the time is up, not before (round 1)", async () => {
+    let given: AbortSignal | undefined
+    void factOf((signal) => {
+      given = signal
+      return new Promise<string>(() => {})
+    })
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
+    expect(given?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(given?.aborted).toBe(true)
+  })
+
   it('waits for a read up to the time', async () => {
     const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
     await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
@@ -166,17 +178,24 @@ describe('factOf', () => {
 describe('heartbeatDue', () => {
   const NOW = Date.UTC(2026, 11, 6, 12)
 
-  it('is due with no stamp, or one a day old or older', () => {
+  it('is due with no stamp, or one from an earlier UTC day, however close', () => {
     expect(heartbeatDue(undefined, NOW)).toBe(true)
-    expect(heartbeatDue(NOW - HEARTBEAT_EVERY_MS, NOW)).toBe(true)
+    expect(heartbeatDue(Date.UTC(2026, 11, 5, 23, 59, 59, 999), Date.UTC(2026, 11, 6))).toBe(true)
   })
 
-  it('is not due within a day of the stamp, a stamp a little ahead of this clock included', () => {
-    expect(heartbeatDue(NOW - HEARTBEAT_EVERY_MS + 1, NOW)).toBe(false)
+  it('is not due on the same UTC day, a stamp a little ahead of this clock included', () => {
+    expect(heartbeatDue(Date.UTC(2026, 11, 6), NOW)).toBe(false)
     expect(heartbeatDue(NOW + 60_000, NOW)).toBe(false)
   })
 
-  it('is due when the stamp is a day or more ahead, a clock set wrong', () => {
-    expect(heartbeatDue(NOW + HEARTBEAT_EVERY_MS, NOW)).toBe(true)
+  it('is due when the stamp is from a later UTC day, a clock set wrong', () => {
+    expect(heartbeatDue(Date.UTC(2026, 11, 7), NOW)).toBe(true)
+  })
+})
+
+describe('sameUtcDay', () => {
+  it('tells days apart at UTC midnight', () => {
+    expect(sameUtcDay(Date.UTC(2026, 11, 6), Date.UTC(2026, 11, 6, 23, 59, 59, 999))).toBe(true)
+    expect(sameUtcDay(Date.UTC(2026, 11, 6), Date.UTC(2026, 11, 5, 23, 59, 59, 999))).toBe(false)
   })
 })

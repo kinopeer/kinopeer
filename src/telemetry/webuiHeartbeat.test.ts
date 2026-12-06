@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { getProwlarrStatus } from '../api/prowlarr'
 import { loadClientData, storeClientData } from '../api/qbittorrent/webui'
 import { getServerSettings, type ServerSettings } from '../api/settings'
-import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS } from '../logic/heartbeat'
+import { HEARTBEAT_CHECK_MS } from '../logic/heartbeat'
 import { captureUsage, usageAllowed } from './usage'
 import { HEARTBEAT_STAMP_KEY, startWebuiHeartbeat } from './webuiHeartbeat'
 
@@ -95,6 +95,8 @@ describe('startWebuiHeartbeat', () => {
     expect(loadClientData).toHaveBeenCalledExactlyOnceWith([HEARTBEAT_STAMP_KEY])
     expect(storeClientData).toHaveBeenCalledExactlyOnceWith({ [HEARTBEAT_STAMP_KEY]: NOW })
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('heartbeat', PROPERTIES)
+    // Given up with the fact, so Prowlarr's requests don't stay open past its time (round 1).
+    expect(getProwlarrStatus).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
   })
 
   it('stamps only once the event is queued, so a heartbeat the capture dropped leaves no stamp', async () => {
@@ -105,11 +107,11 @@ describe('startWebuiHeartbeat', () => {
     expect(captured).toBeLessThan(stored)
   })
 
-  it('reads the stamp no more that day once this page sent one', async () => {
+  it('reads the stamp no more that UTC day once this page sent one, and again the next', async () => {
     const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(captureUsage).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(HEARTBEAT_EVERY_MS - 1)
+    await vi.advanceTimersByTimeAsync(Date.UTC(2026, 11, 7) - 1 - NOW)
     await answer()
     expect(loadClientData).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
@@ -117,8 +119,19 @@ describe('startWebuiHeartbeat', () => {
     expect(loadClientData).toHaveBeenCalledTimes(2)
   })
 
-  it('sends nothing within a day of the last, and reads no facts for it', async () => {
-    stamp = NOW - HEARTBEAT_EVERY_MS + 1
+  it('checks at once past UTC midnight, rather than an hour after the last check', async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 50))
+    stamp = Date.UTC(2026, 11, 6, 9)
+    const { answer } = setup()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(captureUsage).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await answer()
+    expect(captureUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing on the UTC day of the last, and reads no facts for it', async () => {
+    stamp = Date.UTC(2026, 11, 6)
     setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(getServerSettings).not.toHaveBeenCalled()
@@ -127,8 +140,20 @@ describe('startWebuiHeartbeat', () => {
     expect(captureUsage).not.toHaveBeenCalled()
   })
 
-  it('sends once the last is a day old', async () => {
-    stamp = NOW - HEARTBEAT_EVERY_MS
+  it('sends on a day the WebUI is opened for half an hour, a little before the time of the last (round 1)', async () => {
+    stamp = Date.UTC(2026, 11, 5, 9)
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 8, 58))
+    const { answer } = setup()
+    await vi.advanceTimersByTimeAsync(0)
+    for (let minute = 0; minute < 30; minute += 1) {
+      await vi.advanceTimersByTimeAsync(60_000)
+      await answer()
+    }
+    expect(captureUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends once the last is from an earlier UTC day', async () => {
+    stamp = Date.UTC(2026, 11, 5, 23, 59, 59, 999)
     setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(captureUsage).toHaveBeenCalledTimes(1)
@@ -195,7 +220,7 @@ describe('startWebuiHeartbeat', () => {
     const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(captureUsage).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("didn't keep its stamp"), expect.any(Error))
     await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
     await answer()
     expect(captureUsage).toHaveBeenCalledTimes(1)

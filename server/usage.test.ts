@@ -159,6 +159,8 @@ describe('qbittorrentVersion', () => {
   it("reads qBittorrent's version through the server's session", async () => {
     const get = vi.fn(async () => new Response('v5.1.2\n'))
     await expect(qbittorrentVersion(get)).resolves.toBe('5.1.2')
+    // Only a leading "v": a suffix's own stays (round 1).
+    await expect(qbittorrentVersion(async () => new Response('5.2.0-dev'))).resolves.toBe('5.2.0-dev')
     expect(get).toHaveBeenCalledWith('/api/v2/app/version')
   })
 

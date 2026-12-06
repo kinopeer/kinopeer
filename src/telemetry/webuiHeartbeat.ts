@@ -1,7 +1,7 @@
 import { getProwlarrStatus } from '../api/prowlarr'
 import { loadClientData, storeClientData } from '../api/qbittorrent/webui'
 import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, getServerSettings } from '../api/settings'
-import { HEARTBEAT_CHECK_MS, factOf, heartbeatDue, heartbeatProperties, type HeartbeatFacts } from '../logic/heartbeat'
+import { HEARTBEAT_CHECK_MS, factOf, heartbeatDue, heartbeatProperties, sameUtcDay, type HeartbeatFacts } from '../logic/heartbeat'
 import { sharedRequests } from '../logic/sharedRequests'
 import { captureUsage, usageAllowed } from './usage'
 
@@ -35,15 +35,16 @@ export interface WebuiHeartbeatOptions {
 export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void {
   const { now = Date.now } = options
   let checkedAt: number | undefined
-  // When this page queued one: it checks the store again only once its own is a day old.
+  // When this page queued one: it checks the store again only on another UTC day.
   let sentAt: number | undefined
   let checking = false
   let stopped = false
   const check = async () => {
     if (stopped || checking || !usageAllowed()) return
     const startedAt = now()
-    // A clock set back counts as a check that's due, rather than one that waits for the time it was.
-    if (checkedAt !== undefined && startedAt >= checkedAt && startedAt - checkedAt < HEARTBEAT_CHECK_MS) return
+    // A new UTC day, or a clock set back, counts as a check that's due, rather than one that waits
+    // for the hour: a visit just past midnight is that day's.
+    if (checkedAt !== undefined && sameUtcDay(checkedAt, startedAt) && startedAt >= checkedAt && startedAt - checkedAt < HEARTBEAT_CHECK_MS) return
     if (sentAt !== undefined && !heartbeatDue(sentAt, startedAt)) return
     // Read only once a check runs: the poll calls back many times a minute.
     const torrents = options.torrents()
@@ -64,7 +65,9 @@ export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void 
       // Stamped once the event is queued, so no stamp is kept for one the capture dropped. A store
       // that fails leaves the event queued: another browser, or this page after a reload, may send a
       // second that day, which counts the install once still.
-      await storeClientData({ [HEARTBEAT_STAMP_KEY]: startedAt })
+      await storeClientData({ [HEARTBEAT_STAMP_KEY]: startedAt }).catch((error: unknown) => {
+        console.warn("[kinopeer] the usage heartbeat is queued, but qBittorrent didn't keep its stamp:", error)
+      })
     } catch (error) {
       console.warn('[kinopeer] could not check whether the usage heartbeat is due:', error)
     } finally {
@@ -84,7 +87,7 @@ async function readFacts(qbittorrentVersion: string, torrents: number): Promise<
   const [settings, prowlarr] = await Promise.all([
     factOf(() => sharedRequests.get(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })),
     // No address or key kept, or Prowlarr not answering: the heartbeat goes without it.
-    factOf(() => getProwlarrStatus()),
+    factOf((signal) => getProwlarrStatus(signal)),
   ])
   return { installMethod: 'webui', settings, qbittorrentVersion, torrents, prowlarr }
 }
