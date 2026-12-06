@@ -7,6 +7,7 @@ import type { ShownEvent } from '../logic/usageCapture'
 import { renderWithRouter, saying } from '../test/render'
 import { stubShowModal } from '../test/showModal'
 import { HeartbeatUnavailableError } from '../api/settings/shownHeartbeat'
+import { exampleErrorReport } from '../telemetry/errorReports'
 import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { captureUsage, forgetShownUsage, startUsageStatistics } from '../telemetry/usage'
 import { MainDataContext, type MainDataStore } from '../torrents/useMainData'
@@ -16,6 +17,11 @@ import { TelemetrySentSheet } from './TelemetrySentSheet'
 vi.mock('../telemetry/shownHeartbeat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../telemetry/shownHeartbeat')>()),
   loadShownHeartbeat: vi.fn(),
+}))
+
+vi.mock('../telemetry/errorReports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../telemetry/errorReports')>()),
+  exampleErrorReport: vi.fn(),
 }))
 
 const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
@@ -114,7 +120,7 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
     renderSheet()
     act(() => takeTelemetry(ON, telemetryEpoch()))
-    expect(screen.queryByText('Usage statistics aren’t being sent now, so nothing below goes out.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Usage statistics aren’t being sent now, so neither the daily summary nor the usage events go out.')).not.toBeInTheDocument()
     expect(within(section('Usage events')).getByText('Nothing sent from this page since it opened.')).toBeInTheDocument()
     await screen.findByText('Sent just now')
   })
@@ -128,7 +134,7 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
     renderSheet()
     act(() => takeTelemetry(status, telemetryEpoch()))
-    expect(screen.getByText('Usage statistics aren’t being sent now, so nothing below goes out.')).toBeInTheDocument()
+    expect(screen.getByText('Usage statistics aren’t being sent now, so neither the daily summary nor the usage events go out.')).toBeInTheDocument()
     await screen.findByText('None sent since Kinopeer started: one goes like this')
   })
 
@@ -176,6 +182,61 @@ describe('TelemetrySentSheet', () => {
     expect(await within(daily).findByText(new RegExp(`"distinct_id": "${INSTALL_ID}"`))).toBeInTheDocument()
     await userEvent.click(within(section('Install ID')).getByRole('button', { name: /^Reset install ID/ }))
     expect(await within(daily).findByText(new RegExp(`"distinct_id": "${NEW_ID}"`))).toBeInTheDocument()
+  })
+
+  it('shows an example error report as the scrubber makes it, made with the install ID the reports go with', async () => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    const report = { event_id: 'e1', transaction: '/settings', user: { id: INSTALL_ID } }
+    vi.mocked(exampleErrorReport).mockReturnValue(report)
+    takeTelemetry(ON, telemetryEpoch())
+    renderSheet()
+    const errors = section('Error report')
+    expect(within(errors).getByText('An example, not sent')).toBeInTheDocument()
+    expect(JSON.parse(within(errors).getByText(/"event_id": "e1"/).textContent ?? '')).toEqual(report)
+    expect(exampleErrorReport).toHaveBeenLastCalledWith(INSTALL_ID)
+    expect(within(errors).queryByText('Error reports aren’t being sent now, so none goes out.')).not.toBeInTheDocument()
+    await screen.findByText('Sent just now')
+  })
+
+  it.each<[string, TelemetryStatus | undefined]>([
+    ['error reports are off', { ...ON, errors: { on: false, source: 'saved' } }],
+    ['the install was not told about telemetry yet', { ...ON, noticed: false }],
+    ['the settings are not known', undefined],
+  ])('says no error report goes while %s, in its own section, as usage statistics stay on', async (_, status) => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    vi.mocked(exampleErrorReport).mockReturnValue({ event_id: 'e1' })
+    takeTelemetry(status, telemetryEpoch())
+    renderSheet()
+    expect(within(section('Error report')).getByText('Error reports aren’t being sent now, so none goes out.')).toBeInTheDocument()
+    expect(exampleErrorReport).toHaveBeenLastCalledWith(status ? INSTALL_ID : null)
+    await screen.findByText(/Sent just now|None sent/)
+  })
+
+  it('says where the page sends no error reports at all', async () => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    vi.mocked(exampleErrorReport).mockReturnValue(undefined)
+    renderSheet()
+    expect(within(section('Error report')).getByText('This copy of Kinopeer sends no error reports.')).toBeInTheDocument()
+    expect(within(section('Error report')).queryByText('An example, not sent')).not.toBeInTheDocument()
+    await screen.findByText('Sent just now')
+  })
+
+  it('makes the example again after a reset from the sheet, with the new install ID, and afresh each time it opens', async () => {
+    const NEW_ID = '0ddba11e-0000-4000-8000-000000000000'
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    vi.mocked(exampleErrorReport).mockImplementation((id) => ({ user: { id } }))
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ ...SETTINGS, telemetry: { ...ON, installId: NEW_ID } }))))
+    takeTelemetry(ON, telemetryEpoch())
+    const { reopen } = renderSheet()
+    const errors = section('Error report')
+    expect(within(errors).getByText(new RegExp(`"id": "${INSTALL_ID}"`))).toBeInTheDocument()
+    await userEvent.click(within(section('Install ID')).getByRole('button', { name: /^Reset install ID/ }))
+    expect(await within(errors).findByText(new RegExp(`"id": "${NEW_ID}"`))).toBeInTheDocument()
+    const calls = vi.mocked(exampleErrorReport).mock.calls.length
+    reopen(false)
+    expect(exampleErrorReport).toHaveBeenCalledTimes(calls)
+    reopen(true)
+    expect(exampleErrorReport).toHaveBeenCalledTimes(calls + 1)
   })
 
   it('offers no install ID while the server can’t read its settings file, which a reset would write over', async () => {

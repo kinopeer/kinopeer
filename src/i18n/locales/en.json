@@ -801,7 +801,7 @@
   "telemetrySent": {
     "title": "Data sent",
     "subtitle": "Exactly as it goes out",
-    "usageOff": "Usage statistics aren’t being sent now, so nothing below goes out.",
+    "usageOff": "Usage statistics aren’t being sent now, so neither the daily summary nor the usage events go out.",
     "installId": "Install ID",
     "installIdHint": "Every report and event carries it, so installs are counted apart. Nothing about you.",
     "heartbeat": "Daily summary",
@@ -814,6 +814,11 @@
     "noEvents": "Nothing sent from this page since it opened.",
     "nothingSent": "This copy of Kinopeer sends no usage statistics.",
     "heartbeatFailed": "Kinopeer didn’t answer with the daily summary. Try again.",
-    "loading": "Loading the daily summary"
+    "loading": "Loading the daily summary",
+    "errorReport": "Error report",
+    "errorReportHint": "An example: a made-up error on this page, cleaned exactly as a real one is before it goes.",
+    "errorsOff": "Error reports aren’t being sent now, so none goes out.",
+    "example": "An example, not sent",
+    "noErrorReports": "This copy of Kinopeer sends no error reports."
   }
 }

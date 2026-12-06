@@ -8,11 +8,14 @@ import {
   httpContextIntegration,
   linkedErrorsIntegration,
   makeFetchTransport,
+  SDK_VERSION,
   setCurrentClient,
   type Breadcrumb,
   type ErrorEvent,
 } from '@sentry/react'
-import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
+import { MAX_CAUSES, environmentOf, eventId, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild, type RoutePage } from '../logic/errorReports'
+import { exampleSdkEvent } from '../logic/exampleErrorReport'
+import { QBITTORRENT_BASE, WEBUI_BASE } from '../api/qbittorrent/transport'
 import { RELAY_BASE, RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TMDB_API } from '../api/tmdb/direct'
 
@@ -67,6 +70,9 @@ export const MAX_BREADCRUMBS = 20
  */
 export const LOAD_EVERY_MS = 60_000
 
+/** What the started reports scrub every event against, which Settings' example is scrubbed against too. */
+let reporting: { page: RoutePage; build: ErrorBuild; version: string; url: () => string } | undefined
+
 /** Starts the SDK, unless there's no DSN yet or it's a dev server; it sends nothing as it starts, only an event. */
 export function startErrorReports(deps: ErrorReportsDeps): void {
   const dsn = deps.dsn ?? SENTRY_DSN
@@ -76,6 +82,7 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   // The page the routes are read against, which a single-page app stays on, and Kinopeer's own services
   // the WebUI build calls, whose paths start at their API's: TMDB's, the TMDB proxy's and the relay's.
   const page = pageOf(url(), deps.webui, [TMDB_API, __TMDB_PROXY__, `${TELEMETRY_RELAY}${RELAY_BASE}`])
+  reporting = { page, build, version: deps.version, url }
   const now = deps.now ?? Date.now
   let askedAt = -Infinity
   // The page learning the switch, which every error that comes meanwhile waits for.
@@ -121,6 +128,37 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
       return asking ? asking.then(() => send(event, deps.consent(), address)) : send(event, consent, address)
     },
   })
+}
+
+/**
+ * Settings' example error report (#652): a made-up error's event as the SDK would hand it over
+ * (`exampleSdkEvent`), scrubbed as `beforeSend` scrubs every event, against the same page, build and
+ * address, with the install ID the reports go with now. Undefined where no reports start (no DSN, a
+ * checkout's dev server).
+ */
+export function exampleErrorReport(installId: string | null, now = Date.now()): Record<string, unknown> | undefined {
+  if (!reporting) return undefined
+  const { page, build, version, url } = reporting
+  const address = url()
+  // The page's own routes: after the `#` in the WebUI build, as a path in the server's.
+  const at = (route: string) => (page.webui ? `${page.origin}${page.base}#${route}` : `${page.origin}${route}`)
+  const calls = page.webui ? `${page.origin}${page.base}${WEBUI_BASE}` : `${page.origin}${QBITTORRENT_BASE}`
+  const event = exampleSdkEvent({
+    now,
+    eventId: eventId(),
+    traceId: eventId(),
+    spanId: eventId().slice(0, 16),
+    release: version,
+    environment: environmentOf(version),
+    sdk: { name: 'sentry.javascript.react', version: SDK_VERSION },
+    url: address,
+    titleUrl: at('/title/movie/603?q=The%20Matrix'),
+    callUrl: `${calls}/torrents/properties?hash=c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c`,
+    // The script this code came in, as the browser loaded it.
+    script: new URL(import.meta.url, address).href,
+    userAgent: navigator.userAgent,
+  })
+  return scrubEvent(event, { url: address, page, build, installId })
 }
 
 /** Reports a screen's crash, which the error boundary caught: the app went on, with its crash screen. */

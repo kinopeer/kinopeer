@@ -1,4 +1,4 @@
-import { useContext, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { forgetInstallId } from '../api/settings'
 import { followTelemetryConsent, followTelemetryStatus, telemetryConsent, telemetryStatus } from '../api/settings/telemetryState'
@@ -6,7 +6,7 @@ import { Banner } from '../components/Banner'
 import { Sheet } from '../components/Sheet'
 import { useFormatters } from '../lib/format'
 import { useRequest } from '../lib/useRequest'
-import type { ShownEvent } from '../logic/usageCapture'
+import { exampleErrorReport } from '../telemetry/errorReports'
 import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { shownUsage } from '../telemetry/usage'
 import { MainDataContext } from '../torrents/useMainData'
@@ -26,15 +26,16 @@ export interface TelemetrySentSheetProps {
  * events, each exactly as PostHog gets it, from the capture that sends them, so it can't show less
  * than goes. What the page sent is taken as the sheet opens, and the heartbeat is asked for then
  * (in the server's build the server sends it), so opening Settings asks nothing more. A section each,
- * so error reports can join them as a third. Over them, and over the line saying usage statistics
- * don't go (error reports carry it too), the install ID every event carries, with its reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
+ * the third an example error report, a made-up error scrubbed as every report is (`exampleErrorReport`). Over them, and over the line saying usage statistics
+ * don't go (error reports, which say so in their own section, carry it too), the install ID every event carries, with its reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
  */
 export function TelemetrySentSheet({ open, onClose, unreadable = false }: TelemetrySentSheetProps) {
   const { t } = useTranslation()
   const store = useContext(MainDataContext)
   // What the senders read: nothing goes while the switch is off, before the install was told about
   // telemetry, or while the settings aren't known (a server that can't read them among them).
-  const sending = useSyncExternalStore(followTelemetryConsent, telemetryConsent)?.usage === true
+  const consent = useSyncExternalStore(followTelemetryConsent, telemetryConsent)
+  const sending = consent?.usage === true
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
   const notSaved = useTelemetryNotSaved()
   // Taken each time it opens: what was sent and waits by then. The count keys the heartbeat's request,
@@ -42,6 +43,9 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
   // carries the ID it was made with, so a reset from this sheet asks again (#685).
   const [opened, setOpened] = useState(() => ({ open, count: 0, usage: shownUsage() }))
   if (opened.open !== open) setOpened({ open, count: opened.count + (open ? 1 : 0), usage: open ? shownUsage() : opened.usage })
+  // Made as it opens, and again once a reset gives the reports another install ID.
+  const installId = consent?.installId ?? null
+  const example = useMemo(() => (opened.open ? exampleErrorReport(installId) : undefined), [opened, installId])
   const heartbeat = useRequest(open ? `telemetry-sent|${opened.count}|${status?.installId}` : null, (signal) =>
     loadShownHeartbeat(
       {
@@ -105,6 +109,16 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
             </ol>
           )}
         </SentSection>
+        <SentSection title={t('telemetrySent.errorReport')} hint={t('telemetrySent.errorReportHint')}>
+          {example ? (
+            <>
+              {consent?.errors !== true && <Banner tone="info">{t('telemetrySent.errorsOff')}</Banner>}
+              <SentEvent shown={{ event: example }} notSent={t('telemetrySent.example')} />
+            </>
+          ) : (
+            <p className="t-body c2">{t('telemetrySent.noErrorReports')}</p>
+          )}
+        </SentSection>
       </div>
     </Sheet>
   )
@@ -125,8 +139,8 @@ function SentSection({ title, hint, children }: { title: string; hint: string; c
   )
 }
 
-/** One event as PostHog gets it, with when it was handed over to go or that it hasn't been yet (`notSent`). */
-function SentEvent({ shown, notSent }: { shown: ShownEvent; notSent: string }) {
+/** One event as PostHog or Sentry gets it, with when it was handed over to go or that it hasn't been yet (`notSent`). */
+function SentEvent({ shown, notSent }: { shown: { event: unknown; sentAt?: string }; notSent: string }) {
   const { t } = useTranslation()
   const { since } = useFormatters()
   return (

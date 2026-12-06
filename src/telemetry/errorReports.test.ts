@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TMDB_API } from '../api/tmdb/direct'
 import { RELAY_PATHS, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
-import { LOAD_EVERY_MS, MAX_BREADCRUMBS, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
+import { LOAD_EVERY_MS, MAX_BREADCRUMBS, exampleErrorReport, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
 
 // The real SDK, its breadcrumbs integration watched for the options it's given.
 vi.mock('@sentry/react', async (importOriginal) => {
@@ -235,5 +235,40 @@ describe('the SDK as started', () => {
       exception: { values: [{ type: 'Error', mechanism: { type: 'react', handled: true } }] },
     })
     expect(String(init?.body)).not.toMatch(/Matrix|192\.168/)
+  })
+})
+
+describe('exampleErrorReport', () => {
+  it('makes none before the reports start, as where none start (no DSN, a dev server)', async () => {
+    vi.resetModules()
+    const fresh = await import('./errorReports')
+    fresh.startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: '', start: vi.fn() })
+    expect(fresh.exampleErrorReport('install-1')).toBeUndefined()
+  })
+
+  it('scrubs it against the page, build and version the reports send with, at the page’s address now', () => {
+    let address = 'http://192.168.1.10:8080/proxy/#/title/movie/603'
+    start({ webui: true, version: '1.3.0+abc1234', url: () => address })
+    address = 'http://192.168.1.10:8080/proxy/#/settings?tab=privacy'
+    const report = exampleErrorReport('install-2', 1_765_000_000_000)
+    expect(report).toMatchObject({
+      timestamp: 1_765_000_000,
+      release: '1.3.0+abc1234',
+      environment: 'edge',
+      transaction: '/settings',
+      tags: { build: 'webui' },
+      user: { id: 'install-2' },
+      sdk: { name: 'sentry.javascript.react', settings: { infer_ip: 'never' } },
+      request: { headers: { 'User-Agent': navigator.userAgent } },
+      breadcrumbs: [{ data: { from: '/title/movie/:id', to: '/settings' } }, { data: { url: '/api/v2/torrents/properties' } }],
+    })
+    expect(JSON.stringify(report)).not.toMatch(/proxy|Matrix|hash=/)
+  })
+
+  it('goes without a user when the reports have no install ID, and reads the server build’s own calls as they are', () => {
+    start({ webui: false, url: () => 'http://nas.example.org/settings' })
+    const report = exampleErrorReport(null)
+    expect(report).not.toHaveProperty('user')
+    expect(report).toMatchObject({ transaction: '/settings', tags: { build: 'app' }, breadcrumbs: [{ data: { from: '/title/movie/:id' } }, { data: { url: '/qbt/api/v2/torrents/properties' } }] })
   })
 })
