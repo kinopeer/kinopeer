@@ -74,7 +74,7 @@ describe("the server's jobs", () => {
 
   it("start no heartbeat from a checkout's Vite servers", async () => {
     vi.mocked(startHeartbeat).mockClear()
-    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { heartbeat: false }).startJobs()
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { checkout: true }).startJobs()
     expect(startHeartbeat).not.toHaveBeenCalled()
     await stop()
   })
