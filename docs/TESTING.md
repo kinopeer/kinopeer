@@ -1054,9 +1054,9 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   one batch to Kinopeer's relay, with the project key and under the install's ID, answered in the
   browser (`page.route`, the service worker blocked for it) so nothing leaves the test. Error
   reports (#666), `main.tsx`'s `startErrorReports`, which no unit test runs either: with them on
-  and the install told, an error thrown in the page goes as one envelope to Kinopeer's relay, for
+  and the install told, an error thrown in the page goes as an envelope to Kinopeer's relay, for
   Kinopeer's DSN, under the install's ID and without its message, answered in the browser the same
-  way. Every
+  way, and the stand has them off for every other journey. Every
   journey also asserts the proxy refused nothing, so every fetch carried its cookie, and, through
   the `test` they import from `e2e/smoke/test.ts`, that the Content-Security-Policy blocked nothing
   the built app loads or runs.

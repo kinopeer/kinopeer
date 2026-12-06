@@ -15,7 +15,7 @@ test.afterEach(async () => {
 
 /**
  * `main.tsx`'s `startErrorReports` in the built app, which no unit test runs (#666): with error
- * reports on and the install told, an error thrown in the page goes as one envelope to Kinopeer's own
+ * reports on and the install told, an error thrown in the page goes as an envelope to Kinopeer's own
  * relay, for Kinopeer's project, under the install's ID, without its message. The envelope is
  * answered here, so nothing leaves the test.
  */
@@ -54,4 +54,18 @@ test('the page sends an error thrown in it to Kinopeer’s relay, without its me
   expect(item).toMatchObject({ exception: { values: [{ type: 'SmokeError' }] }, user: { id: settings?.installId } })
   expect(body).not.toContain('Matrix')
   expect(refused).toEqual([])
+})
+
+/**
+ * The other journeys' stand: error reports turned off in the server's environment, so none of them
+ * sends to Kinopeer's Sentry project, the page's envelopes or the server's own reports (#666).
+ */
+test('the stand has error reports off unless a journey turns them on', async ({ page }) => {
+  await resetStand()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
+  const errors = await page.evaluate(() =>
+    fetch('/api/settings').then((response) => response.json() as Promise<{ telemetry: { errors: unknown } }>),
+  )
+  expect(errors.telemetry.errors).toEqual({ on: false, source: 'env' })
 })
