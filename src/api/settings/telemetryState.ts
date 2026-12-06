@@ -77,7 +77,7 @@ export function telemetryEpoch(): number {
  * what the settings said, unless a later save changed it meanwhile. `notice` shows the install told
  * about telemetry from now on in this visit, for Downloads' line; the senders still wait for an answer after it.
  */
-export function holdTelemetry(changes: TelemetryBody, notice = false): (failed: boolean) => void {
+export function holdTelemetry(changes: TelemetryBody, notice: boolean): (failed: boolean) => void {
   const save = ++saves
   if (notice) told = true
   saving++

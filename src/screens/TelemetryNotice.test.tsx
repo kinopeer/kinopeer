@@ -34,6 +34,8 @@ describe('TelemetryNotice', () => {
     said(status({ errors: true, usage: true }, false))
     expect(screen.getByText(NOTE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
+    // It comes with Downloads as it opens, not as news to announce over what the screen reader reads.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('isn’t shown once dismissed, nor while both switches are off, but is with either on', () => {

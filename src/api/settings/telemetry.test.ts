@@ -214,6 +214,13 @@ describe('noticeTelemetry', () => {
     expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
   })
 
+  it('leaves the install untold through a switch’s save, which tells nothing', async () => {
+    await knowing(status(true, true, null, false))
+    holdingRequests()
+    void saveTelemetry({ errors: false })
+    expect(telemetryStatus()).toMatchObject({ errors: { on: false }, noticed: false })
+  })
+
   it('asks nothing once the settings say the install was told', async () => {
     await knowing(status(true, true))
     await noticeTelemetry()
