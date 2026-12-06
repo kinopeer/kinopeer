@@ -192,8 +192,8 @@ describe('browserCall', () => {
     ['qBittorrent on its own origin, without the proxy’s path', 'https://nas.example.org:8080/kinopeer/api/v2/torrents/info?hashes=abc', { link: 'qbittorrent', route: '/api/v2/torrents/info' }],
     ['Prowlarr behind the same proxy', 'https://nas.example.org:8080/prowlarr/api/v1/search?query=x', { link: 'prowlarr', route: '/api/v1/search' }],
     ['Prowlarr at its own address, without its URL base', 'http://192.168.1.10:9696/my-prowlarr/api/v1/indexer', { link: 'prowlarr', route: '/api/v1/indexer' }],
-    ['TMDB', 'https://api.themoviedb.org/3/movie/603?api_key=k', { link: 'tmdb', route: '/3/movie/:id' }],
-    ['the TMDB proxy', 'https://tmdb.kinopeer.test/3/search/movie?query=x', { link: 'tmdb-proxy', route: '/3/search/movie' }],
+    ['TMDB', 'https://api.themoviedb.org/3/movie/603?api_key=k', { link: 'tmdb', route: '/:id/movie/:id' }],
+    ['the TMDB proxy', 'https://tmdb.kinopeer.test/3/search/movie?query=x', { link: 'tmdb-proxy', route: '/:id/search/movie' }],
   ])('in the WebUI build, names %s', (_, url, expected) => {
     expect(browserCall(url, webui, { ...SERVICES, relay: 'https://relay.kinopeer.test/relay' })).toEqual(expected)
   })

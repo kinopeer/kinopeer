@@ -16,7 +16,7 @@ const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
 /** Starts the reports with a fake start of the SDK's client, and the options it was given. */
 function start(deps: Partial<ErrorReportsDeps> = {}): BrowserOptions {
   const client = vi.fn()
-  startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, start: client, ...deps })
+  startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, start: client, tracing: vi.fn(), ...deps })
   expect(client).toHaveBeenCalledOnce()
   return client.mock.calls[0][0] as BrowserOptions
 }
@@ -47,6 +47,15 @@ describe('startErrorReports', () => {
     [true, 'https://relay.kinopeer.com/relay/sentry'],
   ])('sends the build’s envelopes through its relay (WebUI: %s)', (webui, tunnel) => {
     expect(start({ webui }).tunnel).toBe(tunnel)
+  })
+
+  it.each([
+    [false, '/relay'],
+    [true, 'https://relay.kinopeer.com/relay'],
+  ])('starts request tracing with the build’s page and services, its relay’s calls without spans (WebUI: %s)', (webui, relay) => {
+    const tracing = vi.fn()
+    start({ webui, tracing, version: '1.3.0+abc1234' })
+    expect(tracing).toHaveBeenCalledWith(expect.objectContaining({ build: webui ? 'webui' : 'app', version: '1.3.0+abc1234', dsn: TELEMETRY_PROJECTS.sentryDsn, services: { tmdb: TMDB_API, tmdbProxy: __TMDB_PROXY__, relay } }))
   })
 
   it('names the version, an edge build in its own environment', () => {

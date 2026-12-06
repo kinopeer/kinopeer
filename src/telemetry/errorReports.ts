@@ -16,7 +16,7 @@ import {
 import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
 import { RELAY_BASE, RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TMDB_API } from '../api/tmdb/direct'
-import { startPageTracing } from './tracing'
+import { startPageTracing, type TracingDeps } from './tracing'
 
 /**
  * The browser builds' error reports (#643), through Sentry's SDK for React: unhandled errors and
@@ -45,8 +45,9 @@ export interface ErrorReportsDeps {
   dsn?: string
   /** The page's address, which an event goes under as its route's template. */
   url?: () => string
-  /** For tests: the SDK's start (`startClient`) and the clock. */
+  /** For tests: the SDK's start (`startClient`), tracing's (`startPageTracing`) and the clock. */
   start?: typeof startClient
+  tracing?: (deps: TracingDeps) => void
   now?: () => number
 }
 
@@ -128,7 +129,7 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     },
   })
   // Request tracing (#645) goes with the error reports, through the client's transport, which keeps Sentry's waits.
-  startPageTracing({
+  ;(deps.tracing ?? startPageTracing)({
     build,
     version: deps.version,
     dsn,

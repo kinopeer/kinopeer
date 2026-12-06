@@ -111,7 +111,8 @@ describe('requestTracing', () => {
   it('names a call by its path under its link’s address, the longest that matches, so a reverse proxy’s path isn’t sent', async () => {
     const { qbittorrent } = await upstreams()
     const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/nas/qbt/api/v2/app/version`), () => fetch(`${qbittorrent}/nas/prowlarr/api/v1/search?query=x`), () => fetch(`${qbittorrent}/nas`)], {
-      links: () => ({ 'tmdb-proxy': [`${qbittorrent}/nas/`], qbittorrent: [`${qbittorrent}/nas/qbt`], prowlarr: [`${qbittorrent}/nas/prowlarr/`] }),
+      // The shortest last, so a link isn't taken for being the last that matches.
+      links: () => ({ qbittorrent: [`${qbittorrent}/nas/qbt`], prowlarr: [`${qbittorrent}/nas/prowlarr/`], 'tmdb-proxy': [`${qbittorrent}/nas/`] }),
     })
     const { reported } = await get('/qbt/api/v2/app/version')
     await reported
