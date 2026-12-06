@@ -331,6 +331,28 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | Field | What it says | Values |
 | --- | --- | --- |
 | `$pathname` | The screen's route as a template, such as `/title/:type/:id`, never its address | `/`, `/search`, `/torrent/:hash`, `/title/:type/:id`, `/title/:type/:id/releases`, `/settings` |
+
+`heartbeat`: Once a day per install, by Kinopeer's server (the WebUI build: by a browser that opens it): how many installs are active and how they're set up.
+
+| Field | What it says | Values |
+| --- | --- | --- |
+| `install_method` | How Kinopeer was installed, as its package says | `docker`, `compose`, `umbrel`, `truenas`, `unraid`, `webui`, `other` |
+| `qbittorrent_version` | qBittorrent's version | a version number |
+| `prowlarr_version` | Prowlarr's version | a version number |
+| `indexers` | How many indexers Prowlarr has enabled, as a range | `0`, `1`, `2-5`, `6-10`, `10+` |
+| `torrents` | How many torrents qBittorrent has, as a range | `0`, `1-10`, `11-100`, `100+` |
+| `own_tmdb_key` | A TMDB key of the user's own is set, not Kinopeer's shared one (never the key) | yes or no |
+| `telegram` | Telegram notifications are set up (never the bot or the chat) | yes or no |
+| `push` | Some device gets push notifications | yes or no |
+| `live_activities` | An iPhone shows downloads as Live Activities | yes or no |
+| `kinopeer_login` | Kinopeer's own login is on | yes or no |
+| `error_reports` | Error reports are on | yes or no |
+| `start_paused` | New downloads start stopped | yes or no |
+| `sequential` | New downloads fetch pieces in order | yes or no |
+| `first_last_pieces` | New downloads fetch each file's first and last pieces first | yes or no |
+| `notify_by_default` | New downloads tell when they finish | yes or no |
+| `media_names` | New downloads get their files named for a media server | yes or no |
+| `tmdb_ids` | Naming for a media server adds the title's TMDB id to the folder (never the id) | yes or no |
 <!-- usage-fields:end -->
 
 </details>

@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import type { ServerSettings } from '../api/settings/types'
+import { DEFAULT_SETTINGS } from '../settings/settings'
+import { heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
+import { allowedProperties } from './usageEvents'
+
+/** An install with nothing set up: Kinopeer's shared TMDB key, no channel, no login, no default saved. */
+const BARE: ServerSettings = {
+  tmdb: { configured: true, source: 'shared', fallback: null },
+  prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+  qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
+  downloads: null,
+}
+
+/** Everything set up and every default on. */
+const FULL: ServerSettings = {
+  ...BARE,
+  tmdb: { configured: true, source: 'saved', fallback: 'shared' },
+  downloads: { movieCategory: 'Movies', tvCategory: 'TV', startPaused: true, sequential: true, firstLastPieces: true, notify: true, mediaNames: true, tmdbIds: true },
+  auth: { enabled: true, source: 'saved' },
+  telegram: { bot: 'kinopeer_bot', chat: { name: 'Home', type: 'private' }, refused: null },
+  push: { devices: 2 },
+  liveActivity: { device: 'device-1', refused: null },
+  telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11', noticed: true },
+}
+
+describe('torrentBucket', () => {
+  it.each([
+    [0, '0'],
+    [1, '1-10'],
+    [10, '1-10'],
+    [11, '11-100'],
+    [100, '11-100'],
+    [101, '100+'],
+  ])('puts %i torrents in %s', (count, bucket) => {
+    expect(torrentBucket(count)).toBe(bucket)
+  })
+})
+
+describe('indexerBucket', () => {
+  it.each([
+    [0, '0'],
+    [1, '1'],
+    [2, '2-5'],
+    [5, '2-5'],
+    [6, '6-10'],
+    [10, '6-10'],
+    [11, '10+'],
+  ])('puts %i indexers in %s', (count, bucket) => {
+    expect(indexerBucket(count)).toBe(bucket)
+  })
+})
+
+describe('heartbeatProperties', () => {
+  it('says how the install is set up, with every count as a range', () => {
+    expect(heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })).toEqual({
+      install_method: 'umbrel',
+      qbittorrent_version: 'v5.1.2',
+      prowlarr_version: '1.30.2.4939',
+      indexers: '6-10',
+      torrents: '11-100',
+      own_tmdb_key: true,
+      telegram: true,
+      push: true,
+      live_activities: true,
+      kinopeer_login: true,
+      error_reports: true,
+      start_paused: true,
+      sequential: true,
+      first_last_pieces: true,
+      notify_by_default: true,
+      media_names: true,
+      tmdb_ids: true,
+    })
+  })
+
+  it('says no for each switch an install with nothing set up has', () => {
+    const properties = heartbeatProperties({ installMethod: 'docker', settings: BARE })
+    expect(Object.entries(properties).filter(([, value]) => value !== false)).toEqual([['install_method', 'docker']])
+  })
+
+  it("counts TMDB_API_KEY as a key of the user's own, and Kinopeer's shared key not", () => {
+    expect(heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, tmdb: { configured: true, source: 'env', fallback: null } } }).own_tmdb_key).toBe(true)
+    expect(heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, tmdb: { configured: false, source: null, fallback: null } } }).own_tmdb_key).toBe(false)
+  })
+
+  it('says Telegram is set up only once a chat is chosen, and push only with a device', () => {
+    const properties = heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, telegram: { bot: 'kinopeer_bot', chat: null, refused: null }, push: { devices: 0 } } })
+    expect([properties.telegram, properties.push]).toEqual([false, false])
+  })
+
+  it('leaves out what the sender could not read', () => {
+    expect(heartbeatProperties({ installMethod: 'webui' })).toEqual({ install_method: 'webui' })
+  })
+
+  it("starts each download default where the app's do, off", () => {
+    const defaults = [DEFAULT_SETTINGS.startPaused, DEFAULT_SETTINGS.sequential, DEFAULT_SETTINGS.firstLastPieces, DEFAULT_SETTINGS.notify, DEFAULT_SETTINGS.mediaNames, DEFAULT_SETTINGS.tmdbIds]
+    expect(defaults).toEqual([false, false, false, false, false, false])
+  })
+
+  it('gives only what the event contract allows, each as it is', () => {
+    const properties = heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })
+    expect(allowedProperties('heartbeat', properties)).toEqual(properties)
+  })
+})

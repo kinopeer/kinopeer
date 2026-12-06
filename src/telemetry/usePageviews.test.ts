@@ -19,7 +19,7 @@ describe('usePageviews', () => {
     const { rerender } = renderHook(({ path }) => usePageviews(path, true), { initialProps: { path: '/title/movie/603' } })
     rerender({ path: '/title/movie/604' })
     rerender({ path: '/settings' })
-    expect(vi.mocked(captureUsage).mock.calls.map(([, properties]) => properties.$pathname)).toEqual(['/title/:type/:id', '/title/:type/:id', '/settings'])
+    expect(vi.mocked(captureUsage).mock.calls.map(([, properties]) => (properties as { $pathname?: string }).$pathname)).toEqual(['/title/:type/:id', '/title/:type/:id', '/settings'])
   })
 
   it('captures nothing again while the path stays', () => {

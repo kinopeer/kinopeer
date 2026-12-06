@@ -25,7 +25,7 @@ export interface PostHogBatchOptions {
    */
   readonly plainText?: boolean
   /** `manual` gives the batch up on a redirect rather than following it (a proxy's sign-in). */
-  readonly redirect?: RequestRedirect
+  readonly redirect?: 'follow' | 'manual'
   readonly timeoutMs?: number
   readonly fetch?: typeof fetch
 }

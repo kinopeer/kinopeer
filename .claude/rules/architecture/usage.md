@@ -1,7 +1,8 @@
 ---
 paths:
   - "src/telemetry/{usage,usePageviews}*.ts"
-  - "src/logic/{usageEvents,usageCapture,posthogBatch}*.ts"
+  - "src/logic/{usageEvents,usageCapture,posthogBatch,heartbeat}*.ts"
+  - "server/{usage,mainHeartbeat}*.ts"
   - "src/App.tsx"
 ---
 

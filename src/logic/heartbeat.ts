@@ -1,0 +1,73 @@
+import type { ServerSettings } from '../api/settings/types.ts'
+import type { InstallMethod } from './installMethod.ts'
+import type { UsageProperties } from './usageEvents.ts'
+
+/**
+ * The daily heartbeat's properties (#648): how many installs are active and how they're set up,
+ * from what the sender read: the server's settings as `GET /api/settings` answers them (the WebUI
+ * build's from qBittorrent's, `asServerSettings`), qBittorrent's and Prowlarr's versions and the
+ * counts. Only switches and choices: whether a key or a channel is set up, never the key, an
+ * address, a path, a category's name or a count as it is (the event contract's red line).
+ *
+ * Pure logic the server sends through too: `.ts` import paths, types only.
+ */
+
+/** How many torrents qBittorrent has, as the heartbeat sends it. */
+export const TORRENT_BUCKETS = ['0', '1-10', '11-100', '100+'] as const
+
+/** How many indexers Prowlarr has enabled, as the heartbeat sends it. */
+export const INDEXER_BUCKETS = ['0', '1', '2-5', '6-10', '10+'] as const
+
+export type TorrentBucket = (typeof TORRENT_BUCKETS)[number]
+export type IndexerBucket = (typeof INDEXER_BUCKETS)[number]
+
+export function torrentBucket(count: number): TorrentBucket {
+  if (count <= 0) return '0'
+  if (count <= 10) return '1-10'
+  if (count <= 100) return '11-100'
+  return '100+'
+}
+
+export function indexerBucket(count: number): IndexerBucket {
+  if (count <= 0) return '0'
+  if (count === 1) return '1'
+  if (count <= 5) return '2-5'
+  if (count <= 10) return '6-10'
+  return '10+'
+}
+
+/** What a sender read for the heartbeat; what it couldn't read is left out, and its property with it. */
+export interface HeartbeatFacts {
+  readonly installMethod: InstallMethod
+  readonly settings?: ServerSettings
+  readonly qbittorrentVersion?: string
+  readonly prowlarr?: { readonly version: string; readonly indexers: number }
+  readonly torrents?: number
+}
+
+export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'heartbeat'> {
+  const { settings } = facts
+  const downloads = settings?.downloads
+  return {
+    install_method: facts.installMethod,
+    ...(facts.qbittorrentVersion !== undefined && { qbittorrent_version: facts.qbittorrentVersion }),
+    ...(facts.prowlarr && { prowlarr_version: facts.prowlarr.version, indexers: indexerBucket(facts.prowlarr.indexers) }),
+    ...(facts.torrents !== undefined && { torrents: torrentBucket(facts.torrents) }),
+    ...(settings && {
+      // A key of the user's own: saved from the app or in TMDB_API_KEY, not Kinopeer's shared one.
+      own_tmdb_key: settings.tmdb.source === 'saved' || settings.tmdb.source === 'env',
+      telegram: Boolean(settings.telegram?.chat),
+      push: (settings.push?.devices ?? 0) > 0,
+      live_activities: Boolean(settings.liveActivity?.device),
+      kinopeer_login: settings.auth?.enabled === true,
+      error_reports: settings.telemetry?.errors.on === true,
+      // Each download default is off until saved on (`DEFAULT_SETTINGS`).
+      start_paused: downloads?.startPaused === true,
+      sequential: downloads?.sequential === true,
+      first_last_pieces: downloads?.firstLastPieces === true,
+      notify_by_default: downloads?.notify === true,
+      media_names: downloads?.mediaNames === true,
+      tmdb_ids: downloads?.tmdbIds === true,
+    }),
+  }
+}

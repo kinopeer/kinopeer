@@ -1,0 +1,252 @@
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { TelemetryConsent } from '../src/api/settings/types.ts'
+import type { HeartbeatFacts } from '../src/logic/heartbeat.ts'
+import type { ServerSettings } from '../src/api/settings/types.ts'
+import { USER_AGENT } from './tmdb.ts'
+import { VERSION } from './version.ts'
+import {
+  FACT_TIMEOUT_MS,
+  HEARTBEAT_CHECK_MS,
+  HEARTBEAT_EVERY_MS,
+  HEARTBEAT_FIRST_MS,
+  SERVER_BATCH_URL,
+  factOf,
+  qbittorrentVersion,
+  readHeartbeatFacts,
+  startHeartbeat,
+  torrentCount,
+} from './usage.ts'
+
+const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
+const ON: TelemetryConsent = { errors: true, usage: true, installId: INSTALL_ID }
+const FACTS: HeartbeatFacts = { installMethod: 'umbrel', qbittorrentVersion: 'v5.1.2', torrents: 42 }
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+function setup(initial: TelemetryConsent | undefined = ON, facts: () => Promise<HeartbeatFacts> = async () => FACTS, apiKey = 'phc_test') {
+  let consent: TelemetryConsent | undefined = initial
+  const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
+  const read = vi.fn(facts)
+  const stop = startHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send })
+  onTestFinished(stop)
+  const events = () => send.mock.calls.flatMap(([, init]) => JSON.parse(String(init?.body)).batch as { event: string; distinct_id: string; properties: Record<string, unknown> }[])
+  return { send, read, stop, events, setConsent: (next: TelemetryConsent | undefined) => (consent = next) }
+}
+
+describe('startHeartbeat', () => {
+  it('sends the heartbeat to PostHog EU once the first check comes, as Kinopeer under the install ID', async () => {
+    const { send, events } = setup()
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS - 1)
+    expect(send).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(send).toHaveBeenCalledTimes(1)
+    const [url, init] = send.mock.calls[0]
+    expect(url).toBe(SERVER_BATCH_URL)
+    const headers = new Headers(init?.headers)
+    expect(headers.get('User-Agent')).toBe(USER_AGENT)
+    expect(headers.get('Content-Type')).toBe('application/json')
+    expect(events()).toEqual([
+      expect.objectContaining({
+        event: 'heartbeat',
+        distinct_id: INSTALL_ID,
+        properties: { install_method: 'umbrel', qbittorrent_version: 'v5.1.2', torrents: '11-100', version: VERSION, build: 'server', $process_person_profile: false },
+      }),
+    ])
+  })
+
+  it('sends one a day, checking every hour', async () => {
+    const { send, read } = setup()
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + HEARTBEAT_EVERY_MS - HEARTBEAT_CHECK_MS)
+    expect(send).toHaveBeenCalledTimes(1)
+    // A check that isn't due reads nothing either.
+    expect(read).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends nothing while usage statistics are off or not known, and sends at the check after they may be', async () => {
+    const { send, read, setConsent } = setup({ ...ON, usage: false })
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    setConsent(undefined)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(read).not.toHaveBeenCalled()
+    setConsent(ON)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when the switch turns off while the facts are read, and sends once it is on again', async () => {
+    let answer: (facts: HeartbeatFacts) => void = () => {}
+    const first = new Promise<HeartbeatFacts>((resolve) => (answer = resolve))
+    let reads = 0
+    const { send, setConsent } = setup(ON, () => (reads++ === 0 ? first : Promise.resolve(FACTS)))
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    setConsent({ ...ON, usage: false })
+    answer(FACTS)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send).not.toHaveBeenCalled()
+    // Not counted as the day's: turned on again, the next check sends.
+    setConsent(ON)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends under one ID of the run where the server keeps no install ID', async () => {
+    const { events } = setup({ ...ON, installId: null })
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    expect(events()[0].distinct_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+
+  it('sends nothing without a project key', async () => {
+    const { send, read } = setup(ON, async () => FACTS, '')
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + HEARTBEAT_CHECK_MS)
+    expect(read).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('says so in the log when the facts fail, and tries again at the next check', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let fail = true
+    const { send } = setup(ON, async () => {
+      if (fail) throw new Error('settings.json')
+      return FACTS
+    })
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    expect(send).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledOnce()
+    fail = false
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts no second read while one is on its way', async () => {
+    const { read } = setup(ON, () => new Promise<HeartbeatFacts>(() => {}))
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + 2 * HEARTBEAT_CHECK_MS)
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing once stopped, not even for a read that answers after', async () => {
+    let answer: (facts: HeartbeatFacts) => void = () => {}
+    const { send, read, stop } = setup(ON, () => new Promise((resolve) => (answer = resolve)))
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    stop()
+    answer(FACTS)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_EVERY_MS)
+    expect(send).not.toHaveBeenCalled()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks nothing once stopped before the first check', async () => {
+    const { read, stop } = setup()
+    stop()
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + HEARTBEAT_CHECK_MS)
+    expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('factOf', () => {
+  it('gives what the read answers', async () => {
+    await expect(factOf(async () => 'v5.1.2')).resolves.toBe('v5.1.2')
+  })
+
+  it('gives nothing for a read that fails', async () => {
+    await expect(factOf(() => Promise.reject(new Error('no address')))).resolves.toBeUndefined()
+  })
+
+  it('gives nothing for a read that takes longer than the time', async () => {
+    const fact = factOf(() => new Promise<string>(() => {}))
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
+    await expect(fact).resolves.toBeUndefined()
+  })
+
+  it('waits for a read up to the time', async () => {
+    const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
+    await expect(fact).resolves.toBe('late')
+  })
+})
+
+describe('qbittorrentVersion', () => {
+  it("reads qBittorrent's version through the server's session", async () => {
+    const get = vi.fn(async () => new Response('v5.1.2\n'))
+    await expect(qbittorrentVersion(get)).resolves.toBe('v5.1.2')
+    expect(get).toHaveBeenCalledWith('/api/v2/app/version')
+  })
+
+  it('gives nothing when qBittorrent refuses', async () => {
+    await expect(qbittorrentVersion(async () => new Response('Forbidden', { status: 403 }))).resolves.toBeUndefined()
+  })
+})
+
+describe('torrentCount', () => {
+  it('counts the torrents qBittorrent lists', async () => {
+    const get = vi.fn(async () => Response.json([{ hash: 'a' }, { hash: 'b' }]))
+    await expect(torrentCount(get)).resolves.toBe(2)
+    expect(get).toHaveBeenCalledWith('/api/v2/torrents/info')
+  })
+
+  it('gives nothing when qBittorrent refuses or answers something else', async () => {
+    await expect(torrentCount(async () => new Response('Forbidden', { status: 403 }))).resolves.toBeUndefined()
+    await expect(torrentCount(async () => Response.json({ torrents: [] }))).resolves.toBeUndefined()
+  })
+})
+
+describe('readHeartbeatFacts', () => {
+  const SETTINGS: ServerSettings = {
+    tmdb: { configured: true, source: 'shared', fallback: null },
+    prowlarr: { configured: true, source: 'saved', serverKey: true, address: { source: 'saved', url: 'http://prowlarr.test' } },
+    qbittorrent: { configured: true, source: 'saved', address: { source: 'saved', url: 'http://qbittorrent.test' } },
+    downloads: null,
+  }
+  const qbittorrent = async (path: string) => (path === '/api/v2/app/version' ? new Response('v5.1.2') : Response.json([{ hash: 'a' }]))
+  /** Prowlarr at http://prowlarr.test, taking the key `k`, with two indexers, one enabled. */
+  function prowlarrAnswers(status = 200) {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+      if (new Headers(init?.headers).get('X-Api-Key') !== 'k') return new Response(null, { status: 401 })
+      if (String(url) === 'http://prowlarr.test/api/v1/system/status') return Response.json({ version: '1.30.2.4939' }, { status })
+      return Response.json([{ enable: true }, { enable: false }], { status })
+    })
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
+  it('reads the settings, qBittorrent and Prowlarr at once', async () => {
+    prowlarrAnswers()
+    const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
+    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: 'v5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
+  })
+
+  it("asks Prowlarr nothing while its address or key is missing", async () => {
+    const fetch = prowlarrAnswers()
+    const facts = await readHeartbeatFacts({ installMethod: 'docker', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => undefined })
+    expect(facts.prowlarr).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['refuses the key', 'wrong', 200],
+    ['answers an error', 'k', 500],
+  ])('leaves Prowlarr out when it %s', async (_, apiKey, status) => {
+    prowlarrAnswers(status)
+    const facts = await readHeartbeatFacts({ installMethod: 'docker', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey }) })
+    expect(facts.prowlarr).toBeUndefined()
+  })
+
+  it('leaves out each fact that fails or is late, and keeps the rest', async () => {
+    const facts = readHeartbeatFacts({
+      installMethod: 'docker',
+      settings: () => Promise.reject(new Error('settings.json')),
+      qbittorrent: (path) => (path === '/api/v2/app/version' ? new Promise<Response>(() => {}) : Promise.resolve(Response.json([]))),
+      prowlarr: async () => undefined,
+      timeoutMs: 100,
+    })
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(facts).resolves.toEqual({ installMethod: 'docker', settings: undefined, qbittorrentVersion: undefined, torrents: 0, prowlarr: undefined })
+  })
+})
