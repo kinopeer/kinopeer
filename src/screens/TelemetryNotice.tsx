@@ -26,7 +26,8 @@ export function TelemetryNotice() {
       {t('telemetry.note')}{' '}
       <Link className="text-link" to="/settings" state={{ privacy: true } satisfies SettingsLocationState}>
         {t('telemetry.privacySettings')}
-      </Link>{' '}
+      </Link>
+      {' · '}
       <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
         {t('telemetry.whatsSent')}
         <span className="sr-only"> {t('settings.opensInNewTab')}</span>
