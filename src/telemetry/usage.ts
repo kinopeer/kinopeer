@@ -49,7 +49,10 @@ export function captureUsage<E extends UsageEventName>(event: E, properties: Usa
   usage?.capture(event, properties)
 }
 
-/** Starts the page's usage statistics; gives back the stop, after which nothing is sent. */
+/**
+ * Starts the page's usage statistics; gives back the stop, after which nothing is sent. One start
+ * runs at a time (`main.tsx` starts it once): a later start takes `captureUsage` over from an earlier one.
+ */
 export function startUsageStatistics(options: UsageStatisticsOptions = {}): () => void {
   const { consent = SETTINGS_CONSENT } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY

@@ -186,6 +186,7 @@ describe('startUsageStatistics', () => {
     captureUsage('$pageview', { $pathname: '/' })
     hide()
     expect(second.batches()).toHaveLength(1)
+    expect(first.send).not.toHaveBeenCalled()
   })
 
   it('queues nothing once stopped: a capture then asks nothing, not even the switch', () => {

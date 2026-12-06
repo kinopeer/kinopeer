@@ -13,9 +13,11 @@ import { isUsageEvent } from './usageEvents'
  * check that reads code, and finds every call whose callee is named `capture` or `captureUsage`:
  * called by its name, as a property (`usage.capture`, `usage['capture']`, optional `?.(` or `?.capture`),
  * through parentheses, a non-null `!`, a cast or type arguments on the callee, with type arguments or none. What it leaves unread, as
- * classes: a capture called under another name (an alias, `.call`, `.apply`, `Reflect.apply`) and
- * a property named by a value (`usage[name]`), each because the callee then isn't named `capture`;
- * the types still refuse an event outside the contract there, and the capture drops it.
+ * classes: a capture called under another name (an alias, `.call`, `.apply`, `Reflect.apply`), a
+ * property named by a value (`usage[name]`), and a callee that is any other expression once the
+ * unwraps above are taken off (a sequence, a conditional, a logical operator, a call that returns
+ * the capture), each because the callee then isn't named `capture`; the types still refuse an event
+ * outside the contract there, and the capture drops it.
  */
 
 const ROOT = join(import.meta.dirname, '../..')
@@ -112,6 +114,7 @@ describe('capturesOutsideContract', () => {
     ["the page's capture of an event the contract does not hold", "captureUsage('title_opened', { id })", "'title_opened'"],
     ['a cast behind type arguments', "captureUsage<'$pageview'>(name as never, {})", 'name as never'],
     ['an optional call', 'usage.capture?.(event, {})', 'event'],
+    ['an optional member', 'usage?.capture(event, {})', 'event'],
     ['a property named by a string', "usage['capture'](event, {})", 'event'],
     ['a callee in parentheses', '(usage.capture)(event, {})', 'event'],
     ['an optional chain in parentheses', '(usage?.capture)(event, {})', 'event'],
@@ -139,6 +142,10 @@ describe('capturesOutsideContract', () => {
     ['a capture through call', "usage.capture.call(usage, 'x', {})"],
     ['a property named by a value', "usage[name]('x', {})"],
     ['one named by a value in a variable called capture', "usage[capture]('x', {})"],
+    ['a callee built by a sequence', "(0, usage.capture)('x', {})"],
+    ['a callee built by a conditional', "(flag ? usage.capture : capture)('x', {})"],
+    ['a callee built by a logical operator', "(usage.capture ?? noop)('x', {})"],
+    ['a callee a call returns', "captureOf(usage)('x', {})"],
   ])('leaves alone %s', (_, source) => {
     expect(capturesOutsideContract(source)).toEqual([])
   })
