@@ -63,7 +63,7 @@ Article 28 asks for a written contract with each processor, electronic form incl
 | --- | --- | --- |
 | Consent before taking information off the user's devices | ePrivacy Article 5(3); EDPB Guidelines 2/2023 | Views differ; both switches on by default, with an easy opt-out (The decision, below) |
 | A legal basis for the processing | GDPR Article 6(1)(f) | Legitimate interests, balanced above; the switches let the user object |
-| Information when collected | GDPR Article 13 | PRIVACY.md (#654), the first-run screens' line and the one-time line in Downloads, before which nothing is sent, and the switches' hints (#641), "Show what is sent" (#652) |
+| Information when collected | GDPR Article 13 | PRIVACY.md (#654), the first-run screens' line and the line in Downloads shown until Got it, before one of which nothing is sent, and the switches' hints (#641, #679), "Show what is sent" (#652) |
 | The right to object, explicitly and separately | GDPR Article 21(4) | The first-run screens' line and the line in Downloads every install sees until Got it, the one in Downloads linking the switches, which stop sending at once; nothing is sent before one of them was shown (#641, #679) |
 | The controller's identity and contact details | GDPR Article 13(1)(a) | "The Kinopeer maintainers", privacy@kinopeer.com, in PRIVACY.md (below) |
 | A representative in the Union, for a controller outside it | GDPR Articles 3(2), 27 | **Deferred** (below) |
