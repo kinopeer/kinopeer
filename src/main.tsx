@@ -18,6 +18,7 @@ import { getLanguagePreference, initLanguage, resolveLanguage, showLanguage } fr
 import { initSettingsSync } from './settings/settings'
 import { startErrorReports } from './telemetry/errorReports'
 import { loadTelemetryConsent, telemetryConsent } from './api/settings/telemetry'
+import { startUsageStatistics } from './telemetry/usage'
 import { initTheme } from './theme/theme'
 
 // Before anything reads the address or sends a request: the app routes it without the proxy's
@@ -37,6 +38,8 @@ listenForInstallPrompt()
 startUpdateChecks()
 trackInputModality()
 trackKeyboardInset()
+// Captures nothing until the settings say usage statistics may be sent.
+startUsageStatistics({ dev: import.meta.env.DEV })
 
 // The first render waits for the texts of the language it shows, so neither the keys nor another
 // language flash first. Without them (the file unreachable) it renders anyway, with the keys.
