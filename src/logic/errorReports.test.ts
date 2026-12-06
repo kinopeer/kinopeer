@@ -211,6 +211,8 @@ describe('stackFrames', () => {
     expect(stackFrames(undefined)).toEqual([])
     expect(stackFrames('just a message')).toEqual([])
     expect(stackFrames('f@https://kinopeer.example.com/assets/index.js:1:2 The Matrix')).toEqual([])
+    // A line read only whole, from its start: a frame's form after a carriage return in it isn't one.
+    expect(stackFrames('a\rb@https://kinopeer.example.com/assets/index-Bx1.js:1:2')).toEqual([])
   })
 })
 
