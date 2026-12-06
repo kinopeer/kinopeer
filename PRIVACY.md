@@ -1,0 +1,74 @@
+# Privacy policy
+
+What Kinopeer sends its maintainers, why, and what you can do about it. Released versions send no telemetry yet; this describes what a coming version sends.
+
+## Who is responsible
+
+**The Kinopeer maintainers** decide on this data and are its controller. Write to them at **privacy@kinopeer.com** about anything in this policy. The maintainers are established outside the EU.
+
+The person who runs Kinopeer doesn't receive this data and isn't its controller.
+
+## What is sent
+
+Two kinds of telemetry, each with a switch of its own in Settings → Privacy:
+
+- **Error reports:** errors with their stack traces, the path of a request through Kinopeer to qBittorrent, Prowlarr and TMDB, and how long screens and requests take. They go to [Sentry](https://sentry.io).
+- **Usage statistics:** a daily heartbeat with Kinopeer's version and how it's installed and set up (its settings as choices and yes or no, counts as ranges), and which features are used, such as which screens are opened. They go to [PostHog](https://posthog.com). Every field they may carry, and the values it may take, is listed in README: [Every field usage statistics may send](README.md#privacy-and-security).
+
+Each carries a random **install ID**, kept on your Kinopeer server (as qBittorrent's Alternative WebUI, in your qBittorrent), never stored in the browser. Settings shows it, so you can name it when asking for your data, and Reset install ID replaces it, so what's sent afterwards can't be tied to what was sent before.
+
+**Never sent:** titles, TMDB ids, searches, release names, torrent hashes, indexer or tracker names, qBittorrent's and Prowlarr's addresses, file paths, keys or IP addresses.
+
+## From where, and through what
+
+Telemetry is sent by Kinopeer's server and by the page in your browser, and always goes through Kinopeer's own relay, which passes on no browser's IP address:
+
+- **With Kinopeer's server**, the relay is that server, so Sentry and PostHog are called from your server's public IP address.
+- **As qBittorrent's Alternative WebUI**, the relay is a Cloudflare Worker run by the maintainers. It sees your browser's IP address. The Worker keeps no logs or traces; Cloudflare's metrics for it keep counts, errors and response times for three months, without any request's address or path, and Cloudflare's analytics for its domain keep each request's IP address, country, path (Sentry's or PostHog's, nothing more), answer and `User-Agent` for 31 days. Only the maintainers can read them.
+
+Sentry and PostHog keep no IP address and no location finer than the country.
+
+## When
+
+Nothing is sent, or kept to send later, until Kinopeer has told you about it once: a line on the first screens you see when setting it up, or a line in Downloads. An install whose interface is never opened sends nothing.
+
+## How long it's kept
+
+- Error reports: 30 days, at Sentry.
+- Usage statistics: a year, at PostHog.
+- What Cloudflare keeps for the Alternative WebUI's relay: as above.
+
+## Why, and on what basis
+
+So the maintainers know how many installs there are, how they're set up and used, which errors they hit and how fast the app is, to fix and develop a free app.
+
+The legal basis is the maintainers' **legitimate interests** (GDPR Article 6(1)(f)) in exactly that. They are balanced against yours by what is never sent, by the random install ID and its reset, and by switches that stop sending at once. Both switches are on by default, so that the statistics represent more than the few who would turn them on, and turning them off takes one tap.
+
+Kinopeer works the same with both switches off. No decision about you is made automatically from this data.
+
+## Turning it off
+
+- In **Settings → Privacy**, turn off **Error reports**, **Usage statistics** or both. Each takes effect at once.
+- In an automated install of Kinopeer's server, `KINOPEER_ERROR_REPORTS=off` and `KINOPEER_USAGE_STATISTICS=off` turn them off for good (with Docker Compose, in `.env`; in Unraid's template, under its advanced fields), and Settings shows them as set on the server.
+
+## Your rights
+
+**You can object** to this processing at any time: the switches above are the quickest way, and writing to privacy@kinopeer.com works too.
+
+You can also ask the maintainers for **access** to the data sent under your install ID, for its **rectification** or **erasure**, or to **restrict** its processing. Write to privacy@kinopeer.com with the install ID Settings shows.
+
+You can **complain to a supervisory authority**, in particular in the EU country where you live or work.
+
+## Who processes it for the maintainers
+
+- **Sentry** (Functional Software, Inc.) stores error reports in its EU data region in Frankfurt. The maintainers' account data, the organization's settings and usage data stay in the US; transfers there rest on the EU-U.S. Data Privacy Framework, with the Standard Contractual Clauses as the fallback.
+- **PostHog** stores usage statistics in PostHog Cloud EU, in Frankfurt. Its support staff may reach the data from outside the EU.
+- **Cloudflare** runs the Alternative WebUI's relay. A request is handled by the Cloudflare data center that receives it, which may be outside the EU; Cloudflare's data processing terms include the EU Standard Contractual Clauses and the Data Privacy Framework.
+
+## Kinopeer's TMDB proxy
+
+Without a TMDB key of your own, Kinopeer's calls to TMDB go through the maintainers' TMDB proxy on Cloudflare, which sees your server's IP address (the browser's, as the Alternative WebUI). What it and Cloudflare keep: README → [Privacy and security](README.md#privacy-and-security). With your own key in Settings, the calls go to TMDB directly.
+
+## Changes
+
+This policy changes with the telemetry, in this file; its history is on GitHub.
