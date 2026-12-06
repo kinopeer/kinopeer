@@ -99,9 +99,19 @@ describe('heartbeatProperties', () => {
     expect([properties.telegram, properties.push, properties.live_activities, properties.kinopeer_login, properties.error_reports]).toEqual([false, false, false, false, false])
   })
 
-  it('says each download default on its own', () => {
-    const properties = heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, downloads: { mediaNames: true } } })
-    expect([properties.media_names, properties.tmdb_ids]).toEqual([true, false])
+  const DEFAULTS = [
+    ['startPaused', 'start_paused'],
+    ['sequential', 'sequential'],
+    ['firstLastPieces', 'first_last_pieces'],
+    ['notify', 'notify_by_default'],
+    ['mediaNames', 'media_names'],
+    ['tmdbIds', 'tmdb_ids'],
+  ] as const
+
+  it.each(DEFAULTS)('says each download default on its own: %s alone on is %s alone', (field, property) => {
+    const properties = heartbeatProperties({ installMethod: 'docker', settings: { ...BARE, downloads: { [field]: true } } })
+    const on = DEFAULTS.map(([, each]) => each).filter((each) => properties[each])
+    expect(on).toEqual([property])
   })
 
   it('says no torrents as a range of its own', () => {

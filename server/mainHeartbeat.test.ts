@@ -2,7 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { TORRENTS } from '../src/test/fixtures.ts'
 import { dataStores, kinopeerServer, loadStores } from './main.ts'
+import { closeServers, fakeQbittorrent } from './test/fakes.ts'
 import { startHeartbeat } from './usage.ts'
 
 // The heartbeat sends nothing without Kinopeer's PostHog key, which the repository doesn't have
@@ -17,6 +19,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  await closeServers()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -35,6 +38,18 @@ describe("the server's jobs", () => {
     expect(read.settings?.tmdb).toEqual({ configured: false, source: null, fallback: null })
     await stop()
     expect(stopHeartbeat).toHaveBeenCalledOnce()
+  })
+
+  it("read qBittorrent's version and torrents for the heartbeat through the server's session", async () => {
+    const qbt = await fakeQbittorrent()
+    vi.mocked(startHeartbeat).mockClear()
+    const stores = dataStores(join(root, 'qbittorrent'))
+    await loadStores(stores)
+    const env = { TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', QBITTORRENT_URL: qbt.base, QBITTORRENT_USERNAME: 'admin', QBITTORRENT_PASSWORD: 'pass word' }
+    const stop = kinopeerServer(env, stores).startJobs()
+    const [{ facts }] = vi.mocked(startHeartbeat).mock.calls[0]
+    expect(await facts()).toMatchObject({ qbittorrentVersion: 'v5.2.4', torrents: TORRENTS.length })
+    await stop()
   })
 
   it.each([

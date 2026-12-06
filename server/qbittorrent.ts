@@ -21,7 +21,7 @@ import { textPrefix } from './textPrefix.ts'
  * /auth/* itself, so it can't get the server's IP banned.
  *
  * Runs as Vite middleware in dev and in the production server. The server's own jobs (the matches
- * cleanup, the notifications) go through the same session with `get` and `post`.
+ * cleanup, the notifications, the usage heartbeat's reads) go through the same session with `get` and `post`.
  */
 export interface QbittorrentCredentials {
   username: string
