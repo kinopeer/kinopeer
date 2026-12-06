@@ -35,8 +35,8 @@ export interface ErrorReportContext {
 
 /**
  * A frame names the app's own file, a line and a column, never a function: a line of a message can
- * read as a frame, and only a file the code really has and its numbers can't carry a word of it. With
- * source maps (#663), Sentry gives the function's name from the place.
+ * read as a frame, and only a file the code really has and its numbers can't carry a word of it. From
+ * the source maps the builds upload (#663), Sentry gives the function's name at the place.
  */
 export interface SentryFrame {
   /** The same as `abs_path`: Sentry asks every frame for a `filename`, `function` or address. */
@@ -500,7 +500,7 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
   scrubbed.tags = { build: context.build }
   if (context.installId) scrubbed.user = { id: context.installId }
   // The files the bundles stamped with a debug ID as they loaded, which the SDK lists for its frames:
-  // none until the builds stamp them (#663), so no frame goes before that.
+  // every file of both builds (#663), and none in a build that isn't stamped, whose frames don't go.
   const stamped = new Set(
     (event.debug_meta?.images ?? []).flatMap((image) => (image.type === 'sourcemap' && typeof image.code_file === 'string' && typeof image.debug_id === 'string' ? [image.code_file] : [])),
   )

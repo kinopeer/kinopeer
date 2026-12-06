@@ -1,8 +1,8 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import * as settingsApi from '../api/settings'
-import { SettingsError, type ServerSettings, type TelemetryStatus } from '../api/settings'
+import { SettingsError, type TelemetryStatus } from '../api/settings'
 import { telemetryConsent } from '../api/settings/telemetry'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { PRIVACY_URL } from '../lib/links'
@@ -23,15 +23,6 @@ beforeEach(() => {
 })
 
 const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: 'c0ffee00-0000-4000-8000-000000000000', noticed: true, dismissed: true }
-
-/** The server's settings, with only what this reads. */
-const settingsWith = (telemetry: TelemetryStatus): ServerSettings => ({
-  tmdb: { configured: true, source: 'shared', fallback: 'shared' },
-  prowlarr: { configured: false, source: null, serverKey: false, address: { source: null } },
-  qbittorrent: { configured: true, source: null, address: { source: 'env' } },
-  downloads: null,
-  telemetry,
-})
 
 /** The switches as an answer of the settings says them, taken as `getServerSettings` takes one. */
 const said = (telemetry: TelemetryStatus) => act(() => takeTelemetry(telemetry, telemetryEpoch()))
@@ -109,25 +100,19 @@ describe('TelemetrySettings', () => {
     expect(await findToastOnPage('Set on the server (KINOPEER_USAGE_STATISTICS), so it’s changed there.')).toBeInTheDocument()
   })
 
-  it('resets the install ID on a tap, its row showing the one kept, then the new one; and says it when it isn’t saved (#642)', async () => {
+  it('leaves the install ID and its reset to the data sent, with no row of its own (#685)', () => {
     renderWithRouter(<TelemetrySettings />)
-    const reset = () => screen.getByRole('button', { name: /^Reset install ID/ })
-    // From the first render, so nothing moves when the settings come.
-    expect(reset()).toHaveAccessibleName(/Now: —$/)
-    // Disabled until then, as the switches are: a reset may meet a server that can't read its settings.
-    expect(reset()).toBeDisabled()
     said(ON)
-    expect(reset()).toBeEnabled()
-    expect(reset()).toHaveAccessibleName(/Now: c0ffee00-0000-4000-8000-000000000000$/)
-    // The reset's answer and the settings asked after it, which the row then shows.
-    fetchMock.mockImplementation(() => Promise.resolve(Response.json(settingsWith({ ...ON, installId: '0ddba11e-0000-4000-8000-000000000000' }))))
-    await userEvent.click(reset())
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE' })
-    await waitFor(() => expect(reset()).toHaveAccessibleName(/Now: 0ddba11e-0000-4000-8000-000000000000$/))
+    expect(screen.queryByRole('button', { name: /^Reset install ID/ })).not.toBeInTheDocument()
+  })
 
-    fetchMock.mockResolvedValueOnce(Response.json({ error: 'storage' }, { status: 500 }))
-    await userEvent.click(reset())
-    expect(await findToastOnPage('The Kinopeer server couldn’t save the change. Check that its data folder is writable.')).toBeInTheDocument()
+  it('has the data sent offer no reset while the server can’t read its settings file', async () => {
+    fetchMock.mockResolvedValue(Response.json(null))
+    renderWithRouter(<TelemetrySettings unreadable />)
+    await userEvent.click(screen.getByRole('button', { name: 'See the data sent' }))
+    const sheet = screen.getByRole('dialog', { name: 'Data sent' })
+    expect(await within(sheet).findByText('This copy of Kinopeer sends no usage statistics.')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('region', { name: 'Install ID' })).not.toBeInTheDocument()
   })
 
   it('links to what’s sent and where, in a new tab', () => {
@@ -148,12 +133,10 @@ describe('TelemetrySettings', () => {
     expect(screen.queryByRole('dialog', { name: 'Data sent' })).not.toBeInTheDocument()
   })
 
-  it('says it sends nothing while the server can’t read its settings file, in place of the hint, and offers no reset of the install ID', () => {
+  it('says it sends nothing while the server can’t read its settings file, in place of the hint', () => {
     const { unmount } = renderWithRouter(<TelemetrySettings unreadable />)
     expect(screen.getByText(/^Kinopeer can’t read its settings file, so it sends nothing until it can\./)).toBeInTheDocument()
     expect(screen.queryByText(/^Neither tells what you search for/)).not.toBeInTheDocument()
-    // Nor a reset, which would write over the file.
-    expect(screen.queryByRole('button', { name: /^Reset install ID/ })).not.toBeInTheDocument()
     unmount()
     renderWithRouter(<TelemetrySettings />)
     expect(screen.getByText(/^Neither tells what you search for/)).toBeInTheDocument()

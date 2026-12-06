@@ -1,14 +1,16 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { TelemetryStatus } from '../api/settings'
+import type { ServerSettings, TelemetryStatus } from '../api/settings'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { ShownEvent } from '../logic/usageCapture'
-import { renderWithRouter } from '../test/render'
+import { renderWithRouter, saying } from '../test/render'
+import { stubShowModal } from '../test/showModal'
 import { HeartbeatUnavailableError } from '../api/settings/shownHeartbeat'
 import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { captureUsage, forgetShownUsage, startUsageStatistics } from '../telemetry/usage'
 import { MainDataContext, type MainDataStore } from '../torrents/useMainData'
+import { ToastProvider } from '../components/Toast'
 import { TelemetrySentSheet } from './TelemetrySentSheet'
 
 vi.mock('../telemetry/shownHeartbeat', async (importOriginal) => ({
@@ -18,6 +20,14 @@ vi.mock('../telemetry/shownHeartbeat', async (importOriginal) => ({
 
 const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
 const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: INSTALL_ID, noticed: true, dismissed: true }
+
+/** The server's settings, with only what a reset reads. */
+const SETTINGS: Omit<ServerSettings, 'telemetry'> = {
+  tmdb: { configured: true, source: 'shared', fallback: 'shared' },
+  prowlarr: { configured: false, source: null, serverKey: false, address: { source: null } },
+  qbittorrent: { configured: true, source: null, address: { source: 'env' } },
+  downloads: null,
+}
 
 const heartbeat = (sent: boolean, timestamp = new Date().toISOString()): ShownEvent => ({
   ...(sent && { sentAt: new Date().toISOString() }),
@@ -33,7 +43,7 @@ function startUsage() {
 
 function renderSheet(open = true) {
   const onClose = vi.fn()
-  const view = renderWithRouter(<TelemetrySentSheet open={open} onClose={onClose} />)
+  const view = render(<TelemetrySentSheet open={open} onClose={onClose} />, { wrapper: ToastProvider })
   return { ...view, onClose, reopen: (next: boolean) => view.rerender(<TelemetrySentSheet open={next} onClose={onClose} />) }
 }
 
@@ -104,7 +114,7 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
     renderSheet()
     act(() => takeTelemetry(ON, telemetryEpoch()))
-    expect(screen.queryByText('Usage statistics aren’t being sent now, so none of this goes out.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Usage statistics aren’t being sent now, so nothing below goes out.')).not.toBeInTheDocument()
     expect(within(section('Usage events')).getByText('Nothing sent from this page since it opened.')).toBeInTheDocument()
     await screen.findByText('Sent just now')
   })
@@ -118,8 +128,61 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
     renderSheet()
     act(() => takeTelemetry(status, telemetryEpoch()))
-    expect(screen.getByText('Usage statistics aren’t being sent now, so none of this goes out.')).toBeInTheDocument()
+    expect(screen.getByText('Usage statistics aren’t being sent now, so nothing below goes out.')).toBeInTheDocument()
     await screen.findByText('None sent since Kinopeer started: one goes like this')
+  })
+
+  it('shows the install ID with its reset, disabled until the settings say it; a reset shows the new one, and says it when it isn’t saved (#685)', async () => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    const fetchMock = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchMock)
+    renderSheet()
+    const reset = () => within(section('Install ID')).getByRole('button', { name: /^Reset install ID/ })
+    expect(reset()).toHaveAccessibleName(/Now: —$/)
+    expect(reset()).toBeDisabled()
+    act(() => takeTelemetry(ON, telemetryEpoch()))
+    expect(reset()).toBeEnabled()
+    expect(reset()).toHaveAccessibleName(new RegExp(`Now: ${INSTALL_ID}$`))
+    // The reset's answer and the settings asked after it, which the row then shows.
+    const NEW_ID = '0ddba11e-0000-4000-8000-000000000000'
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ ...SETTINGS, telemetry: { ...ON, installId: NEW_ID } })))
+    await userEvent.click(reset())
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE' })
+    await waitFor(() => expect(reset()).toHaveAccessibleName(new RegExp(`Now: ${NEW_ID}$`)))
+
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'storage' }, { status: 500 }))
+    await userEvent.click(reset())
+    // In the sheet, which stays open.
+    expect(await within(screen.getByRole('dialog', { name: 'Data sent' })).findByRole('status', { name: saying('The Kinopeer server couldn’t save the change. Check that its data folder is writable.') })).toBeInTheDocument()
+  })
+
+  it('focuses Close as it opens, not the reset, so a stray Enter or Space resets nothing (#685)', () => {
+    vi.mocked(loadShownHeartbeat).mockReturnValue(new Promise(() => {}))
+    onTestFinished(stubShowModal())
+    renderSheet()
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+  })
+
+  it('asks for the daily summary again after a reset from the sheet, so one that would go shows the new ID', async () => {
+    const NEW_ID = '0ddba11e-0000-4000-8000-000000000000'
+    const wouldGo = (id: string): ShownEvent => ({ event: { ...heartbeat(false).event, distinct_id: id } })
+    vi.mocked(loadShownHeartbeat).mockResolvedValueOnce(wouldGo(INSTALL_ID)).mockResolvedValueOnce(wouldGo(NEW_ID))
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ ...SETTINGS, telemetry: { ...ON, installId: NEW_ID } })))
+    vi.stubGlobal('fetch', fetchMock)
+    // Known before the sheet opens, as in Settings.
+    takeTelemetry(ON, telemetryEpoch())
+    renderSheet()
+    const daily = section('Daily summary')
+    expect(await within(daily).findByText(new RegExp(`"distinct_id": "${INSTALL_ID}"`))).toBeInTheDocument()
+    await userEvent.click(within(section('Install ID')).getByRole('button', { name: /^Reset install ID/ }))
+    expect(await within(daily).findByText(new RegExp(`"distinct_id": "${NEW_ID}"`))).toBeInTheDocument()
+  })
+
+  it('offers no install ID while the server can’t read its settings file, which a reset would write over', async () => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    renderWithRouter(<TelemetrySentSheet open unreadable onClose={() => {}} />)
+    expect(screen.queryByRole('region', { name: 'Install ID' })).not.toBeInTheDocument()
+    await screen.findByText('Sent just now')
   })
 
   it("has the heartbeat count the shared poll's torrents, or none before the poll answered", async () => {

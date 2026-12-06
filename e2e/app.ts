@@ -57,6 +57,8 @@ export interface AppOptions {
   auth?: AuthStatus
   /** The line about telemetry in Downloads not yet dismissed (Got it, #679); dismissed by default. */
   telemetryNotice?: boolean
+  /** The usage statistics switch saved off, rather than on as on a fresh install. */
+  usageOff?: boolean
   /**
    * Every screen is traced (#645), its transaction sent to `/relay/sentry` once it settles; by default
    * none is (`sampleTracing`), so no count or screenshot rests on the draw.
@@ -221,7 +223,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         // the line about it in Downloads dismissed, so only the screenshots of that line show it.
         telemetry: {
           errors: { on: true, source: null },
-          usage: { on: true, source: null },
+          usage: options.usageOff ? { on: false, source: 'saved' } : { on: true, source: null },
           installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
           noticed,
           dismissed,

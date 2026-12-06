@@ -91,7 +91,8 @@ jobs:
     concurrency:
       group: edge
       cancel-in-progress: true
-    # The edge store's deploy key lives in the deploy environment, which only main and v* tags can read.
+    # The edge store's deploy key and Sentry's token live in the deploy environment, which only main
+    # and v* tags can read.
     environment: deploy
     permissions:
       contents: read
@@ -175,6 +176,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A build without the token uploads no maps and says nothing (vite.config.ts): one that ships
+      # mustn't, so a token gone from the deploy environment stops it here (#663).
+      - if: steps.check.outputs.build == 'true'
+        name: Check Sentry's token is there
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: test -n "$SENTRY_AUTH_TOKEN" || { echo "::error::SENTRY_AUTH_TOKEN isn't set in the deploy environment"; exit 1; }
+
       - id: build
         if: steps.check.outputs.build == 'true'
         name: Build and push the image
@@ -187,6 +196,9 @@ jobs:
           build-args: |
             KINOPEER_COMMIT=${{ env.COMMIT }}
             KINOPEER_TMDB_PROXY=${{ env.PROXY }}
+          # The build's source maps go to Sentry (#663): the Dockerfile's build step alone reads it.
+          secrets: |
+            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
           labels: ${{ env.FINGERPRINT_LABEL }}=${{ needs.fingerprint.outputs.hash }}
           # No provenance attestation: only the owner installs edge images, and each one would add two
           # untagged versions to the package. Release images keep theirs.

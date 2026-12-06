@@ -65,7 +65,7 @@ test('changing the password, dark, Russian', async ({ page }) => {
 
 // The server's heartbeat as Settings' view of what is sent shows it (#652): sent an hour before the
 // frozen clock, under the fixtures' install ID, with a fixed version, so a release doesn't change it.
-async function openDataSent(page: Page) {
+async function openDataSent(page: Page, options: AppOptions = {}) {
   await page.route(
     (url) => url.pathname === '/api/telemetry/heartbeat',
     (route) =>
@@ -103,7 +103,7 @@ async function openDataSent(page: Page) {
         }),
       }),
   )
-  await openApp(page, '/settings')
+  await openApp(page, '/settings', options)
   await page.getByRole('button', { name: 'Посмотреть отправленные данные' }).click()
   const sheet = page.getByRole('dialog', { name: 'Отправленные данные' })
   await expect(sheet.getByText('"install_method": "docker"')).toBeVisible()
@@ -116,6 +116,13 @@ test('the data sent, dark, Russian', async ({ page }) => {
   // The sheet alone, so the mask stays inside it: the page's own events carry the app's version, so a
   // release would change them.
   await expect(sheet).toHaveScreenshot('data-sent-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
+})
+
+// The install ID over the line saying usage statistics don't go, which error reports carry too (#685).
+test('the data sent with usage statistics off, dark, Russian', async ({ page }) => {
+  const sheet = await openDataSent(page, { usageOff: true })
+  await expect(sheet.getByText('Сейчас статистика не отправляется — ничего из того, что ниже, не уходит.')).toBeVisible()
+  await expect(sheet).toHaveScreenshot('data-sent-usage-off-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
 })
 
 const BOT = 'kinopeer_home_bot'
