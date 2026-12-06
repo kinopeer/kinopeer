@@ -39,7 +39,7 @@ const HASH = 'c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c'
 export function exampleSdkEvent(input: ExampleErrorInput): SdkEvent {
   const seconds = input.now / 1000
   // As the SDK makes it, with its function's name and the browser's address of the file.
-  const frame = { function: 'TorrentRow', filename: input.script, abs_path: input.script, lineno: 1, colno: 48213, in_app: true }
+  const frame = { function: 'TorrentRow', filename: input.script, abs_path: input.script, lineno: 1, colno: 48213 }
   const headers = { 'User-Agent': input.userAgent, Referer: input.titleUrl, Cookie: 'kinopeer_session=…' }
   return {
     event_id: input.eventId,
@@ -61,8 +61,8 @@ export function exampleSdkEvent(input: ExampleErrorInput): SdkEvent {
     breadcrumbs: [
       { type: 'navigation', category: 'navigation', timestamp: seconds - 42, data: { from: input.titleUrl, to: input.url } },
       { type: 'http', category: 'fetch', level: 'info', timestamp: seconds - 41, data: { method: 'GET', url: input.callUrl, status_code: 200 } },
-      { category: 'ui.click', timestamp: seconds - 3, message: 'button.ks-btn "Download"' },
-      { category: 'console', level: 'warning', timestamp: seconds - 1, message: HASH },
+      { category: 'ui.click', message: 'button.ks-btn "Download"' },
+      { category: 'console', level: 'warning', message: HASH },
     ],
     contexts: { trace: { trace_id: input.traceId, span_id: input.spanId } },
     request: { headers },

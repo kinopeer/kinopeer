@@ -263,6 +263,8 @@ describe('exampleErrorReport', () => {
       breadcrumbs: [{ data: { from: '/title/movie/:id', to: '/settings' } }, { data: { url: '/api/v2/torrents/properties' } }],
     })
     expect(JSON.stringify(report)).not.toMatch(/proxy|Matrix|hash=/)
+    // Random IDs as Sentry has them: 32 hex digits, a span's 16.
+    expect(report).toMatchObject({ event_id: expect.stringMatching(/^[\da-f]{32}$/), contexts: { trace: { trace_id: expect.stringMatching(/^[\da-f]{32}$/), span_id: expect.stringMatching(/^[\da-f]{16}$/) } } })
   })
 
   it('goes without a user when the reports have no install ID, and reads the server build’s own calls as they are', () => {
