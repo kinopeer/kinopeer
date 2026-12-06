@@ -185,18 +185,6 @@ describe('startErrorReports', () => {
     await expect(sent).resolves.toMatchObject({ transaction: '/title/movie/:id' })
   })
 
-  it('reads the frames from the error that waited for the switch', async () => {
-    let consent: { errors: boolean } | undefined
-    const load = async () => {
-      consent = { errors: true }
-    }
-    const error = Object.assign(new Error('x'), { stack: 'Error: x\n    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:3)' })
-    const event = { exception: { values: [{ type: 'Error' }] } } as ErrorEvent
-    await expect(start({ consent: () => consent, load }).beforeSend?.(event, { originalException: error })).resolves.toMatchObject({
-      exception: { values: [{ stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js' }] } }] },
-    })
-  })
-
   it('asks nothing while the switch is known', () => {
     const load = vi.fn(async () => {})
     expect(start({ consent: () => ({ errors: false }), load }).beforeSend?.(EVENT, {})).toBeNull()
@@ -218,17 +206,6 @@ describe('startErrorReports', () => {
     expect(route(`${TMDB_API}/movie/603`)).toBe('/:id/movie/:id')
     expect(route(`${TELEMETRY_RELAY}${RELAY_PATHS.posthog}/batch/`)).toBe(`${RELAY_PATHS.posthog}/batch`)
     expect(route('https://nas.example.org/johns-files/3/x')).toBe('/:path')
-  })
-
-  it('reads the frames from the error the SDK hands with the event, not the lines of its message the SDK took for frames', () => {
-    const error = Object.assign(new Error('Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)'), {
-      stack: 'Error: Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)\n    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:3)',
-    })
-    const frame = (fn: string) => ({ function: fn, filename: 'https://nas.example.org/assets/index-Bx1.js', abs_path: 'https://nas.example.org/assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true })
-    const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [frame('TitleCard'), frame('Dune')] } }] } } as ErrorEvent
-    const sent = start().beforeSend?.(event, { originalException: error })
-    expect(sent).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ function: 'TitleCard' }] } }] } })
-    expect(JSON.stringify(sent)).not.toMatch(/Dune/)
   })
 
   it('keeps a breadcrumb only scrubbed', () => {

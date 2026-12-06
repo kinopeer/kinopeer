@@ -1,3 +1,6 @@
+import { realpathSync } from 'node:fs'
+import { dirname, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { errorEnvelope, errorEvent, eventId, type ErrorMechanism } from '../src/logic/errorReports.ts'
 import { transactionEnvelope, transactionEvent, type TracedTransaction } from '../src/logic/tracing.ts'
 import { retryAfterSeconds } from '../src/logic/retryAfter.ts'
@@ -38,6 +41,31 @@ export interface ErrorReporterDeps {
   fetch?: typeof fetch
   projects?: RelayProjects
   now?: () => number
+  /** For tests: which of a stack's files are Kinopeer's own (`ownFile`). */
+  isOwnFile?: (location: string) => boolean
+}
+
+/**
+ * Kinopeer's own folder, the one `server/` is in, wherever it was installed. From the module's path, not
+ * a `URL` object, which a test's jsdom replaces with its own, one Node's `fileURLToPath` refuses.
+ */
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+
+/**
+ * Whether a stack's location, a path or a file URL, is a file inside Kinopeer's own folder that is
+ * there, named as it is on the disk: the only files the server's frames name, so a line of a message
+ * that reads as a frame of a made-up file carries none of its words (`errorEvent`'s `isOwnFile`). As
+ * it is on the disk: one that ignores letter case (macOS) finds a file named in other cases too, and a
+ * link could lead out of the folder.
+ */
+export function ownFile(location: string, root = ROOT): boolean {
+  try {
+    const path = resolve(location.startsWith('file:') ? fileURLToPath(location) : location)
+    // Throws for a file that isn't there.
+    return path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`) && realpathSync.native(path) === path
+  } catch {
+    return false
+  }
 }
 
 /** At most this many reports a minute, so a route that fails on every request doesn't send one each time. */
@@ -102,7 +130,7 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
     // have used up, as the one report that says why the server stopped; Sentry's 429 holds it too.
     report: (error, where) =>
       send('error', (installId) =>
-        where.mechanism === 'uncaught' || reports() ? errorEnvelope(errorEvent(error, { version: deps.version, build: 'server', installId, ...where }, now()), dsn, now()) : undefined,
+        where.mechanism === 'uncaught' || reports() ? errorEnvelope(errorEvent(error, { version: deps.version, build: 'server', installId, isOwnFile: deps.isOwnFile ?? ownFile, ...where }, now()), dsn, now()) : undefined,
       ),
     trace: (traced) =>
       send('transaction', (installId) =>
