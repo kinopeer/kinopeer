@@ -1,7 +1,7 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, Route, Routes, useNavigate } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
 import { KinopeerUnreachableError } from '../api/qbittorrent'
 import * as tmdb from '../api/tmdb'
 import i18n from '../i18n'
@@ -183,6 +183,7 @@ describe('SearchScreen', () => {
     await userEvent.type(screen.getByLabelText('Release year'), '2023')
     await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.objectContaining({ year: 2023 })))
     expect(captureUsage).toHaveBeenCalledTimes(2)
+    expect(captureUsage).toHaveBeenLastCalledWith('search_submitted', { type: 'movie', with_year: true })
     // A type picked after is a search of its own.
     await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Series' }))
     await vi.waitFor(() => expect(captureUsage).toHaveBeenLastCalledWith('search_submitted', { type: 'tv', with_year: true }))
@@ -194,8 +195,13 @@ describe('SearchScreen', () => {
     await userEvent.type(field, 'dune')
     await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.anything()))
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('search_submitted', { type: 'all', with_year: false })
-    await userEvent.clear(field)
-    await act(() => new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 50)))
+    // The cleared query's debounce, on a clock the test moves (its timeouts alone: React's scheduler
+    // keeps its own).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => vi.useRealTimers())
+    fireEvent.change(field, { target: { value: '' } })
+    expect(field).toHaveValue('')
+    await act(() => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS))
     expect(captureUsage).toHaveBeenCalledTimes(1)
   })
 
