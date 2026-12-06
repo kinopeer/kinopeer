@@ -1,4 +1,5 @@
 import { expect, test as base } from '@playwright/test'
+import { sampleTracing } from '../tracing.ts'
 
 /**
  * Playwright's `test` for the journeys, failing any that runs into the Content-Security-Policy
@@ -7,7 +8,24 @@ import { expect, test as base } from '@playwright/test'
  * blocked script, style or request on the console; the page's own `securitypolicyviolation` event
  * is logged there too, for what it reports without a message of its own.
  */
-export const test = base.extend<{ policyViolations: void }>({
+export const test = base.extend<{ policyViolations: void; untraced: void }>({
+  /**
+   * No screen is traced (#645): a traced call carries `sentry-trace`, so the stand's server, which
+   * reports in the journey with error reports on, would send its transaction through its relay to
+   * Kinopeer's Sentry project, and the page's own would land among the envelopes a journey reads.
+   */
+  untraced: [
+    async ({ context }, use) => {
+      const traced: string[] = []
+      context.on('request', (request) => {
+        if (request.headers()['sentry-trace']) traced.push(`${request.method()} ${request.url()}`)
+      })
+      await sampleTracing(context, false)
+      await use()
+      expect(traced, 'calls that carried a trace to the server').toEqual([])
+    },
+    { auto: true },
+  ],
   policyViolations: [
     async ({ context }, use) => {
       const violations: string[] = []

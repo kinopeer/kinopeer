@@ -14,6 +14,7 @@ import {
   duneTorrent,
   torrentFiles,
 } from './fixtures.ts'
+import { sampleTracing } from './tracing.ts'
 import { expect } from './test.ts'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type { Release } from '../src/api/prowlarr/types.ts'
@@ -58,8 +59,7 @@ export interface AppOptions {
   telemetryNotice?: boolean
   /**
    * Every screen is traced (#645), its transaction sent to `/relay/sentry` once it settles; by default
-   * none is. Tracing samples a tenth of screens by `Math.random`, which the page gets pinned either way,
-   * so no count or screenshot rests on the draw.
+   * none is (`sampleTracing`), so no count or screenshot rests on the draw.
    */
   traced?: boolean
   /**
@@ -388,11 +388,7 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
       installCard: options.installCard,
     },
   )
-  // The only draw in the app's code is tracing's sampling (src/telemetry/tracing.ts): below
-  // TRACES_SAMPLE_RATE traces the screen. Sentry's SDK sends every error at 0.99 too (`sampleRate` 1).
-  await page.addInitScript((traced) => {
-    Math.random = () => (traced ? 0 : 0.99)
-  }, options.traced ?? false)
+  await sampleTracing(page, options.traced ?? false)
   if (options.serviceWorkerAnswers) {
     await page.addInitScript(() => Object.defineProperty(navigator.serviceWorker, 'controller', { get: () => ({}) }))
   }
