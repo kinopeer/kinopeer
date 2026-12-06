@@ -47,7 +47,7 @@ const pwa = VitePWA({
  * /tmdb-img/*) and runs its jobs in `vite` and `vite preview`, as the production server
  * (server/main.ts) does. `vite preview` also sends the Content-Security-Policy, so the test stand
  * runs under it; the dev server doesn't, since its pages run Vite's inline scripts. Nothing runs
- * in `vite build`. The jobs stop with the server, in Vite's `closeServer` and `closePreviewServer`,
+ * in `vite build`, the install ID included (`KinopeerServer.prepare`). The jobs stop with the server, in Vite's `closeServer` and `closePreviewServer`,
  * which `server.close()` waits for, as Vite's SIGTERM handler and its `q` shortcut wait for that
  * before they exit, so the Live Activities end then too; Ctrl+C (SIGINT) ends the process at once.
  * Nothing runs in the server Vitest builds from this config either, in mode `test`: its jobs would
@@ -59,7 +59,9 @@ const pwa = VitePWA({
 export function serverRoutesPlugin(kinopeer: KinopeerServer): Plugin {
   type Middleware = KinopeerServer['routes'][number]
   let stopJobs: (() => Promise<void>) | undefined
-  const serve = (first: Middleware[]) => (server: { middlewares: { use: (middleware: Middleware) => unknown } }) => {
+  const serve = (first: Middleware[]) => async (server: { middlewares: { use: (middleware: Middleware) => unknown } }) => {
+    // Vite waits for it before the server answers, so the settings say the install ID from the first request.
+    await kinopeer.prepare()
     ;[...first, ...kinopeer.routes].forEach((middleware) => server.middlewares.use(middleware))
     stopJobs = kinopeer.startJobs()
   }

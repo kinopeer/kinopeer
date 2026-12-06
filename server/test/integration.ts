@@ -60,6 +60,8 @@ export interface StandOptions {
   prowlarr?: Parameters<typeof fakeProwlarr>[0]
   /** false puts the data directory where it can't be created, so every write fails. */
   writableData?: boolean
+  /** settings.json as the server finds it as it starts, written as is: one it can't parse, say. */
+  settingsFile?: string
   /**
    * Kinopeer's TMDB proxy, the real worker in front of the fake TMDB with `good-key` (or the key
    * given), at TMDB_PROXY_URL; without it the proxy is off, so no test reaches the real one.
@@ -156,6 +158,7 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
     await writeFile(join(dataDir, 'file'), '')
     dataDir = join(dataDir, 'file', 'data')
   }
+  if (options.settingsFile !== undefined) await writeFile(join(dataDir, 'settings.json'), options.settingsFile)
   const env: Record<string, string | undefined> = {
     QBITTORRENT_URL: qbittorrent.base,
     QBITTORRENT_USERNAME: 'admin',

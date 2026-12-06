@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
 // How far a pixel may drift from its baseline before it counts as changed, in Playwright's YIQ
@@ -55,5 +57,8 @@ export default defineConfig({
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
+    // The server makes its install ID as it starts (#642): in a folder of its own, not the checkout's
+    // ./data, which the Docker run would leave owned by root. Every route the tests read is mocked.
+    env: { KINOPEER_DATA_DIR: join(tmpdir(), 'kinopeer-screenshots-data') },
   },
 })

@@ -46,6 +46,7 @@ import { ProwlarrKeyForm } from './ProwlarrKeyForm'
 import { QbittorrentInterfaceDialog } from './QbittorrentInterfaceDialog'
 import { QbittorrentLoginForm } from './QbittorrentLoginForm'
 import { TelegramForm } from './TelegramForm'
+import { ActionRow } from './ActionRow'
 import { TelemetrySettings } from './TelemetrySettings'
 import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
@@ -162,46 +163,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
       </h2>
       {children}
     </section>
-  )
-}
-
-type AboutRowProps = {
-  icon: IconName
-  label: string
-  hint: string
-} & (
-  /** A page on GitHub, opened in a new tab… */
-  | { href: string; onClick?: never }
-  /** …or an action. */
-  | { onClick: () => void; href?: never }
-)
-
-/** A row in About: an action, or a page on GitHub opened in a new tab. */
-function AboutRow({ icon, label, hint, href, onClick }: AboutRowProps) {
-  const { t } = useTranslation()
-  const content = (
-    <>
-      <Icon name={icon} className="c2" />
-      <span className="settings-row-text">
-        <span>{label}</span>
-        <span className="t-cap c3">{hint}</span>
-      </span>
-    </>
-  )
-  return (
-    <li>
-      {href !== undefined ? (
-        <a className="ks-row-btn" href={href} target="_blank" rel="noreferrer">
-          {content}
-          <Icon name="external-link" className="c3" />
-          <span className="sr-only">{t('settings.opensInNewTab')}</span>
-        </a>
-      ) : (
-        <button type="button" className="ks-row-btn" onClick={onClick}>
-          {content}
-        </button>
-      )}
-    </li>
   )
 }
 
@@ -533,7 +494,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         </p>
         {/* qBittorrent's own, set once: loaded when opened, so the page asks qBittorrent nothing more. */}
         <ul className="ks-card settings-rows">
-          <AboutRow icon="folder" label={t('move.known')} hint={t('settings.foldersHint')} onClick={() => setEditingFolders(true)} />
+          <ActionRow icon="folder" label={t('move.known')} hint={t('settings.foldersHint')} onClick={() => setEditingFolders(true)} />
         </ul>
       </Section>
 
@@ -569,14 +530,14 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         <Section id="settings-sign-in" title={t('settings.signIn')}>
           <ul className="ks-card settings-rows">
             {auth.source === 'saved' && (
-              <AboutRow
+              <ActionRow
                 icon="key"
                 label={t('settings.changePassword')}
                 hint={t('settings.changePasswordHint')}
                 onClick={() => setChangingPassword(true)}
               />
             )}
-            <AboutRow
+            <ActionRow
               icon="log-out"
               label={t('settings.signOut')}
               hint={t('settings.signOutHint')}
@@ -605,14 +566,14 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           <AboutValue label={t('settings.prowlarrVersion')} value={prowlarr.data?.version} />
           <AboutValue label={t('settings.indexers')} value={prowlarr.data?.indexers} />
           {installMethod && (
-            <AboutRow
+            <ActionRow
               icon="download"
               label={t('settings.installApp')}
               hint={t('settings.installAppHint')}
               onClick={() => (installMethod === 'prompt' ? void promptInstall() : setInstallSteps(installMethod))}
             />
           )}
-          <AboutRow
+          <ActionRow
             icon="refresh"
             label={t('settings.clearCache')}
             hint={t('settings.clearCacheHint')}
@@ -622,7 +583,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           />
           {/* Rare, so here rather than in plain view; where qBittorrent serves Kinopeer, the only way back to its own interface but its desktop app. */}
           {__WEBUI__ && (
-            <AboutRow
+            <ActionRow
               icon="server"
               label={t('webui.switchInterface')}
               hint={t('webui.switchInterfaceHint')}
@@ -631,9 +592,9 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           )}
         </ul>
         <ul className="ks-card settings-rows">
-          <AboutRow href={IDEAS_URL} icon="star" label={t('settings.ideas')} hint={t('settings.ideasHint')} />
-          <AboutRow href={BUG_REPORT_URL} icon="alert" label={t('settings.reportBug')} hint={t('settings.reportBugHint')} />
-          <AboutRow href={REPO_URL} icon="globe" label={t('settings.sourceCode')} hint={t('settings.sourceCodeHint')} />
+          <ActionRow href={IDEAS_URL} icon="star" label={t('settings.ideas')} hint={t('settings.ideasHint')} />
+          <ActionRow href={BUG_REPORT_URL} icon="alert" label={t('settings.reportBug')} hint={t('settings.reportBugHint')} />
+          <ActionRow href={REPO_URL} icon="globe" label={t('settings.sourceCode')} hint={t('settings.sourceCodeHint')} />
         </ul>
         <div className="settings-tmdb">
           <img className="settings-tmdb-logo" src={tmdbLogo} alt={t('common.tmdb')} width={42} height={18} />

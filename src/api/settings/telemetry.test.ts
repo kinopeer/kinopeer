@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { TELEMETRY_ENV } from '../../../server/telemetry'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, getServerSettings, saveDownloadDefaults, saveTelemetry } from './client'
+import { SERVER_SETTINGS_KEY, forgetInstallId, getServerSettings, saveDownloadDefaults, saveTelemetry } from './client'
 import { TELEMETRY_ENV_NAMES, followTelemetryConsent, loadTelemetryConsent, telemetryConsent } from './telemetry'
 import { followTelemetryStatus, telemetryStatus } from './telemetryState'
 import type { ServerSettings, TelemetryStatus } from './types'
@@ -13,7 +13,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-const status = (errors: boolean, usage: boolean): TelemetryStatus => ({ errors: { on: errors, source: null }, usage: { on: usage, source: 'saved' } })
+const status = (errors: boolean, usage: boolean, installId: string | null = null): TelemetryStatus => ({
+  errors: { on: errors, source: null },
+  usage: { on: usage, source: 'saved' },
+  installId,
+})
 
 /** The server's settings, with only what these tests read. */
 const settings = (telemetry?: TelemetryStatus) =>
@@ -40,7 +44,7 @@ function holdingRequests() {
   return responses
 }
 
-const OFF = { errors: false, usage: false }
+const OFF = { errors: false, usage: false, installId: null }
 
 /** Lets an answer handed over be read and taken (or not) before the test looks: TESTING.md → The clock. */
 async function flushed() {
@@ -53,7 +57,7 @@ describe('the telemetry consent the senders read (#641)', () => {
   it('knows nothing until an answer of the settings says the switches, so nothing is sent before', async () => {
     expect(telemetryConsent()).toBeUndefined()
     await knowing(status(true, false))
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false, installId: null })
   })
 
   it('forgets the switches when an answer doesn’t say them, as while the server can’t read settings.json, telling a follower', async () => {
@@ -81,8 +85,8 @@ describe('the telemetry consent the senders read (#641)', () => {
     stop()
     await knowing(status(false, false))
     expect(seen).toEqual([
-      { errors: true, usage: true },
-      { errors: true, usage: false },
+      { errors: true, usage: true, installId: null },
+      { errors: true, usage: false, installId: null },
     ])
   })
 
@@ -101,7 +105,7 @@ describe('the telemetry consent the senders read (#641)', () => {
     fetchMock.mockResolvedValue(answer(settings(status(true, true))))
     loadTelemetryConsent()
     loadTelemetryConsent()
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: null }))
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -113,8 +117,48 @@ describe('the telemetry consent the senders read (#641)', () => {
     expect(telemetryConsent()).toBeUndefined()
   })
 
+  it('tells the senders the install ID the settings say, and a follower when only it changes (#642)', async () => {
+    const seen: unknown[] = []
+    followTelemetryConsent((consent) => seen.push(consent))
+    await knowing(status(true, true, 'id-1'))
+    await knowing(status(true, true, 'id-2'))
+    expect(seen).toEqual([
+      { errors: true, usage: true, installId: 'id-1' },
+      { errors: true, usage: true, installId: 'id-2' },
+    ])
+  })
+
   it('names the same variables as the server', () => {
     expect(TELEMETRY_ENV_NAMES).toEqual(TELEMETRY_ENV)
+  })
+})
+
+describe('forgetInstallId', () => {
+  beforeEach(() => knowing(status(true, true, 'id-1')))
+
+  it('asks the server for a new install ID, sending nothing until the settings asked after it say the new one (#642)', async () => {
+    const responses = holdingRequests()
+    const forgetting = forgetInstallId()
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry/install-id')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'DELETE' })
+    // Nothing goes with the old ID once a reset has started.
+    expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
+    // It changes no switch, so Settings shows them as they were.
+    expect(telemetryStatus()?.errors.on).toBe(true)
+    expect(telemetryStatus()?.usage.on).toBe(true)
+    responses[0](answer(settings(status(true, true, 'id-2'))))
+    await forgetting
+    expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
+    responses[1](answer(settings(status(true, true, 'id-2'))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: 'id-2' }))
+  })
+
+  it('learns which install ID the server keeps when its answer doesn’t come, as it may have made one', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true, 'id-2'))))
+    await expect(forgetInstallId()).rejects.toThrow()
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: 'id-2' }))
   })
 })
 
@@ -130,16 +174,16 @@ describe('saveTelemetry', () => {
     expect(telemetryStatus()?.errors).toEqual({ on: false, source: null })
     expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry')
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: '{"errors":false}' })
-    responses[0](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })))
+    responses[0](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: null })))
     await saving
     // Its own answer may be from before another save: the settings are asked afresh.
     expect(telemetryConsent()).toEqual(OFF)
     expect(telemetryStatus()?.errors.on).toBe(false)
     expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
-    responses[1](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+    responses[1](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: null })))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true, installId: null }))
     expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'saved' })
-    expect(seen).toEqual([OFF, { errors: false, usage: true }])
+    expect(seen).toEqual([OFF, { errors: false, usage: true, installId: null }])
   })
 
   it('holds only the switches a change gives a value', async () => {
@@ -159,7 +203,7 @@ describe('saveTelemetry', () => {
     await saving
     expect(telemetryConsent()).toEqual(OFF)
     responses[1](answer(settings(status(true, true))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: null }))
   })
 
   it('puts back a switch it failed to change, keeps the senders off until the settings asked after it answer, as it may have reached the server', async () => {
@@ -176,7 +220,7 @@ describe('saveTelemetry', () => {
     responses[1](answer(settings(status(false, true))))
     await errorsOff
     responses[3](answer(settings(status(false, true))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true, installId: null }))
   })
 
   it('shows what the settings asked after a save say, which another device may have changed since', async () => {
@@ -186,7 +230,7 @@ describe('saveTelemetry', () => {
     await saving
     responses[1](answer(settings(status(true, true))))
     await vi.waitFor(() => expect(telemetryStatus()?.usage.on).toBe(true))
-    expect(telemetryConsent()).toEqual({ errors: true, usage: true })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: null })
   })
 
   it('keeps the senders off while the settings asked after a save don’t answer, until an answer asked later does', async () => {
@@ -200,12 +244,12 @@ describe('saveTelemetry', () => {
     const later = getServerSettings()
     responses[2](answer(settings(status(true, false))))
     await later
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false, installId: null })
   })
 
   it('learns why a switch it failed to change can’t be, such as the environment having set it meanwhile', async () => {
     fetchMock.mockResolvedValueOnce(answer({ error: 'env-telemetry' }, 409))
-    fetchMock.mockResolvedValueOnce(answer(settings({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' } })))
+    fetchMock.mockResolvedValueOnce(answer(settings({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null })))
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'env-telemetry' })
     await vi.waitFor(() => expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'env' }))
   })
@@ -221,7 +265,7 @@ describe('saveTelemetry', () => {
     expect(telemetryStatus()?.errors.on).toBe(false)
     expect(telemetryConsent()).toEqual(OFF)
     responses[2](answer(settings(status(false, true))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true, installId: null }))
   })
 
   it('keeps an earlier save’s switch off while a later save answered first, its answers without the earlier one, until the settings asked after both say it', async () => {
@@ -240,7 +284,7 @@ describe('saveTelemetry', () => {
     await errorsOff
     expect(telemetryConsent()).toEqual(OFF)
     responses[3](answer(settings(status(false, true))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true, installId: null }))
   })
 
   it('keeps a later change of the same switch while it’s on its way, though an earlier save of it fails first', async () => {
@@ -261,11 +305,11 @@ describe('saveTelemetry', () => {
     responses[1](answer(settings(status(true, false))))
     await usageOff
     responses[2](answer(settings(status(true, false))))
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false, installId: null }))
     // Written before the telemetry save was.
     responses[0](answer(settings(status(true, true))))
     await downloads
     expect(telemetryStatus()?.usage.on).toBe(false)
-    expect(telemetryConsent()).toEqual({ errors: true, usage: false })
+    expect(telemetryConsent()).toEqual({ errors: true, usage: false, installId: null })
   })
 })

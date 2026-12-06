@@ -1,4 +1,5 @@
 import type { TelemetryBody, TelemetryConsent, TelemetryKind, TelemetryStatus } from '../src/api/settings/types.ts'
+import { isInstallId } from '../src/logic/installId.ts'
 
 /**
  * The telemetry switches (#641): error reports and usage statistics, both on by default, saved from
@@ -35,8 +36,12 @@ export function telemetryEnv(env: Record<string, string | undefined>): Telemetry
   return set
 }
 
-/** Each switch: the environment's, else the one saved from the app, else on. */
-export function telemetryStatus(saved: TelemetryBody | undefined, env: TelemetryEnv | undefined): TelemetryStatus {
+/**
+ * Each switch: the environment's, else the one saved from the app, else on; and the install ID
+ * kept in settings.json (#642), null without one or for a hand-edited value that isn't one, as the
+ * WebUI build reads its own.
+ */
+export function telemetryStatus(saved: TelemetryBody | undefined, env: TelemetryEnv | undefined, installId: unknown): TelemetryStatus {
   const one = (kind: TelemetryKind) => {
     const fromEnv = env?.[kind]
     if (fromEnv !== undefined) return { on: fromEnv, source: 'env' as const }
@@ -44,12 +49,12 @@ export function telemetryStatus(saved: TelemetryBody | undefined, env: Telemetry
     if (typeof fromApp === 'boolean') return { on: fromApp, source: 'saved' as const }
     return { on: true, source: null }
   }
-  return { errors: one('errors'), usage: one('usage') }
+  return { errors: one('errors'), usage: one('usage'), installId: isInstallId(installId) ? installId : null }
 }
 
-/** Whether each kind may be sent, as the senders read it. */
+/** Whether each kind may be sent, and the install ID to send it with, as the senders read it. */
 export function telemetryConsent(status: TelemetryStatus): TelemetryConsent {
-  return { errors: status.errors.on, usage: status.usage.on }
+  return { errors: status.errors.on, usage: status.usage.on, installId: status.installId }
 }
 
 /**

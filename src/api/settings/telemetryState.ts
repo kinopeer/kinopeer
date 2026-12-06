@@ -29,18 +29,19 @@ let consent: TelemetryConsent | undefined
 const listeners = new Set<(consent: TelemetryConsent | undefined) => void>()
 const statusListeners = new Set<() => void>()
 
-const OFF: TelemetryConsent = { errors: false, usage: false }
-
 function update(): void {
   const before = consent
   const switchOf = (status: TelemetryStatus, kind: TelemetryKind) => {
     const held = pending.get(kind)
     return held ? { ...status[kind], on: held.on } : status[kind]
   }
-  shown = known && { errors: switchOf(known, 'errors'), usage: switchOf(known, 'usage') }
+  shown = known && { errors: switchOf(known, 'errors'), usage: switchOf(known, 'usage'), installId: known.installId }
   // A save on its way has moved the epoch on, and no answer is taken until it settles.
-  const next = known && (takenAt === epoch ? { errors: known.errors.on, usage: known.usage.on } : OFF)
-  const same = next === before || (next !== undefined && before !== undefined && next.errors === before.errors && next.usage === before.usage)
+  const sends = takenAt === epoch
+  const next = known && { errors: sends && known.errors.on, usage: sends && known.usage.on, installId: known.installId }
+  const same =
+    next === before ||
+    (next !== undefined && before !== undefined && next.errors === before.errors && next.usage === before.usage && next.installId === before.installId)
   consent = same ? before : next
   statusListeners.forEach((listener) => listener())
   if (!same) listeners.forEach((listener) => listener(next))
