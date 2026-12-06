@@ -98,7 +98,7 @@ describe('DownloadsScreen on desktop', () => {
     ])
   })
 
-  it('tells about telemetry under the header until dismissed, and not while selecting', async () => {
+  it('tells about telemetry under the header, and not while selecting', async () => {
     takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
     renderScreen()
     expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()

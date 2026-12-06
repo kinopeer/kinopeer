@@ -191,14 +191,26 @@ describe('noticeTelemetry', () => {
     expect(seen).toEqual([{ errors: true, usage: false, installId: null }])
   })
 
-  it('shows the line again when the server didn’t keep it', async () => {
+  it('keeps the install shown told for this visit when the server didn’t keep it, sending nothing, and asks no more', async () => {
     await knowing(status(true, true, null, false))
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     fetchMock.mockResolvedValueOnce(answer(settings(status(true, true, null, false))))
     await expect(noticeTelemetry()).rejects.toThrow()
-    expect(telemetryStatus()?.noticed).toBe(false)
     await flushed()
-    expect(telemetryStatus()?.noticed).toBe(false)
+    expect(telemetryStatus()?.noticed).toBe(true)
+    expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
+    await noticeTelemetry()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the install shown told once kept, when the settings asked after it don’t answer', async () => {
+    await knowing(status(true, true, null, false))
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true, null, true))))
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await noticeTelemetry()
+    await flushed()
+    expect(telemetryStatus()?.noticed).toBe(true)
+    // Not taken from an answer after it, so the senders still wait.
     expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
   })
 

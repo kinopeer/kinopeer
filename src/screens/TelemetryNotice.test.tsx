@@ -61,10 +61,14 @@ describe('TelemetryNotice', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     // The settings asked after it, which still say it wasn't kept.
     fetchMock.mockReturnValueOnce(new Promise(() => {}))
-    renderWithRouter(<TelemetryNotice />)
+    const { unmount } = renderWithRouter(<TelemetryNotice />)
     said(status({ errors: true, usage: true }, false))
     await userEvent.click(gotIt()!)
     await act(async () => {})
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+    // Downloads opened again, or its other layout: still gone.
+    unmount()
+    renderWithRouter(<TelemetryNotice />)
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
   })
 })

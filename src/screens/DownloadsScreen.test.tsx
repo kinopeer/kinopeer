@@ -793,7 +793,7 @@ describe('DownloadsScreen selection', () => {
     expect(screen.getByText('Download speed').parentElement).toHaveTextContent('4.3 MB/s')
   })
 
-  it('tells about telemetry under the totals until dismissed, and not while selecting', async () => {
+  it('tells about telemetry under the totals, and not while selecting', async () => {
     takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
     renderScreen()
     expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()

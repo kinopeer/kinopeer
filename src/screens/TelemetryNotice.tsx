@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { noticeTelemetry } from '../api/settings'
 import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
@@ -15,13 +15,10 @@ import { PRIVACY_URL } from '../lib/links'
 export function TelemetryNotice() {
   const { t } = useTranslation()
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
-  const [dismissed, setDismissed] = useState(false)
-  if (dismissed || !status || status.noticed || !(status.errors.on || status.usage.on)) return null
-  const dismiss = () => {
-    setDismissed(true)
-    // A save that fails brings the line back on the next visit, which says it well enough.
-    noticeTelemetry().catch(() => {})
-  }
+  if (!status || status.noticed || !(status.errors.on || status.usage.on)) return null
+  // The store shows the install told for the rest of the visit at once, so the line goes from every
+  // layout; a save that fails brings it back on the next visit, which says it well enough.
+  const dismiss = () => void noticeTelemetry().catch(() => {})
   return (
     <Banner tone="info" live={false} actionLabel={t('install.gotIt')} onAction={dismiss}>
       {t('telemetry.note')}{' '}

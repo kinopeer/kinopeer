@@ -178,7 +178,7 @@ export class SettingsStore extends JsonFile<StoredSettings> {
 
   /** Keeps that the install was told about telemetry. */
   noticeTelemetry(): Promise<StoredSettings> {
-    return this.change((current) => ({ ...current, telemetryNoticed: true }))
+    return this.change((current) => (current.telemetryNoticed === true ? current : { ...current, telemetryNoticed: true }))
   }
 
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
@@ -822,6 +822,10 @@ async function forgetInstallId(config: SettingsConfig, _request: IncomingMessage
 
 /** Keeps that the install was told about telemetry, so the senders may start and Downloads' line goes for every browser. */
 async function noticeTelemetry(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  // As for the install ID's reset: the write would replace a file it couldn't read, the switches saved
+  // off reading as on, and the connect screen, which a lost login brings up, sends it unasked.
+  await config.store.load()
+  if (config.store.unreadable) return fail(response, 409, 'unreadable')
   await save(config, response, config.store.noticeTelemetry())
 }
 

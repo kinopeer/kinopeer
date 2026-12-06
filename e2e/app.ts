@@ -54,12 +54,12 @@ export interface AppOptions {
   signIn?: 'set-up' | 'sign-in' | 'throttled'
   /** Kinopeer's own login as /api/settings says it, instead of off, as on Umbrel (KINOPEER_AUTH=off). */
   auth?: AuthStatus
+  /** The one-time line about telemetry in Downloads not yet dismissed; dismissed by default. */
+  telemetryNotice?: boolean
   /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
    * /start; without it the server says nothing of notifications, as one before 1.1.
    */
-  /** The one-time line about telemetry in Downloads not yet dismissed; dismissed by default. */
-  telemetryNotice?: boolean
   telegram?: TelegramStatus & { found?: TelegramFoundChat }
   /**
    * The server sends push (1.1 and later), and this device gets it (`on`) or doesn't yet (`off`).
@@ -187,10 +187,13 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
   if (!options.realTmdb) await mockTmdb(page, options)
 
   const telegram = options.telegram && { bot: options.telegram.bot, chat: options.telegram.chat, refused: options.telegram.refused }
+  let noticed = !options.telemetryNotice
   await page.route(
-    (url) => url.pathname === '/api/settings',
-    (route) =>
-      json(route, {
+    // The first-run screens and Downloads' line keep the install told (#641), answered with the settings.
+    (url) => url.pathname === '/api/settings' || url.pathname === '/api/settings/telemetry/noticed',
+    (route) => {
+      if (route.request().method() === 'PUT') noticed = true
+      return json(route, {
         tmdb: { configured: true, source: 'saved', fallback: null },
         prowlarr: {
           configured: true,
@@ -211,13 +214,14 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
           errors: { on: true, source: null },
           usage: { on: true, source: null },
           installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
-          noticed: !options.telemetryNotice,
+          noticed,
         },
         ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),
         ...((telegram || options.liveActivity) && { notifications: Boolean(telegram?.chat) || Boolean(options.liveActivity?.device) }),
-      }),
+      })
+    },
   )
   if (telegram) {
     await page.route(

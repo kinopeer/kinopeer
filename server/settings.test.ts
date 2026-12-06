@@ -1708,6 +1708,20 @@ describe('settingsMiddleware: telemetry switches', () => {
     expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { usage: false }, telemetryNoticed: true })
   })
 
+  it('refuses to keep the notice while settings.json can’t be read, which the write would replace, and leaves a kept one as it is', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "telemetry": { "errors": false }, }')
+    const put = async () => fetch(`${await kinopeer(new SettingsStore(dir))}/api/settings/telemetry/noticed`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    const refused = await put()
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'unreadable' }])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "telemetry": { "errors": false }, }')
+    // Kept already: nothing to write, so the file stays as it was written.
+    await writeFile(join(dir, 'settings.json'), '{"telemetryNoticed":true}')
+    const kept = await put()
+    expect([kept.status, ((await kept.json()) as ServerSettings).telemetry?.noticed]).toEqual([200, true])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{"telemetryNoticed":true}')
+  })
+
   it('says both on by default, as no one has set them', async () => {
     const app = await kinopeer(new SettingsStore(dir))
     const settings = (await (await fetch(`${app}/api/settings`)).json()) as ServerSettings

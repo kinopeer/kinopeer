@@ -17,8 +17,11 @@ const pending = new Map<TelemetryKind, { on: boolean; save: number }>()
 let saves = 0
 /** Telemetry saves on their way. */
 let saving = 0
-/** Saves on their way that keep the install told about telemetry (`noticeTelemetry`). */
-let noticing = 0
+/**
+ * Whether this visit has told the install about telemetry (`noticeTelemetry` started), so Downloads'
+ * line stays gone for the visit, kept or not, and before the settings say it; the senders don't read it.
+ */
+let told = false
 /**
  * Moves on as each telemetry save starts and settles, so an answer asked before can be told; the
  * senders send only while the last answer taken was asked at the current one.
@@ -37,7 +40,7 @@ function update(): void {
     const held = pending.get(kind)
     return held ? { ...status[kind], on: held.on } : status[kind]
   }
-  shown = known && { ...known, errors: switchOf(known, 'errors'), usage: switchOf(known, 'usage'), noticed: known.noticed || noticing > 0 }
+  shown = known && { ...known, errors: switchOf(known, 'errors'), usage: switchOf(known, 'usage'), noticed: known.noticed || told }
   // A save on its way has moved the epoch on, and no answer is taken until it settles; and nothing is
   // sent before the install was told about telemetry (GDPR Art. 13 and 21(4)).
   const sends = takenAt === epoch && known?.noticed === true
@@ -72,11 +75,11 @@ export function telemetryEpoch(): number {
  * Applies `changes` at once, for a save on its way, and stops the senders until an answer asked after
  * it settles; the returned call settles it. Ended as `failed`, each switch it changed is put back to
  * what the settings said, unless a later save changed it meanwhile. `notice` shows the install told
- * about telemetry at once, for Downloads' line; the senders still wait for an answer after it.
+ * about telemetry from now on in this visit, for Downloads' line; the senders still wait for an answer after it.
  */
 export function holdTelemetry(changes: TelemetryBody, notice = false): (failed: boolean) => void {
   const save = ++saves
-  if (notice) noticing++
+  if (notice) told = true
   saving++
   epoch++
   for (const [kind, on] of Object.entries(changes) as [TelemetryKind, boolean | undefined][]) {
@@ -85,7 +88,6 @@ export function holdTelemetry(changes: TelemetryBody, notice = false): (failed: 
   update()
   return (failed) => {
     saving--
-    if (notice) noticing--
     epoch++
     if (failed) for (const [kind, held] of pending) if (held.save === save) pending.delete(kind)
     update()
@@ -123,7 +125,7 @@ export function resetTelemetry(): void {
   known = undefined
   pending.clear()
   saving = 0
-  noticing = 0
+  told = false
   takenAt = -1
   shown = undefined
   consent = undefined
