@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
+import { NOW } from '../src/test/fixtures.ts'
 import { DESKTOP, DESKTOP_RAIL, emulateNotch, NOTCH_TOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 
 // Masked, so a version bump doesn't change the screenshots.
@@ -60,6 +61,61 @@ test('changing the password, dark, Russian', async ({ page }) => {
   await expect(sheet.getByLabel('Текущий пароль')).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('change-password-dark-ru.png')
+})
+
+// The server's heartbeat as Settings' view of what is sent shows it (#652): sent an hour before the
+// frozen clock, under the fixtures' install ID, with a fixed version, so a release doesn't change it.
+async function openDataSent(page: Page) {
+  await page.route(
+    (url) => url.pathname === '/api/telemetry/heartbeat',
+    (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          sentAt: new Date(NOW - 3_600_000).toISOString(),
+          event: {
+            event: 'heartbeat',
+            distinct_id: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
+            timestamp: new Date(NOW - 3_600_000).toISOString(),
+            properties: {
+              install_method: 'docker',
+              qbittorrent_version: '5.3.0',
+              prowlarr_version: '1.30.2',
+              indexers: '2-5',
+              torrents: '1-10',
+              own_tmdb_key: true,
+              telegram: false,
+              push: false,
+              live_activities: false,
+              kinopeer_login: false,
+              error_reports: true,
+              start_paused: false,
+              sequential: false,
+              first_last_pieces: false,
+              notify_by_default: false,
+              media_names: false,
+              tmdb_ids: false,
+              version: '1.0.0',
+              build: 'server',
+              $process_person_profile: false,
+            },
+          },
+        }),
+      }),
+  )
+  await openApp(page, '/settings')
+  await page.getByRole('button', { name: 'Посмотреть отправленные данные' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Отправленные данные' })
+  await expect(sheet.getByText('"install_method": "docker"')).toBeVisible()
+  await settle(page)
+  return sheet
+}
+
+test('the data sent, dark, Russian', async ({ page }) => {
+  const sheet = await openDataSent(page)
+  // The sheet alone, so the mask stays inside it: the page's own events carry the app's version, so a
+  // release would change them.
+  await expect(sheet).toHaveScreenshot('data-sent-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
 })
 
 const BOT = 'kinopeer_home_bot'
@@ -185,6 +241,11 @@ test.describe('desktop', () => {
     await settle(page)
     // Behind the scrim, but in the picture.
     await expect(page).toHaveScreenshot('desktop-change-password-dark-ru.png', { mask: [versionValue(page)] })
+  })
+
+  test('the data sent, dark, Russian', async ({ page }) => {
+    const sheet = await openDataSent(page)
+    await expect(sheet).toHaveScreenshot('desktop-data-sent-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
   })
 
   test('dark, Russian', async ({ page }) => {

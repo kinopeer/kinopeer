@@ -1,7 +1,7 @@
 import { followTelemetryConsent, telemetryConsent } from '../api/settings/telemetry'
 import { postHogBatchTransport } from '../logic/posthogBatch'
 import { POSTHOG_PROJECT_KEY, RELAY_PATHS, TELEMETRY_RELAY } from '../logic/telemetryConfig'
-import { createUsageCapture, type UsageCapture } from '../logic/usageCapture'
+import { createUsageCapture, type CapturedEvent, type ShownEvent, type UsageCapture } from '../logic/usageCapture'
 import type { UsageEventName, UsageProperties } from '../logic/usageEvents'
 
 /**
@@ -44,6 +44,58 @@ export function relayBatchUrl(webui: boolean): string {
 
 let usage: { capture: UsageCapture; allowed: () => boolean } | undefined
 
+/** How many usage events Settings shows at most, the newest. */
+export const SHOWN_EVENTS = 10
+
+// What the page sent, in memory only, as Settings shows it: the newest events, the heartbeat apart
+// (the WebUI build's page sends it), since one a day would soon be pushed out.
+let sentEvents: ShownEvent[] = []
+let sentHeartbeat: ShownEvent | undefined
+
+function keepSent(batch: readonly CapturedEvent[], sentAt: string): void {
+  for (const event of batch) {
+    if (event.event === 'heartbeat') sentHeartbeat = { event, sentAt }
+    else sentEvents.push({ event, sentAt })
+  }
+  sentEvents = sentEvents.slice(-SHOWN_EVENTS)
+}
+
+/**
+ * What the page's usage statistics sent and what waits to go, as Settings shows them (#652): the
+ * newest usage events first, those waiting before those sent, and the latest heartbeat the page
+ * sent or queued (only the WebUI build's page sends one). Kept in memory only, so a reload starts
+ * with none.
+ */
+export function shownUsage(): { readonly events: readonly ShownEvent[]; readonly heartbeat?: ShownEvent } {
+  const waiting = usage?.capture.waiting() ?? []
+  const waitingHeartbeat = waiting.findLast((event) => event.event === 'heartbeat')
+  const events = [
+    ...waiting
+      .filter((event) => event.event !== 'heartbeat')
+      .reverse()
+      .map((event) => ({ event })),
+    ...sentEvents.toReversed(),
+  ].slice(0, SHOWN_EVENTS)
+  const heartbeat = waitingHeartbeat ? { event: waitingHeartbeat } : sentHeartbeat
+  return { events, ...(heartbeat && { heartbeat }) }
+}
+
+/** The event as the page's capture would queue it now, without queuing it (`UsageCapture.preview`); undefined before `startUsageStatistics`, or without a project key. */
+export function previewUsage<E extends UsageEventName>(event: E, properties: UsageProperties<E>): CapturedEvent | undefined {
+  return usage?.capture.preview(event, properties)
+}
+
+/** Whether the page's usage statistics started: none in a checkout's dev server or without a project key. */
+export function usageStarted(): boolean {
+  return usage !== undefined
+}
+
+/** Forgets what the page sent, for tests. */
+export function forgetShownUsage(): void {
+  sentEvents = []
+  sentHeartbeat = undefined
+}
+
 /** Queues the event with the page's others; whether it did (`UsageCapture.capture`), never before `startUsageStatistics`, or without a project key. */
 export function captureUsage<E extends UsageEventName>(event: E, properties: UsageProperties<E>): boolean {
   return usage?.capture.capture(event, properties) ?? false
@@ -76,6 +128,7 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
     installId: () => consent.current()?.installId ?? null,
     version: __APP_VERSION__,
     build: __WEBUI__ ? 'webui' : 'server',
+    onSend: keepSent,
   })
   const started = { capture, allowed }
   usage = started
