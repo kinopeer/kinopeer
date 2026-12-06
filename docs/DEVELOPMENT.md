@@ -202,6 +202,14 @@ Usage statistics go to Kinopeer's PostHog project in EU Cloud (Frankfurt), throu
 
 The events carry no person properties: each says `$process_person_profile: false`, and the fields are only those of the event contract (`src/logic/usageEvents.ts`). A checkout's Vite servers (`npm run dev`, `npm run preview`) mount no telemetry relay, so a page they serve sends nothing: the dev server's page captures nothing at all, and a built page's sends from `npm run preview` get a 404, which it drops (SPEC's decision log, #668). The production server run from a checkout (`npm run build && npm start`) sends like a release.
 
+## Looking at the telemetry
+
+Usage statistics are looked at on the **Kinopeer telemetry** dashboard of Kinopeer's PostHog project (`eu.posthog.com`, Dashboards): active installs per day and per week, by build; the builds, the install methods and the versions of Kinopeer, qBittorrent and Prowlarr; the share of each setting and of each browser setup; the path from a search to an added release; feature use; and the retention of each build. Its tiles use only the event contract's events and fields (`src/logic/usageEvents.ts`), and an install is counted by its install ID, which no tile shows. An install that can't keep its install ID sends each run under a new one (`.claude/rules/architecture/usage.md` → The event contract and the capture), so it counts as a new install each time. Only edge builds send so far, and releases will from the next version, so the tiles stay thin until then; an event no install has sent yet shows as no data.
+
+Error reports are looked at in Kinopeer's Sentry organization in the EU region, project `kinopeer`, set up as Sentry, above, says. Its dashboards come with the second part of [#651](https://github.com/kinopeer/kinopeer/issues/651). Neither sends alerts: the owner decided on none for now (2026-12-05).
+
+Both are open to the maintainers only, each invited to the PostHog organization and the Sentry organization by the owner.
+
 ## Design
 
 The canvas with every screen and the design system live in Claude Design (links in CLAUDE.md). Colors, type and spacing come from the design system's tokens. The canvas is a reference as of 0.4.0 and is no longer kept in sync; the app is the reference for screens.
