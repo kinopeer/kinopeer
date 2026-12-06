@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { judge, countsOf, grouped, readBudgets, unmatched, type App, type Budgets, type Opened, type Sent } from '../../scripts/requests/budget.ts'
 import { prepareApp } from '../app.ts'
-import { builtPaths, holdForCounting, record, runClock, RUN_MS, SIZES, TORRENTS } from './page.ts'
+import { IDLE_MS } from '../../src/logic/tracing.ts'
+import { builtPaths, holdForCounting, record, runClock, RUN_MS, SIZES, STEP_MS, TORRENTS } from './page.ts'
 import { SCREENS } from './screens.ts'
 
 const BUDGETS = readBudgets(JSON.parse(readFileSync(new URL('../../checks.json', import.meta.url), 'utf8')))
@@ -15,10 +16,10 @@ const BUDGETS = readBudgets(JSON.parse(readFileSync(new URL('../../checks.json',
  * Opens `path` afresh with the clock paused, runs it `run` ms and returns the list of every request the
  * page sends, which keeps growing while the test checks the screen, so the counts are read after it.
  */
-async function open(page: Page, path: string, run: number): Promise<Sent[]> {
+async function open(page: Page, path: string, run: number, traced = false): Promise<Sent[]> {
   const { inFlight, sending } = record(page)
   await holdForCounting(page)
-  await prepareApp(page, { torrents: TORRENTS })
+  await prepareApp(page, { torrents: TORRENTS, traced })
   await page.goto(path)
   await runClock(page, inFlight, run)
   return sending()
@@ -33,6 +34,22 @@ test('every budget is for a screen the test opens, and every screen it opens has
   expect(BUDGETS, 'budgets.requests in checks.json').not.toBeInstanceOf(Array)
   const opened: Opened[] = SIZES.flatMap(({ size }) => SCREENS.map(({ screen }) => ({ size, screen })))
   expect(unmatched(budgets, opened)).toEqual([])
+})
+
+// The one request a screen sends after it opened (errors.md → Request tracing, docs/QUALITY.md → The
+// requests budget): a traced screen's transaction, once no call has been open for IDLE_MS. The other
+// cases pin tracing's sampling so no screen is traced.
+test('a traced screen sends its transaction once it settles, nothing more while it opens', async ({ page }) => {
+  const { inFlight, sending } = record(page)
+  await holdForCounting(page)
+  await prepareApp(page, { torrents: TORRENTS, traced: true })
+  await page.goto('/settings')
+  await runClock(page, inFlight, IDLE_MS - STEP_MS)
+  await expect(page.getByRole('heading', { level: 1, name: 'Настройки', exact: true })).toBeVisible()
+  const relay = () => sending().filter(({ method, url }) => method === 'POST' && new URL(url).pathname === '/relay/sentry')
+  expect(relay(), 'sent while the screen was opening').toEqual([])
+  await runClock(page, inFlight, 2 * STEP_MS)
+  expect(relay()).toHaveLength(1)
 })
 
 for (const { size, use } of SIZES) {

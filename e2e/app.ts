@@ -14,6 +14,7 @@ import {
   duneTorrent,
   torrentFiles,
 } from './fixtures.ts'
+import { sampleTracing } from './tracing.ts'
 import { expect } from './test.ts'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type { Release } from '../src/api/prowlarr/types.ts'
@@ -58,6 +59,11 @@ export interface AppOptions {
   telemetryNotice?: boolean
   /** The usage statistics switch saved off, rather than on as on a fresh install. */
   usageOff?: boolean
+  /**
+   * Every screen is traced (#645), its transaction sent to `/relay/sentry` once it settles; by default
+   * none is (`sampleTracing`), so no count or screenshot rests on the draw.
+   */
+  traced?: boolean
   /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
    * /start; without it the server says nothing of notifications, as one before 1.1.
@@ -384,6 +390,7 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
       installCard: options.installCard,
     },
   )
+  await sampleTracing(page, options.traced ?? false)
   if (options.serviceWorkerAnswers) {
     await page.addInitScript(() => Object.defineProperty(navigator.serviceWorker, 'controller', { get: () => ({}) }))
   }

@@ -1,7 +1,8 @@
 import { realpathSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { errorEnvelope, errorEvent, type ErrorMechanism } from '../src/logic/errorReports.ts'
+import { errorEnvelope, errorEvent, eventId, type ErrorMechanism } from '../src/logic/errorReports.ts'
+import { transactionEnvelope, transactionEvent, type TracedTransaction } from '../src/logic/tracing.ts'
 import { retryAfterSeconds } from '../src/logic/retryAfter.ts'
 import { RELAY_PATHS, SENTRY_DSN } from '../src/logic/telemetryConfig.ts'
 import { relay, RELAY_PROJECTS, type RelayProjects } from './telemetryRelay.ts'
@@ -19,6 +20,11 @@ import { relay, RELAY_PROJECTS, type RelayProjects } from './telemetryRelay.ts'
 export interface ErrorReporter {
   /** Sends `error`, when the error reports switch allows it; never rejects, and resolves once it's sent or given up. */
   report: (error: unknown, where: { mechanism: ErrorMechanism; handled: boolean; path?: string }) => Promise<void>
+  /**
+   * Sends a request's transaction (#645, `requestTracing`), when the error reports switch allows it,
+   * as an error report goes, at most `MAX_TRACES_PER_MINUTE` a minute.
+   */
+  trace: (traced: TracedTransaction) => Promise<void>
 }
 
 export interface ErrorReporterDeps {
@@ -65,6 +71,28 @@ export function ownFile(location: string, root = ROOT): boolean {
 /** At most this many reports a minute, so a route that fails on every request doesn't send one each time. */
 export const MAX_REPORTS_PER_MINUTE = 10
 
+/**
+ * At most this many traced requests a minute: a sampled screen's calls, which last as long as its
+ * transaction, and no more, even for a client that marks every request sampled.
+ */
+export const MAX_TRACES_PER_MINUTE = 30
+
+/** Whether one more may go this minute, `max` at most. */
+function perMinute(max: number, now: () => number): () => boolean {
+  let windowStart = -Infinity
+  let sent = 0
+  return () => {
+    const at = now()
+    if (at - windowStart >= 60_000) {
+      windowStart = at
+      sent = 0
+    }
+    if (sent >= max) return false
+    sent++
+    return true
+  }
+}
+
 /** The version the server reports: package.json's, with the commit an edge image was built from. */
 export function serverVersion(version: string, commit: string | undefined): string {
   return commit?.trim() ? `${version}+${commit.trim()}` : version
@@ -73,46 +101,41 @@ export function serverVersion(version: string, commit: string | undefined): stri
 export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
   const dsn = deps.dsn ?? SENTRY_DSN
   const now = deps.now ?? Date.now
-  let windowStart = -Infinity
-  let sentInWindow = 0
-  let pausedUntil = -Infinity
+  const reports = perMinute(MAX_REPORTS_PER_MINUTE, now)
+  const traces = perMinute(MAX_TRACES_PER_MINUTE, now)
+  // Each kind's own wait, since Sentry keeps a quota for each: a month's transactions used up mustn't hold the errors.
+  const pausedUntil = { error: -Infinity, transaction: -Infinity }
 
-  // An uncaught exception goes past the minute's limit, which a route failing on every request may
-  // have used up, as the one report that says why the server stopped; Sentry's 429 holds it too.
-  const allowed = (mechanism: ErrorMechanism) => {
-    const at = now()
-    if (at < pausedUntil) return false
-    if (mechanism === 'uncaught') return true
-    if (at - windowStart >= 60_000) {
-      windowStart = at
-      sentInWindow = 0
+  // Builds the envelope only while the switch is on and Sentry hasn't asked to wait for its kind, and sends it.
+  const send = async (kind: keyof typeof pausedUntil, envelope: (installId: string | null) => string | undefined) => {
+    try {
+      const consent = deps.consent()
+      if (!dsn || consent?.errors !== true || now() < pausedUntil[kind]) return
+      const body = envelope(consent.installId ?? null)
+      if (body === undefined) return
+      const request = new Request(`http://kinopeer.invalid${RELAY_PATHS.sentry}`, { method: 'POST', headers: { 'Content-Type': 'application/x-sentry-envelope' }, body })
+      const answer = await relay(request, { fetch: deps.fetch, projects: deps.projects ?? { ...RELAY_PROJECTS, sentryDsn: dsn } })
+      await answer.arrayBuffer().catch(() => {})
+      if (answer.status === 429) {
+        // Sentry's wait, at most ten minutes (`retryAfterSeconds`), else a minute.
+        pausedUntil[kind] = now() + (retryAfterSeconds(answer.headers.get('retry-after')) ?? 60) * 1000
+      }
+    } catch {
+      // A report that couldn't be made or sent is dropped: it mustn't take the server down with it.
     }
-    if (sentInWindow >= MAX_REPORTS_PER_MINUTE) return false
-    sentInWindow++
-    return true
   }
 
   return {
-    report: async (error, where) => {
-      try {
-        const consent = deps.consent()
-        if (!dsn || consent?.errors !== true || !allowed(where.mechanism)) return
-        const event = errorEvent(error, { version: deps.version, build: 'server', installId: consent.installId ?? null, isOwnFile: deps.isOwnFile ?? ownFile, ...where }, now())
-        const request = new Request(`http://kinopeer.invalid${RELAY_PATHS.sentry}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-sentry-envelope' },
-          body: errorEnvelope(event, dsn, now()),
-        })
-        const answer = await relay(request, { fetch: deps.fetch, projects: deps.projects ?? { ...RELAY_PROJECTS, sentryDsn: dsn } })
-        await answer.arrayBuffer().catch(() => {})
-        if (answer.status === 429) {
-          // Sentry's wait, at most ten minutes (`retryAfterSeconds`), else a minute.
-          pausedUntil = now() + (retryAfterSeconds(answer.headers.get('retry-after')) ?? 60) * 1000
-        }
-      } catch {
-        // A report that couldn't be made or sent is dropped: it mustn't take the server down with it.
-      }
-    },
+    // An uncaught exception goes past the minute's limit, which a route failing on every request may
+    // have used up, as the one report that says why the server stopped; Sentry's 429 holds it too.
+    report: (error, where) =>
+      send('error', (installId) =>
+        where.mechanism === 'uncaught' || reports() ? errorEnvelope(errorEvent(error, { version: deps.version, build: 'server', installId, isOwnFile: deps.isOwnFile ?? ownFile, ...where }, now()), dsn, now()) : undefined,
+      ),
+    trace: (traced) =>
+      send('transaction', (installId) =>
+        traces() ? transactionEnvelope(transactionEvent(traced, { build: 'server', version: deps.version, installId, id: eventId() }), dsn, now()) : undefined,
+      ),
   }
 }
 
@@ -131,7 +154,7 @@ export const FLUSH_MS = 2000
  * server exits, as Node would without the listener: the error on stderr, exit code 1. Waits for the
  * report at most FLUSH_MS.
  */
-export function reportUncaught(reporter: ErrorReporter, process: Pick<NodeJS.Process, 'on' | 'exit'>, log: (error: unknown) => void = console.error): void {
+export function reportUncaught(reporter: Pick<ErrorReporter, 'report'>, process: Pick<NodeJS.Process, 'on' | 'exit'>, log: (error: unknown) => void = console.error): void {
   let exiting = false
   process.on('uncaughtException', (error) => {
     log(error)

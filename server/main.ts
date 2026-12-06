@@ -32,7 +32,8 @@ import { staticMiddleware } from './static.ts'
 import { telegramChannel } from './telegramChannel.ts'
 import { telemetryConsent, telemetryEnv, telemetryStatus } from './telemetry.ts'
 import { telemetryRelayMiddleware } from './telemetryRelay.ts'
-import { tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
+import { API_BASE as TMDB_API_BASE, IMAGE_BASE as TMDB_IMAGE_BASE, tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
+import { requestTracing, type ServerLinks } from './tracing.ts'
 import { heartbeatMiddleware, readHeartbeatFacts, serverHeartbeat } from './usage.ts'
 import { VERSION } from './version.ts'
 
@@ -48,7 +49,9 @@ import { VERSION } from './version.ts'
  * app, torrent-to-title matches and the devices' push subscriptions are kept.
  */
 export function createApp(root: string, kinopeer: KinopeerServer, errors?: ErrorReporter) {
-  return createServer(chain([contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })], errors))
+  // Request tracing goes with the error reports (#645): only `main()` makes a reporter.
+  const tracing = errors ? [requestTracing({ reporter: errors, links: kinopeer.telemetry.links })] : []
+  return createServer(chain([...tracing, contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })], errors))
 }
 
 /** What the server keeps in its data directory. */
@@ -103,6 +106,8 @@ export interface KinopeerServer {
  */
 export interface ServerTelemetry {
   consent: () => TelemetryConsent | undefined
+  /** The addresses of each link a request's calls go to, which request tracing names its spans by (#645). */
+  links: () => ServerLinks
 }
 
 /**
@@ -300,7 +305,15 @@ export function kinopeerServer(
       }),
       tmdbMiddleware(tmdb),
     ],
-    telemetry: { consent },
+    telemetry: {
+      consent,
+      links: () => ({
+        qbittorrent: [qbittorrentAddress(store, env.QBITTORRENT_URL)],
+        prowlarr: [prowlarrAddress(store, env.PROWLARR_URL)],
+        tmdb: [tmdb.apiBase ?? TMDB_API_BASE, tmdb.imageBase ?? TMDB_IMAGE_BASE],
+        'tmdb-proxy': [proxy],
+      }),
+    },
     prepare: () => stores.settings.ensureInstallId(),
     // Run whether or not qBittorrent has an address yet: one saved from the app later applies, and a
     // check without one finds nothing to forget or to notify about.

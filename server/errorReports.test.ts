@@ -3,11 +3,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { TracedTransaction } from '../src/logic/tracing.ts'
 import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
-import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, ownFile, reportUncaught, serverVersion, startErrorReports, type ErrorReporterDeps } from './errorReports.ts'
+import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, MAX_TRACES_PER_MINUTE, errorReporter, ownFile, reportUncaught, serverVersion, startErrorReports, type ErrorReporter, type ErrorReporterDeps } from './errorReports.ts'
 
 const ENVELOPE_URL = 'https://o1.ingest.de.sentry.test/api/42/envelope/'
 const WHERE = { mechanism: 'route', handled: true, path: '/api/settings/telegram?token=x' } as const
+const TRACED: TracedTransaction = { traceId: 'a'.repeat(32), parentSpanId: 'b'.repeat(16), spanId: 'd'.repeat(16), op: 'http.server', name: 'GET /qbt/api/v2/torrents/info', start: 1000, end: 1500, status: 'ok', spans: [] }
 
 /** A reporter over a fake Sentry that answers `answer`, with the calls it got. */
 function setup(deps: Partial<ErrorReporterDeps> = {}, answer = () => new Response('{}', { status: 200 })) {
@@ -107,6 +109,50 @@ describe('errorReporter', () => {
     later(1)
     await reporter.report(new Error('x'), WHERE)
     expect(sentry).toHaveBeenCalledTimes(MAX_REPORTS_PER_MINUTE + 1)
+  })
+
+  it('sends a traced request’s transaction to Kinopeer’s Sentry project, with the install ID, as a server event', async () => {
+    const { reporter, sentry } = setup({ version: '1.3.0+abc1234' })
+    await reporter.trace(TRACED)
+    expect(String(sentry.mock.calls[0][0])).toBe(ENVELOPE_URL)
+    const [, item, body] = new TextDecoder().decode(sentry.mock.calls[0][1]?.body as Uint8Array).trimEnd().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(item).toEqual({ type: 'transaction' })
+    expect(body).toMatchObject({ type: 'transaction', platform: 'node', release: '1.3.0+abc1234', environment: 'edge', transaction: 'GET /qbt/api/v2/torrents/info', user: { id: 'install-1' }, tags: { build: 'server' } })
+    expect(body.event_id).toMatch(/^[0-9a-f]{32}$/)
+  })
+
+  it.each([
+    ['while the switch isn’t known', { consent: () => undefined }],
+    ['with error reports off', { consent: () => ({ errors: false }) }],
+    ['without a DSN', { dsn: '' }],
+  ])('sends no transaction %s', async (_, deps) => {
+    const { reporter, sentry } = setup(deps)
+    await reporter.trace(TRACED)
+    expect(sentry).not.toHaveBeenCalled()
+  })
+
+  it(`sends at most ${MAX_TRACES_PER_MINUTE} transactions a minute, apart from the reports’ limit, and again after it`, async () => {
+    const { reporter, sentry, later } = setup()
+    for (let n = 0; n < MAX_TRACES_PER_MINUTE + 3; n++) await reporter.trace(TRACED)
+    expect(sentry).toHaveBeenCalledTimes(MAX_TRACES_PER_MINUTE)
+    await reporter.report(new Error('x'), WHERE)
+    expect(sentry).toHaveBeenCalledTimes(MAX_TRACES_PER_MINUTE + 1)
+    later(60_000)
+    await reporter.trace(TRACED)
+    expect(sentry).toHaveBeenCalledTimes(MAX_TRACES_PER_MINUTE + 2)
+  })
+
+  it.each([
+    ['a transaction', 'transactions', (reporter: ErrorReporter) => reporter.trace(TRACED), (reporter: ErrorReporter) => reporter.report(new Error('x'), WHERE)],
+    ['a report', 'reports', (reporter: ErrorReporter) => reporter.report(new Error('x'), WHERE), (reporter: ErrorReporter) => reporter.trace(TRACED)],
+  ])('holds only %s’s kind while Sentry’s 429 to it asks to wait, so a full quota of %s doesn’t silence the other', async (_, __, send, other) => {
+    let answers = 0
+    const { reporter, sentry } = setup({}, () => new Response(null, answers++ === 0 ? { status: 429, headers: { 'Retry-After': '120' } } : { status: 200 }))
+    await send(reporter)
+    await send(reporter)
+    expect(sentry).toHaveBeenCalledOnce()
+    await other(reporter)
+    expect(sentry).toHaveBeenCalledTimes(2)
   })
 
   it('waits as long as Sentry’s 429 asks before sending again', async () => {
