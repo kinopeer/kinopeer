@@ -195,8 +195,7 @@ describe('SearchScreen', () => {
     await userEvent.type(field, 'dune')
     await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.anything()))
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('search_submitted', { type: 'all', with_year: false })
-    // The cleared query's debounce, on a clock the test moves (its timeouts alone: React's scheduler
-    // keeps its own).
+    // The cleared query's debounce, on a clock the test moves: only the timeouts, which the debounce uses.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => {
       vi.useRealTimers()
