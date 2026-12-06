@@ -34,6 +34,13 @@ const areas = rules
   .filter((rule) => rule.name.startsWith('architecture/'))
   .map((rule) => ({ ...rule, name: rule.name.slice('architecture/'.length) }))
 
+/**
+ * Whether `path` matches `glob`, tried with `matchesGlob` only when the path starts with the glob's
+ * literal part, before its first wildcard or brace, which no match can lack: `matchesGlob` compiles
+ * the glob each call, and every glob over every file went past the test's time limit in CI (#684).
+ */
+const matches = (path: string, glob: string): boolean => path.startsWith(glob.split(/[*?[{]/, 1)[0]) && matchesGlob(path, glob)
+
 /** A glob's alternatives, one per choice of each `{a,b}` (they don't nest in these files). */
 const alternatives = (glob: string): string[] => {
   const braces = /\{([^{}]*)\}/.exec(glob)
@@ -57,7 +64,7 @@ describe('the rules', () => {
 
   it('matches a file with every alternative of every glob', () => {
     const dead = rules.flatMap((rule) =>
-      rule.paths.flatMap(alternatives).filter((glob) => !files.some((path) => matchesGlob(path, glob))).map((glob) => `${rule.name}: ${glob}`),
+      rule.paths.flatMap(alternatives).filter((glob) => !files.some((path) => matches(path, glob))).map((glob) => `${rule.name}: ${glob}`),
     )
     expect(dead).toEqual([])
   })
@@ -67,8 +74,8 @@ describe('the rules', () => {
     const outside = files.filter(
       (path) =>
         /^(src|server)\/.*\.tsx?$/.test(path) &&
-        !OUTSIDE_AREAS.some((glob) => matchesGlob(path, glob)) &&
-        !globs.some((glob) => matchesGlob(path, glob)),
+        !OUTSIDE_AREAS.some((glob) => matches(path, glob)) &&
+        !globs.some((glob) => matches(path, glob)),
     )
     expect(outside).toEqual([])
   })
