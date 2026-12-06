@@ -140,6 +140,19 @@ describe('startWebuiHeartbeat', () => {
     expect(storeClientData).toHaveBeenCalledExactlyOnceWith({ [HEARTBEAT_STAMP_KEY]: Date.UTC(2026, 11, 7, 0, 0, 1) })
   })
 
+  it("waits from the day the event is dated, so a stamp not kept past UTC midnight brings no second that day (round 3)", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 59, 59))
+    vi.mocked(getServerSettings).mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(SETTINGS), 2000)))
+    vi.mocked(storeClientData).mockRejectedValueOnce(new Error('store full'))
+    const { answer } = setup()
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    await answer()
+    expect(captureUsage).toHaveBeenCalledTimes(1)
+    expect(loadClientData).toHaveBeenCalledTimes(1)
+  })
+
   it('checks at once past UTC midnight, rather than an hour after the last check', async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 50))
     stamp = Date.UTC(2026, 11, 6, 9)

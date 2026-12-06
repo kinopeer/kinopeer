@@ -7,15 +7,17 @@ import { captureUsage, usageAllowed } from './usage'
 
 /**
  * The WebUI build's daily heartbeat (#648): with no server of Kinopeer's, the page sends it, at most
- * once a day per install, however many browsers sign in to that qBittorrent. When the last one went
+ * once per UTC day per install, however many browsers sign in to that qBittorrent. When the last one went
  * is kept in qBittorrent's `clientdata` (`HEARTBEAT_STAMP_KEY`), shared by every browser, as the
  * build's settings are.
  *
  * It checks once the poll has answered (the torrents' count is the poll's, so it asks qBittorrent
- * for no list of its own), then at most every `HEARTBEAT_CHECK_MS` while the poll goes on, as the
- * matches' hourly check does in this build: so only while a screen polls. A check reads the stamp
- * and, when a heartbeat is due, the facts, queues the event with the page's other events, which go
- * as the page is hidden or every few minutes (`./usage.ts`), and stamps the store.
+ * for no list of its own), so only while a screen polls. A check reads the stamp and, when a
+ * heartbeat is due, the facts, queues the event with the page's other events, which go as the page
+ * is hidden or every few minutes (`./usage.ts`), and stamps the store. Once a check has sent one or
+ * found another browser's of today, the page checks no more until the next UTC day; after one that
+ * couldn't read the stamp, at most every `HEARTBEAT_CHECK_MS`, as the matches' hourly check does in
+ * this build, and at once past UTC midnight.
  */
 
 /** When the install's last heartbeat went, by the clock of the browser that sent it (ms since epoch). */
