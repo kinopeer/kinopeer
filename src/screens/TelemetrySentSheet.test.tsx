@@ -7,6 +7,7 @@ import type { ShownEvent } from '../logic/usageCapture'
 import { renderWithRouter } from '../test/render'
 import { HeartbeatUnavailableError, loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { captureUsage, forgetShownUsage, startUsageStatistics } from '../telemetry/usage'
+import { MainDataContext, type MainDataStore } from '../torrents/useMainData'
 import { TelemetrySentSheet } from './TelemetrySentSheet'
 
 vi.mock('../telemetry/shownHeartbeat', async (importOriginal) => ({
@@ -88,9 +89,11 @@ describe('TelemetrySentSheet', () => {
     await within(section('Daily summary')).findByText('Sent just now')
   })
 
-  it('says when the page has sent no usage events', async () => {
+  it('says when the page has sent no usage events, and nothing about usage statistics being off while on', async () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
     renderSheet()
+    act(() => takeTelemetry(ON, telemetryEpoch()))
+    expect(screen.queryByText('Usage statistics are off, so none of this is sent.')).not.toBeInTheDocument()
     expect(within(section('Usage events')).getByText('Nothing sent from this page since it opened.')).toBeInTheDocument()
     await screen.findByText('Sent just now')
   })
@@ -101,6 +104,22 @@ describe('TelemetrySentSheet', () => {
     act(() => takeTelemetry({ ...ON, usage: { on: false, source: 'saved' } }, telemetryEpoch()))
     expect(screen.getByText('Usage statistics are off, so none of this is sent.')).toBeInTheDocument()
     await screen.findByText('Not sent yet: it would go like this')
+  })
+
+  it("has the heartbeat count the shared poll's torrents, or none before the poll answered", async () => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    const { unmount } = renderSheet()
+    await screen.findByText('Sent just now')
+    expect(vi.mocked(loadShownHeartbeat).mock.calls[0][0]?.torrents?.()).toBeUndefined()
+    unmount()
+    const store = { getSnapshot: () => ({ data: { torrents: { a: {}, b: {} } } }) } as unknown as MainDataStore
+    renderWithRouter(
+      <MainDataContext.Provider value={store}>
+        <TelemetrySentSheet open onClose={() => {}} />
+      </MainDataContext.Provider>,
+    )
+    await screen.findByText('Sent just now')
+    expect(vi.mocked(loadShownHeartbeat).mock.calls[1][0]?.torrents?.()).toBe(2)
   })
 
   it('asks nothing until it opens, and takes what was sent afresh each time it opens', async () => {

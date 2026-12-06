@@ -47,13 +47,13 @@ export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
     <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg">
       <div className="telemetry-sent">
         {usageOn === false && (
-          <Banner tone="info" live={false}>
+          <Banner tone="info">
             {t('telemetrySent.usageOff')}
           </Banner>
         )}
         <SentSection title={t('telemetrySent.heartbeat')} hint={t('telemetrySent.heartbeatHint')}>
           {heartbeat.error ? (
-            <Banner tone="error" actionLabel={t('common.retry')} onAction={heartbeat.retry} live={false}>
+            <Banner tone="error" actionLabel={t('common.retry')} onAction={heartbeat.retry}>
               {t('telemetrySent.heartbeatFailed')}
             </Banner>
           ) : heartbeat.loading ? (

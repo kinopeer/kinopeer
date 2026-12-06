@@ -364,6 +364,23 @@ describe('shownUsage', () => {
     expect(shownUsage().heartbeat?.event.properties.install_method).toBe('webui')
   })
 
+  it(`shows the newest ${SHOWN_EVENTS} of the events waiting too`, () => {
+    setup()
+    for (let i = 0; i < SHOWN_EVENTS + 2; i++) captureUsage('search_submitted', { type: 'tv', with_year: i === SHOWN_EVENTS + 1 })
+    const { events } = shownUsage()
+    expect(events).toHaveLength(SHOWN_EVENTS)
+    expect(events[0].event.properties.with_year).toBe(true)
+  })
+
+  it('keeps a waiting heartbeat out of the events, and finds it behind the events queued after it', () => {
+    setup()
+    captureUsage('heartbeat', { install_method: 'webui' })
+    captureUsage('$pageview', { $pathname: '/' })
+    const { events, heartbeat } = shownUsage()
+    expect(events.map(({ event }) => event.event)).toEqual(['$pageview'])
+    expect(heartbeat).toEqual({ event: expect.objectContaining({ event: 'heartbeat' }), sent: false })
+  })
+
   it('shows nothing as sent that a switch turned off dropped', () => {
     const { setConsent } = setup()
     captureUsage('$pageview', { $pathname: '/' })
