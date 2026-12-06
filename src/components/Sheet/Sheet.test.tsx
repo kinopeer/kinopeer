@@ -6,6 +6,7 @@ import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
 import { ToastProvider, useToast } from '../Toast'
 import { Sheet } from './Sheet'
+import { stubShowModal } from '../../test/showModal'
 
 const renderSheet = (props: Partial<Parameters<typeof Sheet>[0]> = {}) => {
   const onClose = vi.fn()
@@ -69,19 +70,11 @@ describe('Sheet', () => {
   })
 
   describe('as it opens, focuses the first control but its close button, which comes before the fields', () => {
-    // jsdom has no showModal: this one focuses the first control that isn't inert, as browsers do.
+    let restore: () => void = () => {}
     beforeEach(() => {
-      HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-        this.setAttribute('open', '')
-        const controls = [...this.querySelectorAll<HTMLElement>('button:not(:disabled), input')]
-        // jsdom doesn't reflect inert to its attribute, so the property is read up the tree.
-        const inert = (element: HTMLElement | null): boolean => !!element && (element.inert || inert(element.parentElement))
-        controls.find((control) => !inert(control))?.focus()
-      }
+      restore = stubShowModal()
     })
-    afterEach(() => {
-      delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal
-    })
+    afterEach(() => restore())
     const open = (props: Partial<Parameters<typeof Sheet>[0]>, content: ReactNode) =>
       render(
         <Sheet open onClose={vi.fn()} title="Speed limits" {...props}>

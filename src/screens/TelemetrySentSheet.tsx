@@ -38,10 +38,11 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
   const notSaved = useTelemetryNotSaved()
   // Taken each time it opens: what was sent and waits by then. The count keys the heartbeat's request,
-  // so each opening asks afresh.
+  // so each opening asks afresh, and so does the install ID: one made now to show how it would go
+  // carries the ID it was made with, so a reset from this sheet asks again (#685).
   const [opened, setOpened] = useState(() => ({ open, count: 0, usage: shownUsage() }))
   if (opened.open !== open) setOpened({ open, count: opened.count + (open ? 1 : 0), usage: open ? shownUsage() : opened.usage })
-  const heartbeat = useRequest(open ? `telemetry-sent|${opened.count}` : null, (signal) =>
+  const heartbeat = useRequest(open ? `telemetry-sent|${opened.count}|${status?.installId}` : null, (signal) =>
     loadShownHeartbeat(
       {
         torrents: () => {

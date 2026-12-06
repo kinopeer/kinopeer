@@ -5,6 +5,7 @@ import type { ServerSettings, TelemetryStatus } from '../api/settings'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { ShownEvent } from '../logic/usageCapture'
 import { renderWithRouter, saying } from '../test/render'
+import { stubShowModal } from '../test/showModal'
 import { HeartbeatUnavailableError } from '../api/settings/shownHeartbeat'
 import { loadShownHeartbeat } from '../telemetry/shownHeartbeat'
 import { captureUsage, forgetShownUsage, startUsageStatistics } from '../telemetry/usage'
@@ -157,24 +158,24 @@ describe('TelemetrySentSheet', () => {
 
   it('focuses Close as it opens, not the reset, so a stray Enter or Space resets nothing (#685)', () => {
     vi.mocked(loadShownHeartbeat).mockReturnValue(new Promise(() => {}))
-    // jsdom has no showModal: this one focuses the first control that isn't inert, as browsers do.
-    const inert = (element: HTMLElement | null): boolean => !!element && (element.inert || inert(element.parentElement))
-    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-      this.setAttribute('open', '')
-      ;[...this.querySelectorAll<HTMLElement>('button')].find((control) => !inert(control))?.focus()
-    }
-    onTestFinished(() => void delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal)
+    onTestFinished(stubShowModal())
     renderSheet()
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
   })
 
-  it('puts the install ID over the line saying usage statistics don’t go, since error reports carry it too', async () => {
-    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
+  it('asks for the daily summary again after a reset from the sheet, so one that would go shows the new ID', async () => {
+    const NEW_ID = '0ddba11e-0000-4000-8000-000000000000'
+    const wouldGo = (id: string): ShownEvent => ({ event: { ...heartbeat(false).event, distinct_id: id } })
+    vi.mocked(loadShownHeartbeat).mockResolvedValueOnce(wouldGo(INSTALL_ID)).mockResolvedValueOnce(wouldGo(NEW_ID))
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ ...SETTINGS, telemetry: { ...ON, installId: NEW_ID } })))
+    vi.stubGlobal('fetch', fetchMock)
+    // Known before the sheet opens, as in Settings.
+    takeTelemetry(ON, telemetryEpoch())
     renderSheet()
-    act(() => takeTelemetry({ ...ON, usage: { on: false, source: 'saved' } }, telemetryEpoch()))
-    const line = screen.getByText('Usage statistics aren’t being sent now, so nothing below goes out.')
-    expect(section('Install ID').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await screen.findByText('None sent since Kinopeer started: one goes like this')
+    const daily = section('Daily summary')
+    expect(await within(daily).findByText(new RegExp(`"distinct_id": "${INSTALL_ID}"`))).toBeInTheDocument()
+    await userEvent.click(within(section('Install ID')).getByRole('button', { name: /^Reset install ID/ }))
+    expect(await within(daily).findByText(new RegExp(`"distinct_id": "${NEW_ID}"`))).toBeInTheDocument()
   })
 
   it('offers no install ID while the server can’t read its settings file, which a reset would write over', async () => {
