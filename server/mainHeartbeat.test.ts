@@ -37,6 +37,26 @@ describe("the server's jobs", () => {
     expect(stopHeartbeat).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['its address and key', { PROWLARR_URL: 'http://prowlarr.test', PROWLARR_API_KEY: 'k' }, true],
+    ['its address alone', { PROWLARR_URL: 'http://prowlarr.test' }, false],
+    ['its key alone', { PROWLARR_API_KEY: 'k' }, false],
+  ])("read Prowlarr's status for the heartbeat with %s set, and only then", async (_, env, asked) => {
+    const fetch = vi.fn(async (url: string | URL | Request) =>
+      Response.json(String(url).endsWith('/api/v1/system/status') ? { version: '1.30.2.4939' } : [{ enable: true }]),
+    )
+    vi.stubGlobal('fetch', fetch)
+    vi.mocked(startHeartbeat).mockClear()
+    const stores = dataStores(join(root, `prowlarr-${asked}-${Object.keys(env).join('-')}`))
+    await loadStores(stores)
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', ...env }, stores).startJobs()
+    const [{ facts }] = vi.mocked(startHeartbeat).mock.calls[0]
+    const read = await facts()
+    expect(read.prowlarr).toEqual(asked ? { version: '1.30.2.4939', indexers: 1 } : undefined)
+    expect(fetch.mock.calls.some(([url]) => String(url).startsWith('http://prowlarr.test'))).toBe(asked)
+    await stop()
+  })
+
   it("start no heartbeat from a checkout's Vite servers", async () => {
     vi.mocked(startHeartbeat).mockClear()
     const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { heartbeat: false }).startJobs()

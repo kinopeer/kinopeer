@@ -173,6 +173,11 @@ describe('factOf', () => {
     await expect(fact).resolves.toBeUndefined()
   })
 
+  it('leaves no timer behind once the read answers', async () => {
+    await factOf(async () => 'v5.1.2')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('waits for a read up to the time', async () => {
     const fact = factOf(() => new Promise<string>((resolve) => setTimeout(() => resolve('late'), FACT_TIMEOUT_MS - 1)))
     await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
