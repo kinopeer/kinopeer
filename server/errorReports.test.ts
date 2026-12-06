@@ -1,6 +1,10 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { TELEMETRY_PROJECTS } from '../src/test/fixtures.ts'
-import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, reportUncaught, serverVersion, startErrorReports, type ErrorReporterDeps } from './errorReports.ts'
+import { FLUSH_MS, MAX_REPORTS_PER_MINUTE, errorReporter, ownFile, reportUncaught, serverVersion, startErrorReports, type ErrorReporterDeps } from './errorReports.ts'
 
 const ENVELOPE_URL = 'https://o1.ingest.de.sentry.test/api/42/envelope/'
 const WHERE = { mechanism: 'route', handled: true, path: '/api/settings/telegram?token=x' } as const
@@ -47,6 +51,16 @@ describe('errorReporter', () => {
       user: { id: 'install-1' },
       exception: { values: [{ type: 'TypeError', value: 'fetch failed', mechanism: { type: 'route', handled: true } }] },
     })
+  })
+
+  it('sends the frames of its own files only, without a function’s name, read against the files that are there', async () => {
+    const { reporter, events } = setup()
+    const error = new Error('x')
+    // A message's line read as a frame of a made-up file in the server's folder, and a real one of this test.
+    error.stack = `Error: x\n    at Dune (${fileURLToPath(new URL('./The.Matrix.ts', import.meta.url))}:1:2)\n    at run (${fileURLToPath(import.meta.url)}:3:4)`
+    await reporter.report(error, WHERE)
+    expect(events()[0]).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ filename: 'app:///server/errorReports.test.ts', lineno: 3, colno: 4, in_app: true }] } }] } })
+    expect(JSON.stringify(events()[0])).not.toMatch(/Matrix|Dune|"run"/)
   })
 
   it('sends to the DSN it was given when no projects are, the relay checking the envelope against that DSN', async () => {
@@ -176,6 +190,53 @@ describe('startErrorReports', () => {
     expect(sentry).toHaveBeenCalledOnce()
     await reporter.report(new Error('x'), WHERE)
     expect(sentry).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ownFile', () => {
+  const ROOT = fileURLToPath(new URL('..', import.meta.url))
+  const HERE = fileURLToPath(import.meta.url)
+
+  it.each([
+    ['a path', HERE],
+    ['a file URL', pathToFileURL(HERE).href],
+  ])('takes a file that is there in Kinopeer’s folder, as %s', (_, location) => {
+    expect(ownFile(location)).toBe(true)
+    expect(ownFile(location, ROOT)).toBe(true)
+  })
+
+  it.each([
+    ['a file that isn’t there', fileURLToPath(new URL('./The.Matrix.ts', import.meta.url))],
+    ['a file outside the folder', HERE],
+    // A file that is there, which the path reaches only by climbing out of Kinopeer's folder.
+    ['a path that climbs out of it', `${ROOT}server/${'../'.repeat(30)}etc/hosts`],
+    ['a URL that isn’t a file’s', 'file://nas.example.org/server/main.ts'],
+    ['what isn’t a path', 'node:internal/process/task_queues'],
+  ])('takes nothing for %s', (name, location) => {
+    expect(ownFile(location, name === 'a file outside the folder' ? `${ROOT}src/` : ROOT)).toBe(false)
+  })
+
+  it('takes a file only by its name as it is on the disk, not in other letter cases, which a disk that ignores them finds too', () => {
+    const name = HERE.slice(HERE.lastIndexOf('/') + 1)
+    expect(ownFile(`${HERE.slice(0, -name.length)}${name.toUpperCase()}`)).toBe(false)
+  })
+
+  it('takes no link in the folder, to a file in it or out of it, but the file itself', () => {
+    // The temporary folder's own path may go through a link (macOS's `/var`), so it's taken as the disk names it.
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'kinopeer-')))
+    onTestFinished(() => rmSync(root, { recursive: true }))
+    writeFileSync(join(root, 'main.js'), '')
+    symlinkSync(join(root, 'main.js'), join(root, 'link.js'))
+    symlinkSync(HERE, join(root, 'outside.ts'))
+    expect(ownFile(join(root, 'main.js'), root)).toBe(true)
+    expect(ownFile(join(root, 'link.js'), root)).toBe(false)
+    expect(ownFile(join(root, 'outside.ts'), root)).toBe(false)
+  })
+
+  it('reads a folder given without its last slash as the folder, not a name it starts', () => {
+    // `server/` starts with `serv`: a folder of that name doesn't hold it.
+    expect(ownFile(HERE, `${ROOT}serv`)).toBe(false)
+    expect(ownFile(HERE, `${ROOT}server`)).toBe(true)
   })
 })
 

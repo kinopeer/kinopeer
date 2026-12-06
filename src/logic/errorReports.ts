@@ -26,10 +26,19 @@ export interface ErrorReportContext {
   path?: string
   /** For source maps: the debug ID of each of the app's files, by its frame's `abs_path` (`app:///assets/…`). */
   debugIds?: Readonly<Record<string, string>>
+  /**
+   * Whether a frame's location, a path or a file URL as the stack gives it, is a file the code really
+   * has (the server's `ownFile`): the only frames sent.
+   */
+  isOwnFile: (location: string) => boolean
 }
 
+/**
+ * A frame names the app's own file, a line and a column, never a function: a line of a message can
+ * read as a frame, and only a file the code really has and its numbers can't carry a word of it. With
+ * source maps (#663), Sentry gives the function's name from the place.
+ */
 export interface SentryFrame {
-  function?: string
   /** The same as `abs_path`: Sentry asks every frame for a `filename`, `function` or address. */
   filename?: string
   abs_path?: string
@@ -147,10 +156,9 @@ export function routeTemplate(path: string): string {
  * else (an extension's script, the address a page was opened at), whose frame then goes without it.
  * The browser builds' files are under `/assets/`, wherever the page was opened (qBittorrent's address
  * for the WebUI build, which isn't sent); the server's are its `server/` and the files of `src/` it
- * imports, wherever it was installed; Node's own keep their `node:` name.
+ * imports, wherever it was installed. Node's own (`node:…`) aren't: their names are free text.
  */
 export function framePath(location: string): string | undefined {
-  if (/^node:[\w/-]{1,80}$/.test(location)) return location
   const bare = location.split(/[?#]/, 1)[0]
   // A page's files come over http(s), the server's from a path or a file URL: an extension's own
   // `/assets/` (`chrome-extension://…`) aren't the app's.
@@ -167,23 +175,12 @@ const V8_FRAME = /^\s*at (?:(?:async )?(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 const GECKO_FRAME = /^\s*(?:(.*?)@)(.+?):(\d+):(\d+)$/
 
 /**
- * A function's name as the stack gives it, if it reads as one. Kept only on the app's own frames
- * (`in_app`): another script's, an extension's or one run without a file (`<anonymous>`, `eval`), can
- * name the extension, so no other frame keeps one, not even the engine's or Node's own.
- */
-function functionName(name: string | undefined): string | undefined {
-  if (!name) return undefined
-  const plain = name.replace(/^new /, '')
-  return /^[\w$.<>]{1,80}$/.test(plain) ? plain : undefined
-}
-
-/**
  * The stack without the header V8 starts it with, the error's `name: message` (or the message alone,
  * without a name) with every line of the message, found by the message's text, so no line of it, however
  * it looks, is read as a frame. SpiderMonkey's and WebKit's stacks have no header: they stay as they are.
- * Not yet closed (#682, which blocks sending, #666): V8 writes the header when the stack is first read,
- * so a message changed after that, shortened or wrapped, isn't the one the stack repeats, and the old
- * message's lines can still be read as frames.
+ * V8 writes the header when the stack is first read, so a message changed after that, shortened or
+ * wrapped, isn't the one the stack repeats, and the old message's lines are read: as frames only of
+ * files the code has, with their numbers (`stackFrames`), which can't carry a word of it (#682).
  */
 function withoutHeader(stack: string, message: unknown): string {
   if (typeof message !== 'string' || !message) return stack
@@ -195,22 +192,25 @@ function withoutHeader(stack: string, message: unknown): string {
 /**
  * Sentry's frames for a stack in V8's form (Chrome, Edge, Node) or SpiderMonkey's and WebKit's
  * (Firefox, Safari), oldest first, as Sentry has them; lines of neither form are skipped, and so is
- * the error's own message, which V8 repeats at the stack's start (`withoutHeader`).
+ * the error's own message, which V8 repeats at the stack's start (`withoutHeader`). Only a file the
+ * code has (`isOwnFile`) makes a frame, without its function's name (`SentryFrame`).
  */
-export function stackFrames(stack: unknown, message?: unknown): SentryFrame[] {
+export function stackFrames(stack: unknown, message: unknown, isOwnFile: (location: string) => boolean): SentryFrame[] {
   if (typeof stack !== 'string') return []
   const frames: SentryFrame[] = []
+  // How many lines' files it asks about, at most: on the server each is a look at the disk, and a
+  // message may hold any number of lines shaped as frames.
+  let asked = 0
   for (const line of withoutHeader(stack, message).split('\n')) {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
-    // A frame without a file of the code's is another script's or the engine's own: it says nothing.
     if (!absPath) continue
-    const inApp = absPath.startsWith('app:///')
-    const frame: SentryFrame = { in_app: inApp, filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) }
-    const name = inApp ? functionName(match[1]) : undefined
-    if (name) frame.function = name
-    frames.push(frame)
+    if (asked++ === 2 * MAX_FRAMES) break
+    // A line that only looks like a frame of the app's (a message's, whose words a made-up file name
+    // would carry): not a file the code has.
+    if (!isOwnFile(match[2])) continue
+    frames.push({ in_app: true, filename: absPath, abs_path: absPath, lineno: Number(match[3]), colno: Number(match[4]) })
     if (frames.length === MAX_FRAMES) break
   }
   return frames.reverse()
@@ -222,12 +222,12 @@ function typeOf(error: unknown): string {
   return typeof name === 'string' && /^[A-Z][\w$]{0,60}$/.test(name) ? name : 'Error'
 }
 
-function exceptionOf(error: unknown, mechanism: SentryException['mechanism']): SentryException {
+function exceptionOf(error: unknown, mechanism: SentryException['mechanism'], isOwnFile: (location: string) => boolean): SentryException {
   const exception: SentryException = { type: typeOf(error), mechanism }
   if (error instanceof Error) {
     const value = safeMessage(error.message)
     if (value) exception.value = value
-    const frames = stackFrames(error.stack, error.message)
+    const frames = stackFrames(error.stack, error.message, isOwnFile)
     if (frames.length) exception.stacktrace = { frames }
   }
   return exception
@@ -256,7 +256,7 @@ export function errorEvent(error: unknown, context: ErrorReportContext, now = Da
     chain.push(cause)
   }
   // Sentry lists the error caught last, after what caused it.
-  const values = chain.map((one) => exceptionOf(one, mechanism)).reverse()
+  const values = chain.map((one) => exceptionOf(one, mechanism, context.isOwnFile)).reverse()
   const tags: Record<string, string> = { build: context.build }
   const code = chain.map(codeOf).find(Boolean)
   if (code) tags.code = code
@@ -312,15 +312,18 @@ export interface SdkEvent {
   debug_meta?: { images?: { type?: string; code_file?: string; debug_id?: string }[] }
 }
 
-/**
- * Its frames, which the SDK's parser reads from a stack, are never read: they come from the error's own
- * stack (`scrubEvent`'s `error`), since the parser skips only the first line of the message V8 starts a
- * stack with, and reads a stack it finds in what was thrown that isn't an error, which `scrubEvent` doesn't see.
- */
 export interface SdkException {
   type?: string
   value?: string
+  stacktrace?: { frames?: SdkFrame[] }
   mechanism?: { type?: string; handled?: boolean }
+}
+
+export interface SdkFrame {
+  filename?: string
+  abs_path?: string
+  lineno?: number
+  colno?: number
 }
 
 export interface SdkBreadcrumb {
@@ -419,14 +422,25 @@ export function routeOfUrl(url: string, page?: RoutePage): string {
 const MECHANISMS = /^[\w.]{1,80}$/
 
 /**
- * The exception with only what is safe, its frames read from the stack of `error`, the error or the cause
- * it is of (`scrubEvent`); without frames when there's none, or it's of another class.
+ * The SDK's frame as `stackFrames` would give it, when it names a file a bundle stamped with a debug ID
+ * as it loaded (`stamped`): the SDK's parser reads a message's lines as frames too, and only a file the
+ * page really loaded and its numbers can't carry a word of it. No function's name (`SentryFrame`).
  */
-function scrubException(exception: SdkException, error: Error | undefined): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
+function scrubFrame(frame: SdkFrame, stamped: ReadonlySet<string>): SentryFrame[] {
+  const location = frame.abs_path ?? frame.filename ?? ''
+  const absPath = stamped.has(location) ? framePath(location) : undefined
+  if (!absPath) return []
+  const scrubbed: SentryFrame = { in_app: true, filename: absPath, abs_path: absPath }
+  if (Number.isInteger(frame.lineno)) scrubbed.lineno = frame.lineno
+  if (Number.isInteger(frame.colno)) scrubbed.colno = frame.colno
+  return [scrubbed]
+}
+
+function scrubException(exception: SdkException, stamped: ReadonlySet<string>): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
   const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }
   const value = safeMessage(exception.value)
   if (value) scrubbed.value = value
-  const frames = error && typeOf(error) === scrubbed.type ? stackFrames(error.stack, error.message) : []
+  const frames = exception.stacktrace?.frames?.flatMap((frame) => scrubFrame(frame, stamped)).slice(-MAX_FRAMES) ?? []
   if (frames.length) scrubbed.stacktrace = { frames }
   const mechanism = exception.mechanism
   if (mechanism?.type && MECHANISMS.test(mechanism.type)) {
@@ -459,16 +473,6 @@ export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb, page?: RoutePage): Sd
   return null
 }
 
-/**
- * The error and the errors it was caused by, oldest first, as the SDK lists them: its linked errors
- * follow a cause only while it's an error, up to `MAX_CAUSES`.
- */
-function errorChain(error: Error): Error[] {
-  const chain: Error[] = []
-  for (let one: unknown = error; one instanceof Error && chain.length <= MAX_CAUSES; one = one.cause) chain.push(one)
-  return chain.reverse()
-}
-
 /** What `scrubEvent` keeps beside the event: the page's address, the build and the install ID. */
 export interface ScrubContext {
   /** The page's address, which the event goes under as its route's template. */
@@ -477,13 +481,6 @@ export interface ScrubContext {
   page?: RoutePage
   build: ErrorBuild
   installId: string | null
-  /**
-   * What was thrown, as the SDK hands it with the event (`hint.originalException`). The frames are read
-   * only from its own stack and its causes' with `stackFrames`, when it's an error, and never taken from
-   * the SDK's (`SdkException`): what isn't an error goes without frames, though the SDK may find an error
-   * in it (an object holding one), and so do the errors an `AggregateError` holds.
-   */
-  error?: unknown
 }
 
 /**
@@ -502,11 +499,13 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
   scrubbed.transaction = routeOfUrl(context.url, context.page)
   scrubbed.tags = { build: context.build }
   if (context.installId) scrubbed.user = { id: context.installId }
-  const sdkValues = event.exception?.values?.slice(-(MAX_CAUSES + 1)) ?? []
-  // Lined up from the end: the SDK lists the error caught last, after what caused it.
-  const errors = context.error instanceof Error ? errorChain(context.error) : []
-  const values = sdkValues.map((one, index) => scrubException(one, errors[errors.length - sdkValues.length + index]))
-  if (values.length) scrubbed.exception = { values }
+  // The files the bundles stamped with a debug ID as they loaded, which the SDK lists for its frames:
+  // none until the builds stamp them (#663), so no frame goes before that.
+  const stamped = new Set(
+    (event.debug_meta?.images ?? []).flatMap((image) => (image.type === 'sourcemap' && typeof image.code_file === 'string' && typeof image.debug_id === 'string' ? [image.code_file] : [])),
+  )
+  const values = event.exception?.values?.slice(-(MAX_CAUSES + 1)).map((one) => scrubException(one, stamped))
+  if (values?.length) scrubbed.exception = { values }
   const breadcrumbs = event.breadcrumbs?.map((one) => scrubBreadcrumb(one, context.page)).filter((one) => one !== null)
   if (breadcrumbs?.length) scrubbed.breadcrumbs = breadcrumbs
   if (event.contexts?.trace) {
@@ -516,7 +515,7 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
   const agent = event.request?.headers?.['User-Agent']
   if (typeof agent === 'string') scrubbed.request = { headers: { 'User-Agent': agent.slice(0, 512) } }
   const images = (event.debug_meta?.images ?? []).flatMap((image) => {
-    const file = image.type === 'sourcemap' && image.code_file ? framePath(image.code_file) : undefined
+    const file = image.type === 'sourcemap' && typeof image.code_file === 'string' ? framePath(image.code_file) : undefined
     return file && typeof image.debug_id === 'string' ? [{ type: 'sourcemap' as const, code_file: file, debug_id: image.debug_id }] : []
   })
   if (images.length) scrubbed.debug_meta = { images }
