@@ -42,17 +42,6 @@ export function relayBatchUrl(webui: boolean): string {
   return `${webui ? TELEMETRY_RELAY : ''}${RELAY_PATHS.posthog}/batch/`
 }
 
-/**
- * Whether a batch may outlive the page (`keepalive`), so the one sent as it closes still goes out:
- * in the server's build, whose relay is on the page's own origin. The WebUI build's relay is on
- * another origin, where a JSON body needs a CORS preflight, and a keepalive request behind a
- * preflight isn't relied on (its support across browsers wasn't checked); there the batch sent as
- * the page is hidden, before it closes, carries it.
- */
-export function keepsAlive(webui: boolean): boolean {
-  return !webui
-}
-
 let usage: UsageCapture | undefined
 
 /** Queues an event of the contract; nothing before `startUsageStatistics`, or without a project key. */
@@ -69,7 +58,12 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
   // Undefined until known, and false until the install has seen the notice: nothing is kept till then.
   const allowed = () => consent.current()?.usage === true
   const capture = createUsageCapture({
-    transport: postHogBatchTransport({ url: relayBatchUrl(__WEBUI__), apiKey, keepalive: keepsAlive(__WEBUI__), fetch: options.fetch }),
+    // The batch sent as the page closes outlives it (`keepalive`): closing a tab ends the page's
+    // other requests. As plain text it needs no CORS preflight in the WebUI build, whose relay is
+    // on another origin, and a page on a public origin can send too. Not through `fetchKinopeer`:
+    // a background send mustn't reload the page for a proxy's sign-in, so a redirect (the proxy's
+    // cookie lapsed) gives the batch up.
+    transport: postHogBatchTransport({ url: relayBatchUrl(__WEBUI__), apiKey, keepalive: true, plainText: true, redirect: 'manual', fetch: options.fetch }),
     allowed,
     installId: () => consent.current()?.installId ?? null,
     version: __APP_VERSION__,
@@ -88,6 +82,7 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
   window.addEventListener('pagehide', flush)
   const timer = setInterval(flush, FLUSH_EVERY_MS)
   return () => {
+    usage = undefined
     unfollow()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', flush)

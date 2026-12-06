@@ -17,6 +17,15 @@ export interface PostHogBatchOptions {
   readonly headers?: Readonly<Record<string, string>>
   /** Lets a page's last batch go out as it closes (the body must stay under 64 KiB). */
   readonly keepalive?: boolean
+  /**
+   * Sends the JSON body as `text/plain`, a content type a cross-origin POST needs no CORS preflight
+   * for, so a page's batch to a relay on another origin is one request, which a closing page's
+   * `keepalive` carries. Kinopeer's relays read the body as JSON whatever its type and forward it as
+   * `application/json`; PostHog itself is sent `application/json`.
+   */
+  readonly plainText?: boolean
+  /** `manual` gives the batch up on a redirect rather than following it (a proxy's sign-in). */
+  readonly redirect?: RequestRedirect
   readonly timeoutMs?: number
   readonly fetch?: typeof fetch
 }
@@ -35,13 +44,14 @@ export class PostHogBatchError extends Error {
 }
 
 export function postHogBatchTransport(options: PostHogBatchOptions): UsageTransport {
-  const { url, apiKey, headers = {}, keepalive = false, timeoutMs = BATCH_TIMEOUT_MS, fetch: send = fetch } = options
+  const { url, apiKey, headers = {}, keepalive = false, plainText = false, redirect = 'follow', timeoutMs = BATCH_TIMEOUT_MS, fetch: send = fetch } = options
   return async (events: readonly CapturedEvent[]) => {
     const response = await send(url, {
       method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': plainText ? 'text/plain;charset=UTF-8' : 'application/json' },
       body: JSON.stringify({ api_key: apiKey, batch: events }),
       keepalive,
+      redirect,
       // fetch's default credentials, same-origin: a proxy in front of Kinopeer's relay (Umbrel's
       // app_proxy) signs in with its cookie, and a relay on another origin gets none.
       signal: AbortSignal.timeout(timeoutMs),

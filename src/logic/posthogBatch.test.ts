@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PostHogBatchError, postHogBatchTransport } from './posthogBatch'
+import { BATCH_TIMEOUT_MS, PostHogBatchError, postHogBatchTransport } from './posthogBatch'
 import type { CapturedEvent } from './usageCapture'
 
 const EVENT: CapturedEvent = {
@@ -40,14 +40,30 @@ describe('postHogBatchTransport', () => {
     expect(fetch.mock.calls.map(([, init]) => init?.keepalive)).toEqual([false, true])
   })
 
-  it('sends with a signal that gives the request up after the time', async () => {
-    // AbortSignal.timeout runs on the platform's own timer, which Vitest's fake timers don't drive.
+  it('sends the JSON body as plain text when told to, a type that needs no CORS preflight', async () => {
+    const fetch = fakeFetch()
+    await postHogBatchTransport({ url: 'https://relay.example.org/batch/', apiKey: 'phc_test', plainText: true, fetch })([EVENT])
+    const init = fetch.mock.calls[0][1]
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('text/plain;charset=UTF-8')
+    expect(JSON.parse(String(init?.body))).toEqual({ api_key: 'phc_test', batch: [EVENT] })
+  })
+
+  it('follows a redirect unless told not to', async () => {
+    const fetch = fakeFetch()
+    await postHogBatchTransport({ url: 'https://example.org/batch/', apiKey: 'phc_test', fetch })([EVENT])
+    await postHogBatchTransport({ url: 'https://example.org/batch/', apiKey: 'phc_test', redirect: 'manual', fetch })([EVENT])
+    expect(fetch.mock.calls.map(([, init]) => init?.redirect)).toEqual(['follow', 'manual'])
+  })
+
+  it('sends with the signal AbortSignal.timeout gives for the time', async () => {
+    // That the signal aborts after the time is the platform's own behavior; this checks the hand-off.
+    const signal = new AbortController().signal
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal)
     const fetch = fakeFetch()
     await postHogBatchTransport({ url: 'https://example.org/batch/', apiKey: 'phc_test', timeoutMs: 5, fetch })([EVENT])
-    const signal = fetch.mock.calls[0][1]?.signal
-    expect(signal?.aborted).toBe(false)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(signal?.aborted).toBe(true)
+    await postHogBatchTransport({ url: 'https://example.org/batch/', apiKey: 'phc_test', fetch })([EVENT])
+    expect(timeout.mock.calls).toEqual([[5], [BATCH_TIMEOUT_MS]])
+    expect(fetch.mock.calls[0][1]?.signal).toBe(signal)
   })
 
   it('rejects with the status when the batch was not taken', async () => {

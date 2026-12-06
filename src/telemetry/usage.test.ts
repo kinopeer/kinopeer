@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { holdTelemetry, takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { TelemetryStatus } from '../api/settings/types'
-import { captureUsage, FLUSH_EVERY_MS, keepsAlive, relayBatchUrl, startUsageStatistics, type UsageConsentSource } from './usage'
+import { captureUsage, FLUSH_EVERY_MS, relayBatchUrl, startUsageStatistics, type UsageConsentSource } from './usage'
 
 type Consent = ReturnType<UsageConsentSource['current']>
 
@@ -12,7 +12,7 @@ function setup(initial: Consent | 'unknown' = { usage: true, installId: INSTALL_
   let consent: Consent = initial === 'unknown' ? undefined : initial
   const listeners = new Set<() => void>()
   const source: UsageConsentSource = {
-    current: () => consent,
+    current: vi.fn(() => consent),
     follow: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -26,7 +26,7 @@ function setup(initial: Consent | 'unknown' = { usage: true, installId: INSTALL_
     for (const listener of listeners) listener()
   }
   const batches = () => send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).batch as { event: string; distinct_id: string; properties: Record<string, unknown> }[])
-  return { send, stop, setConsent, batches, listeners }
+  return { send, stop, setConsent, batches, listeners, source }
 }
 
 function hide() {
@@ -36,9 +36,6 @@ function hide() {
   })
   document.dispatchEvent(new Event('visibilitychange'))
 }
-
-/** Lets the flush's transport run. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('relayBatchUrl', () => {
   it("is the relay's batch path on Kinopeer's own origin in the server's build", () => {
@@ -50,45 +47,47 @@ describe('relayBatchUrl', () => {
   })
 })
 
-describe('keepsAlive', () => {
-  it("lets a batch outlive the page in the server's build, whose relay is on the page's origin", () => {
-    expect(keepsAlive(false)).toBe(true)
-  })
-
-  it('does not in the WebUI build, whose relay on another origin needs a preflight', () => {
-    expect(keepsAlive(true)).toBe(false)
-  })
-})
-
 describe('startUsageStatistics', () => {
-  it('sends nothing as an event is captured, so opening a screen asks nothing', async () => {
+  it('sends nothing as an event is captured, so opening a screen asks nothing', () => {
     const { send } = setup()
     captureUsage('$pageview', { $pathname: '/' })
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it("sends what waits through the relay as one batch, kept alive, once the page is hidden", async () => {
+  it("sends what waits through the relay as one batch, kept alive, once the page is hidden", () => {
     const { send, batches } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     captureUsage('$pageview', { $pathname: '/search' })
     hide()
-    await settle()
     expect(send).toHaveBeenCalledTimes(1)
     const [url, init] = send.mock.calls[0]
     expect(url).toBe('/relay/posthog/batch/')
     expect(init?.keepalive).toBe(true)
+    // Not followed to a proxy's sign-in; `fetchKinopeer`'s reload isn't for a background send.
+    expect(init?.redirect).toBe('manual')
     expect(batches()[0].map((event) => [event.event, event.distinct_id, event.properties.$pathname, event.properties.build])).toEqual([
       ['$pageview', INSTALL_ID, '/', 'server'],
       ['$pageview', INSTALL_ID, '/search', 'server'],
     ])
   })
 
-  it('sends what waits as the page closes', async () => {
+  it('sends the WebUI build\'s batch to the relay worker, kept alive and with no preflight, so it outlives a closed tab', () => {
+    vi.stubGlobal('__WEBUI__', true)
+    const { send, batches } = setup()
+    captureUsage('$pageview', { $pathname: '/' })
+    window.dispatchEvent(new Event('pagehide'))
+    const [url, init] = send.mock.calls[0]
+    expect(url).toBe('https://relay.kinopeer.com/relay/posthog/batch/')
+    expect(init?.keepalive).toBe(true)
+    // A POST whose only header is a plain-text content type is a CORS simple request.
+    expect([...new Headers(init?.headers).entries()]).toEqual([['content-type', 'text/plain;charset=UTF-8']])
+    expect(batches()[0].map((event) => event.properties.build)).toEqual(['webui'])
+  })
+
+  it('sends what waits as the page closes', () => {
     const { send } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     window.dispatchEvent(new Event('pagehide'))
-    await settle()
     expect(send).toHaveBeenCalledTimes(1)
   })
 
@@ -105,54 +104,48 @@ describe('startUsageStatistics', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it('sends nothing as the page becomes visible again', async () => {
+  it('sends nothing as the page becomes visible again', () => {
     const { send } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     document.dispatchEvent(new Event('visibilitychange'))
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends nothing as the consent changes while usage statistics stay on', async () => {
+  it('sends nothing as the consent changes while usage statistics stay on', () => {
     const { send, setConsent } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     setConsent({ usage: true, installId: INSTALL_ID })
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('drops what is captured before the switch is known, and sends nothing for it once it is', async () => {
+  it('drops what is captured before the switch is known, and sends nothing for it once it is', () => {
     const { send, setConsent } = setup('unknown')
     captureUsage('$pageview', { $pathname: '/' })
     setConsent({ usage: true, installId: INSTALL_ID })
     hide()
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('drops what waits the moment the switch turns off', async () => {
+  it('drops what waits the moment the switch turns off', () => {
     const { send, setConsent } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     setConsent({ usage: false, installId: INSTALL_ID })
     setConsent({ usage: true, installId: INSTALL_ID })
     hide()
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends nothing captured while the switch is off', async () => {
+  it('sends nothing captured while the switch is off', () => {
     const { send } = setup({ usage: false, installId: INSTALL_ID })
     captureUsage('$pageview', { $pathname: '/' })
     hide()
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends nothing without a project key', async () => {
+  it('sends nothing without a project key', () => {
     const { send } = setup({ usage: true, installId: INSTALL_ID }, '')
     captureUsage('$pageview', { $pathname: '/' })
     hide()
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
@@ -168,24 +161,30 @@ describe('startUsageStatistics', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it("sends nothing from a checkout's dev server", async () => {
+  it("sends nothing from a checkout's dev server", () => {
     const { send } = setup({ usage: true, installId: INSTALL_ID }, 'phc_test', true)
     captureUsage('$pageview', { $pathname: '/' })
     hide()
-    await settle()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends nothing once stopped, and follows the switch no more', async () => {
+  it('sends nothing once stopped, and follows the switch no more', () => {
     const { send, stop, listeners } = setup()
     captureUsage('$pageview', { $pathname: '/' })
     stop()
     captureUsage('$pageview', { $pathname: '/search' })
     hide()
     window.dispatchEvent(new Event('pagehide'))
-    await settle()
     expect(send).not.toHaveBeenCalled()
     expect(listeners.size).toBe(0)
+  })
+
+  it('queues nothing once stopped: a capture then asks nothing, not even the switch', () => {
+    const { stop, source } = setup()
+    stop()
+    vi.mocked(source.current).mockClear()
+    captureUsage('$pageview', { $pathname: '/' })
+    expect(source.current).not.toHaveBeenCalled()
   })
 
   describe("with the settings' telemetry consent", () => {
@@ -205,29 +204,27 @@ describe('startUsageStatistics', () => {
       return send
     }
 
-    it("sends while the settings say usage statistics are on, under the install's ID", async () => {
+    it("sends while the settings say usage statistics are on, under the install's ID", () => {
       const send = start()
       takeTelemetry(switches(true), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
       hide()
-      await settle()
-      expect(sent(send).map((event) => [event.event, event.distinct_id])).toEqual([['$pageview', INSTALL_ID]])
+        expect(sent(send).map((event) => [event.event, event.distinct_id])).toEqual([['$pageview', INSTALL_ID]])
     })
 
-    it('sends under one ID of the run where no install ID could be kept', async () => {
+    it('sends under one ID of the run where no install ID could be kept', () => {
       const send = start()
       takeTelemetry(switches(true, null), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
       captureUsage('$pageview', { $pathname: '/search' })
       hide()
-      await settle()
-      const ids = sent(send).map((event) => event.distinct_id)
+        const ids = sent(send).map((event) => event.distinct_id)
       expect(ids).toHaveLength(2)
       expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
       expect(ids[1]).toBe(ids[0])
     })
 
-    it('drops what waits as the install ID is reset, and sends what follows under the new one', async () => {
+    it('drops what waits as the install ID is reset, and sends what follows under the new one', () => {
       const send = start()
       takeTelemetry(switches(true), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
@@ -237,38 +234,34 @@ describe('startUsageStatistics', () => {
       takeTelemetry(switches(true, OTHER_ID), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/search' })
       hide()
-      await settle()
-      expect(sent(send).map((event) => [event.distinct_id, event.properties.$pathname])).toEqual([[OTHER_ID, '/search']])
+        expect(sent(send).map((event) => [event.distinct_id, event.properties.$pathname])).toEqual([[OTHER_ID, '/search']])
     })
 
-    it('captures nothing before the install was told about telemetry, and sends nothing of it once told', async () => {
+    it('captures nothing before the install was told about telemetry, and sends nothing of it once told', () => {
       const send = start()
       takeTelemetry(switches(true, INSTALL_ID, false), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
       takeTelemetry(switches(true), telemetryEpoch())
       hide()
-      await settle()
-      expect(send).not.toHaveBeenCalled()
+        expect(send).not.toHaveBeenCalled()
     })
 
-    it('captures nothing before the settings say the switch', async () => {
+    it('captures nothing before the settings say the switch', () => {
       const send = start()
       captureUsage('$pageview', { $pathname: '/' })
       takeTelemetry(switches(true), telemetryEpoch())
       hide()
-      await settle()
-      expect(send).not.toHaveBeenCalled()
+        expect(send).not.toHaveBeenCalled()
     })
 
-    it('drops what waits once the settings say the switch is off', async () => {
+    it('drops what waits once the settings say the switch is off', () => {
       const send = start()
       takeTelemetry(switches(true), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
       takeTelemetry(switches(false), telemetryEpoch())
       takeTelemetry(switches(true), telemetryEpoch())
       hide()
-      await settle()
-      expect(send).not.toHaveBeenCalled()
+        expect(send).not.toHaveBeenCalled()
     })
   })
 })
