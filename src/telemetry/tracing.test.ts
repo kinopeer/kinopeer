@@ -44,6 +44,9 @@ describe('startTracing', () => {
     await target.fetch('/qbt/api/v2/torrents/add', { method: 'post' })
     await tick(IDLE_MS)
     expect(sent).toHaveLength(1)
+    // Sent once: staying on the screen past MAX_MS sends nothing more.
+    await tick(MAX_MS)
+    expect(sent).toHaveLength(1)
     const [event] = sent
     // It ends as its last call did, not IDLE_MS later, as Sentry's own idle spans are trimmed.
     expect(event).toMatchObject({ transaction: '/title/:type/:id', start_timestamp: 900, timestamp: 1000, contexts: { trace: { op: 'pageload', status: 'ok' } }, tags: { build: 'app' }, user: { id: 'install-1' } })
