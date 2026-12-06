@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import {
   MAX_CAUSES,
@@ -20,7 +20,9 @@ import {
   type ErrorReportContext,
 } from './errorReports'
 
-const CONTEXT: ErrorReportContext = { version: '1.3.0', build: 'app', mechanism: 'onerror', handled: false, installId: 'install-1' }
+/** Every location a test's stack names is a file the code has. */
+const ANY_FILE = () => true
+const CONTEXT: ErrorReportContext = { version: '1.3.0', build: 'app', mechanism: 'onerror', handled: false, installId: 'install-1', isOwnFile: ANY_FILE }
 const NOW = Date.UTC(2026, 11, 5, 12)
 const ID = '0123456789abcdef0123456789abcdef'
 
@@ -133,7 +135,6 @@ describe('framePath', () => {
     ['a server module in its own form', '/app/server/worker.mjs', 'app:///server/worker.mjs'],
     ['a checkout under a person’s home', '/Users/someone/Dev/kinopeer/server/main.ts', 'app:///server/main.ts'],
     ['a checkout in a folder named src', '/home/someone/src/kinopeer/server/settings.ts', 'app:///server/settings.ts'],
-    ['Node’s own module', 'node:internal/process/task_queues', 'node:internal/process/task_queues'],
   ])('names %s', (_, location, path) => {
     expect(framePath(location)).toBe(path)
   })
@@ -148,6 +149,7 @@ describe('framePath', () => {
     ['a file outside the app', '/downloads/The.Matrix.1999/run.js'],
     ['a path that climbs out', '/app/server/../../etc/x.ts'],
     ['an eval', '<anonymous>'],
+    ['Node’s own module, whose name is free text', 'node:internal/process/task_queues'],
     ['Node’s module with more in it', 'node:internal/x (/home/someone/a.js)'],
     ['a path ending in a name like Node’s', '/home/someone/node:fs'],
     ['an extension’s address with https in it', 'chrome-extension://abcdef/https:/assets/a.js'],
@@ -159,7 +161,9 @@ describe('framePath', () => {
 })
 
 describe('stackFrames', () => {
-  it("reads V8's stack, oldest frame first, with the app's files only and nothing of another script's", () => {
+  const app = (lineno: number, colno: number, file = 'assets/index-Bx1.js') => ({ filename: `app:///${file}`, abs_path: `app:///${file}`, lineno, colno, in_app: true })
+
+  it("reads V8's stack, oldest frame first, with the app's files only, and no function's name", () => {
     const stack = [
       "TypeError: Cannot read properties of undefined (reading 'name')",
       '    at TitleCard (http://192.168.1.10:8080/assets/index-Bx1.js:12:345)',
@@ -171,40 +175,32 @@ describe('stackFrames', () => {
       // A script run without a file (an extension's in the page's world, an `eval`): the engine's own frames have no line.
       '    at LastPassInjectAutofill (<anonymous>:1:20)',
     ].join('\n')
-    expect(stackFrames(stack)).toEqual([
-      { function: 'Store', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 3, colno: 4, in_app: true },
-      { function: 'loadTitle', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 20, in_app: true },
-      { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
-    ])
+    expect(stackFrames(stack, undefined, ANY_FILE)).toEqual([app(3, 4), app(1, 20), app(12, 345)])
   })
 
   it("reads SpiderMonkey's and WebKit's stack", () => {
     const stack = ['TitleCard@http://192.168.1.10:8080/assets/index-Bx1.js:12:345', '@https://kinopeer.example.com/assets/index-Bx1.js:1:2', 'inject@moz-extension://abcdef/content.js:5:6', 'run@debugger eval code:1:15', ''].join('\n')
-    expect(stackFrames(stack)).toEqual([
-      { filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
-      { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
-    ])
+    expect(stackFrames(stack, undefined, ANY_FILE)).toEqual([app(1, 2), app(12, 345)])
   })
 
-  it("reads Node's stack with its own modules out of the app, and their function names left out", () => {
+  it("reads Node's stack without its own modules, whose names are free text", () => {
     const stack = ['Error: x', '    at handle (/app/server/settings.ts:10:5)', '    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)'].join('\n')
-    expect(stackFrames(stack)).toEqual([
-      { filename: 'node:internal/process/task_queues', abs_path: 'node:internal/process/task_queues', lineno: 95, colno: 5, in_app: false },
-      { function: 'handle', filename: 'app:///server/settings.ts', abs_path: 'app:///server/settings.ts', lineno: 10, colno: 5, in_app: true },
-    ])
+    expect(stackFrames(stack, 'x', ANY_FILE)).toEqual([app(10, 5, 'server/settings.ts')])
   })
 
-  it('drops a function name that isn’t one of the code’s', () => {
-    expect(stackFrames('    at The Matrix (1999) (http://a.test/assets/index.js:1:2)')).toEqual([{ filename: 'app:///assets/index.js', abs_path: 'app:///assets/index.js', lineno: 1, colno: 2, in_app: true }])
-    expect(stackFrames('    at renew Matrix (http://a.test/assets/index.js:1:2)')[0]).not.toHaveProperty('function')
+  it('reads a frame only of a file the code has, asked with the location as the stack gives it', () => {
+    const isOwnFile = vi.fn((location: string) => location === 'https://nas.example.org/assets/index-Bx1.js')
+    const stack = ['Error: x', '    at Dune (https://nas.example.org/assets/The.Matrix.js:1:2)', 'Arrival@https://nas.example.org/assets/index-Bx1.js:3:4'].join('\n')
+    expect(stackFrames(stack, 'x', isOwnFile)).toEqual([app(3, 4)])
+    expect(isOwnFile).toHaveBeenCalledWith('https://nas.example.org/assets/The.Matrix.js')
   })
 
   it(`keeps the newest ${MAX_FRAMES} frames of a longer stack`, () => {
     const stack = Array.from({ length: MAX_FRAMES + 5 }, (_, line) => `    at f${line} (http://a.test/assets/index.js:${line + 1}:1)`).join('\n')
-    const frames = stackFrames(stack)
+    const frames = stackFrames(stack, undefined, ANY_FILE)
     expect(frames).toHaveLength(MAX_FRAMES)
-    expect(frames.at(-1)?.function).toBe('f0')
-    expect(frames[0].function).toBe(`f${MAX_FRAMES - 1}`)
+    expect(frames.at(-1)?.lineno).toBe(1)
+    expect(frames[0].lineno).toBe(MAX_FRAMES)
   })
 
   // A message's own lines, which V8 repeats at the stack's start, shaped as frames on an app file.
@@ -216,47 +212,61 @@ describe('stackFrames', () => {
     ['a class of the code’s', `TypeError: ${FRAMED}\n${APP_FRAME}`],
     ['no name, the message alone', `${FRAMED}\n${APP_FRAME}`],
   ])('reads nothing of the message the stack repeats at its start: %s', (_, stack) => {
-    expect(stackFrames(stack, FRAMED)).toEqual([
-      { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
-    ])
+    expect(stackFrames(stack, FRAMED, ANY_FILE)).toEqual([app(12, 345)])
   })
 
   it('reads a V8 frame of the app’s file without a function, as a module’s own code has', () => {
-    expect(stackFrames('Error: x\n    at https://nas.example.org/assets/index-Bx1.js:1:2', 'x')).toEqual([
-      { filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true },
-    ])
+    expect(stackFrames('Error: x\n    at https://nas.example.org/assets/index-Bx1.js:1:2', 'x', ANY_FILE)).toEqual([app(1, 2)])
   })
 
   it('reads a stack that doesn’t repeat the message as it is, a frame that only starts like it included', () => {
     // SpiderMonkey's and WebKit's stacks have no header; a message that a frame's line starts with isn't one.
     const stack = 'TitleCard@https://nas.example.org/assets/index-Bx1.js:12:345\n'
-    expect(stackFrames(stack, 'Title')).toEqual(stackFrames(stack))
-    expect(stackFrames(stack, 'Title')).toHaveLength(1)
+    expect(stackFrames(stack, 'Title', ANY_FILE)).toEqual([app(12, 345)])
   })
 
   it('reads the message only where the stack starts: a line after a frame that ends like it is no header', () => {
     const stack = 'TitleCard@https://nas.example.org/assets/index-Bx1.js:12:345\nError: Failed'
-    expect(stackFrames(stack, 'Failed')).toHaveLength(1)
+    expect(stackFrames(stack, 'Failed', ANY_FILE)).toHaveLength(1)
   })
 
   it.each([
     ['with a name', `Error: ${FRAMED}`],
     ['without one', FRAMED],
   ])('reads nothing of a stack that is only its header, its message’s lines included: %s', (_, stack) => {
-    expect(stackFrames(stack, FRAMED)).toEqual([])
+    expect(stackFrames(stack, FRAMED, ANY_FILE)).toEqual([])
   })
 
   it('reads the error’s own stack without its message’s lines', () => {
-    const event = errorEvent(new Error(FRAMED), { mechanism: 'route', handled: true, build: 'server', version: '1.3.0', installId: null }, 0, 'id')
+    const event = errorEvent(new Error(FRAMED), { mechanism: 'route', handled: true, build: 'server', version: '1.3.0', installId: null, isOwnFile: ANY_FILE }, 0, 'id')
     expect(JSON.stringify(event)).not.toMatch(/Dune|Arrival|index-Bx1/)
   })
 
+  describe('a message changed after its stack was first read, whose old lines V8’s header still holds (#682)', () => {
+    // The old message's lines, one on a made-up file whose name is a word of it, one on a file the code has.
+    const OLD = 'Failed\n    at Dune (https://nas.example.org/assets/The.Matrix.js:1:2)\n    at Arrival (https://nas.example.org/assets/index-Bx1.js:3:4)'
+    const isOwnFile = (location: string) => location === 'https://nas.example.org/assets/index-Bx1.js'
+
+    it.each([
+      ['shortened', 'Failed'],
+      ['wrapped', `Loading: ${OLD}`],
+    ])('sends none of its words: %s', (_, message) => {
+      const error = new Error(OLD)
+      error.stack = `Error: ${OLD}\n${APP_FRAME}`
+      error.message = message
+      const event = errorEvent(error, { ...CONTEXT, isOwnFile }, 0, 'id')
+      expect(JSON.stringify(event)).not.toMatch(/Dune|Arrival|Matrix|Failed|Loading/)
+      // What's left of the old lines is a file the code has and its numbers.
+      expect(event.exception.values[0].stacktrace?.frames).toEqual([app(12, 345), app(3, 4)])
+    })
+  })
+
   it('reads nothing from what isn’t a stack', () => {
-    expect(stackFrames(undefined)).toEqual([])
-    expect(stackFrames('just a message')).toEqual([])
-    expect(stackFrames('f@https://kinopeer.example.com/assets/index.js:1:2 The Matrix')).toEqual([])
+    expect(stackFrames(undefined, undefined, ANY_FILE)).toEqual([])
+    expect(stackFrames('just a message', undefined, ANY_FILE)).toEqual([])
+    expect(stackFrames('f@https://kinopeer.example.com/assets/index.js:1:2 The Matrix', undefined, ANY_FILE)).toEqual([])
     // A line read only whole, from its start: a frame's form after a carriage return in it isn't one.
-    expect(stackFrames('a\rb@https://kinopeer.example.com/assets/index-Bx1.js:1:2')).toEqual([])
+    expect(stackFrames('a\rb@https://kinopeer.example.com/assets/index-Bx1.js:1:2', undefined, ANY_FILE)).toEqual([])
   })
 })
 
@@ -282,7 +292,7 @@ describe('errorEvent', () => {
           {
             type: 'TypeError',
             value: "Cannot read properties of undefined (reading '…')",
-            stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
+            stacktrace: { frames: [{ filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
             mechanism: { type: 'onerror', handled: false },
           },
         ],
@@ -556,65 +566,43 @@ describe('scrubBreadcrumb', () => {
 describe('scrubEvent', () => {
   const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
 
-  describe('with the error the event is of', () => {
+  describe('with the files the bundles stamped with a debug ID', () => {
     const CONTEXT = { url: PAGE, build: 'app', installId: null } as const
-    const MESSAGE = 'Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)'
-    const sdkFrame = (fn: string, lineno: number) => ({ function: fn, filename: 'https://nas.example.org/assets/index-Bx1.js', abs_path: 'https://nas.example.org/assets/index-Bx1.js', lineno, colno: 1, in_app: true })
-    const appFrame = (fn: string, lineno: number) => ({ function: fn, filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno, colno: 1, in_app: true })
-    const withStack = <T extends Error>(error: T, frames: string): T => Object.assign(error, { stack: `${error.name}: ${error.message}\n${frames}` })
+    const REAL = 'https://nas.example.org/assets/index-Bx1.js'
+    const STAMPED = { images: [{ type: 'sourcemap', code_file: REAL, debug_id: 'id-1' }] }
+    const sdkFrame = (fn: string, lineno: number, file = REAL) => ({ function: fn, filename: file, abs_path: file, lineno, colno: 1, in_app: true })
+    const app = (lineno: number, colno?: number) => ({ filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno, ...(colno === undefined ? {} : { colno }), in_app: true })
 
-    it('reads the frames from the error’s own stack, without the message’s lines the SDK’s parser takes for frames', () => {
-      const error = withStack(new Error(MESSAGE), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
-      // The SDK skips only the header's first line: the message's next line reads to it as a frame.
-      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12), sdkFrame('Dune', 1)] } }] } }
-      const scrubbed = scrubEvent(event, { ...CONTEXT, error })
-      expect(scrubbed.exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
-    })
-
-    it('reads each error it was caused by from its own stack, the SDK listing the oldest first', () => {
-      const cause = withStack(new TypeError('x'), '    at fetchTitle (https://nas.example.org/assets/index-Bx1.js:3:1)')
-      const error = withStack(new Error('y', { cause }), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
-      const event = { exception: { values: [{ type: 'TypeError', stacktrace: { frames: [] } }, { type: 'Error', stacktrace: { frames: [] } }] } }
-      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({
-        values: [
-          { type: 'TypeError', stacktrace: { frames: [appFrame('fetchTitle', 3)] } },
-          { type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } },
-        ],
-      })
-    })
-
-    it('lines the errors up from the error caught last, when the SDK lists fewer than it was caused by', () => {
-      const cause = withStack(new TypeError('x'), '    at fetchTitle (https://nas.example.org/assets/index-Bx1.js:3:1)')
-      const error = withStack(new Error('y', { cause }), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
-      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [] } }] } }
-      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
-    })
-
-    it(`reads the error and its ${MAX_CAUSES} nearest causes, as many as the SDK lists, an error that is its own cause too`, () => {
-      const chain = Array.from({ length: MAX_CAUSES + 2 }, (_, n) => withStack(new Error(`e${n}`), `    at f${n} (https://nas.example.org/assets/index-Bx1.js:${n + 1}:1)`))
-      chain.forEach((error, n) => Object.assign(error, { cause: chain[n + 1] }))
-      const values = Array.from({ length: MAX_CAUSES + 1 }, () => ({ type: 'Error' }))
-      const frames = (exception: unknown) => (exception as { values: { stacktrace?: { frames: { function?: string }[] } }[] }).values.map((one) => one.stacktrace?.frames[0].function)
-      // The SDK lists the oldest of the causes it follows first.
-      expect(frames(scrubEvent({ exception: { values } }, { ...CONTEXT, error: chain[0] }).exception)).toEqual(['f3', 'f2', 'f1', 'f0'])
-      const loop = withStack(new Error('loop'), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
-      Object.assign(loop, { cause: loop })
-      expect(frames(scrubEvent({ exception: { values } }, { ...CONTEXT, error: loop }).exception)).toEqual(['TitleCard', 'TitleCard', 'TitleCard', 'TitleCard'])
-    })
-
-    it('sends no frames of an exception that isn’t of the error or its causes', () => {
-      const error = withStack(new Error(MESSAGE), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
-      const event = { exception: { values: [{ type: 'RangeError', stacktrace: { frames: [sdkFrame('Dune', 1)] } }, { type: 'TypeError', stacktrace: { frames: [sdkFrame('Dune', 1)] } }] } }
-      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'RangeError' }, { type: 'TypeError' }] })
+    it('keeps a frame only of a stamped file, without its function’s name, the lines of a message the SDK read as frames included', () => {
+      // The SDK's parser skips only the first line of V8's header: a message's next lines read as frames,
+      // one on a made-up file whose name is a word of it, one on the page's own file.
+      const frames = [sdkFrame('TitleCard', 12), sdkFrame('Arrival', 3), sdkFrame('Dune', 1, 'https://nas.example.org/assets/The.Matrix.js')]
+      const scrubbed = scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] }, debug_meta: STAMPED }, CONTEXT)
+      expect(scrubbed.exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [app(12, 1), app(3, 1)] } }] })
+      expect(JSON.stringify(scrubbed)).not.toMatch(/TitleCard|Arrival|Dune|Matrix/)
     })
 
     it.each([
-      ['an object holding an error, whose stack the SDK reads', { error: new Error(MESSAGE) }],
-      ['a string', 'The Matrix'],
-      ['nothing', undefined],
-    ])('sends no frames when what was thrown isn’t an error: %s', (_, error) => {
-      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12), sdkFrame('Dune', 1)] } }] } }
-      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'Error' }] })
+      ['no debug IDs, until the builds stamp them (#663)', undefined],
+      ['an image of another type', { images: [{ type: 'elf', code_file: REAL, debug_id: 'id-1' }] }],
+      ['an image without a debug ID', { images: [{ type: 'sourcemap', code_file: REAL }] }],
+    ])('sends no frames with %s', (_, debug_meta) => {
+      const scrubbed = scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12)] } }] }, debug_meta }, CONTEXT)
+      expect(scrubbed.exception).toEqual({ values: [{ type: 'Error' }] })
+    })
+
+    it('drops a frame’s line and column that aren’t whole numbers, and reads the path the frame has, its file name failing that', () => {
+      const frames = [{ filename: REAL, lineno: '12' as unknown as number, colno: 1.5 }, { filename: 'x', abs_path: REAL, lineno: 7 }]
+      expect(scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] }, debug_meta: STAMPED }, CONTEXT).exception).toEqual({
+        values: [{ type: 'Error', stacktrace: { frames: [{ filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', in_app: true }, app(7)] } }],
+      })
+    })
+
+    it(`keeps the newest ${MAX_FRAMES} frames`, () => {
+      const frames = Array.from({ length: MAX_FRAMES + 5 }, (_, line) => sdkFrame(`f${line}`, line + 1))
+      const scrubbed = scrubEvent({ exception: { values: [{ type: 'Error', stacktrace: { frames } }] }, debug_meta: STAMPED }, CONTEXT).exception as { values: { stacktrace: { frames: { lineno: number }[] } }[] }
+      expect(scrubbed.values[0].stacktrace.frames).toHaveLength(MAX_FRAMES)
+      expect(scrubbed.values[0].stacktrace.frames.at(-1)?.lineno).toBe(MAX_FRAMES + 5)
     })
   })
 
@@ -654,10 +642,7 @@ describe('scrubEvent', () => {
         ],
       },
     }
-    const error = Object.assign(new TypeError("Cannot read properties of undefined (reading 'name')"), {
-      stack: "TypeError: Cannot read properties of undefined (reading 'name')\n    at TitleCard (http://192.168.1.10:8080/assets/index-Bx1.js:12:345)",
-    })
-    expect(scrubEvent(event, { url: PAGE, build: 'webui', installId: 'install-1', error })).toEqual({
+    expect(scrubEvent(event, { url: PAGE, build: 'webui', installId: 'install-1' })).toEqual({
       event_id: ID,
       timestamp: 1,
       platform: 'javascript',
@@ -673,7 +658,7 @@ describe('scrubEvent', () => {
           {
             type: 'TypeError',
             value: "Cannot read properties of undefined (reading '…')",
-            stacktrace: { frames: [{ function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
+            stacktrace: { frames: [{ filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true }] },
             mechanism: { type: 'auto.browser.global_handlers.onerror', handled: false },
           },
         ],

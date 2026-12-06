@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { errorEnvelope, errorEvent, type ErrorMechanism } from '../src/logic/errorReports.ts'
 import { retryAfterSeconds } from '../src/logic/retryAfter.ts'
 import { RELAY_PATHS, SENTRY_DSN } from '../src/logic/telemetryConfig.ts'
@@ -32,6 +35,25 @@ export interface ErrorReporterDeps {
   fetch?: typeof fetch
   projects?: RelayProjects
   now?: () => number
+  /** For tests: which of a stack's files are Kinopeer's own (`ownFile`). */
+  isOwnFile?: (location: string) => boolean
+}
+
+/** Kinopeer's own folder, the one `server/` is in, wherever it was installed. */
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+/**
+ * Whether a stack's location, a path or a file URL, is a file inside Kinopeer's own folder that is
+ * there: the only files the server's frames name, so a line of a message that reads as a frame of a
+ * made-up file carries none of its words (`errorEvent`'s `isOwnFile`).
+ */
+export function ownFile(location: string, root = ROOT): boolean {
+  try {
+    const path = resolve(location.startsWith('file:') ? fileURLToPath(location) : location)
+    return path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`) && existsSync(path)
+  } catch {
+    return false
+  }
 }
 
 /** At most this many reports a minute, so a route that fails on every request doesn't send one each time. */
@@ -69,7 +91,7 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
       try {
         const consent = deps.consent()
         if (!dsn || consent?.errors !== true || !allowed(where.mechanism)) return
-        const event = errorEvent(error, { version: deps.version, build: 'server', installId: consent.installId ?? null, ...where }, now())
+        const event = errorEvent(error, { version: deps.version, build: 'server', installId: consent.installId ?? null, isOwnFile: deps.isOwnFile ?? ownFile, ...where }, now())
         const request = new Request(`http://kinopeer.invalid${RELAY_PATHS.sentry}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-sentry-envelope' },
