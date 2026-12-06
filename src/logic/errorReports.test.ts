@@ -207,6 +207,41 @@ describe('stackFrames', () => {
     expect(frames[0].function).toBe(`f${MAX_FRAMES - 1}`)
   })
 
+  // A message's own lines, which V8 repeats at the stack's start, shaped as frames on an app file.
+  const FRAMED = 'Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)\nArrival@https://nas.example.org/assets/index-Bx1.js:3:4'
+  const APP_FRAME = '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:345)'
+
+  it.each([
+    ['V8’s header, `name: message`', `Error: ${FRAMED}\n${APP_FRAME}`],
+    ['a class of the code’s', `TypeError: ${FRAMED}\n${APP_FRAME}`],
+    ['no name, the message alone', `${FRAMED}\n${APP_FRAME}`],
+  ])('reads nothing of the message the stack repeats at its start: %s', (_, stack) => {
+    expect(stackFrames(stack, FRAMED)).toEqual([
+      { function: 'TitleCard', filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno: 12, colno: 345, in_app: true },
+    ])
+  })
+
+  it('reads a stack that doesn’t repeat the message as it is, a frame that only starts like it included', () => {
+    // SpiderMonkey's and WebKit's stacks have no header; a message that a frame's line starts with isn't one.
+    const stack = 'TitleCard@https://nas.example.org/assets/index-Bx1.js:12:345\n'
+    expect(stackFrames(stack, 'Title')).toEqual(stackFrames(stack))
+    expect(stackFrames(stack, 'Title')).toHaveLength(1)
+  })
+
+  it('reads the message only where the stack starts: a line after a frame that ends like it is no header', () => {
+    const stack = 'TitleCard@https://nas.example.org/assets/index-Bx1.js:12:345\nError: Failed'
+    expect(stackFrames(stack, 'Failed')).toHaveLength(1)
+  })
+
+  it('reads nothing of a stack that is only its header, its message’s lines included', () => {
+    expect(stackFrames(`Error: ${FRAMED}`, FRAMED)).toEqual([])
+  })
+
+  it('reads the error’s own stack without its message’s lines', () => {
+    const event = errorEvent(new Error(FRAMED), { mechanism: 'route', handled: true, build: 'server', version: '1.3.0', installId: null }, 0, 'id')
+    expect(JSON.stringify(event)).not.toMatch(/Dune|Arrival|index-Bx1/)
+  })
+
   it('reads nothing from what isn’t a stack', () => {
     expect(stackFrames(undefined)).toEqual([])
     expect(stackFrames('just a message')).toEqual([])
@@ -511,6 +546,52 @@ describe('scrubBreadcrumb', () => {
 
 describe('scrubEvent', () => {
   const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
+
+  describe('with the error the event is of', () => {
+    const CONTEXT = { url: PAGE, build: 'app', installId: null } as const
+    const MESSAGE = 'Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)'
+    const sdkFrame = (fn: string, lineno: number) => ({ function: fn, filename: 'https://nas.example.org/assets/index-Bx1.js', abs_path: 'https://nas.example.org/assets/index-Bx1.js', lineno, colno: 1, in_app: true })
+    const appFrame = (fn: string, lineno: number) => ({ function: fn, filename: 'app:///assets/index-Bx1.js', abs_path: 'app:///assets/index-Bx1.js', lineno, colno: 1, in_app: true })
+    const withStack = <T extends Error>(error: T, frames: string): T => Object.assign(error, { stack: `${error.name}: ${error.message}\n${frames}` })
+
+    it('reads the frames from the error’s own stack, without the message’s lines the SDK’s parser takes for frames', () => {
+      const error = withStack(new Error(MESSAGE), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
+      // The SDK skips only the header's first line: the message's next line reads to it as a frame.
+      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12), sdkFrame('Dune', 1)] } }] } }
+      const scrubbed = scrubEvent(event, { ...CONTEXT, error })
+      expect(scrubbed.exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
+    })
+
+    it('reads each error it was caused by from its own stack, the SDK listing the oldest first', () => {
+      const cause = withStack(new TypeError('x'), '    at fetchTitle (https://nas.example.org/assets/index-Bx1.js:3:1)')
+      const error = withStack(new Error('y', { cause }), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
+      const event = { exception: { values: [{ type: 'TypeError', stacktrace: { frames: [] } }, { type: 'Error', stacktrace: { frames: [] } }] } }
+      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({
+        values: [
+          { type: 'TypeError', stacktrace: { frames: [appFrame('fetchTitle', 3)] } },
+          { type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } },
+        ],
+      })
+    })
+
+    it('lines the errors up from the error caught last, when the SDK lists fewer than it was caused by', () => {
+      const cause = withStack(new TypeError('x'), '    at fetchTitle (https://nas.example.org/assets/index-Bx1.js:3:1)')
+      const error = withStack(new Error('y', { cause }), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
+      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [] } }] } }
+      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
+    })
+
+    it('sends no frames of an exception that isn’t of the error or its causes', () => {
+      const error = withStack(new Error(MESSAGE), '    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:1)')
+      const event = { exception: { values: [{ type: 'RangeError', stacktrace: { frames: [sdkFrame('Dune', 1)] } }, { type: 'TypeError', stacktrace: { frames: [sdkFrame('Dune', 1)] } }] } }
+      expect(scrubEvent(event, { ...CONTEXT, error }).exception).toEqual({ values: [{ type: 'RangeError' }, { type: 'TypeError' }] })
+    })
+
+    it('keeps the SDK’s frames when what was thrown isn’t an error, whose stack has no message', () => {
+      const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [sdkFrame('TitleCard', 12)] } }] } }
+      expect(scrubEvent(event, { ...CONTEXT, error: 'The Matrix' }).exception).toEqual({ values: [{ type: 'Error', stacktrace: { frames: [appFrame('TitleCard', 12)] } }] })
+    })
+  })
 
   it('keeps only what is safe of what the SDK made', () => {
     const event = {

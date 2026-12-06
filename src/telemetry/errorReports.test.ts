@@ -199,6 +199,17 @@ describe('startErrorReports', () => {
     expect(route('https://nas.example.org/johns-files/3/x')).toBe('/:path')
   })
 
+  it('reads the frames from the error the SDK hands with the event, not the lines of its message the SDK took for frames', () => {
+    const error = Object.assign(new Error('Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)'), {
+      stack: 'Error: Failed\n    at Dune (https://nas.example.org/assets/index-Bx1.js:1:2)\n    at TitleCard (https://nas.example.org/assets/index-Bx1.js:12:3)',
+    })
+    const frame = (fn: string) => ({ function: fn, filename: 'https://nas.example.org/assets/index-Bx1.js', abs_path: 'https://nas.example.org/assets/index-Bx1.js', lineno: 1, colno: 2, in_app: true })
+    const event = { exception: { values: [{ type: 'Error', stacktrace: { frames: [frame('TitleCard'), frame('Dune')] } }] } } as ErrorEvent
+    const sent = start().beforeSend?.(event, { originalException: error })
+    expect(sent).toMatchObject({ exception: { values: [{ stacktrace: { frames: [{ function: 'TitleCard' }] } }] } })
+    expect(JSON.stringify(sent)).not.toMatch(/Dune/)
+  })
+
   it('keeps a breadcrumb only scrubbed', () => {
     const options = start()
     expect(options.beforeBreadcrumb?.({ category: 'ui.click', message: 'Download The Matrix' })).toBeNull()

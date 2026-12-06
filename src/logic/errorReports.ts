@@ -178,13 +178,27 @@ function functionName(name: string | undefined): string | undefined {
 }
 
 /**
- * Sentry's frames for a stack in V8's form (Chrome, Edge, Node) or SpiderMonkey's and WebKit's
- * (Firefox, Safari), oldest first, as Sentry has them; lines of neither form are skipped.
+ * The stack without the header V8 starts it with, the error's `name: message` (or the message alone,
+ * without a name) with every line of the message, found by the message's text, so no line of it, however
+ * it looks, is read as a frame. SpiderMonkey's and WebKit's stacks have no header: they stay as they are.
+ * A message changed after the error was made isn't the one its stack repeats, and isn't found.
  */
-export function stackFrames(stack: unknown): SentryFrame[] {
+function withoutHeader(stack: string, message: unknown): string {
+  if (typeof message !== 'string' || !message) return stack
+  const at = stack.indexOf(`: ${message}`)
+  if (at >= 0 && !stack.slice(0, at).includes('\n')) return stack.slice(at + 2 + message.length)
+  return stack.startsWith(`${message}\n`) ? stack.slice(message.length) : stack
+}
+
+/**
+ * Sentry's frames for a stack in V8's form (Chrome, Edge, Node) or SpiderMonkey's and WebKit's
+ * (Firefox, Safari), oldest first, as Sentry has them; lines of neither form are skipped, and so is
+ * the error's own message, which V8 repeats at the stack's start (`withoutHeader`).
+ */
+export function stackFrames(stack: unknown, message?: unknown): SentryFrame[] {
   if (typeof stack !== 'string') return []
   const frames: SentryFrame[] = []
-  for (const line of stack.split('\n')) {
+  for (const line of withoutHeader(stack, message).split('\n')) {
     const match = V8_FRAME.exec(line) ?? GECKO_FRAME.exec(line)
     if (!match) continue
     const absPath = framePath(match[2])
@@ -211,7 +225,7 @@ function exceptionOf(error: unknown, mechanism: SentryException['mechanism']): S
   if (error instanceof Error) {
     const value = safeMessage(error.message)
     if (value) exception.value = value
-    const frames = stackFrames(error.stack)
+    const frames = stackFrames(error.stack, error.message)
     if (frames.length) exception.stacktrace = { frames }
   }
   return exception
@@ -420,11 +434,21 @@ function scrubFrame(frame: SdkFrame): SentryFrame[] {
 // The SDK's longest is `auto.browser.global_handlers.onunhandledrejection`, 49 characters.
 const MECHANISMS = /^[\w.]{1,80}$/
 
-function scrubException(exception: SdkException): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
+/**
+ * The exception with only what is safe. Its frames are read from `error`'s own stack when the event is
+ * of an error (`scrubEvent`): null when this exception isn't of the error or one of its causes, which
+ * then goes without frames; undefined when what was thrown isn't an error, whose frames are the SDK's.
+ */
+function scrubException(exception: SdkException, error?: Error | null): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
   const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }
   const value = safeMessage(exception.value)
   if (value) scrubbed.value = value
-  const frames = exception.stacktrace?.frames?.slice(-MAX_FRAMES).flatMap(scrubFrame)
+  const frames =
+    error === undefined
+      ? exception.stacktrace?.frames?.slice(-MAX_FRAMES).flatMap(scrubFrame)
+      : error && typeOf(error) === scrubbed.type
+        ? stackFrames(error.stack, error.message)
+        : undefined
   if (frames?.length) scrubbed.stacktrace = { frames }
   const mechanism = exception.mechanism
   if (mechanism?.type && MECHANISMS.test(mechanism.type)) {
@@ -457,6 +481,16 @@ export function scrubBreadcrumb(breadcrumb: SdkBreadcrumb, page?: RoutePage): Sd
   return null
 }
 
+/**
+ * The error and the errors it was caused by, oldest first, as the SDK lists them: its linked errors
+ * follow a cause only while it's an error, up to `MAX_CAUSES`.
+ */
+function errorChain(error: Error): Error[] {
+  const chain: Error[] = []
+  for (let one: unknown = error; one instanceof Error && chain.length <= MAX_CAUSES; one = one.cause) chain.push(one)
+  return chain.reverse()
+}
+
 /** What `scrubEvent` keeps beside the event: the page's address, the build and the install ID. */
 export interface ScrubContext {
   /** The page's address, which the event goes under as its route's template. */
@@ -465,6 +499,13 @@ export interface ScrubContext {
   page?: RoutePage
   build: ErrorBuild
   installId: string | null
+  /**
+   * What was thrown, as the SDK hands it with the event (`hint.originalException`). When it's an error,
+   * the frames are read from its own stack and its causes' with `stackFrames`, not taken from the SDK's
+   * parser, which skips only the first line of the header V8 repeats the message in, so a message's
+   * next line that looks like a frame would go as one.
+   */
+  error?: unknown
 }
 
 /**
@@ -483,8 +524,11 @@ export function scrubEvent(event: SdkEvent, context: ScrubContext): Record<strin
   scrubbed.transaction = routeOfUrl(context.url, context.page)
   scrubbed.tags = { build: context.build }
   if (context.installId) scrubbed.user = { id: context.installId }
-  const values = event.exception?.values?.slice(-(MAX_CAUSES + 1)).map(scrubException)
-  if (values?.length) scrubbed.exception = { values }
+  const sdkValues = event.exception?.values?.slice(-(MAX_CAUSES + 1)) ?? []
+  // Lined up from the end: the SDK lists the error caught last, after what caused it.
+  const errors = context.error instanceof Error ? errorChain(context.error) : undefined
+  const values = sdkValues.map((one, index) => scrubException(one, errors && (errors[errors.length - sdkValues.length + index] ?? null)))
+  if (values.length) scrubbed.exception = { values }
   const breadcrumbs = event.breadcrumbs?.map((one) => scrubBreadcrumb(one, context.page)).filter((one) => one !== null)
   if (breadcrumbs?.length) scrubbed.breadcrumbs = breadcrumbs
   if (event.contexts?.trace) {
