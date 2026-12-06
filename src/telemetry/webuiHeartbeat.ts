@@ -62,7 +62,7 @@ export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void 
         sentAt = stampedAt
         return
       }
-      const facts = await readFacts(options.qbittorrentVersion, torrents)
+      const facts = await readWebuiHeartbeatFacts(options.qbittorrentVersion, torrents)
       if (stopped) return
       // The time the event is dated, which the stamp takes too, so both fall on one UTC day even
       // when the facts come past midnight.
@@ -93,8 +93,11 @@ export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void 
   }
 }
 
-/** What the heartbeat says in this build: the settings kept in qBittorrent and Prowlarr's status, each read on its own. */
-async function readFacts(qbittorrentVersion: string, torrents: number): Promise<HeartbeatFacts> {
+/**
+ * What the heartbeat says in this build: the settings kept in qBittorrent and Prowlarr's status, each
+ * read on its own; also what Settings shows a heartbeat not yet sent with (`./shownHeartbeat.ts`).
+ */
+export async function readWebuiHeartbeatFacts(qbittorrentVersion: string | undefined, torrents: number | undefined): Promise<HeartbeatFacts> {
   const [settings, prowlarr] = await Promise.all([
     factOf(() => sharedRequests.get(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })),
     // No address or key kept, or Prowlarr not answering: the heartbeat goes without it.

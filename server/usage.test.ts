@@ -4,13 +4,15 @@ import type { HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { ServerSettings } from '../src/api/settings/types.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
-import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS } from '../src/logic/heartbeat.ts'
+import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, SHOWN_HEARTBEAT_PATH } from '../src/logic/heartbeat.ts'
+import { closeServers, serve } from './test/fakes.ts'
 import {
   HEARTBEAT_FIRST_MS,
+  heartbeatMiddleware,
+  serverHeartbeat,
   SERVER_BATCH_URL,
   qbittorrentVersion,
   readHeartbeatFacts,
-  startHeartbeat,
   torrentCount,
 } from './usage.ts'
 
@@ -30,13 +32,13 @@ function setup(initial: TelemetryConsent | undefined = ON, facts: () => Promise<
   let consent: TelemetryConsent | undefined = initial
   const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
   const read = vi.fn(facts)
-  const stop = startHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send })
+  const stop = serverHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send }).start()
   onTestFinished(stop)
   const events = () => send.mock.calls.flatMap(([, init]) => JSON.parse(String(init?.body)).batch as { event: string; distinct_id: string; properties: Record<string, unknown> }[])
   return { send, read, stop, events, setConsent: (next: TelemetryConsent | undefined) => (consent = next) }
 }
 
-describe('startHeartbeat', () => {
+describe('serverHeartbeat: its checks', () => {
   it('sends the heartbeat to PostHog EU once the first check comes, as Kinopeer under the install ID', async () => {
     const { send, events } = setup()
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS - 1)
@@ -152,6 +154,109 @@ describe('startHeartbeat', () => {
     stop()
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + HEARTBEAT_CHECK_MS)
     expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('serverHeartbeat: what Settings shows (#652)', () => {
+  function heartbeat(initial: TelemetryConsent | undefined = ON, apiKey = 'phc_test', checkout = false) {
+    let consent: TelemetryConsent | undefined = initial
+    const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
+    const read = vi.fn(async () => FACTS)
+    const made = serverHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send, checkout })
+    const sentBody = () => JSON.parse(String(send.mock.calls.at(-1)?.[1]?.body)).batch.at(-1)
+    return { made, send, read, sentBody, setConsent: (next: TelemetryConsent | undefined) => (consent = next) }
+  }
+
+  it('shows one made now from the facts before any went, as it would go, and sends nothing for it', async () => {
+    const { made, send } = heartbeat({ ...ON, usage: false })
+    expect(await made.shown()).toEqual({
+      event: {
+        event: 'heartbeat',
+        distinct_id: INSTALL_ID,
+        timestamp: expect.any(String),
+        properties: { install_method: 'umbrel', qbittorrent_version: '5.1.2', torrents: '11-100', version: VERSION, build: 'server', $process_person_profile: false },
+      },
+    })
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('reads the facts once for the openings that ask while that read is on its way, and afresh after', async () => {
+    const { made, read } = heartbeat({ ...ON, usage: false })
+    let answer: (facts: HeartbeatFacts) => void = () => {}
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const first = made.shown()
+    const second = made.shown()
+    answer(FACTS)
+    expect(await first).toEqual(await second)
+    expect(read).toHaveBeenCalledTimes(1)
+    await made.shown()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the one sent, as it was sent, once one went, reading no facts for it', async () => {
+    const { made, read, sentBody } = heartbeat()
+    onTestFinished(made.start())
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(await made.shown()).toEqual({ event: sentBody(), sentAt: new Date().toISOString() })
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the last one sent after the switch went off, since that one went', async () => {
+    const { made, setConsent, sentBody } = heartbeat()
+    onTestFinished(made.start())
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    setConsent({ ...ON, usage: false })
+    expect(await made.shown()).toEqual({ event: sentBody(), sentAt: expect.any(String) })
+  })
+
+  it.each<[string, string, boolean]>([
+    ['without a project key', '', false],
+    ["in a checkout's servers", 'phc_test', true],
+  ])('starts no checks %s, and shows none as going, reading no facts', async (_, apiKey, checkout) => {
+    const { made, send, read } = heartbeat(ON, apiKey, checkout)
+    onTestFinished(made.start())
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    expect(send).not.toHaveBeenCalled()
+    expect(await made.shown()).toBeUndefined()
+    expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('heartbeatMiddleware', () => {
+  beforeEach(() => {
+    vi.useRealTimers()
+  })
+  afterEach(() => closeServers())
+
+  const shown = { event: { event: 'heartbeat', distinct_id: INSTALL_ID, timestamp: '2026-12-06T10:00:00.000Z', properties: { install_method: 'docker' } }, sentAt: '2026-12-06T10:00:05.000Z' }
+
+  it('answers GET with the heartbeat as Settings shows it, not kept by a cache', async () => {
+    const app = await serve(heartbeatMiddleware({ shown: async () => shown }))
+    const response = await fetch(`${app}${SHOWN_HEARTBEAT_PATH}`)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual(shown)
+  })
+
+  it('answers null where none goes', async () => {
+    const app = await serve(heartbeatMiddleware({ shown: async () => undefined }))
+    expect(await (await fetch(`${app}${SHOWN_HEARTBEAT_PATH}`)).json()).toBeNull()
+  })
+
+  it('refuses another method, and leaves other paths to the next route', async () => {
+    const app = await serve(heartbeatMiddleware({ shown: async () => shown }))
+    expect((await fetch(`${app}${SHOWN_HEARTBEAT_PATH}`, { method: 'POST' })).status).toBe(405)
+    expect(await (await fetch(`${app}/api/telemetry`)).text()).toBe('fallback')
+  })
+
+  it('answers 500 when the heartbeat could not be made, and says why in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const app = await serve(heartbeatMiddleware({ shown: async () => Promise.reject(new Error('no settings')) }))
+    const response = await fetch(`${app}${SHOWN_HEARTBEAT_PATH}`)
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: 'unknown' })
+    expect(warn).toHaveBeenCalled()
   })
 })
 

@@ -8,6 +8,7 @@ import { useToast } from '../components/Toast'
 import { Toggle } from '../components/Toggle'
 import { PRIVACY_URL } from '../lib/links'
 import { ActionRow } from './ActionRow'
+import { TelemetrySentSheet } from './TelemetrySentSheet'
 
 const KINDS = ['errors', 'usage'] as const satisfies readonly TelemetryKind[]
 
@@ -23,6 +24,7 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
   const { t } = useTranslation()
   const toast = useToast()
   const status = useSyncExternalStore(followTelemetryStatus, telemetryStatus)
+  const [showingSent, setShowingSent] = useState(false)
 
   const notSaved = (error: unknown) => {
     const code = error instanceof SettingsError ? error.code : undefined
@@ -73,6 +75,13 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
           <span className="sr-only"> {t('settings.opensInNewTab')}</span>
         </a>
       </p>
+      {/* Quiet, as the policy's link above: what goes out, as it goes (#652). */}
+      <p className="t-cap c3 settings-hint">
+        <button type="button" className="text-link touch-line" aria-haspopup="dialog" onClick={() => setShowingSent(true)}>
+          {t('telemetry.showSent')}
+        </button>
+      </p>
+      <TelemetrySentSheet open={showingSent} onClose={() => setShowingSent(false)} />
     </>
   )
 }
