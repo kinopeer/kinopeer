@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PushError } from '../api/push'
 import { ToastProvider } from '../components/Toast'
 import * as push from '../pwa/push'
+import { captureUsage } from '../telemetry/usage'
 import { held } from '../test/held'
 import { findToastOnPage, saying } from '../test/render'
 import { usePushDevice } from './usePushDevice'
@@ -17,7 +18,10 @@ vi.mock('../pwa/push', async (importOriginal) => ({
   testPushDevice: vi.fn(),
 }))
 
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
+
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
+type Held = ReturnType<typeof held<push.PushState | void>>
 
 /** The card's parts the hook gives, without Settings around it. */
 function Card() {
@@ -152,5 +156,45 @@ describe('usePushDevice: the card shown again while an action is on its way (#50
     await act(async () => settled.resolve({ kind: 'on', endpoint: ENDPOINT }))
     await act(async () => read.resolve({ kind: 'off' }))
     expect(shows('State')).toHaveTextContent('on')
+  })
+})
+
+describe('usePushDevice in usage statistics', () => {
+  const setUp = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'notifications_set_up').map(([, properties]) => properties)
+
+  beforeEach(() => {
+    vi.mocked(captureUsage).mockClear()
+  })
+
+  it.each([
+    ['with the card shown', false],
+    ['after Settings is left', true],
+  ])('counts push set up once this device gets them, %s', async (_name, leave) => {
+    const settled = held<push.PushState>()
+    vi.mocked(push.turnOnPush).mockReturnValue(settled.promise)
+    const { toggle } = renderLeavable()
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+    if (leave) await toggle()
+    await act(async () => settled.resolve({ kind: 'on', endpoint: ENDPOINT }))
+    expect(setUp()).toStrictEqual([{ channel: 'push' }])
+  })
+
+  // Settings is left first, so the toast `run` shows after the capture's line says it has passed it (round 1).
+  it.each([
+    ['turning on blocked by the browser', 'Turn on', () => vi.mocked(push.turnOnPush), (settled: Held) => settled.resolve({ kind: 'denied' }), 'Notifications are blocked for Kinopeer. Allow them in the browser’s settings for this site.'],
+    ['turning on failed', 'Turn on', () => vi.mocked(push.turnOnPush), (settled: Held) => settled.reject(new PushError(502, 'unreachable')), /^Push notifications: /],
+    ['a test', 'Test', () => vi.mocked(push.testPushDevice), (settled: Held) => settled.resolve(undefined), 'Test notification sent'],
+    ['turning off', 'Turn off', () => vi.mocked(push.turnOffPush), (settled: Held) => settled.resolve({ kind: 'off' }), 'Push notifications are off on this device'],
+  ])('counts nothing for %s', async (_name, button, action, answer, message) => {
+    if (button !== 'Turn on') vi.mocked(push.pushState).mockResolvedValue({ kind: 'on', endpoint: ENDPOINT })
+    const settled = held<push.PushState | void>()
+    action().mockReturnValue(settled.promise as never)
+    const { toggle } = renderLeavable()
+    await screen.findByRole('status', { name: 'State' }).then((state) => expect(state).not.toHaveTextContent('reading'))
+    await userEvent.click(screen.getByRole('button', { name: button }))
+    await toggle()
+    await act(async () => answer(settled))
+    expect(await findToastOnPage(message)).toBeInTheDocument()
+    expect(setUp()).toStrictEqual([])
   })
 })

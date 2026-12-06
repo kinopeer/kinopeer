@@ -40,6 +40,9 @@ import { notNamedText } from './notNamedText'
 import { useNotificationsAvailable } from './useNotificationsAvailable'
 import './AddReleaseSheet.css'
 
+/** Where Free up space was opened from, as usage statistics name it: the options' place for it is the low space warning. */
+const FREED_FROM = { options: 'warning', files: 'files' } as const satisfies Record<'options' | 'files', UsageProperties<'space_freed'>['from']>
+
 export interface AddReleaseSheetProps {
   release: Release
   info: ReleaseInfo
@@ -256,7 +259,11 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       estimate={estimate}
       defaultSavePath={where.data?.defaultPath}
       subtitle={release.title}
-      onFreed={(bytes) => setFreed((held) => withFreed(held, reported, bytes))}
+      onFreed={(bytes) => {
+        setFreed((held) => withFreed(held, reported, bytes))
+        // Counted in usage statistics: where the step was opened from, never what was deleted.
+        captureUsage('space_freed', { from: FREED_FROM[freeFrom] })
+      }}
       onBack={() => setView(freeFrom)}
     />
   )

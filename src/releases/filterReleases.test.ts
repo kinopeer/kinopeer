@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Release } from '../api/prowlarr'
 import {
   DEFAULT_SORT,
+  NOT_STATED,
   NO_FILTERS,
   NO_REMEMBERED_FILTERS,
   filterCounts,
+  filterPicks,
   filterReleases,
   knownReleaseFilters,
   knownReleaseSort,
@@ -14,6 +16,7 @@ import {
   startingFilters,
   summary,
   toggle,
+  type Filters,
   type ReleaseRow,
   type RememberedFilters,
 } from './filterReleases'
@@ -289,5 +292,33 @@ describe('filterCounts', () => {
 
   it('counts nothing without releases', () => {
     expect(filterCounts([], NO_FILTERS)).toEqual({ resolution: {}, source: {}, audio: {}, indexer: {}, minSeeds: {} })
+  })
+})
+
+describe('filterPicks', () => {
+  it('says each value picked and each cleared, filter by filter', () => {
+    const before: Filters = { ...NO_FILTERS, resolution: ['1080p'], audio: ['dub'] }
+    const after: Filters = { ...NO_FILTERS, resolution: ['2160p'], audio: ['dub'], source: ['WEB-DL', NOT_STATED] }
+    expect(filterPicks(before, after)).toEqual([
+      { resolution: '2160p', picked: true },
+      { resolution: '1080p', picked: false },
+      { source: 'WEB-DL', picked: true },
+      { source: 'none', picked: true },
+    ])
+  })
+
+  it('says a voice-over picked, and every value cleared at once', () => {
+    expect(filterPicks(NO_FILTERS, { ...NO_FILTERS, audio: ['subs'] })).toEqual([{ audio: 'subs', picked: true }])
+    expect(filterPicks({ ...NO_FILTERS, audio: ['mvo'], minSeeds: 50 }, NO_FILTERS)).toEqual([{ audio: 'mvo', picked: false }, { min_seeds: '0' }])
+  })
+
+  it("says an indexer only as one, never its name", () => {
+    expect(filterPicks(NO_FILTERS, { ...NO_FILTERS, indexer: ['Indexer A'] })).toEqual([{ indexer: true, picked: true }])
+    expect(filterPicks({ ...NO_FILTERS, indexer: ['Indexer A'] }, NO_FILTERS)).toEqual([{ indexer: true, picked: false }])
+  })
+
+  it('says the minimum of seeds picked, and nothing for filters left as they were', () => {
+    expect(filterPicks(NO_FILTERS, { ...NO_FILTERS, minSeeds: 10 })).toEqual([{ min_seeds: '10' }])
+    expect(filterPicks({ ...NO_FILTERS, resolution: ['720p'] }, { ...NO_FILTERS, resolution: ['720p'] })).toEqual([])
   })
 })

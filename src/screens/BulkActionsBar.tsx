@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Torrent } from '../api/qbittorrent'
 import { Button } from '../components/Button'
+import { selectionBucket } from '../logic/usageEvents'
+import { captureUsage } from '../telemetry/usage'
 import { usePauseResume } from './usePauseResume'
 
 export interface BulkActionsBarProps {
@@ -27,7 +29,11 @@ export function BulkActionsBar({ torrents, label, offline, onDone, onDelete }: B
   const pauseResume = usePauseResume()
   const disabled = torrents.length === 0 || offline || busy !== null
 
+  // Each press is counted in usage statistics: the action and how many are selected, never which.
+  const count = (action: 'pause' | 'resume' | 'delete') => captureUsage('selection_action', { action, selected: selectionBucket(torrents.length) })
+
   const run = async (action: 'pause' | 'resume') => {
+    count(action)
     setBusy(action)
     const settled = await pauseResume.set(torrents, action === 'resume')
     setBusy(null)
@@ -56,7 +62,12 @@ export function BulkActionsBar({ torrents, label, offline, onDone, onDelete }: B
       >
         {t('torrent.resume')}
       </Button>
-      <Button variant="danger" icon="trash" block disabled={disabled} onClick={onDelete}>
+      <Button variant="danger" icon="trash" block disabled={disabled}
+        onClick={() => {
+          count('delete')
+          onDelete()
+        }}
+      >
         {t('torrent.delete')}
       </Button>
     </div>

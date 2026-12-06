@@ -13,6 +13,7 @@ import { MainDataProvider } from '../torrents/MainDataProvider'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import * as serverMatches from '../torrents/serverMatches'
 import * as torrentFile from '../torrents/torrentFile'
+import { captureUsage } from '../telemetry/usage'
 import { AddReleaseSheet } from './AddReleaseSheet'
 
 vi.mock('../api/prowlarr', async (importOriginal) => ({
@@ -34,6 +35,8 @@ vi.mock('../torrents/serverMatches', async (importOriginal) => ({
   ...(await importOriginal<typeof serverMatches>()),
   forgetMatches: vi.fn(),
 }))
+
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const getMainData = vi.mocked(qbt.getMainData)
 const deleteTorrents = vi.mocked(qbt.deleteTorrents)
@@ -241,6 +244,34 @@ describe('Free up space', () => {
     await act(async () => answer())
     expect(await within(addSheet()).findByRole('button', { name: /Files: all \(3\)/ })).toHaveTextContent(/≈ 70\.0\sGB free/)
     expect(within(addSheet()).queryByText('Not enough free space')).not.toBeInTheDocument()
+  })
+
+  describe('in usage statistics', () => {
+    const freed = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'space_freed').map(([, properties]) => properties)
+    const deleteOne = async (name: string) => {
+      await userEvent.click(within(step()).getByRole('checkbox', { name }))
+      await userEvent.click(within(step()).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    }
+
+    it('counts each delete qBittorrent took, with where the step was opened from, and not one it refused', async () => {
+      renderSheet()
+      await openStep()
+      await deleteOne('Movie.2024.2160p-GRPA')
+      await waitFor(() => expect(freed()).toStrictEqual([{ from: 'warning' }]))
+      deleteTorrents.mockRejectedValueOnce(new qbt.QbittorrentError('refused', 500))
+      await deleteOne('Archive.1999.1080p-GRPD')
+      await waitFor(() => expect(deleteTorrents).toHaveBeenCalledTimes(2))
+      expect(freed()).toStrictEqual([{ from: 'warning' }])
+    })
+
+    it("says the step was opened from the file picker", async () => {
+      renderSheet()
+      await userEvent.click(await within(addSheet()).findByRole('button', { name: /Files: all \(3\)/ }))
+      await userEvent.click(await within(screen.getByRole('dialog', { name: 'Select files' })).findByRole('button', { name: 'Free up space' }))
+      await deleteOne('Movie.2024.2160p-GRPA')
+      await waitFor(() => expect(freed()).toStrictEqual([{ from: 'files' }]))
+    })
   })
 
   it('opens from the file picker too, and goes back to it', async () => {
