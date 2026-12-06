@@ -54,7 +54,7 @@ export interface AppOptions {
   signIn?: 'set-up' | 'sign-in' | 'throttled'
   /** Kinopeer's own login as /api/settings says it, instead of off, as on Umbrel (KINOPEER_AUTH=off). */
   auth?: AuthStatus
-  /** The one-time line about telemetry in Downloads not yet dismissed; dismissed by default. */
+  /** The line about telemetry in Downloads not yet dismissed (Got it, #679); dismissed by default. */
   telemetryNotice?: boolean
   /**
    * The Telegram bot as /api/settings says it, which notifies with a chat, and the chat that sent it
@@ -188,11 +188,14 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
 
   const telegram = options.telegram && { bot: options.telegram.bot, chat: options.telegram.chat, refused: options.telegram.refused }
   let noticed = !options.telemetryNotice
+  let dismissed = !options.telemetryNotice
   await page.route(
-    // The first-run screens and Downloads' line keep the install told (#641), answered with the settings.
-    (url) => url.pathname === '/api/settings' || url.pathname === '/api/settings/telemetry/noticed',
+    // Downloads' line shown keeps the install told, and Got it or a first-run screen keeps the line
+    // dismissed too (#641, #679), answered with the settings.
+    (url) => ['/api/settings', '/api/settings/telemetry/noticed', '/api/settings/telemetry/dismissed'].includes(url.pathname),
     (route) => {
       if (route.request().method() === 'PUT') noticed = true
+      if (route.request().method() === 'PUT' && new URL(route.request().url()).pathname.endsWith('/dismissed')) dismissed = true
       return json(route, {
         tmdb: { configured: true, source: 'saved', fallback: null },
         prowlarr: {
@@ -215,6 +218,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
           usage: { on: true, source: null },
           installId: '6f1c2a9e-3b7d-4e85-a0c4-9d2f8b1e7a36',
           noticed,
+          dismissed,
         },
         ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),

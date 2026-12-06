@@ -21,7 +21,7 @@ const FULL: ServerSettings = {
   telegram: { bot: 'kinopeer_bot', chat: { name: 'Home', type: 'private' }, refused: null },
   push: { devices: 2 },
   liveActivity: { device: 'device-1', refused: null },
-  telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11', noticed: true },
+  telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11', noticed: true, dismissed: true },
 }
 
 describe('torrentBucket', () => {

@@ -13,7 +13,7 @@ import { PRIVACY_URL } from '../lib/links'
 vi.mock('../api/qbittorrent/webui', () => ({ logIn: vi.fn() }))
 vi.mock('../api/settings', async (importOriginal) => ({
   ...(await importOriginal<typeof settings>()),
-  noticeTelemetry: vi.fn(),
+  dismissTelemetry: vi.fn(),
 }))
 
 const logIn = vi.mocked(webui.logIn)
@@ -21,7 +21,7 @@ const logIn = vi.mocked(webui.logIn)
 beforeEach(() => {
   vi.stubGlobal('__WEBUI__', true)
   logIn.mockReset()
-  vi.mocked(settings.noticeTelemetry).mockResolvedValue()
+  vi.mocked(settings.dismissTelemetry).mockResolvedValue()
 })
 
 async function fillAndSubmit(username = 'admin', password = 'secret') {
@@ -70,13 +70,13 @@ describe('WebuiConnectScreen', () => {
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
-  it('has the install told about telemetry once signed in under its line, not on a wrong login', async () => {
+  it('has the install told about telemetry, so Downloads needs no line about it, once signed in under its line, not on a wrong login', async () => {
     logIn.mockResolvedValueOnce('invalid').mockResolvedValueOnce('ok')
     render(<WebuiConnectScreen onRetry={vi.fn()} />, { wrapper: ToastProvider })
     await fillAndSubmit()
-    expect(settings.noticeTelemetry).not.toHaveBeenCalled()
+    expect(settings.dismissTelemetry).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(settings.noticeTelemetry).toHaveBeenCalledOnce()
+    expect(settings.dismissTelemetry).toHaveBeenCalledOnce()
   })
 
   it('keeps the page where it is as the form is sent, rather than letting the browser submit it', () => {

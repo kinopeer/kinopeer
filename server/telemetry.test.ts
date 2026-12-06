@@ -20,13 +20,14 @@ describe('telemetryEnv', () => {
 
 describe('telemetryStatus', () => {
   it('is on by default, then what the app saved, then what the environment sets, each switch on its own', () => {
-    expect(telemetryStatus(undefined, undefined, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false })
-    expect(telemetryStatus({ usage: false }, {}, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null, noticed: false })
+    expect(telemetryStatus(undefined, undefined, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false })
+    expect(telemetryStatus({ usage: false }, {}, undefined)).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: null, noticed: false, dismissed: false })
     expect(telemetryStatus({ errors: false, usage: false }, { errors: true }, undefined)).toEqual({
       errors: { on: true, source: 'env' },
       usage: { on: false, source: 'saved' },
       installId: null,
       noticed: false,
+      dismissed: false,
     })
   })
 
@@ -39,9 +40,15 @@ describe('telemetryStatus', () => {
     for (const kept of [undefined, '', 42, null, 'alice-home']) expect(telemetryStatus({}, {}, kept).installId, String(kept)).toBeNull()
   })
 
-  it('says the notice about telemetry dismissed only when it was saved so', () => {
+  it('says the install told about telemetry only when it was saved so', () => {
     expect(telemetryStatus({}, {}, undefined, true).noticed).toBe(true)
     for (const kept of [undefined, false, 'true', 1]) expect(telemetryStatus({}, {}, undefined, kept).noticed).toBe(false)
+  })
+
+  it('says Downloads’ line about telemetry dismissed only when it was saved so, apart from the install told (#679)', () => {
+    expect(telemetryStatus({}, {}, undefined, true, true)).toMatchObject({ noticed: true, dismissed: true })
+    expect(telemetryStatus({}, {}, undefined, true)).toMatchObject({ noticed: true, dismissed: false })
+    for (const kept of [undefined, false, 'true', 1]) expect(telemetryStatus({}, {}, undefined, true, kept).dismissed).toBe(false)
   })
 
   it('gives the senders whether each may send, and the install ID to send it with', () => {

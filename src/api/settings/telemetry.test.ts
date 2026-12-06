@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { TELEMETRY_ENV } from '../../../server/telemetry'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, forgetInstallId, getServerSettings, noticeTelemetry, saveDownloadDefaults, saveTelemetry } from './client'
+import { SERVER_SETTINGS_KEY, dismissTelemetry, forgetInstallId, getServerSettings, noticeTelemetry, saveDownloadDefaults, saveTelemetry } from './client'
 import { TELEMETRY_ENV_NAMES, followTelemetryConsent, loadTelemetryConsent, telemetryConsent } from './telemetry'
 import { followTelemetryStatus, telemetryStatus } from './telemetryState'
 import type { ServerSettings, TelemetryStatus } from './types'
@@ -13,12 +13,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-/** The switches of an install already told about telemetry, unless `noticed` says otherwise. */
-const status = (errors: boolean, usage: boolean, installId: string | null = null, noticed = true): TelemetryStatus => ({
+/**
+ * The switches of an install already told about telemetry and past Downloads' line, unless `noticed`
+ * says otherwise; `dismissed` the line, which follows `noticed` unless given.
+ */
+const status = (errors: boolean, usage: boolean, installId: string | null = null, noticed = true, dismissed = noticed): TelemetryStatus => ({
   errors: { on: errors, source: null },
   usage: { on: usage, source: 'saved' },
   installId,
   noticed,
+  dismissed,
 })
 
 /** The server's settings, with only what these tests read. */
@@ -179,7 +183,7 @@ describe('noticeTelemetry', () => {
     const noticed = noticeTelemetry()
     expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry/noticed')
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT' })
-    expect(telemetryStatus()?.noticed).toBe(true)
+    expect(telemetryStatus()).toMatchObject({ noticed: true, dismissed: false })
     expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
     responses[0](answer(settings(status(true, false, null, true))))
     await noticed
@@ -221,7 +225,7 @@ describe('noticeTelemetry', () => {
     expect(telemetryStatus()).toMatchObject({ errors: { on: false }, noticed: false })
   })
 
-  it('asks once a visit, though no settings are known yet, as on the connect screen mounted again', async () => {
+  it('asks once a visit, though no settings are known yet, as Downloads opened again', async () => {
     fetchMock.mockResolvedValueOnce(answer(settings(status(true, true, null, true))))
     fetchMock.mockReturnValueOnce(new Promise(() => {}))
     await noticeTelemetry()
@@ -232,6 +236,75 @@ describe('noticeTelemetry', () => {
   it('asks nothing once the settings say the install was told', async () => {
     await knowing(status(true, true))
     await noticeTelemetry()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('dismissTelemetry (#679)', () => {
+  it('shows Downloads’ line dismissed and the install told at once, and starts the senders once the settings asked after it say it', async () => {
+    await knowing(status(true, true, null, false))
+    const responses = holdingRequests()
+    const dismissed = dismissTelemetry()
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry/dismissed')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PUT' })
+    expect(telemetryStatus()).toMatchObject({ noticed: true, dismissed: true })
+    expect(telemetryConsent()).toMatchObject({ errors: false, usage: false })
+    responses[0](answer(settings(status(true, true))))
+    await dismissed
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
+    responses[1](answer(settings(status(true, true))))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: null }))
+  })
+
+  it('dismisses the line of an install told already, leaving its senders sending throughout, so nothing queued is dropped', async () => {
+    await knowing(status(true, true, null, true, false))
+    const sending = telemetryConsent()
+    expect(sending).toMatchObject({ errors: true, usage: true })
+    const seen: unknown[] = []
+    followTelemetryConsent((consent) => seen.push(consent))
+    const responses = holdingRequests()
+    const dismissed = dismissTelemetry()
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry/dismissed')
+    expect(telemetryStatus()?.dismissed).toBe(true)
+    expect(telemetryConsent()).toBe(sending)
+    responses[0](answer(settings(status(true, true))))
+    await dismissed
+    await flushed()
+    expect(telemetryConsent()).toBe(sending)
+    expect(seen).toEqual([])
+  })
+
+  it('dismisses the line once, though the line shown is still telling the install, as Got it right after Downloads opens', async () => {
+    await knowing(status(true, true, null, false))
+    holdingRequests()
+    void noticeTelemetry()
+    void dismissTelemetry()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings', '/api/settings/telemetry/noticed', '/api/settings/telemetry/dismissed'])
+    expect(telemetryStatus()).toMatchObject({ noticed: true, dismissed: true })
+  })
+
+  it('keeps the line shown dismissed for this visit when the server didn’t keep it, and asks no more', async () => {
+    await knowing(status(true, true, null, true, false))
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(dismissTelemetry()).rejects.toThrow()
+    await flushed()
+    expect(telemetryStatus()?.dismissed).toBe(true)
+    await dismissTelemetry()
+    // The settings and the one dismissal: the senders weren't held, so nothing asks the settings again.
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks once a visit, though no settings are known yet, as on the connect screen mounted again', async () => {
+    fetchMock.mockResolvedValueOnce(answer(settings(status(true, true))))
+    fetchMock.mockReturnValueOnce(new Promise(() => {}))
+    await dismissTelemetry()
+    await dismissTelemetry()
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/settings/telemetry/dismissed')).toHaveLength(1)
+  })
+
+  it('asks nothing once the settings say the line was dismissed', async () => {
+    await knowing(status(true, true))
+    await dismissTelemetry()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
@@ -248,13 +321,13 @@ describe('saveTelemetry', () => {
     expect(telemetryStatus()?.errors).toEqual({ on: false, source: null })
     expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/telemetry')
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: '{"errors":false}' })
-    responses[0](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true })))
+    responses[0](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true, dismissed: true })))
     await saving
     // Its own answer may be from before another save: the settings are asked afresh.
     expect(telemetryConsent()).toEqual(OFF)
     expect(telemetryStatus()?.errors.on).toBe(false)
     expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
-    responses[1](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true })))
+    responses[1](answer(settings({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true, dismissed: true })))
     await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true, installId: null }))
     expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'saved' })
     expect(seen).toEqual([OFF, { errors: false, usage: true, installId: null }])
@@ -323,7 +396,7 @@ describe('saveTelemetry', () => {
 
   it('learns why a switch it failed to change can’t be, such as the environment having set it meanwhile', async () => {
     fetchMock.mockResolvedValueOnce(answer({ error: 'env-telemetry' }, 409))
-    fetchMock.mockResolvedValueOnce(answer(settings({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true })))
+    fetchMock.mockResolvedValueOnce(answer(settings({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true, dismissed: true })))
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'env-telemetry' })
     await vi.waitFor(() => expect(telemetryStatus()?.errors).toEqual({ on: false, source: 'env' }))
   })

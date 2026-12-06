@@ -70,6 +70,8 @@ import { TELEMETRY_KINDS, telemetryChanges, telemetryStatus, type TelemetryEnv }
  *   (#642), answers ServerSettings
  * PUT /api/settings/telemetry/noticed → keeps that the install was told about telemetry, which
  *   nothing is sent before, answers ServerSettings
+ * PUT /api/settings/telemetry/dismissed → keeps that too, and that Downloads' line about it was
+ *   dismissed (#679), answers ServerSettings
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -104,6 +106,8 @@ export interface StoredSettings {
   installId?: string
   /** Whether the install was told about telemetry (`TelemetryStatus.noticed`). */
   telemetryNoticed?: boolean
+  /** Whether Downloads' line about telemetry was dismissed (`TelemetryStatus.dismissed`). */
+  telemetryDismissed?: boolean
 }
 
 /** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
@@ -179,6 +183,13 @@ export class SettingsStore extends JsonFile<StoredSettings> {
   /** Keeps that the install was told about telemetry. */
   noticeTelemetry(): Promise<StoredSettings> {
     return this.change((current) => (current.telemetryNoticed === true ? current : { ...current, telemetryNoticed: true }))
+  }
+
+  /** Keeps that Downloads' line about telemetry was dismissed, and so that the install was told. */
+  dismissTelemetry(): Promise<StoredSettings> {
+    return this.change((current) =>
+      current.telemetryNoticed === true && current.telemetryDismissed === true ? current : { ...current, telemetryNoticed: true, telemetryDismissed: true },
+    )
   }
 
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
@@ -403,7 +414,7 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
     // Not while settings.json can't be read: a switch saved off would read as on (#641).
-    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed) }),
+    ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed, stored.telemetryDismissed) }),
   }
 }
 
@@ -820,13 +831,22 @@ async function forgetInstallId(config: SettingsConfig, _request: IncomingMessage
   await save(config, response, config.store.newInstallId())
 }
 
-/** Keeps that the install was told about telemetry, so the senders may start and Downloads' line goes for every browser. */
+/** Keeps that the install was told about telemetry, so the senders may start. */
 async function noticeTelemetry(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  await keepTelemetryMark(config, response, () => config.store.noticeTelemetry())
+}
+
+/** Keeps that Downloads' line about telemetry was dismissed, so it goes for every browser, and that the install was told. */
+async function dismissTelemetry(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
+  await keepTelemetryMark(config, response, () => config.store.dismissTelemetry())
+}
+
+async function keepTelemetryMark(config: SettingsConfig, response: ServerResponse, keep: () => Promise<StoredSettings>) {
   // As for the install ID's reset: the write would replace a file it couldn't read, the switches saved
   // off reading as on, and the connect screen, which a lost login brings up, sends it unasked.
   await config.store.load()
   if (config.store.unreadable) return fail(response, 409, 'unreadable')
-  await save(config, response, config.store.noticeTelemetry())
+  await save(config, response, keep())
 }
 
 type Handler = (config: SettingsConfig, request: IncomingMessage, response: ServerResponse) => Promise<void>
@@ -862,6 +882,7 @@ const ROUTES: Record<string, Handler> = {
   [`PATCH ${PREFIX}/telemetry`]: saveTelemetry,
   [`DELETE ${PREFIX}/telemetry/install-id`]: forgetInstallId,
   [`PUT ${PREFIX}/telemetry/noticed`]: noticeTelemetry,
+  [`PUT ${PREFIX}/telemetry/dismissed`]: dismissTelemetry,
   [`PUT ${PREFIX}/telegram`]: saveTelegramToken,
   [`DELETE ${PREFIX}/telegram`]: forgetTelegram,
   [`GET ${PREFIX}/telegram/chat`]: findTelegramChat,

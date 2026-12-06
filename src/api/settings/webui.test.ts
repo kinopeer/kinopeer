@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, forgetInstallId, forgetTmdbKey, getServerSettings, noticeTelemetry, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
+import { SERVER_SETTINGS_KEY, dismissTelemetry, forgetInstallId, forgetTmdbKey, getServerSettings, noticeTelemetry, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
 import { telemetryConsent } from './telemetry'
 import { telemetryStatus } from './telemetryState'
 import { UnauthorizedError } from '../qbittorrent/errors'
@@ -106,7 +106,7 @@ describe('readSettings', () => {
       downloads: { movieCategory: 'Movies', tvCategory: null, startPaused: true, sequential: false, mediaNames: true, tmdbIds: true },
       telemetry: { usage: false },
       installId: INSTALL_ID,
-      telemetryNoticed: false,
+      telemetryNoticed: false, telemetryDismissed: false,
     })
   })
 
@@ -123,15 +123,15 @@ describe('readSettings', () => {
         // Another interface's value under the install ID's key, which may say anything.
         'kinopeer.installId': 'user@example.com',
       }),
-    ).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false })
-    expect(readSettings({ 'kinopeer.prowlarr': null })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false })
+    ).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false })
+    expect(readSettings({ 'kinopeer.prowlarr': null })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false })
     // A key without the address it belongs to.
-    expect(readSettings({ 'kinopeer.prowlarr': { apiKey: 'prowlarr-key' } })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false })
+    expect(readSettings({ 'kinopeer.prowlarr': { apiKey: 'prowlarr-key' } })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false })
   })
 })
 
 describe('asServerSettings', () => {
-  const none = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false }
+  const none = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false }
 
   it("names Kinopeer's key where the proxy answers the page, with the user's own to go back from", () => {
     expect(asServerSettings(none, true).tmdb).toEqual({ configured: true, source: 'shared', fallback: null })
@@ -250,16 +250,16 @@ describe('the settings in qBittorrent', () => {
   })
 
   it('keeps each telemetry switch under its own key, on until one is saved, with no environment to set it (#641)', async () => {
-    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: INSTALL_ID, noticed: true })
+    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: INSTALL_ID, noticed: true, dismissed: false })
     const answer = await saveTelemetry({ usage: false })
     expect(stored()).toEqual([{ 'kinopeer.telemetry.usage': false }])
-    expect(answer.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: INSTALL_ID, noticed: true })
+    expect(answer.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: INSTALL_ID, noticed: true, dismissed: false })
     // Once qBittorrent, asked again, says it.
     await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false, installId: INSTALL_ID }))
     // Another device's switch stays.
     kept['kinopeer.telemetry.errors'] = false
     await saveTelemetry({ usage: true })
-    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: INSTALL_ID, noticed: true })
+    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: INSTALL_ID, noticed: true, dismissed: false })
   })
 
   it('makes the install ID the first time the settings are loaded, kept for every browser after, and says none while qBittorrent doesn’t take it (#642)', async () => {
@@ -305,14 +305,23 @@ describe('the settings in qBittorrent', () => {
     expect(answer.telemetry?.usage).toEqual({ on: false, source: 'saved' })
   })
 
-  it('keeps the notice about telemetry dismissed for every browser of this qBittorrent, under its own key', async () => {
+  it('keeps the install told about telemetry for every browser of this qBittorrent, under its own key', async () => {
     delete kept['kinopeer.telemetry.noticed']
     expect((await getServerSettings()).telemetry?.noticed).toBe(false)
     await noticeTelemetry()
     expect(stored()).toEqual([{ 'kinopeer.telemetry.noticed': true }])
-    expect((await getServerSettings()).telemetry?.noticed).toBe(true)
-    // Another interface's value under the key isn't taken as dismissed.
+    expect((await getServerSettings()).telemetry).toMatchObject({ noticed: true, dismissed: false })
+    // Another interface's value under the key isn't taken as told.
     expect(readSettings({ 'kinopeer.telemetry.noticed': 'yes' }).telemetryNoticed).toBe(false)
+  })
+
+  it('keeps Downloads’ line about telemetry dismissed, and the install told, under their own keys (#679)', async () => {
+    delete kept['kinopeer.telemetry.noticed']
+    await getServerSettings()
+    await dismissTelemetry()
+    expect(stored()).toEqual([{ 'kinopeer.telemetry.noticed': true, 'kinopeer.telemetry.dismissed': true }])
+    expect((await getServerSettings()).telemetry).toMatchObject({ noticed: true, dismissed: true })
+    expect(readSettings({ 'kinopeer.telemetry.dismissed': 'yes' }).telemetryDismissed).toBe(false)
   })
 
   it('says a telemetry switch qBittorrent had no room for as the store being full, and puts it back', async () => {

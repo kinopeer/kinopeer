@@ -118,11 +118,16 @@ export interface TelemetryStatus extends TelemetrySwitches {
   installId: string | null
   /**
    * Whether the install has been told about telemetry: a first-run screen's line passed
-   * (`TelemetryNote`) or Downloads' one-time line dismissed (`TelemetryNotice`). Nothing is sent
-   * before (`TelemetryConsent`, GDPR Art. 13 and 21(4)), and an install updated from a version
-   * without telemetry hasn't been.
+   * (`TelemetryNote`) or Downloads' line shown (`TelemetryNotice`). Nothing is sent before
+   * (`TelemetryConsent`, GDPR Art. 13 and 21(4)), and an install updated from a version without
+   * telemetry hasn't been.
    */
   noticed: boolean
+  /**
+   * Whether Downloads' line about telemetry was dismissed (#679): Got it pressed, or a first-run
+   * screen's line passed. Downloads shows the line on each visit until then; the senders don't read it.
+   */
+  dismissed: boolean
 }
 
 /**
