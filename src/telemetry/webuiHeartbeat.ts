@@ -35,7 +35,8 @@ export interface WebuiHeartbeatOptions {
 export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void {
   const { now = Date.now } = options
   let checkedAt: number | undefined
-  // When this page queued one: it checks the store again only on another UTC day.
+  // When this page queued one, or found another browser's of today: it checks the store again
+  // only on another UTC day.
   let sentAt: number | undefined
   let checking = false
   let stopped = false
@@ -53,19 +54,27 @@ export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void 
     checkedAt = startedAt
     try {
       const stamp = (await loadClientData([HEARTBEAT_STAMP_KEY]))[HEARTBEAT_STAMP_KEY]
-      if (stopped || !heartbeatDue(typeof stamp === 'number' ? stamp : undefined, startedAt)) return
+      const stampedAt = typeof stamp === 'number' ? stamp : undefined
+      if (stopped) return
+      if (!heartbeatDue(stampedAt, startedAt)) {
+        sentAt = stampedAt
+        return
+      }
       const facts = await readFacts(options.qbittorrentVersion, torrents)
       if (stopped) return
+      // The time the event is dated, which the stamp takes too, so both fall on one UTC day even
+      // when the facts come past midnight.
+      const capturedAt = now()
       if (!captureUsage('heartbeat', heartbeatProperties(facts))) {
         // Turned off meanwhile: checked again as soon as it may be sent, not an hour later.
         checkedAt = undefined
         return
       }
-      sentAt = startedAt
+      sentAt = capturedAt
       // Stamped once the event is queued, so no stamp is kept for one the capture dropped. A store
       // that fails leaves the event queued: another browser, or this page after a reload, may send a
       // second that day, which counts the install once still.
-      await storeClientData({ [HEARTBEAT_STAMP_KEY]: startedAt }).catch((error: unknown) => {
+      await storeClientData({ [HEARTBEAT_STAMP_KEY]: capturedAt }).catch((error: unknown) => {
         console.warn("[kinopeer] the usage heartbeat is queued, but qBittorrent didn't keep its stamp:", error)
       })
     } catch (error) {

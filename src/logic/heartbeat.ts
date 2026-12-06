@@ -103,9 +103,12 @@ export async function factOf<T>(read: (signal: AbortSignal) => Promise<T | undef
   }
 }
 
+/** A day's length, apart from `HEARTBEAT_EVERY_MS`, the server's interval, which may be tuned. */
+const DAY_MS = 24 * 60 * 60_000
+
 /** Whether `a` and `b` (ms since epoch) fall on the same UTC day, as PostHog counts active days by default. */
 export function sameUtcDay(a: number, b: number): boolean {
-  return Math.floor(a / HEARTBEAT_EVERY_MS) === Math.floor(b / HEARTBEAT_EVERY_MS)
+  return Math.floor(a / DAY_MS) === Math.floor(b / DAY_MS)
 }
 
 /**

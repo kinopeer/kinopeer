@@ -119,6 +119,27 @@ describe('startWebuiHeartbeat', () => {
     expect(loadClientData).toHaveBeenCalledTimes(2)
   })
 
+  it("reads the stamp no more that UTC day once it finds another browser's of today (round 2)", async () => {
+    stamp = Date.UTC(2026, 11, 6, 9)
+    const { answer } = setup()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    await answer()
+    expect(loadClientData).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(Date.UTC(2026, 11, 7) - NOW - HEARTBEAT_CHECK_MS)
+    await answer()
+    expect(loadClientData).toHaveBeenCalledTimes(2)
+    expect(captureUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('stamps the time the event is dated, so facts that come past UTC midnight keep both on one day (round 2)', async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 59, 59))
+    vi.mocked(getServerSettings).mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(SETTINGS), 2000)))
+    setup()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(storeClientData).toHaveBeenCalledExactlyOnceWith({ [HEARTBEAT_STAMP_KEY]: Date.UTC(2026, 11, 7, 0, 0, 1) })
+  })
+
   it('checks at once past UTC midnight, rather than an hour after the last check', async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 50))
     stamp = Date.UTC(2026, 11, 6, 9)
@@ -159,15 +180,17 @@ describe('startWebuiHeartbeat', () => {
     expect(captureUsage).toHaveBeenCalledTimes(1)
   })
 
-  it('takes a stamp that is no time as none', async () => {
-    stamp = 'yesterday'
+  it('takes a stamp that is no number as none, text of a time today included (round 2)', async () => {
+    stamp = String(NOW)
     setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(captureUsage).toHaveBeenCalledTimes(1)
   })
 
   it('checks again at most every hour while the poll goes on', async () => {
-    stamp = NOW
+    // A stamp that can't be read sends nothing, so each check is the gate's to let through.
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(loadClientData).mockRejectedValue(new Error('no answer'))
     const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
     await answer()
@@ -181,7 +204,8 @@ describe('startWebuiHeartbeat', () => {
   })
 
   it('checks again at once when the clock was set back, however little', async () => {
-    stamp = NOW
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(loadClientData).mockRejectedValue(new Error('no answer'))
     const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
     vi.setSystemTime(NOW - 1)
