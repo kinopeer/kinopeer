@@ -11,6 +11,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { searchPage as page, title } from '../test/fixtures'
 import * as proxySignIn from '../pwa/proxySignIn'
 import { controlledByServiceWorker, renderWithRouter, saying } from '../test/render'
+import { captureUsage } from '../telemetry/usage'
 import type { DownloadsMark } from '../torrents/titleDownloads'
 import { SearchScreen } from './SearchScreen'
 
@@ -26,6 +27,7 @@ vi.mock('../pwa/proxySignIn', async (importOriginal) => ({
   loadPastTheShell: vi.fn(),
 }))
 vi.mock('../torrents/useTitlesInDownloads', () => ({ useTitlesInDownloads: () => inDownloads }))
+vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
 const searchTitles = vi.mocked(tmdb.searchTitles)
 const discoverTitles = vi.mocked(tmdb.discoverTitles)
@@ -166,6 +168,19 @@ describe('SearchScreen', () => {
     expect(screen.getByRole('link', { name: /Dune: Part Two/ })).toHaveAttribute('href', '/title/movie/1')
     // Posters are decorative (alt="") and load through the same-origin image proxy.
     expect(container.querySelector('img[src="/tmdb-img/w342/1.jpg"]')).toHaveAttribute('alt', '')
+  })
+
+  it('counts the search in usage statistics once it goes, by its type and whether a year narrows it, and not the query restored with the screen', async () => {
+    renderScreen('/search?q=dune&type=movie')
+    expect(await screen.findByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(captureUsage).not.toHaveBeenCalled()
+    // The year alone makes it a new search.
+    await userEvent.type(screen.getByLabelText('Release year'), '2024')
+    await vi.waitFor(() => expect(searchTitles).toHaveBeenCalledWith('dune', expect.objectContaining({ year: 2024 })))
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('search_submitted', { type: 'movie', with_year: true })
+    // A type picked after is a search of its own.
+    await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Series' }))
+    await vi.waitFor(() => expect(captureUsage).toHaveBeenLastCalledWith('search_submitted', { type: 'tv', with_year: true }))
   })
 
   // The field's value is the address's `q`: rendered a moment after a key (in a transition), it would put the

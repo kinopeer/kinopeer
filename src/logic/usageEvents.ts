@@ -75,6 +75,23 @@ export const USAGE_BUILDS = ['server', 'webui'] as const
 
 export type UsageBuild = (typeof USAGE_BUILDS)[number]
 
+/** How many releases a search listed, as the `releases_listed` event sends it. */
+export const RESULT_BUCKETS = ['0', '1-10', '11-50', '51+'] as const
+
+export type ResultBucket = (typeof RESULT_BUCKETS)[number]
+
+export function resultBucket(count: number): ResultBucket {
+  if (count <= 0) return '0'
+  if (count <= 10) return '1-10'
+  if (count <= 50) return '11-50'
+  return '51+'
+}
+
+/** Where a title page was opened from, as the `title_opened` event sends it (`titleOpened`). */
+export const TITLE_FROM = ['search', 'browse', 'downloads', 'related', 'direct', 'other'] as const
+
+export type TitleFrom = (typeof TITLE_FROM)[number]
+
 /** What every event carries, added by the capture itself. */
 export const COMMON_PROPERTIES = {
   version: { rule: { kind: 'version' }, description: "Kinopeer's version" },
@@ -112,6 +129,45 @@ export const USAGE_EVENTS = {
       notify_by_default: { rule: { kind: 'boolean' }, description: 'New downloads tell when they finish' },
       media_names: { rule: { kind: 'boolean' }, description: 'New downloads get their files named for a media server' },
       tmdb_ids: { rule: { kind: 'boolean' }, description: "Naming for a media server adds the title's TMDB id to the folder (never the id)" },
+    },
+  },
+  search_submitted: {
+    description: 'A search for titles goes to TMDB, once the typing pauses (never the query)',
+    properties: {
+      type: { rule: { kind: 'enum', values: ['all', 'movie', 'tv'] }, description: 'The type searched for' },
+      with_year: { rule: { kind: 'boolean' }, description: 'A year narrows it (never the year)' },
+    },
+  },
+  title_opened: {
+    description: "A title's page is opened (never the title or its TMDB id)",
+    properties: {
+      type: { rule: { kind: 'enum', values: ['movie', 'tv'] }, description: 'A movie or a series' },
+      from: { rule: { kind: 'enum', values: TITLE_FROM }, description: "The screen it was opened from: Search's results or its suggestions, Downloads or a torrent, another title, or none (a link, a reload)" },
+    },
+  },
+  releases_listed: {
+    description: "A search for a title's releases answers (never the query, a release or an indexer)",
+    properties: {
+      outcome: {
+        rule: { kind: 'enum', values: ['found', 'none', 'setup', 'rejected', 'error', 'unreachable', 'unread'] },
+        description: "Releases found, none, Prowlarr not set up, its key refused, Prowlarr failing, Kinopeer's server not answering, or (the Alternative WebUI) Prowlarr's address and key not read from qBittorrent",
+      },
+      results: { rule: { kind: 'enum', values: RESULT_BUCKETS }, description: 'How many releases, as a range' },
+      edited_query: { rule: { kind: 'boolean' }, description: 'Searched by a query the user edited (never the query)' },
+    },
+  },
+  release_added: {
+    description: 'Download is pressed in the add sheet and qBittorrent answers (never the release, its hash or its size)',
+    properties: {
+      outcome: {
+        rule: { kind: 'enum', values: ['added', 'added_unnamed', 'already_there', 'refused', 'maybe_there', 'kinopeer_unreachable', 'qbittorrent_failed'] },
+        description: "Added; added but its files not named for a media server; qBittorrent has it already; refused, and it doesn't have it; refused, and it may have it; Kinopeer's server or qBittorrent not answering",
+      },
+      source: { rule: { kind: 'enum', values: ['torrent', 'magnet', 'link'] }, description: 'Sent as a .torrent file, a magnet link, or a link qBittorrent fetches' },
+      media_names: { rule: { kind: 'boolean' }, description: 'Its files to be named for a media server' },
+      notify: { rule: { kind: 'boolean' }, description: 'To tell when it finishes' },
+      start_paused: { rule: { kind: 'boolean' }, description: 'To start stopped' },
+      files_skipped: { rule: { kind: 'boolean' }, description: 'Some of its files left out' },
     },
   },
 } as const satisfies Record<string, EventSpec>
@@ -180,6 +236,49 @@ export function routeTemplate(pathname: string): UsageRoute | null {
       return parts.length === segments.length && parts.every((part, i) => part.startsWith(':') || part === segments[i])
     }) ?? null
   )
+}
+
+/** A screen the app showed: its path, and whether Search had a query there. */
+export interface UsageLocation {
+  readonly pathname: string
+  readonly searched: boolean
+}
+
+/** The title a path is on (its page or its releases), or null for any other screen. */
+function titleOf(pathname: string): { type: 'movie' | 'tv'; id: string } | null {
+  const template = routeTemplate(pathname)
+  if (template !== '/title/:type/:id' && template !== '/title/:type/:id/releases') return null
+  const [, type, id] = pathname.split('/').filter(Boolean)
+  return type === 'movie' || type === 'tv' ? { type, id } : null
+}
+
+function openedFrom(previous: UsageLocation | null): TitleFrom {
+  if (!previous) return 'direct'
+  switch (routeTemplate(previous.pathname)) {
+    case '/search':
+      return previous.searched ? 'search' : 'browse'
+    case '/':
+    case '/torrent/:hash':
+      return 'downloads'
+    case '/title/:type/:id':
+    case '/title/:type/:id/releases':
+      return 'related'
+    default:
+      return 'other'
+  }
+}
+
+/**
+ * The `title_opened` event's properties when the app goes from `previous` (null: the first screen
+ * shown, a link or a reload) to `pathname`, or null when that opens no title: another screen, or
+ * the same title's page and releases, either way. The id is read only to tell titles apart.
+ */
+export function titleOpened(previous: UsageLocation | null, pathname: string): UsageProperties<'title_opened'> | null {
+  const title = titleOf(pathname)
+  if (!title) return null
+  const before = previous && titleOf(previous.pathname)
+  if (before && before.type === title.type && before.id === title.id) return null
+  return { type: title.type, from: openedFrom(previous) }
 }
 
 function ruleText(rule: PropertyRule): string {

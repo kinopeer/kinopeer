@@ -396,6 +396,24 @@ describe('App', () => {
         expect(card).toHaveFocus()
       })
 
+      it('counts the title page under a restored drawer as opened, not again once the drawer gives way to it', async () => {
+        const background = { pathname: '/title/movie/693134', search: '', hash: '', state: null, key: 'title' }
+        renderApp({ pathname: '/torrent/dune', state: { background } })
+        await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
+        expect(where()).toBe('/title/movie/693134')
+        const opens = vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'title_opened')
+        expect(opens).toEqual([['title_opened', { type: 'movie', from: 'direct' }]])
+      })
+
+      it('counts the title page under a drawer no second time as the window crosses the breakpoint and back', async () => {
+        const resize = stubDesktop()
+        await openFromTitle()
+        act(() => resize(false))
+        act(() => resize(true))
+        const opens = vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'title_opened')
+        expect(opens).toEqual([['title_opened', { type: 'movie', from: 'direct' }]])
+      })
+
       it('closes the drawer for the page of the title it is over', async () => {
         const { drawer } = await openFromTitle()
         await userEvent.click(within(drawer).getByRole('button', { name: 'More actions: Dune: Part Two' }))
@@ -465,6 +483,20 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Dune.2021.1080p', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Dune: Part Two' })).not.toBeInTheDocument()
+  })
+
+  it('counts no second title opened in usage statistics on Back from its torrent’s screen on a phone', async () => {
+    const dune = { name: 'Dune.Part.Two.2024.2160p.WEB-DL', state: 'downloading', progress: 0.5, size: 1e9, priority: 1, ratio: 0, tags: 'tmdb:movie:693134' } as const
+    getMainData.mockResolvedValue({ rid: 1, full_update: true, torrents: { dune }, server_state: {} })
+    vi.mocked(tmdb.getMovie).mockResolvedValue(duneDetails)
+    renderApp('/title/movie/693134')
+    const block = await screen.findByRole('region', { name: 'In downloads' })
+    await userEvent.click(within(block).getByRole('link', { name: /Dune\.Part\.Two/ }))
+    expect(await screen.findByRole('button', { name: 'More actions: Dune: Part Two' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('heading', { name: 'Dune: Part Two', level: 1 })).toBeInTheDocument()
+    const opens = vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'title_opened')
+    expect(opens).toEqual([['title_opened', { type: 'movie', from: 'direct' }]])
   })
 
   it('opens a torrent’s screen from Downloads at the top on a phone', async () => {

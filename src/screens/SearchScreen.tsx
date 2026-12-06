@@ -24,6 +24,7 @@ import { useScrollRestoration } from '../lib/useScrollRestoration'
 import { loadPastTheShell } from '../pwa/proxySignIn'
 import { browseRowQueries, type BrowseRowQuery } from '../search/browseRows'
 import { isYearOutOfRange, parseYear } from '../search/year'
+import { useSearchSubmits } from '../telemetry/useSearchSubmits'
 import { useTmdbLanguage } from '../settings/settings'
 import { titleKey } from '../torrents/titleDownloads'
 import { useTitlesInDownloads } from '../torrents/useTitlesInDownloads'
@@ -94,6 +95,8 @@ export function SearchScreen() {
   const search = useSearchResults(searching && term ? `${language}|${term}|${year}` : null, type, (page, signal) =>
     searchTitles(term, { language, signal, year, page, type: searchType }),
   )
+  // Counted in usage statistics as the search goes: by the query, the year and the type, not the language.
+  useSearchSubmits(searching && term ? `${term}|${year ?? ''}|${type}` : null, type, year !== undefined)
   const browse = useRequest(searching ? null : `browse|${language}`, (signal) => loadBrowseRows(language, signal))
   // Which of the titles shown are in downloads, from what's known without a poll or a lookup.
   const inDownloads = useTitlesInDownloads()

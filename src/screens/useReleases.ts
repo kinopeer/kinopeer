@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router'
 import { failureOf, type ConnectionFailure } from '../api/connectionFailure'
@@ -39,6 +39,9 @@ import { ENGLISH, needsEnglishTitle, releaseQueries, releaseQuery, type TitleDet
 import { useSettings } from '../settings/settings'
 import { heldIds, sameIds, torrentId } from '../torrents/sameTorrent'
 import { useLastTorrents } from '../torrents/useMainData'
+import { resultBucket } from '../logic/usageEvents'
+import { unreachableText } from '../lib/unreachable'
+import { captureUsage } from '../telemetry/usage'
 import { loadTitleDetails } from './useTitleDetails'
 
 export const AUDIO_LABEL = {
@@ -269,6 +272,30 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
           : rows.length
             ? 'ready'
             : 'none'
+
+  // Counted in usage statistics once per answer, a Try again's too (what the effect follows changes
+  // only with one): never the query, a release or an indexer.
+  const answer = search.data ?? search.error
+  const found = rows.length
+  const isEdited = edited !== undefined
+  useEffect(() => {
+    if (status === 'loading' || answer === undefined) return
+    const outcome =
+      status === 'ready'
+        ? 'found'
+        : status !== 'error'
+          ? status
+          : __WEBUI__ && answer instanceof ProwlarrKeyReadError
+            ? 'unread'
+            : unreachableText(unreachable(answer))
+              ? 'unreachable'
+              : 'error'
+    captureUsage('releases_listed', {
+      outcome,
+      edited_query: isEdited,
+      ...((status === 'ready' || status === 'none') && { results: resultBucket(found) }),
+    })
+  }, [answer, status, found, isEdited])
 
   return {
     status,

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, Route, Routes, matchPath, useLocation } from 'react-router'
+import { Navigate, Route, Routes, matchPath, useLocation, useNavigationType } from 'react-router'
 import { onSignInNeed, signInNeed } from './api/auth'
 import { Sidebar, SidebarStatus, type SidebarItem } from './components/Sidebar'
 import { TabBar, type TabBarItem } from './components/TabBar'
@@ -32,6 +32,7 @@ import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
 import { usePageviews } from './telemetry/usePageviews'
+import { useTitleOpens } from './telemetry/useTitleOpens'
 import { useWebuiHeartbeat } from './telemetry/useWebuiHeartbeat'
 import './App.css'
 
@@ -53,6 +54,7 @@ function SignedIn() {
   const { session, recheck, signIn } = useQbitSession()
   const setup = useSetupSteps(session.status === 'connected')
   const location = useLocation()
+  const navigationType = useNavigationType()
   const isDesktop = useIsDesktop()
   // Selecting downloads puts the selection's actions in place of the tab bar. The sidebar stays.
   const [selecting, setSelecting] = useState(false)
@@ -62,7 +64,12 @@ function SignedIn() {
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
-  usePageviews(location.pathname, session.status === 'connected' && setup.step === 'done')
+  const screensShowing = session.status === 'connected' && setup.step === 'done'
+  usePageviews(location.pathname, screensShowing)
+  // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
+  // or crossing the breakpoint opens no title again.
+  const opened = (isTorrentPath(location.pathname) ? backgroundOf(location) : undefined) ?? location
+  useTitleOpens(opened.pathname, opened.search, screensShowing, navigationType === 'POP')
 
   const connecting = (
     <main className="screen home" aria-busy="true">
