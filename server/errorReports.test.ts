@@ -10,8 +10,7 @@ function setup(deps: Partial<ErrorReporterDeps> = {}, answer = () => new Respons
   const sentry = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => answer())
   let at = Date.UTC(2026, 11, 5, 12)
   const reporter = errorReporter({
-    consent: () => ({ errors: true }),
-    installId: () => 'install-1',
+    consent: () => ({ errors: true, installId: 'install-1' }),
     version: '1.3.0',
     dsn: TELEMETRY_PROJECTS.sentryDsn,
     projects: TELEMETRY_PROJECTS,
@@ -66,13 +65,12 @@ describe('errorReporter', () => {
   })
 
   it('reads the switch and the install ID for every error, so turning reports off stops the next one', async () => {
-    let consent = { errors: true }
-    let installId: string | null = 'install-1'
-    const { reporter, sentry, events } = setup({ consent: () => consent, installId: () => installId })
+    let consent: { errors: boolean; installId: string | null } = { errors: true, installId: 'install-1' }
+    const { reporter, sentry, events } = setup({ consent: () => consent })
     await reporter.report(new Error('x'), WHERE)
-    installId = null
+    consent = { errors: true, installId: null }
     await reporter.report(new Error('x'), WHERE)
-    consent = { errors: false }
+    consent = { errors: false, installId: 'install-1' }
     await reporter.report(new Error('x'), WHERE)
     expect(sentry).toHaveBeenCalledTimes(2)
     expect(events()[0].user).toEqual({ id: 'install-1' })
@@ -146,9 +144,12 @@ describe('errorReporter', () => {
 
   it('resolves when the event can’t be made', async () => {
     const { reporter, sentry } = setup({
-      installId: () => {
-        throw new Error('unreadable')
-      },
+      consent: () => ({
+        errors: true,
+        get installId(): string {
+          throw new Error('unreadable')
+        },
+      }),
     })
     await expect(reporter.report(new Error('x'), WHERE)).resolves.toBeUndefined()
     expect(sentry).not.toHaveBeenCalled()
@@ -160,7 +161,7 @@ describe('startErrorReports', () => {
     const { process, exit, raise } = fakeProcess()
     const sentry = vi.fn(async () => new Response('{}', { status: 200 }))
     const reporter = startErrorReports(
-      { consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', dsn: TELEMETRY_PROJECTS.sentryDsn, projects: TELEMETRY_PROJECTS, fetch: sentry as typeof fetch },
+      { consent: () => ({ errors: true, installId: null }), version: '1.3.0', dsn: TELEMETRY_PROJECTS.sentryDsn, projects: TELEMETRY_PROJECTS, fetch: sentry as typeof fetch },
       process,
       () => {},
     )

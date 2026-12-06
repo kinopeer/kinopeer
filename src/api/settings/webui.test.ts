@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
+import { SERVER_SETTINGS_KEY, forgetInstallId, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
 import { telemetryConsent } from './telemetry'
 import { telemetryStatus } from './telemetryState'
 import { UnauthorizedError } from '../qbittorrent/errors'
@@ -36,8 +36,11 @@ const stored = () =>
     .filter(([url]) => String(url).endsWith('/clientdata/store'))
     .map(([, init]) => JSON.parse(new URLSearchParams(String(init!.body)).get('data')!) as Record<string, unknown>)
 
+/** The install ID an install that has run Kinopeer keeps (#642). */
+const INSTALL_ID = 'c0ffee00-0000-4000-8000-000000000000'
+
 beforeEach(() => {
-  kept = {}
+  kept = { 'kinopeer.installId': INSTALL_ID }
   fetchMock = vi.fn<typeof fetch>(async (url, init) => {
     const target = new URL(String(url), 'http://192.168.1.20:8080/')
     if (target.pathname === '/api/v2/clientdata/load') {
@@ -94,12 +97,14 @@ describe('readSettings', () => {
         'kinopeer.downloads.mediaNames': true,
         'kinopeer.downloads.tmdbIds': true,
         'kinopeer.telemetry.usage': false,
+        'kinopeer.installId': INSTALL_ID,
       }),
     ).toEqual({
       tmdbKey: 'tmdb-key',
       prowlarr: { url: 'http://192.168.1.20:9696', apiKey: 'prowlarr-key' },
       downloads: { movieCategory: 'Movies', tvCategory: null, startPaused: true, sequential: false, mediaNames: true, tmdbIds: true },
       telemetry: { usage: false },
+      installId: INSTALL_ID,
     })
   })
 
@@ -113,16 +118,18 @@ describe('readSettings', () => {
         'kinopeer.downloads.startPaused': 'yes',
         'other.interface': { theme: 'dark' },
         'kinopeer.telemetry.errors': 'off',
+        // Another interface's value under the install ID's key, which may say anything.
+        'kinopeer.installId': 'user@example.com',
       }),
-    ).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} })
-    expect(readSettings({ 'kinopeer.prowlarr': null })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} })
+    ).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null })
+    expect(readSettings({ 'kinopeer.prowlarr': null })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null })
     // A key without the address it belongs to.
-    expect(readSettings({ 'kinopeer.prowlarr': { apiKey: 'prowlarr-key' } })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} })
+    expect(readSettings({ 'kinopeer.prowlarr': { apiKey: 'prowlarr-key' } })).toEqual({ tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null })
   })
 })
 
 describe('asServerSettings', () => {
-  const none = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {} }
+  const none = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null }
 
   it("names Kinopeer's key where the proxy answers the page, with the user's own to go back from", () => {
     expect(asServerSettings(none, true).tmdb).toEqual({ configured: true, source: 'shared', fallback: null })
@@ -202,7 +209,7 @@ describe('the settings in qBittorrent', () => {
     kept['kinopeer.downloads.sequential'] = true
     await saveDownloadDefaults({ startPaused: true })
     expect(stored()).toEqual([{ 'kinopeer.downloads.startPaused': true }])
-    expect(kept).toEqual({ 'kinopeer.downloads.startPaused': true, 'kinopeer.downloads.sequential': true })
+    expect(kept).toEqual({ 'kinopeer.downloads.startPaused': true, 'kinopeer.downloads.sequential': true, 'kinopeer.installId': INSTALL_ID })
   })
 
   it.each([
@@ -221,7 +228,7 @@ describe('the settings in qBittorrent', () => {
       held[index]()
       await saves[index]
     }
-    expect(sharedRequests.peek(WEBUI_SETTINGS_KEY, Infinity)?.data).toEqual({ 'kinopeer.downloads.startPaused': true, 'kinopeer.downloads.sequential': true })
+    expect(sharedRequests.peek(WEBUI_SETTINGS_KEY, Infinity)?.data).toEqual({ 'kinopeer.downloads.startPaused': true, 'kinopeer.downloads.sequential': true, 'kinopeer.installId': INSTALL_ID })
     expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data?.downloads).toEqual({ startPaused: true, sequential: true })
   })
 
@@ -241,16 +248,43 @@ describe('the settings in qBittorrent', () => {
   })
 
   it('keeps each telemetry switch under its own key, on until one is saved, with no environment to set it (#641)', async () => {
-    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null } })
+    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: INSTALL_ID })
     const answer = await saveTelemetry({ usage: false })
     expect(stored()).toEqual([{ 'kinopeer.telemetry.usage': false }])
-    expect(answer.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' } })
+    expect(answer.telemetry).toEqual({ errors: { on: true, source: null }, usage: { on: false, source: 'saved' }, installId: INSTALL_ID })
     // Once qBittorrent, asked again, says it.
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: false, installId: INSTALL_ID }))
     // Another device's switch stays.
     kept['kinopeer.telemetry.errors'] = false
     await saveTelemetry({ usage: true })
-    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' } })
+    expect((await getServerSettings()).telemetry).toEqual({ errors: { on: false, source: 'saved' }, usage: { on: true, source: 'saved' }, installId: INSTALL_ID })
+  })
+
+  it('makes the install ID the first time the settings are loaded, kept for every browser after, and says none while qBittorrent doesn’t take it (#642)', async () => {
+    kept = {}
+    const made = (await getServerSettings()).telemetry?.installId
+    expect(made).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(stored()).toEqual([{ 'kinopeer.installId': made }])
+    expect(telemetryConsent()?.installId).toBe(made)
+    // Another browser, or the next load, reads it.
+    expect((await getServerSettings()).telemetry?.installId).toBe(made)
+    expect(stored()).toHaveLength(1)
+
+    kept = {}
+    const store = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, init) =>
+      String(url).endsWith('/clientdata/store') ? Promise.resolve(new Response('Total web client data must not be larger than 1048576 bytes', { status: 409 })) : store(url, init),
+    )
+    expect((await getServerSettings()).telemetry).toMatchObject({ errors: { on: true }, installId: null })
+  })
+
+  it('forgets the install ID for a new one, which the senders take (#642)', async () => {
+    await getServerSettings()
+    const answer = await forgetInstallId()
+    expect(answer.telemetry?.installId).not.toBe(INSTALL_ID)
+    expect(stored()).toEqual([{ 'kinopeer.installId': answer.telemetry?.installId }])
+    // Once qBittorrent, asked again, says it.
+    await vi.waitFor(() => expect(telemetryConsent()?.installId).toBe(answer.telemetry?.installId))
   })
 
   it('leaves a switch a change names without a value as qBittorrent keeps it', async () => {
@@ -270,8 +304,8 @@ describe('the settings in qBittorrent', () => {
     await expect(saveTelemetry({ errors: false })).rejects.toMatchObject({ code: 'store-full' })
     // Put back, with the senders off until qBittorrent, asked again, says nothing was stored.
     expect(telemetryStatus()?.errors.on).toBe(true)
-    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true }))
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false, installId: INSTALL_ID })
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: true, usage: true, installId: INSTALL_ID }))
   })
 
   it('keeps an earlier switch off while a later save is stored first, qBittorrent answering without the earlier one, until it says both (#641)', async () => {
@@ -295,10 +329,10 @@ describe('the settings in qBittorrent', () => {
     await vi.runAllTimersAsync()
     vi.useRealTimers()
     expect(telemetryStatus()?.errors.on).toBe(false)
-    expect(telemetryConsent()).toEqual({ errors: false, usage: false })
+    expect(telemetryConsent()).toEqual({ errors: false, usage: false, installId: INSTALL_ID })
     release()
     await errorsOff
-    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true }))
+    await vi.waitFor(() => expect(telemetryConsent()).toEqual({ errors: false, usage: true, installId: INSTALL_ID }))
   })
 
   it("keeps a category picked automatically as a value, so a device that had picked one doesn't send it back", async () => {
@@ -324,7 +358,7 @@ describe('the settings in qBittorrent', () => {
     kept['kinopeer.downloads.sequential'] = true
     await expect(saveWebuiTmdbKey('own-key')).resolves.toMatchObject({ tmdb: { source: 'saved' }, downloads: { sequential: true } })
     expect(paths()).toEqual(['/3/authentication', '/api/v2/clientdata/load', '/api/v2/clientdata/store'])
-    expect(sharedRequests.peek(WEBUI_SETTINGS_KEY, Infinity)?.data).toEqual({ 'kinopeer.tmdbKey': 'own-key', 'kinopeer.downloads.sequential': true })
+    expect(sharedRequests.peek(WEBUI_SETTINGS_KEY, Infinity)?.data).toEqual({ 'kinopeer.tmdbKey': 'own-key', 'kinopeer.downloads.sequential': true, 'kinopeer.installId': INSTALL_ID })
 
     // A save that would succeed isn't failed by a read after it: the read comes first, and fails it before anything is stored.
     sharedRequests.clear()
@@ -340,8 +374,8 @@ describe('the settings in qBittorrent', () => {
     await getServerSettings()
     await expect(forgetTmdbKey()).resolves.toMatchObject({ tmdb: { source: 'shared' } })
     expect(stored()).toEqual([{ 'kinopeer.tmdbKey': null }])
-    expect(kept).toEqual({})
-    expect(sharedRequests.peek(WEBUI_SETTINGS_KEY, Infinity)?.data).toEqual({})
+    expect(kept).toEqual({ 'kinopeer.installId': INSTALL_ID })
+    expect(sharedRequests.peek(WEBUI_SETTINGS_KEY, Infinity)?.data).toEqual({ 'kinopeer.installId': INSTALL_ID })
 
     onPublicOrigin()
     await expect(forgetTmdbKey()).rejects.toMatchObject({ code: 'no-server-key' })

@@ -105,14 +105,27 @@ export interface TelemetrySwitch {
   source: 'saved' | 'env' | null
 }
 
-/** Both telemetry switches, as `GET /api/settings` says them. */
-export type TelemetryStatus = Record<TelemetryKind, TelemetrySwitch>
+/** Both telemetry switches. */
+export type TelemetrySwitches = Record<TelemetryKind, TelemetrySwitch>
+
+/** The telemetry switches and the install ID, as `GET /api/settings` says them. */
+export interface TelemetryStatus extends TelemetrySwitches {
+  /**
+   * The install's random ID (#642), which the senders send as PostHog's distinct ID and Sentry's
+   * `user.id`, so installs can be counted apart without anything about the person. Kept in
+   * settings.json, or in qBittorrent's store as the Alternative WebUI; null where it couldn't be kept.
+   */
+  installId: string | null
+}
 
 /**
  * What the senders read (src/api/settings/telemetry.ts, and `KinopeerServer.telemetry` on the
- * server): whether each kind of telemetry may be sent now.
+ * server): whether each kind of telemetry may be sent now, and the install ID to send it with.
  */
-export type TelemetryConsent = Record<TelemetryKind, boolean>
+export interface TelemetryConsent extends Record<TelemetryKind, boolean> {
+  /** Null where none could be kept: events go without one. */
+  installId: string | null
+}
 
 /** Body of PATCH /api/settings/telemetry: the switches to change; the other stays as it is. */
 export type TelemetryBody = Partial<Record<TelemetryKind, boolean>>
@@ -257,6 +270,8 @@ export interface SettingsErrorBody {
     | 'rate-limited'
     /** A telemetry switch the server's environment sets, which the app can't change. */
     | 'env-telemetry'
+    /** The install ID's reset while the server can't read settings.json, which it would write over (#642). */
+    | 'unreadable'
   /** With `rate-limited`: how long until a Live Activity can start again. */
   retryAfterMs?: number
   /** With `unreachable` from qBittorrent's or Prowlarr's check: why it didn't answer, where the server could tell (#508). */

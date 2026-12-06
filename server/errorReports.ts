@@ -20,12 +20,11 @@ export interface ErrorReporter {
 
 export interface ErrorReporterDeps {
   /**
-   * Whether error reports may be sent now, read for every error: undefined while the switch isn't
-   * known, when nothing is sent.
+   * Whether error reports may be sent now, and the install ID (#642) they go with, read for every
+   * error (`KinopeerServer.telemetry.consent`): undefined while the switch isn't known, when nothing
+   * is sent; no install ID sends the error without a user.
    */
-  consent: () => { errors: boolean } | undefined
-  /** The install ID (#642), read for every error; null sends it without a user. */
-  installId: () => string | null
+  consent: () => { errors: boolean; installId?: string | null } | undefined
   /** Kinopeer's version, with the commit for an edge build (`serverVersion`). */
   version: string
   /** Kinopeer's Sentry DSN; empty sends nothing. */
@@ -68,8 +67,9 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
   return {
     report: async (error, where) => {
       try {
-        if (!dsn || deps.consent()?.errors !== true || !allowed(where.mechanism)) return
-        const event = errorEvent(error, { version: deps.version, build: 'server', installId: deps.installId(), ...where }, now())
+        const consent = deps.consent()
+        if (!dsn || consent?.errors !== true || !allowed(where.mechanism)) return
+        const event = errorEvent(error, { version: deps.version, build: 'server', installId: consent.installId ?? null, ...where }, now())
         const request = new Request(`http://kinopeer.invalid${RELAY_PATHS.sentry}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-sentry-envelope' },

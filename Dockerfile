@@ -45,6 +45,8 @@ COPY --from=build /app/src/releases/prowlarrResults.ts ./src/releases/prowlarrRe
 COPY --from=build /app/src/logic/telemetryConfig.ts ./src/logic/telemetryConfig.ts
 # The install method's values, which the usage heartbeat shares with the WebUI build.
 COPY --from=build /app/src/logic/installMethod.ts ./src/logic/installMethod.ts
+# The install ID's shape, which the server and the WebUI build check it by (#642).
+COPY --from=build /app/src/logic/installId.ts ./src/logic/installId.ts
 # The error reports' events, which the server makes as the browser builds do (server/errorReports.ts),
 # and the 429's wait it keeps to.
 COPY --from=build /app/src/logic/errorReports.ts ./src/logic/errorReports.ts

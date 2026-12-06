@@ -26,8 +26,6 @@ startProxySignIn()
 startErrorReports({
   consent: telemetryConsent,
   load: loadTelemetryConsent,
-  // The install ID comes with #642.
-  installId: () => null,
   version: __APP_VERSION__,
   webui: __WEBUI__,
   dev: import.meta.env.DEV,

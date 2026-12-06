@@ -152,8 +152,7 @@ describe('vite.config.ts', () => {
     const server = await createServer({ ...options, root, server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
     closers.push(() => server.close())
     await server.listen()
-    // Made after the server starts, as ./data often is: the first save makes it.
-    await mkdir(data)
+    // Made as the server starts, after its config has listed it: the install ID's settings.json (#642).
     await writeFile(join(data, 'settings.json'), '{"secret":"x"}')
     const port = (server.httpServer!.address() as AddressInfo).port
     for (const path of ['/data/settings.json', '/data/settings.json?raw', '/data/settings.json?import', '/data/settings.json?url', `/@fs${await realpath(data)}/settings.json`]) {
@@ -163,6 +162,19 @@ describe('vite.config.ts', () => {
   })
 
   // Vitest builds its server from this config in mode `test` (serverRoutesPlugin's own test pins that).
+  it('makes the install ID as a dev server starts, and not where only the config is read, a build’s or Vitest’s (#642)', async () => {
+    const read = join(dir, 'read-only-config')
+    vi.stubEnv('KINOPEER_DATA_DIR', read)
+    await Promise.all([resolveConfig(options, 'build', 'production'), resolveConfig(options, 'serve', 'test')])
+    const served = join(dir, 'served')
+    vi.stubEnv('KINOPEER_DATA_DIR', served)
+    const server = await createServer({ ...options, server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
+    closers.push(() => server.close())
+    expect(JSON.parse(await readFile(join(served, 'settings.json'), 'utf8'))).toMatchObject({ installId: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+    // By now a write the config's reading had started would have been through, as the server's was.
+    await expect(readFile(join(read, 'settings.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('leaves the server’s routes and jobs out in mode test only', async () => {
     const plugins = async (mode: string) => (await resolveConfig({ ...options }, 'serve', mode)).plugins.map(({ name }) => name)
     expect(await plugins('test')).not.toContain('kinopeer-server')
@@ -280,7 +292,7 @@ describe('serverRoutesPlugin', () => {
         for (let turn = 0; turn < 100; turn++) await null
         order.push('stopped')
       })())
-    const server = await servers[name](serverRoutesPlugin({ routes: [], startJobs: () => stop, telemetry: { consent: () => undefined } }))
+    const server = await servers[name](serverRoutesPlugin({ routes: [], startJobs: () => stop, telemetry: { consent: () => undefined }, prepare: async () => {} }))
     await server.close()
     order.push('closed')
     await stopped
@@ -294,7 +306,7 @@ describe('serverRoutesPlugin', () => {
     // plain Node doesn't have.
     expect((import.meta as ImportMeta & { env: { MODE: string } }).env.MODE).toBe('test')
     const startJobs = vi.fn(() => async () => {})
-    const server = await createServer({ ...standalone, mode: 'test', plugins: [serverRoutesPlugin({ routes: [], startJobs, telemetry: { consent: () => undefined } })], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
+    const server = await createServer({ ...standalone, mode: 'test', plugins: [serverRoutesPlugin({ routes: [], startJobs, telemetry: { consent: () => undefined }, prepare: async () => {} })], server: { ...listening(), watch: null }, optimizeDeps: { noDiscovery: true } })
     closers.push(() => server.close())
     await server.listen()
     expect(startJobs).not.toHaveBeenCalled()

@@ -20,15 +20,16 @@ import { RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConf
  * relay: Kinopeer's server for its own build, the relay worker for the WebUI build.
  */
 export interface ErrorReportsDeps {
-  /** Whether error reports may be sent now; undefined while the switch isn't known, when nothing is sent. */
-  consent: () => { errors: boolean } | undefined
+  /**
+   * Whether error reports may be sent now, and the install ID (#642) they go with (`telemetryConsent`):
+   * undefined while the switch isn't known, when nothing is sent; no install ID sends events without a user.
+   */
+  consent: () => { errors: boolean; installId?: string | null } | undefined
   /**
    * Has the page learn the switch (`loadTelemetryConsent`), resolving once it has asked: called when
    * an error comes while it isn't known, so reporting adds no request as a screen opens.
    */
   load?: () => Promise<void>
-  /** The install ID (#642); null sends events without a user. */
-  installId: () => string | null
   /** Kinopeer's version, with the commit for an edge build. */
   version: string
   webui: boolean
@@ -62,8 +63,8 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   let askedAt = -Infinity
   // The page learning the switch, which every error that comes meanwhile waits for.
   let asking: Promise<void> | undefined
-  const send = (event: ErrorEvent, consent: { errors: boolean } | undefined) =>
-    consent?.errors === true ? (scrubEvent(event, { url: url(), build, installId: deps.installId() }) as unknown as ErrorEvent) : null
+  const send = (event: ErrorEvent, consent: ReturnType<ErrorReportsDeps['consent']>) =>
+    consent?.errors === true ? (scrubEvent(event, { url: url(), build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
   ;(deps.init ?? init)({
     dsn,
     tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,

@@ -14,7 +14,7 @@ const PAGE = 'http://192.168.1.10:8080/#/title/movie/603?q=The%20Matrix'
 /** Starts the reports with a fake `init`, and the options it was given. */
 function start(deps: Partial<ErrorReportsDeps> = {}): BrowserOptions {
   const init = vi.fn()
-  startErrorReports({ consent: () => ({ errors: true }), installId: () => 'install-1', version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, init, ...deps })
+  startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE, init, ...deps })
   expect(init).toHaveBeenCalledOnce()
   return init.mock.calls[0][0] as BrowserOptions
 }
@@ -24,13 +24,13 @@ const EVENT = { type: undefined, message: 'The Matrix', exception: { values: [{ 
 describe('startErrorReports', () => {
   it('starts nothing without a DSN, until Kinopeer’s Sentry project exists', () => {
     const init = vi.fn()
-    startErrorReports({ consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', webui: false, dsn: '', init })
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dsn: '', init })
     expect(init).not.toHaveBeenCalled()
   })
 
   it('starts nothing in a checkout’s dev server', () => {
     const init = vi.fn()
-    startErrorReports({ consent: () => ({ errors: true }), installId: () => null, version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, init })
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, init })
     expect(init).not.toHaveBeenCalled()
   })
 
@@ -79,8 +79,8 @@ describe('startErrorReports', () => {
   })
 
   it('sends the event scrubbed, under the page’s route, with the install ID read for each event', () => {
-    let installId: string | null = 'install-1'
-    const options = start({ webui: true, installId: () => installId })
+    let consent: { errors: boolean; installId: string | null } = { errors: true, installId: 'install-1' }
+    const options = start({ webui: true, consent: () => consent })
     expect(options.beforeSend?.(EVENT, {})).toMatchObject({
       transaction: '/title/movie/:id',
       tags: { build: 'webui' },
@@ -88,7 +88,7 @@ describe('startErrorReports', () => {
       exception: { values: [{ type: 'TypeError', value: 'Failed to fetch' }] },
     })
     expect(options.beforeSend?.(EVENT, {})).not.toHaveProperty('message')
-    installId = null
+    consent = { errors: true, installId: null }
     expect(options.beforeSend?.(EVENT, {})).not.toHaveProperty('user')
   })
 
@@ -175,7 +175,7 @@ describe('the SDK as started', () => {
   it('sends nothing as it starts, and a scrubbed envelope to the relay for an error', async () => {
     const relay = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', relay)
-    startErrorReports({ consent: () => ({ errors: true }), installId: () => 'install-1', version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE })
+    startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => PAGE })
     await flush(1000)
     expect(relay).not.toHaveBeenCalled()
     reportRenderError(new Error('No releases for The Matrix'))
@@ -197,7 +197,7 @@ describe('the SDK as started', () => {
   it('sends nothing for an error while the switch is off', async () => {
     const relay = vi.fn(async () => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', relay)
-    startErrorReports({ consent: () => ({ errors: false }), installId: () => null, version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn })
+    startErrorReports({ consent: () => ({ errors: false }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn })
     captureException(new Error('x'))
     await flush(1000)
     expect(relay).not.toHaveBeenCalled()
