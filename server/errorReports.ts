@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { errorEnvelope, errorEvent, type ErrorMechanism } from '../src/logic/errorReports.ts'
 import { retryAfterSeconds } from '../src/logic/retryAfter.ts'
@@ -39,8 +39,11 @@ export interface ErrorReporterDeps {
   isOwnFile?: (location: string) => boolean
 }
 
-/** Kinopeer's own folder, the one `server/` is in, wherever it was installed. */
-const ROOT = fileURLToPath(new URL('..', import.meta.url))
+/**
+ * Kinopeer's own folder, the one `server/` is in, wherever it was installed. From the module's path, not
+ * a `URL` object, which a test's jsdom replaces with its own, one Node's `fileURLToPath` refuses.
+ */
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
 /**
  * Whether a stack's location, a path or a file URL, is a file inside Kinopeer's own folder that is
