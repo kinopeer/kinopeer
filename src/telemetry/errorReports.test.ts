@@ -154,6 +154,23 @@ describe('startErrorReports', () => {
     expect(load).toHaveBeenCalledOnce()
   })
 
+  it('sends an error that waited for the switch under the page it came on', async () => {
+    let page = PAGE
+    let consent: { errors: boolean } | undefined
+    let learn = () => {}
+    const load = () =>
+      new Promise<void>((resolve) => {
+        learn = () => {
+          consent = { errors: true }
+          resolve()
+        }
+      })
+    const sent = start({ consent: () => consent, load, url: () => page }).beforeSend?.(EVENT, {})
+    page = 'http://192.168.1.10:8080/#/settings'
+    learn()
+    await expect(sent).resolves.toMatchObject({ transaction: '/title/movie/:id' })
+  })
+
   it('asks nothing while the switch is known', () => {
     const load = vi.fn(async () => {})
     expect(start({ consent: () => ({ errors: false }), load }).beforeSend?.(EVENT, {})).toBeNull()

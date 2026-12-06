@@ -112,6 +112,7 @@ describe('routeTemplate', () => {
     ['http://nas/api/settings?x=1', '/api/settings'],
     ['HTTPS://nas.example.com:8443/title/movie/603', '/title/movie/:id'],
     ['//nas/api/settings', '/api/settings'],
+    ['///nas/api/settings', '/api/settings'],
     ['/api//settings', '/api/settings'],
     ['/api/v10/torrents', '/api/v10/torrents'],
   ])('templates %j as %j', (path, template) => {
@@ -455,6 +456,13 @@ describe('scrubEvent', () => {
       contexts: { trace: { trace_id: 't', span_id: 's', parent_span_id: 'p' } },
       request: { headers: { 'User-Agent': 'Mozilla/5.0' } },
       debug_meta: { images: [{ type: 'sourcemap', code_file: 'app:///assets/index-Bx1.js', debug_id: 'id-1' }] },
+    })
+  })
+
+  it('keeps the mechanism of an unhandled rejection, the SDK’s longest', () => {
+    const event = { exception: { values: [{ type: 'TypeError', mechanism: { type: 'auto.browser.global_handlers.onunhandledrejection', handled: false } }] } }
+    expect(scrubEvent(event, { url: '/', build: 'app', installId: null }).exception).toEqual({
+      values: [{ type: 'TypeError', mechanism: { type: 'auto.browser.global_handlers.onunhandledrejection', handled: false } }],
     })
   })
 

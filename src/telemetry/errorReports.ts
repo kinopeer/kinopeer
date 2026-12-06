@@ -63,8 +63,8 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   let askedAt = -Infinity
   // The page learning the switch, which every error that comes meanwhile waits for.
   let asking: Promise<void> | undefined
-  const send = (event: ErrorEvent, consent: ReturnType<ErrorReportsDeps['consent']>) =>
-    consent?.errors === true ? (scrubEvent(event, { url: url(), build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
+  const send = (event: ErrorEvent, consent: ReturnType<ErrorReportsDeps['consent']>, page: string) =>
+    consent?.errors === true ? (scrubEvent(event, { url: page, build, installId: consent.installId ?? null }) as unknown as ErrorEvent) : null
   ;(deps.init ?? init)({
     dsn,
     tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,
@@ -91,13 +91,15 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
     // The switch as it is now, never a copy: an error that comes while it isn't known waits for the
     // page to learn it, and goes only if it's on then.
     beforeSend: (event) => {
+      // The page the error came on, though the person may move on while the switch is asked.
+      const page = url()
       const consent = deps.consent()
-      if (consent || !deps.load) return send(event, consent)
+      if (consent || !deps.load) return send(event, consent, page)
       if (!asking && now() - askedAt >= LOAD_EVERY_MS) {
         askedAt = now()
         asking = deps.load().finally(() => (asking = undefined))
       }
-      return asking ? asking.then(() => send(event, deps.consent())) : send(event, consent)
+      return asking ? asking.then(() => send(event, deps.consent(), page)) : send(event, consent, page)
     },
   })
 }

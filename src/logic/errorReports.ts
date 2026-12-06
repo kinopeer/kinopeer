@@ -137,7 +137,7 @@ export function safeMessage(message: unknown): string | undefined {
 export function routeTemplate(path: string): string {
   // A request's target in absolute form (`http://nas/api/…`, from a proxy) or a path starting `//`
   // names a host before the path: it goes with the scheme.
-  const bare = path.split(/[?#]/, 1)[0].replace(/^(?:[a-z][\w+.-]*:)?\/\/[^/]*/i, '')
+  const bare = path.split(/[?#]/, 1)[0].replace(/^(?:[a-z][\w+.-]*:)?\/{2,}[^/]*/i, '')
   const segments = bare.split('/').filter(Boolean).slice(0, 8)
   return '/' + segments.map((segment) => (/^([a-z][a-z-]{0,30}|v\d{1,2})$/.test(segment) ? segment : ':id')).join('/')
 }
@@ -343,7 +343,8 @@ function scrubFrame(frame: SdkFrame): SentryFrame {
   return scrubbed
 }
 
-const MECHANISMS = /^[\w.]{1,40}$/
+// The SDK's longest is `auto.browser.global_handlers.onunhandledrejection`, 49 characters.
+const MECHANISMS = /^[\w.]{1,80}$/
 
 function scrubException(exception: SdkException): Omit<SentryException, 'mechanism'> & { mechanism?: { type: string; handled?: boolean } } {
   const scrubbed: ReturnType<typeof scrubException> = { type: typeof exception.type === 'string' && /^[A-Z][\w$]{0,60}$/.test(exception.type) ? exception.type : 'Error' }

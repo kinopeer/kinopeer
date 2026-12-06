@@ -86,6 +86,9 @@ async function start(options: ResetOptions): Promise<Stand> {
       KINOPEER_DIST: 'dist',
       KINOPEER_DATA_DIR: dataDir,
       KINOPEER_AUTH: options.ownLogin ? 'on' : 'off',
+      // Off, so neither the server nor the page sends the journeys' errors to Kinopeer's Sentry and PostHog.
+      KINOPEER_ERROR_REPORTS: 'off',
+      KINOPEER_USAGE_STATISTICS: 'off',
       QBITTORRENT_URL: qbittorrent.base,
       PROWLARR_URL: prowlarr.base,
       PROWLARR_API_KEY: PROWLARR_KEY,
