@@ -199,6 +199,14 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('offline-dark-ru.png')
   })
 
+  // Under the offline banner, as on desktop (#641).
+  test('the one-time line about telemetry while qBittorrent stops answering', async ({ page }) => {
+    await openDownloads(page, { goesOffline: true, telemetryNotice: true })
+    await expect(page.getByText('qBittorrent не отвечает')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
+    await expect(page).toHaveScreenshot('telemetry-notice-offline-dark-ru.png')
+  })
+
   // #311: the banner with Retry and Open again side by side.
   test('Kinopeer stops answering at all', async ({ page }) => {
     await openDownloads(page, { unreached: 'after-first-poll', serviceWorkerAnswers: true })

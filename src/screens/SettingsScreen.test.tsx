@@ -19,7 +19,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { TELEGRAM_TOKEN } from '../test/fixtures'
 import { russianUnreachable } from '../test/languages'
 import { findToastOnPage, renderWithRouter, saying } from '../test/render'
-import { Link, Route, Routes, useNavigate } from 'react-router'
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { SettingsScreen, type SettingsLocationState } from './SettingsScreen'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -98,6 +98,11 @@ function HistoryButtons() {
       </button>
     </>
   )
+}
+
+/** The current history entry's state, which a reload keeps. */
+function EntryState() {
+  return <output aria-label="Entry state">{JSON.stringify(useLocation().state)}</output>
 }
 
 function renderScreen(state?: unknown) {
@@ -718,15 +723,19 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('button', { name: /Switch to qBittorrent’s interface/ })).not.toBeInTheDocument()
   })
 
-  it('opens at its Privacy section when sent from Downloads’ line about telemetry, and not when come back to', async () => {
+  it('opens at its Privacy section when sent from Downloads’ line about telemetry, once the server’s settings have come, and not when come back to', async () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
     onTestFinished(() => {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     })
+    const answer = held<serverSettings.ServerSettings>()
+    const settings = await serverSettings.getServerSettings()
+    vi.mocked(serverSettings.getServerSettings).mockReturnValueOnce(answer.promise)
     renderWithRouter(
       <>
         <HistoryButtons />
+        <EntryState />
         <Routes>
           <Route
             path="/"
@@ -743,19 +752,22 @@ describe('SettingsScreen', () => {
         </Routes>
       </>,
     )
-    // Opened any other way, it starts at the top.
+    await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
+    // The rows that read the server's settings, above Privacy, aren't there yet.
+    await act(async () => {})
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    await act(async () => answer.resolve(settings))
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
+    // The entry forgets it, so a reload, which keeps the entry's state, keeps where the page was left.
+    expect(screen.getByRole('status', { name: 'Entry state' })).toHaveTextContent('null')
+    // Back, then Forward to it, and Settings opened any other way: where the page was left, or the top.
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
     expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
     await act(async () => {})
-    expect(scrollIntoView).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
-    await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
-    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('heading', { name: 'Privacy' }))
-    // Back, then Forward to it: where the page was left, as any other.
-    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Forward' }))
-    expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument()
     expect(scrollIntoView).toHaveBeenCalledOnce()
   })
 

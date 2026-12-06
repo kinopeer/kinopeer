@@ -793,7 +793,7 @@ describe('DownloadsScreen selection', () => {
     expect(screen.getByText('Download speed').parentElement).toHaveTextContent('4.3 MB/s')
   })
 
-  it('tells about telemetry on a phone, under the offline banner as on desktop, and not while selecting', async () => {
+  it('tells about telemetry on a phone, and not while selecting, offline too', async () => {
     takeTelemetry({ errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false }, telemetryEpoch())
     renderScreen()
     expect(await screen.findByRole('button', { name: 'Got it' })).toBeInTheDocument()
@@ -802,11 +802,10 @@ describe('DownloadsScreen selection', () => {
     // Nor with the offline banner, which stays while selecting.
     getMainData.mockRejectedValueOnce(qbittorrentDown())
     window.dispatchEvent(new Event('online'))
-    const offline = await screen.findByRole('status', { name: saying('qBittorrent isn’t answering') })
+    expect(await screen.findByRole('status', { name: saying('qBittorrent isn’t answering') })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument()
-    // Then under it, on both layouts.
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(offline.compareDocumentPosition(screen.getByRole('button', { name: 'Got it' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument()
   })
 
   it('still shows the offline banner while selecting', async () => {
