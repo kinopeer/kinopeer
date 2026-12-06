@@ -25,6 +25,10 @@ FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea
 # versions' (server/main.ts → tmdbProxy). TMDB_PROXY_URL at run time replaces either.
 ARG KINOPEER_TMDB_PROXY=""
 ENV KINOPEER_TMDB_PROXY=$KINOPEER_TMDB_PROXY
+# The commit an edge build was made from, which its error reports name after the version, so they go
+# to Sentry's edge environment (server/errorReports.ts → serverVersion); empty for a release.
+ARG KINOPEER_COMMIT=""
+ENV KINOPEER_COMMIT=$KINOPEER_COMMIT
 # KINOPEER_CONTAINER tells the server that localhost is its own container (server/container.ts).
 ENV NODE_ENV=production \
     PORT=8080 \
@@ -43,6 +47,10 @@ COPY --from=build /app/src/logic/telemetryConfig.ts ./src/logic/telemetryConfig.
 COPY --from=build /app/src/logic/installMethod.ts ./src/logic/installMethod.ts
 # The install ID's shape, which the server and the WebUI build check it by (#642).
 COPY --from=build /app/src/logic/installId.ts ./src/logic/installId.ts
+# The error reports' events, which the server makes as the browser builds do (server/errorReports.ts),
+# and the 429's wait it keeps to.
+COPY --from=build /app/src/logic/errorReports.ts ./src/logic/errorReports.ts
+COPY --from=build /app/src/logic/retryAfter.ts ./src/logic/retryAfter.ts
 # The usage heartbeat (server/usage.ts): the event contract, its capture, PostHog's batch API and
 # the heartbeat's properties, shared with the WebUI build.
 COPY --from=build /app/src/logic/usageEvents.ts ./src/logic/usageEvents.ts

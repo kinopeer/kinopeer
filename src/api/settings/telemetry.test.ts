@@ -115,6 +115,18 @@ describe('the telemetry consent the senders read (#641)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('resolves once the switches are known, so a sender can wait for them', async () => {
+    fetchMock.mockResolvedValue(answer(settings(status(true, false))))
+    await loadTelemetryConsent()
+    expect(telemetryConsent()).toMatchObject({ errors: true, usage: false })
+  })
+
+  it('resolves when the settings can’t be read, the switches still unknown', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'X-Kinopeer-Auth': 'sign-in' } }))
+    await expect(loadTelemetryConsent()).resolves.toBeUndefined()
+    expect(telemetryConsent()).toBeUndefined()
+  })
+
   it('stays unknown when the settings can’t be read yet (Kinopeer’s sign-in), without a rejection left unhandled', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'X-Kinopeer-Auth': 'sign-in' } }))
     loadTelemetryConsent()
