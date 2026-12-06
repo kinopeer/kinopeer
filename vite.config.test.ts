@@ -269,7 +269,9 @@ describe('vite.config.ts', () => {
     expect(sent.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).not.toContainEqual(expect.stringMatching(/releases/))
     // The CLI's own telemetry, which goes as the process exits, past this test: its documented switch.
     expect(process.env.SENTRY_CLI_NO_TELEMETRY).toBe('1')
-  })
+    // The CLI retries a failed request after a backoff of its own, about 4 s in all on a laptop: past
+    // Vitest's 5 s with CI's coverage. A real wait, the same each run.
+  }, 30_000)
 
   // Where it uploads, the plugin turns hidden maps on, which the service worker's own build would take too.
   it('writes no source map of the app or its service worker where the maps are turned on for an upload (#663)', async () => {
