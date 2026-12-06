@@ -6,10 +6,11 @@
 
 /**
  * Kinopeer's Sentry project, as Sentry's DSN: `https://<public key>@<ingest host>/<project id>`, in
- * Sentry's EU region (`ingest.de.sentry.io`, Frankfurt). Empty would start no reporting, and the
- * relay would pass no envelope.
+ * Sentry's EU region (`ingest.de.sentry.io`, Frankfurt). Empty for now, so no build or server starts
+ * reporting and the relay passes no envelope: it's set once the seen-once notice (#665) and #654's
+ * information are in (`docs/DEVELOPMENT.md` → Sentry).
  */
-export const SENTRY_DSN = 'https://e9949ccc4abb72543f8cc34d41bfa4ec@o4512551511916544.ingest.de.sentry.io/4512551557857360'
+export const SENTRY_DSN = ''
 
 /** Kinopeer's PostHog project key (`phc_…`). Empty until the project exists, and the relay passes no event then. */
 export const POSTHOG_PROJECT_KEY = ''
