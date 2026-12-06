@@ -154,7 +154,7 @@ export function exampleErrorReport(installId: string | null, now = Date.now()): 
     parentSpanId: randomHex(8),
     release: version,
     environment: environmentOf(version),
-    sdk: { name: sdk.name ?? FALLBACK_SDK.name, version: sdk.version ?? FALLBACK_SDK.version },
+    sdk,
     url: address,
     titleUrl: at('/title/movie/603?q=The%20Matrix'),
     callUrl: `${calls}/torrents/properties?hash=c9a3f0e1d2b4a5968778695a4b3c2d1e0f9a8b7c`,

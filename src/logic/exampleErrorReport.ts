@@ -18,7 +18,7 @@ export interface ExampleErrorInput {
   release: string
   environment: string
   /** The SDK's own name and version, as it gives them. */
-  sdk: { name: string; version: string }
+  sdk: { name?: string; version?: string }
   /** The page's address now, where the error is thrown. */
   url: string
   /** A title page of this build, with its search: the page the person came from, which the SDK gives as the referrer. */
