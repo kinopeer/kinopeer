@@ -29,7 +29,7 @@ export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
   const usageOn = useSyncExternalStore(followTelemetryStatus, telemetryStatus)?.usage.on
   // Taken each time it opens: what was sent and waits by then. The count keys the heartbeat's request,
   // so each opening asks afresh.
-  const [opened, setOpened] = useState({ open, count: 0, usage: shownUsage() })
+  const [opened, setOpened] = useState(() => ({ open, count: 0, usage: shownUsage() }))
   if (opened.open !== open) setOpened({ open, count: opened.count + (open ? 1 : 0), usage: open ? shownUsage() : opened.usage })
   const heartbeat = useRequest(open ? `telemetry-sent|${opened.count}` : null, (signal) =>
     loadShownHeartbeat(
@@ -69,8 +69,9 @@ export function TelemetrySentSheet({ open, onClose }: TelemetrySentSheetProps) {
             <p className="t-body c2">{t('telemetrySent.noEvents')}</p>
           ) : (
             <ol className="telemetry-sent-list">
-              {opened.usage.events.map((shown) => (
-                <li key={`${shown.event.timestamp}|${shown.event.event}|${shown.sent}|${JSON.stringify(shown.event.properties)}`}>
+              {/* A snapshot that never reorders, so the place keys it. */}
+              {opened.usage.events.map((shown, index) => (
+                <li key={index}>
                   <SentEvent shown={shown} notSent={t('telemetrySent.waiting')} />
                 </li>
               ))}
@@ -97,13 +98,13 @@ function SentSection({ title, hint, children }: { title: string; hint: string; c
   )
 }
 
-/** One event as PostHog gets it, with when it went or that it hasn't yet (`notSent`). */
+/** One event as PostHog gets it, with when it was handed over to go or that it hasn't been yet (`notSent`). */
 function SentEvent({ shown, notSent }: { shown: ShownEvent; notSent: string }) {
   const { t } = useTranslation()
   const { since } = useFormatters()
   return (
     <div className="telemetry-sent-event">
-      <p className="t-cap c2">{shown.sent ? t('telemetrySent.sent', { when: since(Date.parse(shown.event.timestamp)) }) : notSent}</p>
+      <p className="t-cap c2">{shown.sentAt ? t('telemetrySent.sent', { when: since(Date.parse(shown.sentAt)) }) : notSent}</p>
       <pre className="t-mono telemetry-sent-json">{JSON.stringify(shown.event, null, 2)}</pre>
     </div>
   )

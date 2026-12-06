@@ -33,6 +33,7 @@ describe("the server's jobs", () => {
     await loadStores(stores)
     const kinopeer = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', KINOPEER_INSTALL: 'umbrel' }, stores)
     expect(serverHeartbeat).toHaveBeenCalledOnce()
+    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].checkout).toBeUndefined()
     expect(startHeartbeat).not.toHaveBeenCalled()
     const stop = kinopeer.startJobs()
     expect(startHeartbeat).toHaveBeenCalledOnce()
@@ -84,7 +85,8 @@ describe("the server's jobs", () => {
     vi.mocked(serverHeartbeat).mockClear()
     startHeartbeat.mockClear()
     const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { checkout: true }).startJobs()
-    expect(startHeartbeat).not.toHaveBeenCalled()
+    // Told it's a checkout, so its start starts no checks and Settings shows none as going (server/usage.test.ts).
+    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].checkout).toBe(true)
     await stop()
   })
 })

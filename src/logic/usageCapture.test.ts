@@ -195,13 +195,13 @@ describe('createUsageCapture', () => {
   })
 
   describe('what Settings shows (#652)', () => {
-    it('hands onSend each batch as the transport gets it, and only a batch that goes', async () => {
+    it('hands onSend each batch as the transport gets it, with the time, and only a batch that goes', async () => {
       const onSend = vi.fn()
       const { usage, sent, setAllowed } = setup({ onSend })
       usage.capture('$pageview', { $pathname: '/' })
       await usage.flush()
       expect(onSend).toHaveBeenCalledTimes(1)
-      expect(onSend.mock.calls[0][0]).toEqual(sent[0])
+      expect(onSend.mock.calls[0]).toEqual([sent[0], NOW.toISOString()])
       // Nothing waits: no batch, no call.
       await usage.flush()
       usage.capture('$pageview', { $pathname: '/search' })

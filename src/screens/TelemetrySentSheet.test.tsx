@@ -19,8 +19,8 @@ const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
 const ON: TelemetryStatus = { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: INSTALL_ID, noticed: true, dismissed: true }
 
 const heartbeat = (sent: boolean, timestamp = new Date().toISOString()): ShownEvent => ({
+  ...(sent && { sentAt: new Date().toISOString() }),
   event: { event: 'heartbeat', distinct_id: INSTALL_ID, timestamp, properties: { install_method: 'docker', torrents: '1-10', version: '1.3.0', build: 'server', $process_person_profile: false } },
-  sent,
 })
 
 /** The page's usage statistics started and on; gives back a send of what waits. */
@@ -57,7 +57,7 @@ describe('TelemetrySentSheet', () => {
   it("says a heartbeat not sent yet is how it would go", async () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
     renderSheet()
-    expect(await within(section('Daily summary')).findByText('Not sent yet: it would go like this')).toBeInTheDocument()
+    expect(await within(section('Daily summary')).findByText('None sent since Kinopeer started: one goes like this')).toBeInTheDocument()
   })
 
   it('says where the page sends nothing at all', async () => {
@@ -93,7 +93,7 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
     renderSheet()
     act(() => takeTelemetry(ON, telemetryEpoch()))
-    expect(screen.queryByText('Usage statistics are off, so none of this is sent.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Usage statistics are off: none of this goes out.')).not.toBeInTheDocument()
     expect(within(section('Usage events')).getByText('Nothing sent from this page since it opened.')).toBeInTheDocument()
     await screen.findByText('Sent just now')
   })
@@ -102,8 +102,8 @@ describe('TelemetrySentSheet', () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
     renderSheet()
     act(() => takeTelemetry({ ...ON, usage: { on: false, source: 'saved' } }, telemetryEpoch()))
-    expect(screen.getByText('Usage statistics are off, so none of this is sent.')).toBeInTheDocument()
-    await screen.findByText('Not sent yet: it would go like this')
+    expect(screen.getByText('Usage statistics are off: none of this goes out.')).toBeInTheDocument()
+    await screen.findByText('None sent since Kinopeer started: one goes like this')
   })
 
   it("has the heartbeat count the shared poll's torrents, or none before the poll answered", async () => {

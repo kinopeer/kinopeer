@@ -334,10 +334,12 @@ describe('shownUsage', () => {
     hide()
     captureUsage('search_submitted', { type: 'all', with_year: false })
     const { events } = shownUsage()
-    expect(events.map(({ event, sent }) => [event.event, sent])).toEqual([
-      ['search_submitted', false],
-      ['$pageview', true],
-      ['$pageview', true],
+    // Sent as the page was hidden, now by the test's clock.
+    const sentAt = new Date().toISOString().slice(0, 16)
+    expect(events.map(({ event, sentAt: at }) => [event.event, at?.slice(0, 16)])).toEqual([
+      ['search_submitted', undefined],
+      ['$pageview', sentAt],
+      ['$pageview', sentAt],
     ])
     expect(events.slice(1).map(({ event }) => event)).toEqual(batches()[0].toReversed())
   })
@@ -355,9 +357,9 @@ describe('shownUsage', () => {
   it('shows the latest heartbeat apart from the events, waiting or sent', () => {
     setup()
     captureUsage('heartbeat', { install_method: 'webui', torrents: '0' })
-    expect(shownUsage()).toEqual({ events: [], heartbeat: { event: expect.objectContaining({ event: 'heartbeat' }), sent: false } })
+    expect(shownUsage()).toEqual({ events: [], heartbeat: { event: expect.objectContaining({ event: 'heartbeat' }) } })
     hide()
-    expect(shownUsage().heartbeat?.sent).toBe(true)
+    expect(shownUsage().heartbeat?.sentAt).toEqual(expect.any(String))
     // A day of events doesn't push it out.
     for (let i = 0; i < SHOWN_EVENTS + 1; i++) captureUsage('$pageview', { $pathname: '/' })
     hide()
@@ -378,7 +380,7 @@ describe('shownUsage', () => {
     captureUsage('$pageview', { $pathname: '/' })
     const { events, heartbeat } = shownUsage()
     expect(events.map(({ event }) => event.event)).toEqual(['$pageview'])
-    expect(heartbeat).toEqual({ event: expect.objectContaining({ event: 'heartbeat' }), sent: false })
+    expect(heartbeat).toEqual({ event: expect.objectContaining({ event: 'heartbeat' }) })
   })
 
   it('shows nothing as sent that a switch turned off dropped', () => {

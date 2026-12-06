@@ -59,7 +59,8 @@ describe('createApp', () => {
 
   it("serves the heartbeat Settings shows (#652), one made now from what this install knows before any went", async () => {
     const shown = await (await fetch(`${app}/api/telemetry/heartbeat`)).json()
-    expect(shown).toMatchObject({ sent: false, event: { event: 'heartbeat', properties: { install_method: 'docker', build: 'server', own_tmdb_key: false } } })
+    expect(shown).not.toHaveProperty('sentAt')
+    expect(shown).toMatchObject({ event: { event: 'heartbeat', properties: { install_method: 'docker', build: 'server', own_tmdb_key: false } } })
   })
 
   it('holds every route of the server behind the login, but the app, its version, the health check and the telemetry relay', async () => {

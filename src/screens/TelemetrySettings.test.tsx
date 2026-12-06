@@ -138,7 +138,7 @@ describe('TelemetrySettings', () => {
 
   it('opens the data sent on See the data sent, and closes it (#652)', async () => {
     // The heartbeat the sheet asks for as it opens.
-    fetchMock.mockResolvedValue(Response.json({ event: { event: 'heartbeat', distinct_id: 'x', timestamp: new Date().toISOString(), properties: {} }, sent: true }))
+    fetchMock.mockResolvedValue(Response.json({ event: { event: 'heartbeat', distinct_id: 'x', timestamp: new Date().toISOString(), properties: {} }, sentAt: new Date().toISOString() }))
     renderWithRouter(<TelemetrySettings />)
     expect(screen.queryByRole('dialog', { name: 'Data sent' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'See the data sent' }))

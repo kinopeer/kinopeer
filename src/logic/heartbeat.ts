@@ -72,6 +72,9 @@ export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'hea
   }
 }
 
+/** Where Settings reads the server's heartbeat (#652): `server/usage.ts` answers it, `src/telemetry/shownHeartbeat.ts` asks. */
+export const SHOWN_HEARTBEAT_PATH = '/api/telemetry/heartbeat'
+
 /** At most one heartbeat a day per install. */
 export const HEARTBEAT_EVERY_MS = 24 * 60 * 60_000
 

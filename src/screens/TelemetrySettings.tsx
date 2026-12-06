@@ -77,7 +77,7 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
       </p>
       {/* Quiet, as the policy's link above: what goes out, as it goes (#652). */}
       <p className="t-cap c3 settings-hint">
-        <button type="button" className="text-link" aria-haspopup="dialog" onClick={() => setShowingSent(true)}>
+        <button type="button" className="text-link touch-line" aria-haspopup="dialog" onClick={() => setShowingSent(true)}>
           {t('telemetry.showSent')}
         </button>
       </p>

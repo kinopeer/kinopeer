@@ -275,7 +275,7 @@ export function kinopeerServer(
       },
     })
   // Its checks run with the jobs; what it sent, Settings reads (#652).
-  const heartbeat = serverHeartbeat({ consent, facts: heartbeatFacts })
+  const heartbeat = serverHeartbeat({ consent, facts: heartbeatFacts, checkout: options.checkout })
   return {
     routes: [
       // First, so every answer has them, a 404 included.
@@ -313,7 +313,7 @@ export function kinopeerServer(
         },
         options.notifyIntervalMs,
       )
-      const stopHeartbeat = options.checkout ? () => {} : heartbeat.start()
+      const stopHeartbeat = heartbeat.start()
       return async () => {
         stopCleanup()
         stopHeartbeat()

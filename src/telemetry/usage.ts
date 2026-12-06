@@ -49,13 +49,13 @@ export const SHOWN_EVENTS = 10
 
 // What the page sent, in memory only, as Settings shows it: the newest events, the heartbeat apart
 // (the WebUI build's page sends it), since one a day would soon be pushed out.
-let sentEvents: CapturedEvent[] = []
-let sentHeartbeat: CapturedEvent | undefined
+let sentEvents: ShownEvent[] = []
+let sentHeartbeat: ShownEvent | undefined
 
-function keepSent(batch: readonly CapturedEvent[]): void {
+function keepSent(batch: readonly CapturedEvent[], sentAt: string): void {
   for (const event of batch) {
-    if (event.event === 'heartbeat') sentHeartbeat = event
-    else sentEvents.push(event)
+    if (event.event === 'heartbeat') sentHeartbeat = { event, sentAt }
+    else sentEvents.push({ event, sentAt })
   }
   sentEvents = sentEvents.slice(-SHOWN_EVENTS)
 }
@@ -73,16 +73,21 @@ export function shownUsage(): { readonly events: readonly ShownEvent[]; readonly
     ...waiting
       .filter((event) => event.event !== 'heartbeat')
       .reverse()
-      .map((event) => ({ event, sent: false })),
-    ...sentEvents.toReversed().map((event) => ({ event, sent: true })),
+      .map((event) => ({ event })),
+    ...sentEvents.toReversed(),
   ].slice(0, SHOWN_EVENTS)
-  const heartbeat = waitingHeartbeat ? { event: waitingHeartbeat, sent: false } : sentHeartbeat && { event: sentHeartbeat, sent: true }
+  const heartbeat = waitingHeartbeat ? { event: waitingHeartbeat } : sentHeartbeat
   return { events, ...(heartbeat && { heartbeat }) }
 }
 
 /** The event as the page's capture would queue it now, without queuing it (`UsageCapture.preview`); undefined before `startUsageStatistics`, or without a project key. */
 export function previewUsage<E extends UsageEventName>(event: E, properties: UsageProperties<E>): CapturedEvent | undefined {
   return usage?.capture.preview(event, properties)
+}
+
+/** Whether the page's usage statistics started: none in a checkout's dev server or without a project key. */
+export function usageStarted(): boolean {
+  return usage !== undefined
 }
 
 /** Forgets what the page sent, for tests. */

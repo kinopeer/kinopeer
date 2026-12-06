@@ -22,7 +22,8 @@ export interface CapturedEvent {
 /** An event as Settings shows it (#652): as it went, or as it waits to go or would go. */
 export interface ShownEvent {
   readonly event: CapturedEvent
-  readonly sent: boolean
+  /** When it was handed to the transport; absent while it waits, or for one made to show how it would go. */
+  readonly sentAt?: string
 }
 
 /** Sends a batch; rejects when it wasn't taken. */
@@ -46,10 +47,10 @@ export interface UsageCaptureOptions {
   /** How many events wait at most; the oldest go first. */
   readonly maxQueued?: number
   /**
-   * Given each batch as it's handed to the transport, so Settings can show what was sent (#652).
-   * Called only for a batch that goes, before the transport's answer.
+   * Given each batch as it's handed to the transport, with the time, so Settings can show what was
+   * sent and when (#652). Called only for a batch that goes, before the transport's answer.
    */
-  readonly onSend?: (events: readonly CapturedEvent[]) => void
+  readonly onSend?: (events: readonly CapturedEvent[], sentAt: string) => void
 }
 
 export interface UsageCapture {
@@ -121,7 +122,7 @@ export function createUsageCapture(options: UsageCaptureOptions): UsageCapture {
       const batch = queue.map(asSent)
       queue = []
       if (!allowed() || batch.length === 0) return
-      onSend?.(batch)
+      onSend?.(batch, now().toISOString())
       // A batch that didn't go is dropped, not sent again: statistics can lose a few events, and
       // a retry would hold them, and the requests, while the relay or PostHog is down.
       await transport(batch).catch(() => {})
