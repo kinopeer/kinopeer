@@ -4,6 +4,7 @@ import {
   captureException,
   dedupeIntegration,
   defaultStackParser,
+  getClient,
   globalHandlersIntegration,
   httpContextIntegration,
   linkedErrorsIntegration,
@@ -15,6 +16,7 @@ import {
 import { MAX_CAUSES, environmentOf, pageOf, scrubBreadcrumb, scrubEvent, type ErrorBuild } from '../logic/errorReports'
 import { RELAY_BASE, RELAY_PATHS, SENTRY_DSN, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TMDB_API } from '../api/tmdb/direct'
+import { startPageTracing, type TracingDeps } from './tracing'
 
 /**
  * The browser builds' error reports (#643), through Sentry's SDK for React: unhandled errors and
@@ -43,8 +45,9 @@ export interface ErrorReportsDeps {
   dsn?: string
   /** The page's address, which an event goes under as its route's template. */
   url?: () => string
-  /** For tests: the SDK's start (`startClient`) and the clock. */
+  /** For tests: the SDK's start (`startClient`), tracing's (`startPageTracing`) and the clock. */
   start?: typeof startClient
+  tracing?: (deps: TracingDeps) => void
   now?: () => number
 }
 
@@ -57,6 +60,9 @@ export function startClient(options: ConstructorParameters<typeof BrowserClient>
   setCurrentClient(client)
   client.init()
 }
+
+/** What the SDK's transport sends, as `@sentry/react` doesn't export its type. */
+type Envelope = Parameters<NonNullable<ReturnType<BrowserClient['getTransport']>>['send']>[0]
 
 /** At most this many breadcrumbs go with an event: the last pages and calls before it. */
 export const MAX_BREADCRUMBS = 20
@@ -120,6 +126,16 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
       }
       return asking ? asking.then(() => send(event, deps.consent(), address)) : send(event, consent, address)
     },
+  })
+  // Request tracing (#645) goes with the error reports, through the client's transport, which keeps Sentry's waits.
+  ;(deps.tracing ?? startPageTracing)({
+    build,
+    version: deps.version,
+    dsn,
+    consent: deps.consent,
+    page,
+    services: { tmdb: TMDB_API, tmdbProxy: __TMDB_PROXY__, relay: deps.webui ? `${TELEMETRY_RELAY}${RELAY_BASE}` : RELAY_BASE },
+    send: (envelope) => getClient()?.getTransport()?.send(envelope as unknown as Envelope),
   })
 }
 
