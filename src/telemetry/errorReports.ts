@@ -83,11 +83,9 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
   ;(deps.start ?? startClient)({
     dsn,
     tunnel: deps.webui ? `${TELEMETRY_RELAY}${RELAY_PATHS.sentry}` : RELAY_PATHS.sentry,
-    // What `init` would add: the transport, the stack's parser, and to Kinopeer's own server, the
-    // envelope's own type (to the relay worker, another origin, it would cost a CORS preflight).
+    // What `init` would add; the client resolves the tunnel itself.
     transport: makeFetchTransport,
     stackParser: defaultStackParser,
-    transportOptions: deps.webui ? undefined : { headers: { 'Content-Type': 'application/x-sentry-envelope' } },
     release: deps.version,
     environment: environmentOf(deps.version),
     // Only what's listed: no session (a request as each page opens), no console lines or clicks

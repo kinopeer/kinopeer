@@ -57,9 +57,8 @@ describe('startErrorReports', () => {
     expect((options.integrations as { name: string }[]).map((integration) => integration.name)).toEqual(['GlobalHandlers', 'LinkedErrors', 'Dedupe', 'HttpContext', 'Breadcrumbs'])
   })
 
-  it('starts the client with what `init` would add: the transport, the stack’s parser, and the envelope’s type only to Kinopeer’s own server', () => {
-    expect(start()).toMatchObject({ transport: makeFetchTransport, stackParser: defaultStackParser, transportOptions: { headers: { 'Content-Type': 'application/x-sentry-envelope' } } })
-    expect(start({ webui: true }).transportOptions).toBeUndefined()
+  it('starts the client with what `init` would add: the transport and the stack’s parser', () => {
+    expect(start()).toMatchObject({ transport: makeFetchTransport, stackParser: defaultStackParser })
   })
 
   it('takes breadcrumbs only of pages and calls: no clicks or key presses, which carry the page’s text', () => {
@@ -212,6 +211,8 @@ describe('the SDK as started', () => {
     expect(relay).toHaveBeenCalledOnce()
     const [url, init] = relay.mock.calls[0]
     expect(String(url)).toBe('/relay/sentry')
+    // The client resolves a tunnel on the page's origin to the envelope's own type, as `init` would.
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/x-sentry-envelope')
     const [header, , body] = String(init?.body).split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
     expect(header).toMatchObject({ dsn: TELEMETRY_PROJECTS.sentryDsn })
     expect(body).toMatchObject({

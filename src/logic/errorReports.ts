@@ -322,10 +322,15 @@ export interface SdkBreadcrumb {
   data?: Record<string, unknown>
 }
 
-/** The page the routes are read against: its origin, and the path it's served under, ending in `/`. */
+/** The page the routes are read against: its origin, the path it's served under (ending in `/`), and which build. */
 export interface RoutePage {
   origin: string
   base: string
+  /**
+   * The WebUI build, whose own routes go after its `#`, so every call under its path is another
+   * service's (qBittorrent's API, or Prowlarr behind the same proxy), read as one outside the page.
+   */
+  webui: boolean
 }
 
 /**
@@ -336,22 +341,25 @@ export interface RoutePage {
  */
 export function pageOf(url: string, webui: boolean): RoutePage {
   const parsed = new URL(url)
-  return { origin: parsed.origin, base: webui ? `${parsed.pathname.replace(/\/(?:index\.html)?$/, '')}/` : '/' }
+  return { origin: parsed.origin, base: webui ? `${parsed.pathname.replace(/\/(?:index\.html)?$/, '')}/` : '/', webui }
 }
 
-/** Where an API's own path starts on another origin: Prowlarr's and qBittorrent's `/api/v1/`, TMDB's `/3/` (the proxy's), the relay's `/relay/`. */
-const API_PREFIX = /\/(?:api\/v\d+|3|relay)\//g
+/** Where Prowlarr's and qBittorrent's API starts (`/api/v1/`), the last one in a path. */
+const API_PREFIX = /\/api\/v\d+\//g
+/** Where TMDB's API (the proxy's `/3/`) or the relay's (`/relay/`) starts, the first one in a path. */
+const OWN_PREFIX = /\/(?:3|relay)\//
 
 /** The route of a URL outside the page whose path has no API's prefix to start from. */
 export const OTHER_ROUTE = '/:path'
 
 /**
  * The route a page's address or a call's URL shows: the path, or for the WebUI build, which routes
- * after the `#` (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it. Against `page`, a
- * path under the page's `base` drops it, and any other URL (Prowlarr, which the WebUI build calls at
- * the address the person saved, on the page's origin or another; the TMDB proxy; the relay) keeps its
- * path only from its API's prefix, else goes as `OTHER_ROUTE`: the path before it may be a reverse
- * proxy's or Prowlarr's URL Base, words of the person's choosing.
+ * after the `#` (`/#/title/movie/1`), what follows it; as `routeTemplate` gives it. Against `page`, the
+ * server build's own routes go as they are; anything else (in the WebUI build every call, qBittorrent's
+ * API under the page's path, Prowlarr at the address the person saved, on the page's origin or
+ * another; the TMDB proxy; the relay) keeps its path only from its API's prefix, else goes as
+ * `OTHER_ROUTE`, and a `#` route is read only on the page itself: the path before the prefix may be a
+ * reverse proxy's or Prowlarr's URL Base, words of the person's choosing.
  */
 export function routeOfUrl(url: string, page?: RoutePage): string {
   let parsed: URL
@@ -360,12 +368,14 @@ export function routeOfUrl(url: string, page?: RoutePage): string {
   } catch {
     return '/'
   }
-  if (parsed.hash.startsWith('#/')) return routeTemplate(parsed.hash.slice(1))
   const path = parsed.pathname
+  const under = page && parsed.origin === page.origin && `${path}/`.startsWith(page.base) ? path.slice(page.base.length - 1) : undefined
+  const onPage = !page || (under !== undefined && (!page.webui || /^\/?(?:index\.html)?$/.test(under)))
+  if (onPage && parsed.hash.startsWith('#/')) return routeTemplate(parsed.hash.slice(1))
   if (!page) return routeTemplate(path)
-  if (parsed.origin === page.origin && `${path}/`.startsWith(page.base)) return routeTemplate(path.slice(page.base.length - 1) || '/')
-  const api = [...path.matchAll(API_PREFIX)].at(-1)
-  return api ? routeTemplate(path.slice(api.index)) : OTHER_ROUTE
+  if (under !== undefined && (!page.webui || onPage)) return routeTemplate(under || '/')
+  const api = [...path.matchAll(API_PREFIX)].at(-1)?.index ?? path.search(OWN_PREFIX)
+  return api >= 0 ? routeTemplate(path.slice(api)) : OTHER_ROUTE
 }
 
 /** The frame as `stackFrames` would give it, or nothing when it keeps neither its file nor its function. */

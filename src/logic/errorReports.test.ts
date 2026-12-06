@@ -362,7 +362,8 @@ describe('routeOfUrl', () => {
     expect(routeOfUrl(url)).toBe(route)
   })
 
-  const WEBUI = { origin: 'https://nas.example.org', base: '/johns-qbit/' }
+  const WEBUI = pageOf('https://nas.example.org/johns-qbit/', true)
+  const ROOT = pageOf('https://nas.example.org/#/downloads', true)
 
   it.each([
     ['the page itself', 'https://nas.example.org/johns-qbit/', '/'],
@@ -381,6 +382,25 @@ describe('routeOfUrl', () => {
     expect(routeOfUrl(url, WEBUI)).toBe(route)
   })
 
+  it.each([
+    ['Prowlarr under a path of its own beside it', 'https://nas.example.org/my-prowlarr/api/v1/search?query=x', '/api/v1/search'],
+    ['a path of the origin with no API’s prefix', 'https://nas.example.org/my-files/x', OTHER_ROUTE],
+    ['qBittorrent’s API', 'https://nas.example.org/api/v2/sync/maindata', '/api/v2/sync/maindata'],
+    ['the page’s own route', 'https://nas.example.org/#/title/movie/603', '/title/movie/:id'],
+    ['the page by its file', 'https://nas.example.org/index.html#/settings', '/settings'],
+  ])('reads %s against the WebUI page at the root, keeping none of a path of the person’s', (_, url, route) => {
+    expect(routeOfUrl(url, ROOT)).toBe(route)
+  })
+
+  it('reads a route after the # only on the page itself, not on an address the person saved', () => {
+    expect(routeOfUrl('http://prowlarr.example.org/#/my-words', ROOT)).toBe(OTHER_ROUTE)
+    expect(routeOfUrl('https://nas.example.org/my-prowlarr/#/my-words', ROOT)).toBe(OTHER_ROUTE)
+  })
+
+  it('starts from the last of Prowlarr’s and qBittorrent’s prefixes, else the first of TMDB’s or the relay’s, so an id of 3 isn’t taken for TMDB’s', () => {
+    expect(routeOfUrl('https://tmdb.example.com/3/movie/3/recommendations', WEBUI)).toBe('/:id/movie/:id/recommendations')
+  })
+
   it('reads the server build’s page and its calls as they are', () => {
     const page = pageOf('http://192.168.1.10:8080/title/movie/603', false)
     expect(routeOfUrl('/qbt/api/v2/torrents/info', page)).toBe('/qbt/api/v2/torrents/info')
@@ -396,11 +416,11 @@ describe('pageOf', () => {
     ['http://192.168.1.10:8080/#/title/movie/603', '/'],
     ['http://192.168.1.10:8080/index.html', '/'],
   ])('serves the WebUI page at %s under %s', (url, base) => {
-    expect(pageOf(url, true)).toEqual({ origin: new URL(url).origin, base })
+    expect(pageOf(url, true)).toEqual({ origin: new URL(url).origin, base, webui: true })
   })
 
   it('serves the server build’s page at the root, whatever its route', () => {
-    expect(pageOf('http://192.168.1.10:8080/title/movie/603', false)).toEqual({ origin: 'http://192.168.1.10:8080', base: '/' })
+    expect(pageOf('http://192.168.1.10:8080/title/movie/603', false)).toEqual({ origin: 'http://192.168.1.10:8080', base: '/', webui: false })
   })
 })
 
@@ -426,7 +446,7 @@ describe('scrubBreadcrumb', () => {
   })
 
   it('drops the path a reverse proxy serves the WebUI build under, which the page and its calls sit under, and the path Prowlarr is saved under', () => {
-    const base = { origin: 'https://nas.example.org', base: '/johns-qbit/' }
+    const base = pageOf('https://nas.example.org/johns-qbit/', true)
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v1/search' } })
     expect(scrubBreadcrumb({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata?rid=1' } }, base)).toEqual({ category: 'fetch', data: { method: 'GET', url: '/api/v2/sync/maindata' } })
     expect(scrubBreadcrumb({ category: 'navigation', data: { from: 'https://nas.example.org/johns-qbit/', to: 'https://nas.example.org/johns-qbit/#/settings' } }, base)).toEqual({ category: 'navigation', data: { from: '/', to: '/settings' } })
@@ -599,7 +619,7 @@ describe('scrubEvent', () => {
 
   it('goes under the route the WebUI build’s page shows, without the path a reverse proxy serves it under', () => {
     const event = { breadcrumbs: [{ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/app/version' } }] }
-    expect(scrubEvent(event, { url: 'https://nas.example.org/johns-qbit', page: { origin: 'https://nas.example.org', base: '/johns-qbit/' }, build: 'webui', installId: null })).toMatchObject({
+    expect(scrubEvent(event, { url: 'https://nas.example.org/johns-qbit', page: pageOf('https://nas.example.org/johns-qbit', true), build: 'webui', installId: null })).toMatchObject({
       transaction: '/',
       breadcrumbs: [{ category: 'fetch', data: { method: 'GET', url: '/api/v2/app/version' } }],
     })
