@@ -35,6 +35,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      # A build without the token uploads no maps and says nothing (vite.config.ts): one that ships
+      # mustn't, so a token gone from the deploy environment stops it here (#663).
+      - name: Check Sentry's token is there
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: test -n "$SENTRY_AUTH_TOKEN" || { echo "::error::SENTRY_AUTH_TOKEN isn't set in the deploy environment"; exit 1; }
       - run: npm ci --no-audit --no-fund
       - run: npm run build:webui
         env:
@@ -113,6 +119,13 @@ jobs:
           # GitHub detects the license from the text alone and reports GPL-3.0, which can't say "or later".
           labels: |
             org.opencontainers.image.licenses=GPL-3.0-or-later
+
+      # A build without the token uploads no maps and says nothing (vite.config.ts): one that ships
+      # mustn't, so a token gone from the deploy environment stops it here (#663).
+      - name: Check Sentry's token is there
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: test -n "$SENTRY_AUTH_TOKEN" || { echo "::error::SENTRY_AUTH_TOKEN isn't set in the deploy environment"; exit 1; }
 
       - id: build
         name: Build and push the image

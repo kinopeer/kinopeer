@@ -40,7 +40,9 @@ const pwa = VitePWA({
       { src: '/icons/icon-monochrome-512.png', sizes: '512x512', type: 'image/png', purpose: 'monochrome' },
     ],
   },
-  injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'] },
+  // No map of the worker: Sentry's plugin turns hidden maps on where it uploads, which this build of
+  // the worker would take, and nothing would keep its map out of the image and the WebUI's zip (#663).
+  injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'], sourcemap: false },
 })
 
 /**
@@ -231,17 +233,29 @@ const WEBUI_MODE = 'webui'
  * or precaches them. Only the release and edge workflows have the token (docs/DEVELOPMENT.md → Sentry).
  */
 export function sentryPlugins(authToken: string | undefined) {
+  // The CLI the plugin uploads through reports its own runs to Sentry's project for it, in the US,
+  // unless told not to; it reads the environment as each call runs.
+  if (authToken) process.env.SENTRY_CLI_NO_TELEMETRY = '1'
   return sentryVitePlugin({
     org: 'kinopeer',
     project: 'kinopeer',
     url: 'https://de.sentry.io/',
-    authToken: authToken || undefined,
+    // An empty string, not undefined, which would fall back to the environment's token, so a build
+    // given none uploads nothing whatever the shell has.
+    authToken: authToken || '',
     // The plugin's own errors and timings would go to Sentry's project for it.
     telemetry: false,
     // Without the token, a checkout's build, its warnings that nothing is uploaded say nothing new.
     silent: !authToken,
-    // The events say their version themselves (`release`), and the maps are matched by debug ID.
-    release: { inject: false, create: false },
+    // A failed upload fails the build, so a release or an edge image doesn't ship without its maps;
+    // the plugin would only log it.
+    errorHandler: (error) => {
+      throw error
+    },
+    // No Sentry release: the events say their version themselves (`release`), and the maps are
+    // matched by debug ID. Each step is off on its own, since the plugin names a release by the
+    // commit when it isn't given one.
+    release: { inject: false, create: false, finalize: false, setCommits: false },
     sourcemaps: { delete: true },
   })
 }

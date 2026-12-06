@@ -80,6 +80,18 @@ const preflight = (port: number) =>
     },
   })
 
+/** A build of an entry and its lazy chunk with Sentry's plugin and the token given, into the folder it resolves to. */
+async function buildApp(authToken: string | undefined): Promise<string> {
+  const root = join(dir, 'app')
+  await mkdir(root)
+  await writeFile(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
+  await writeFile(join(root, 'main.js'), 'document.title = "Kinopeer"; void import("./later.js")')
+  await writeFile(join(root, 'later.js'), 'export const later = 1')
+  const outDir = join(root, 'out')
+  await build({ root, configFile: false, logLevel: 'silent', build: { outDir }, plugins: [sentryPlugins(authToken)] })
+  return outDir
+}
+
 describe('vite.config.ts', () => {
   it('answers no cross-origin preflight on the dev server, so another local page can’t send /qbt the header', async () => {
     const answer = await preflight(await startDev())
@@ -233,18 +245,42 @@ describe('vite.config.ts', () => {
   })
 
   // What the SDK reads a file's debug ID from as it loads (`_sentryDebugIds`), and no map in the output, so none is served or precached.
+  // A token in the shell is no token for a build given none (`sentryPlugins(undefined)`): nothing goes out.
   it('stamps each built file with a debug ID and writes no source map, with no token to upload one (#663)', async () => {
-    const root = join(dir, 'app')
-    await mkdir(root)
-    await writeFile(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
-    await writeFile(join(root, 'main.js'), 'document.title = "Kinopeer"; void import("./later.js")')
-    await writeFile(join(root, 'later.js'), 'export const later = 1')
-    await build({ root, configFile: false, logLevel: 'silent', build: { outDir: join(root, 'out') }, plugins: [sentryPlugins(undefined)] })
-    const files = await readdir(join(root, 'out', 'assets'))
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
+    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', sent)
+    const out = await buildApp(undefined)
+    const files = await readdir(join(out, 'assets'))
     expect(files.filter((file) => file.endsWith('.js'))).toHaveLength(2)
     expect(files.filter((file) => !file.endsWith('.js'))).toStrictEqual([])
-    for (const file of files) expect(await readFile(join(root, 'out', 'assets', file), 'utf8')).toMatch(/_sentryDebugIds\[\w+\]\s*=\s*[`'"][\da-f-]{36}[`'"]/)
+    for (const file of files) expect(await readFile(join(out, 'assets', file), 'utf8')).toMatch(/_sentryDebugIds\[\w+\]\s*=\s*[`'"][\da-f-]{36}[`'"]/)
+    expect(sent).not.toHaveBeenCalled()
   })
+
+  // The plugin would only log a failed upload, and name a Sentry release by the commit to finalize.
+  it('fails the build when the source maps can’t be uploaded, having asked nothing but Kinopeer’s Sentry (#663)', async () => {
+    vi.stubEnv('SENTRY_CLI_NO_TELEMETRY', undefined)
+    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', sent)
+    await expect(buildApp('a-token')).rejects.toThrow()
+    expect(sent).toHaveBeenCalled()
+    for (const [input] of sent.mock.calls) expect(new URL(input instanceof Request ? input.url : String(input)).host).toBe('de.sentry.io')
+    expect(sent.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).not.toContainEqual(expect.stringMatching(/releases/))
+    // The CLI's own telemetry, which goes as the process exits, past this test: its documented switch.
+    expect(process.env.SENTRY_CLI_NO_TELEMETRY).toBe('1')
+  })
+
+  // Where it uploads, the plugin turns hidden maps on, which the service worker's own build would take too.
+  it('writes no source map of the app or its service worker where the maps are turned on for an upload (#663)', async () => {
+    // No upload from a clone's .env.local: the maps are turned on here as the plugin turns them on for one.
+    vi.stubEnv('SENTRY_AUTH_TOKEN', '')
+    const outDir = join(dir, 'dist')
+    await build({ ...options, build: { outDir, sourcemap: 'hidden' } })
+    const written = await readdir(outDir, { recursive: true })
+    expect(written.filter((file) => file.endsWith('.map'))).toStrictEqual([])
+    expect(written).toContain('sw.js')
+  }, 120_000)
 
   // qBittorrent serves the WebUI with no policy but frame-ancestors; Kinopeer's server sends its own as a header.
   // qBittorrent sends an Alternative WebUI no Referrer-Policy either: a link out would tell the site the page's address.

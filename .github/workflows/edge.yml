@@ -176,6 +176,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A build without the token uploads no maps and says nothing (vite.config.ts): one that ships
+      # mustn't, so a token gone from the deploy environment stops it here (#663).
+      - if: steps.check.outputs.build == 'true'
+        name: Check Sentry's token is there
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: test -n "$SENTRY_AUTH_TOKEN" || { echo "::error::SENTRY_AUTH_TOKEN isn't set in the deploy environment"; exit 1; }
+
       - id: build
         if: steps.check.outputs.build == 'true'
         name: Build and push the image
