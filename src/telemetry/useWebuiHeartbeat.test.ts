@@ -22,8 +22,8 @@ describe('useWebuiHeartbeat', () => {
   it("starts the WebUI build's heartbeat over the shared poll, and stops it with the screens", () => {
     vi.stubGlobal('__WEBUI__', true)
     const store = createMainDataStore()
-    const { unmount } = renderHook(() => useWebuiHeartbeat('v5.2.0'), { wrapper: withStore(store) })
-    expect(startWebuiHeartbeat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ watch: store.watch, qbittorrentVersion: 'v5.2.0' }))
+    const { unmount } = renderHook(() => useWebuiHeartbeat('5.2.0'), { wrapper: withStore(store) })
+    expect(startWebuiHeartbeat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ watch: store.watch, qbittorrentVersion: '5.2.0' }))
     expect(stop).not.toHaveBeenCalled()
     unmount()
     expect(stop).toHaveBeenCalledTimes(1)
@@ -33,7 +33,7 @@ describe('useWebuiHeartbeat', () => {
     vi.stubGlobal('__WEBUI__', true)
     const store = createMainDataStore()
     const snapshot = vi.spyOn(store, 'getSnapshot')
-    renderHook(() => useWebuiHeartbeat('v5.2.0'), { wrapper: withStore(store) })
+    renderHook(() => useWebuiHeartbeat('5.2.0'), { wrapper: withStore(store) })
     const { torrents } = vi.mocked(startWebuiHeartbeat).mock.calls[0][0]
     expect(torrents()).toBeUndefined()
     snapshot.mockReturnValue({ data: { torrents: { a: {}, b: {} } }, offline: false, updatedAt: 1, requestedAt: 1 } as unknown as ReturnType<MainDataStore['getSnapshot']>)
@@ -41,7 +41,7 @@ describe('useWebuiHeartbeat', () => {
   })
 
   it("starts nothing in the server build, whose server sends the heartbeat", () => {
-    renderHook(() => useWebuiHeartbeat('v5.2.0'), { wrapper: withStore(createMainDataStore()) })
+    renderHook(() => useWebuiHeartbeat('5.2.0'), { wrapper: withStore(createMainDataStore()) })
     expect(startWebuiHeartbeat).not.toHaveBeenCalled()
   })
 })

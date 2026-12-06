@@ -53,9 +53,9 @@ describe('indexerBucket', () => {
 
 describe('heartbeatProperties', () => {
   it('says how the install is set up, with every count as a range', () => {
-    expect(heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })).toEqual({
+    expect(heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: '5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })).toEqual({
       install_method: 'umbrel',
-      qbittorrent_version: 'v5.1.2',
+      qbittorrent_version: '5.1.2',
       prowlarr_version: '1.30.2.4939',
       indexers: '6-10',
       torrents: '11-100',
@@ -128,7 +128,7 @@ describe('heartbeatProperties', () => {
   })
 
   it('gives only what the event contract allows, each as it is', () => {
-    const properties = heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: 'v5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })
+    const properties = heartbeatProperties({ installMethod: 'umbrel', settings: FULL, qbittorrentVersion: '5.1.2', prowlarr: { version: '1.30.2.4939', indexers: 7 }, torrents: 42 })
     expect(allowedProperties('heartbeat', properties)).toEqual(properties)
   })
 })
@@ -143,7 +143,7 @@ describe('factOf', () => {
   })
 
   it('gives what the read answers', async () => {
-    await expect(factOf(async () => 'v5.1.2')).resolves.toBe('v5.1.2')
+    await expect(factOf(async () => '5.1.2')).resolves.toBe('5.1.2')
   })
 
   it('gives nothing for a read that fails', async () => {

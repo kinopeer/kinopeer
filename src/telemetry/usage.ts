@@ -44,9 +44,9 @@ export function relayBatchUrl(webui: boolean): string {
 
 let usage: { capture: UsageCapture; allowed: () => boolean } | undefined
 
-/** Queues an event of the contract; nothing before `startUsageStatistics`, or without a project key. */
-export function captureUsage<E extends UsageEventName>(event: E, properties: UsageProperties<E>): void {
-  usage?.capture.capture(event, properties)
+/** Queues the event with the page's others; whether it did (`UsageCapture.capture`), never before `startUsageStatistics`, or without a project key. */
+export function captureUsage<E extends UsageEventName>(event: E, properties: UsageProperties<E>): boolean {
+  return usage?.capture.capture(event, properties) ?? false
 }
 
 /** Whether an event captured now would be queued: the page's statistics started and allowed. */

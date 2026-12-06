@@ -304,3 +304,13 @@ describe('usageAllowed', () => {
     expect(usageAllowed()).toBe(true)
   })
 })
+
+describe('captureUsage', () => {
+  it('says whether it queued the event: only once started, while the switch allows it', () => {
+    expect(captureUsage('$pageview', { $pathname: '/' })).toBe(false)
+    const { setConsent } = setup()
+    expect(captureUsage('$pageview', { $pathname: '/' })).toBe(true)
+    setConsent({ usage: false, installId: INSTALL_ID })
+    expect(captureUsage('$pageview', { $pathname: '/' })).toBe(false)
+  })
+})

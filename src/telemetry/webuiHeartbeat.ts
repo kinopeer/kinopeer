@@ -14,8 +14,8 @@ import { captureUsage, usageAllowed } from './usage'
  * It checks once the poll has answered (the torrents' count is the poll's, so it asks qBittorrent
  * for no list of its own), then at most every `HEARTBEAT_CHECK_MS` while the poll goes on, as the
  * matches' hourly check does in this build: so only while a screen polls. A check reads the stamp
- * and, when a heartbeat is due, the facts, stamps the store and queues the event with the page's
- * other events, which go as the page is hidden or every few minutes (`./usage.ts`).
+ * and, when a heartbeat is due, the facts, queues the event with the page's other events, which go
+ * as the page is hidden or every few minutes (`./usage.ts`), and stamps the store.
  */
 
 /** When the install's last heartbeat went, by the clock of the browser that sent it (ms since epoch). */
@@ -35,14 +35,19 @@ export interface WebuiHeartbeatOptions {
 export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void {
   const { now = Date.now } = options
   let checkedAt: number | undefined
+  // When this page queued one: it checks the store again only once its own is a day old.
+  let sentAt: number | undefined
   let checking = false
   let stopped = false
   const check = async () => {
-    const torrents = options.torrents()
-    if (stopped || checking || torrents === undefined || !usageAllowed()) return
+    if (stopped || checking || !usageAllowed()) return
     const startedAt = now()
     // A clock set back counts as a check that's due, rather than one that waits for the time it was.
-    if (checkedAt !== undefined && Math.abs(startedAt - checkedAt) < HEARTBEAT_CHECK_MS) return
+    if (checkedAt !== undefined && startedAt >= checkedAt && startedAt - checkedAt < HEARTBEAT_CHECK_MS) return
+    if (sentAt !== undefined && !heartbeatDue(sentAt, startedAt)) return
+    // Read only once a check runs: the poll calls back many times a minute.
+    const torrents = options.torrents()
+    if (torrents === undefined) return
     checking = true
     checkedAt = startedAt
     try {
@@ -50,15 +55,16 @@ export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void 
       if (stopped || !heartbeatDue(typeof stamp === 'number' ? stamp : undefined, startedAt)) return
       const facts = await readFacts(options.qbittorrentVersion, torrents)
       if (stopped) return
-      if (!usageAllowed()) {
+      if (!captureUsage('heartbeat', heartbeatProperties(facts))) {
         // Turned off meanwhile: checked again as soon as it may be sent, not an hour later.
         checkedAt = undefined
         return
       }
-      // Stamped first, so another browser checking now finds it; a store that fails sends nothing,
-      // so a heartbeat goes only with its stamp kept, and the next check tries again.
+      sentAt = startedAt
+      // Stamped once the event is queued, so no stamp is kept for one the capture dropped. A store
+      // that fails leaves the event queued: another browser, or this page after a reload, may send a
+      // second that day, which counts the install once still.
       await storeClientData({ [HEARTBEAT_STAMP_KEY]: startedAt })
-      captureUsage('heartbeat', heartbeatProperties(facts))
     } catch (error) {
       console.warn('[kinopeer] could not check whether the usage heartbeat is due:', error)
     } finally {

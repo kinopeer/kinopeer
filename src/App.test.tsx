@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, type To } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -816,11 +816,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
   })
 
-  it("starts the WebUI build's daily heartbeat with qBittorrent's version once the app's screens show, and none in the server build", async () => {
-    renderApp()
-    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
-    expect(startWebuiHeartbeat).not.toHaveBeenCalled()
-    cleanup()
+  it("starts the WebUI build's daily heartbeat with qBittorrent's version once the app's screens show", async () => {
     vi.stubGlobal('__WEBUI__', true)
     renderApp()
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()

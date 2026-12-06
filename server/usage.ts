@@ -96,11 +96,14 @@ export function startHeartbeat(options: HeartbeatOptions): () => void {
   }
 }
 
-/** qBittorrent's version (`app/version`), through the server's session. */
+/**
+ * qBittorrent's version (`app/version`), through the server's session, without the "v" qBittorrent
+ * writes, as the page's `getAppVersion` reads it, so both builds send one release as one value.
+ */
 export async function qbittorrentVersion(get: (path: string) => Promise<Response>): Promise<string | undefined> {
   const response = await get('/api/v2/app/version')
   if (!response.ok) return undefined
-  return (await response.text()).trim()
+  return (await response.text()).trim().replace(/^v/, '')
 }
 
 /** How many torrents qBittorrent has (`torrents/info`, which the matches cleanup asks every hour too). */

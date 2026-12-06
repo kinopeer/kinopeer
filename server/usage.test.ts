@@ -16,7 +16,7 @@ import {
 
 const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
 const ON: TelemetryConsent = { errors: true, usage: true, installId: INSTALL_ID }
-const FACTS: HeartbeatFacts = { installMethod: 'umbrel', qbittorrentVersion: 'v5.1.2', torrents: 42 }
+const FACTS: HeartbeatFacts = { installMethod: 'umbrel', qbittorrentVersion: '5.1.2', torrents: 42 }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -52,7 +52,7 @@ describe('startHeartbeat', () => {
       expect.objectContaining({
         event: 'heartbeat',
         distinct_id: INSTALL_ID,
-        properties: { install_method: 'umbrel', qbittorrent_version: 'v5.1.2', torrents: '11-100', version: VERSION, build: 'server', $process_person_profile: false },
+        properties: { install_method: 'umbrel', qbittorrent_version: '5.1.2', torrents: '11-100', version: VERSION, build: 'server', $process_person_profile: false },
       }),
     ])
   })
@@ -158,7 +158,7 @@ describe('startHeartbeat', () => {
 describe('qbittorrentVersion', () => {
   it("reads qBittorrent's version through the server's session", async () => {
     const get = vi.fn(async () => new Response('v5.1.2\n'))
-    await expect(qbittorrentVersion(get)).resolves.toBe('v5.1.2')
+    await expect(qbittorrentVersion(get)).resolves.toBe('5.1.2')
     expect(get).toHaveBeenCalledWith('/api/v2/app/version')
   })
 
@@ -203,7 +203,7 @@ describe('readHeartbeatFacts', () => {
   it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status", async () => {
     prowlarrAnswers()
     const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
-    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: 'v5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
+    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: '5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
   })
 
   it("asks Prowlarr nothing while its address or key is missing", async () => {

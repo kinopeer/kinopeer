@@ -25,7 +25,7 @@ const SETTINGS = {
 /** What the heartbeat says with those settings, 42 torrents, qBittorrent 5.2.0 and Prowlarr's 7 indexers. */
 const PROPERTIES = {
   install_method: 'webui',
-  qbittorrent_version: 'v5.2.0',
+  qbittorrent_version: '5.2.0',
   prowlarr_version: '1.30.2.4939',
   indexers: '6-10',
   torrents: '11-100',
@@ -49,7 +49,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   stamp = undefined
   vi.mocked(usageAllowed).mockReset().mockReturnValue(true)
-  vi.mocked(captureUsage).mockReset()
+  // Queued only while allowed, as the page's capture does.
+  vi.mocked(captureUsage).mockReset().mockImplementation(() => vi.mocked(usageAllowed)())
   vi.mocked(loadClientData).mockReset().mockImplementation(async () => (stamp === undefined ? {} : { [HEARTBEAT_STAMP_KEY]: stamp }))
   vi.mocked(storeClientData).mockReset().mockImplementation(async (data) => {
     stamp = data[HEARTBEAT_STAMP_KEY]
@@ -67,13 +68,14 @@ function setup(answered = true) {
   let listener = () => {}
   let torrents: number | undefined = answered ? 42 : undefined
   const unwatch = vi.fn()
+  const count = vi.fn(() => torrents)
   const stop = startWebuiHeartbeat({
     watch: (next) => {
       listener = next
       return unwatch
     },
-    torrents: () => torrents,
-    qbittorrentVersion: 'v5.2.0',
+    torrents: count,
+    qbittorrentVersion: '5.2.0',
   })
   onTestFinished(stop)
   const answer = async (count = 42) => {
@@ -81,7 +83,7 @@ function setup(answered = true) {
     listener()
     await vi.advanceTimersByTimeAsync(0)
   }
-  return { stop, unwatch, answer }
+  return { stop, unwatch, answer, count }
 }
 
 describe('startWebuiHeartbeat', () => {
@@ -95,16 +97,24 @@ describe('startWebuiHeartbeat', () => {
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('heartbeat', PROPERTIES)
   })
 
-  it('stamps before it queues the event, so another browser checking meanwhile finds the stamp', async () => {
-    let stored: () => void = () => {}
-    vi.mocked(storeClientData).mockImplementation(() => new Promise((resolve) => (stored = () => resolve())))
+  it('stamps only once the event is queued, so a heartbeat the capture dropped leaves no stamp', async () => {
     setup()
     await vi.advanceTimersByTimeAsync(0)
-    expect(storeClientData).toHaveBeenCalled()
-    expect(captureUsage).not.toHaveBeenCalled()
-    stored()
+    const [captured] = vi.mocked(captureUsage).mock.invocationCallOrder
+    const [stored] = vi.mocked(storeClientData).mock.invocationCallOrder
+    expect(captured).toBeLessThan(stored)
+  })
+
+  it('reads the stamp no more that day once this page sent one', async () => {
+    const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(captureUsage).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_EVERY_MS - 1)
+    await answer()
+    expect(loadClientData).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await answer()
+    expect(loadClientData).toHaveBeenCalledTimes(2)
   })
 
   it('sends nothing within a day of the last, and reads no facts for it', async () => {
@@ -145,11 +155,11 @@ describe('startWebuiHeartbeat', () => {
     expect(loadClientData).toHaveBeenCalledTimes(2)
   })
 
-  it('checks again at once when the clock was set back', async () => {
+  it('checks again at once when the clock was set back, however little', async () => {
     stamp = NOW
     const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
-    vi.setSystemTime(NOW - HEARTBEAT_CHECK_MS)
+    vi.setSystemTime(NOW - 1)
     await answer()
     expect(loadClientData).toHaveBeenCalledTimes(2)
   })
@@ -173,18 +183,18 @@ describe('startWebuiHeartbeat', () => {
     settings(SETTINGS)
     await vi.advanceTimersByTimeAsync(0)
     expect(storeClientData).not.toHaveBeenCalled()
-    expect(captureUsage).not.toHaveBeenCalled()
     vi.mocked(usageAllowed).mockReturnValue(true)
     await answer()
-    expect(captureUsage).toHaveBeenCalledTimes(1)
+    expect(storeClientData).toHaveBeenCalledTimes(1)
+    expect(captureUsage).toHaveLastReturnedWith(true)
   })
 
-  it('sends nothing when the stamp is not kept, says so in the log, and tries again an hour later', async () => {
+  it('keeps the event queued when the stamp is not kept, says so in the log, and sends no second from this page that day', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(storeClientData).mockRejectedValueOnce(new Error('store full'))
     const { answer } = setup()
     await vi.advanceTimersByTimeAsync(0)
-    expect(captureUsage).not.toHaveBeenCalled()
+    expect(captureUsage).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
     await answer()
@@ -206,7 +216,16 @@ describe('startWebuiHeartbeat', () => {
     vi.mocked(getServerSettings).mockRejectedValue(new Error('no answer'))
     setup()
     await vi.advanceTimersByTimeAsync(0)
-    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('heartbeat', { install_method: 'webui', qbittorrent_version: 'v5.2.0', torrents: '11-100' })
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('heartbeat', { install_method: 'webui', qbittorrent_version: '5.2.0', torrents: '11-100' })
+  })
+
+  it('counts the torrents only for a check that runs, not on each of the poll\'s answers', async () => {
+    stamp = NOW
+    const { answer, count } = setup()
+    await vi.advanceTimersByTimeAsync(0)
+    await answer()
+    await answer()
+    expect(count).toHaveBeenCalledTimes(1)
   })
 
   it("counts the poll's torrents as they are at the check", async () => {

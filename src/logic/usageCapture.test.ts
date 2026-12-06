@@ -25,7 +25,7 @@ function setup(overrides: Partial<UsageCaptureOptions> = {}) {
 describe('createUsageCapture', () => {
   it('sends a captured event with the install ID, its time and what every event carries', async () => {
     const { usage, sent } = setup()
-    usage.capture('$pageview', { $pathname: '/search' })
+    expect(usage.capture('$pageview', { $pathname: '/search' })).toBe(true)
     await usage.flush()
     expect(sent).toEqual([
       [
@@ -57,7 +57,7 @@ describe('createUsageCapture', () => {
   it('drops an event the contract does not name', async () => {
     const { usage, transport } = setup()
     // @ts-expect-error: an event outside the contract doesn't compile either.
-    usage.capture('search', { query: 'a' })
+    expect(usage.capture('search', { query: 'a' })).toBe(false)
     await usage.flush()
     expect(usage.queued()).toBe(0)
     expect(transport).not.toHaveBeenCalled()
@@ -88,7 +88,7 @@ describe('createUsageCapture', () => {
   it('drops an event captured while usage statistics may not be sent, rather than keep it for later', async () => {
     const { usage, transport, setAllowed } = setup()
     setAllowed(false)
-    usage.capture('$pageview', { $pathname: '/' })
+    expect(usage.capture('$pageview', { $pathname: '/' })).toBe(false)
     expect(usage.queued()).toBe(0)
     setAllowed(true)
     await usage.flush()
