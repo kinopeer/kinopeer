@@ -80,15 +80,15 @@ const preflight = (port: number) =>
     },
   })
 
-/** A build of an entry and its lazy chunk with Sentry's plugin and the token given, into the folder it resolves to. */
-async function buildApp(authToken: string | undefined): Promise<string> {
+/** A build of an entry and its lazy chunk with Sentry's plugin given no token, into the folder it resolves to. */
+async function buildApp(): Promise<string> {
   const root = join(dir, 'app')
   await mkdir(root)
   await writeFile(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
   await writeFile(join(root, 'main.js'), 'document.title = "Kinopeer"; void import("./later.js")')
   await writeFile(join(root, 'later.js'), 'export const later = 1')
   const outDir = join(root, 'out')
-  await build({ root, configFile: false, logLevel: 'silent', build: { outDir }, plugins: [sentryPlugins(authToken)] })
+  await build({ root, configFile: false, logLevel: 'silent', build: { outDir }, plugins: [sentryPlugins(undefined)] })
   return outDir
 }
 
@@ -250,7 +250,7 @@ describe('vite.config.ts', () => {
     vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
     const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
     vi.stubGlobal('fetch', sent)
-    const out = await buildApp(undefined)
+    const out = await buildApp()
     const files = await readdir(join(out, 'assets'))
     expect(files.filter((file) => file.endsWith('.js'))).toHaveLength(2)
     expect(files.filter((file) => !file.endsWith('.js'))).toStrictEqual([])
@@ -259,22 +259,21 @@ describe('vite.config.ts', () => {
   })
 
   // The plugin would only log a failed upload, and name a Sentry release by the commit to finalize.
-  it('fails the build when the source maps can’t be uploaded, having asked nothing but Kinopeer’s Sentry (#663)', async () => {
+  // Through the real config, so it holds the workflows' token reaching the plugin too.
+  it('fails the build when the source maps can’t be uploaded with the workflows’ token, having asked nothing but Kinopeer’s Sentry (#663)', async () => {
+    vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', 'a-token')
     vi.stubEnv('SENTRY_CLI_NO_TELEMETRY', undefined)
-    vi.stubEnv('SENTRY_CLI_NO_PERSISTENCE', undefined)
     const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
     vi.stubGlobal('fetch', sent)
-    await expect(buildApp('a-token')).rejects.toThrow()
+    await expect(build({ ...options, build: { outDir: join(dir, 'dist') } })).rejects.toThrow()
     expect(sent).toHaveBeenCalled()
     for (const [input] of sent.mock.calls) expect(new URL(input instanceof Request ? input.url : String(input)).host).toBe('de.sentry.io')
     expect(sent.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).not.toContainEqual(expect.stringMatching(/releases/))
     // The CLI's own telemetry, which goes as the process exits, past this test: its documented switch.
     expect(process.env.SENTRY_CLI_NO_TELEMETRY).toBe('1')
-    // Its store under the home folder, which would land in the image's build layer: written only on a success, which no test reaches.
-    expect(process.env.SENTRY_CLI_NO_PERSISTENCE).toBe('1')
-    // The CLI retries a failed request after a backoff of its own, about 4 s in all on a laptop: past
-    // Vitest's 5 s with CI's coverage. A real wait, the same each run.
-  }, 30_000)
+    // The real config's build, then the CLI's retries of a failed request after a backoff of its own,
+    // about 4 s in all: a real wait, the same each run, as long as the build test below allows.
+  }, 120_000)
 
   // Where it uploads, the plugin turns hidden maps on, which the service worker's own build would take too.
   // A checkout's build, Before pushing's included, uploads with no token a shell exports: only the workflows set the config's.

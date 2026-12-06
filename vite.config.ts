@@ -236,13 +236,9 @@ const WEBUI_MODE = 'webui'
  */
 export function sentryPlugins(authToken: string | undefined) {
   // The CLI the plugin uploads through reports its own runs to Sentry's project for it, in the US,
-  // unless told not to, and keeps a store of its own under the home folder (`cli.db`), which in the
-  // image's build would land in a layer the Actions cache keeps; it reads the environment as each
-  // call runs.
-  if (authToken) {
-    process.env.SENTRY_CLI_NO_TELEMETRY = '1'
-    process.env.SENTRY_CLI_NO_PERSISTENCE = '1'
-  }
+  // unless told not to; it reads the environment as each call runs. Its store under the home folder
+  // (`cli.db`) is off already: the SDK the plugin starts it through turns it off by default.
+  if (authToken) process.env.SENTRY_CLI_NO_TELEMETRY = '1'
   return sentryVitePlugin({
     org: 'kinopeer',
     project: 'kinopeer',
