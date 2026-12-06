@@ -179,6 +179,15 @@ describe('startUsageStatistics', () => {
     expect(listeners.size).toBe(0)
   })
 
+  it('keeps sending after a stop of an earlier start', () => {
+    const first = setup()
+    const second = setup()
+    first.stop()
+    captureUsage('$pageview', { $pathname: '/' })
+    hide()
+    expect(second.batches()).toHaveLength(1)
+  })
+
   it('queues nothing once stopped: a capture then asks nothing, not even the switch', () => {
     const { stop, source } = setup()
     stop()
@@ -209,7 +218,7 @@ describe('startUsageStatistics', () => {
       takeTelemetry(switches(true), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/' })
       hide()
-        expect(sent(send).map((event) => [event.event, event.distinct_id])).toEqual([['$pageview', INSTALL_ID]])
+      expect(sent(send).map((event) => [event.event, event.distinct_id])).toEqual([['$pageview', INSTALL_ID]])
     })
 
     it('sends under one ID of the run where no install ID could be kept', () => {
@@ -218,7 +227,7 @@ describe('startUsageStatistics', () => {
       captureUsage('$pageview', { $pathname: '/' })
       captureUsage('$pageview', { $pathname: '/search' })
       hide()
-        const ids = sent(send).map((event) => event.distinct_id)
+      const ids = sent(send).map((event) => event.distinct_id)
       expect(ids).toHaveLength(2)
       expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
       expect(ids[1]).toBe(ids[0])
@@ -234,7 +243,7 @@ describe('startUsageStatistics', () => {
       takeTelemetry(switches(true, OTHER_ID), telemetryEpoch())
       captureUsage('$pageview', { $pathname: '/search' })
       hide()
-        expect(sent(send).map((event) => [event.distinct_id, event.properties.$pathname])).toEqual([[OTHER_ID, '/search']])
+      expect(sent(send).map((event) => [event.distinct_id, event.properties.$pathname])).toEqual([[OTHER_ID, '/search']])
     })
 
     it('captures nothing before the install was told about telemetry, and sends nothing of it once told', () => {
@@ -243,7 +252,7 @@ describe('startUsageStatistics', () => {
       captureUsage('$pageview', { $pathname: '/' })
       takeTelemetry(switches(true), telemetryEpoch())
       hide()
-        expect(send).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
     })
 
     it('captures nothing before the settings say the switch', () => {
@@ -251,7 +260,7 @@ describe('startUsageStatistics', () => {
       captureUsage('$pageview', { $pathname: '/' })
       takeTelemetry(switches(true), telemetryEpoch())
       hide()
-        expect(send).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
     })
 
     it('drops what waits once the settings say the switch is off', () => {
@@ -261,7 +270,7 @@ describe('startUsageStatistics', () => {
       takeTelemetry(switches(false), telemetryEpoch())
       takeTelemetry(switches(true), telemetryEpoch())
       hide()
-        expect(send).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
     })
   })
 })

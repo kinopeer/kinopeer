@@ -82,7 +82,8 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
   window.addEventListener('pagehide', flush)
   const timer = setInterval(flush, FLUSH_EVERY_MS)
   return () => {
-    usage = undefined
+    // Only its own: a stop of an earlier start mustn't silence a later one.
+    if (usage === capture) usage = undefined
     unfollow()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', flush)

@@ -11,8 +11,8 @@ import { isUsageEvent } from './usageEvents'
  *
  * It reads the code with oxc (Vite's `parseSync`), as docs/TESTING.md → Choosing a layer asks of a
  * check that reads code, and finds every call whose callee is named `capture` or `captureUsage`:
- * called by its name, as a property (`usage.capture`, `usage['capture']`, optional `?.(`), through
- * parentheses, a non-null `!` or a cast, with type arguments or none. What it leaves unread, as
+ * called by its name, as a property (`usage.capture`, `usage['capture']`, optional `?.(` or `?.capture`),
+ * through parentheses, a non-null `!`, a cast or type arguments on the callee, with type arguments or none. What it leaves unread, as
  * classes: a capture called under another name (an alias, `.call`, `.apply`, `Reflect.apply`) and
  * a property named by a value (`usage[name]`), each because the callee then isn't named `capture`;
  * the types still refuse an event outside the contract there, and the capture drops it.
@@ -45,10 +45,10 @@ function* nodes(node: unknown): Generator<Node> {
   for (const value of Object.values(node)) if (typeof value === 'object') yield* nodes(value)
 }
 
-/** What a call's callee is named, through parentheses, `!` and casts. */
+/** What a call's callee is named, through parentheses, an optional chain, `!`, casts and type arguments. */
 function calleeName(callee: Node): string | undefined {
   let node = callee
-  while (['ParenthesizedExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion'].includes(node.type)) node = node.expression as Node
+  while (['ParenthesizedExpression', 'ChainExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSInstantiationExpression'].includes(node.type)) node = node.expression as Node
   if (node.type === 'Identifier') return node.name as string
   if (node.type !== 'MemberExpression') return undefined
   const property = node.property as Node
@@ -114,6 +114,8 @@ describe('capturesOutsideContract', () => {
     ['an optional call', 'usage.capture?.(event, {})', 'event'],
     ['a property named by a string', "usage['capture'](event, {})", 'event'],
     ['a callee in parentheses', '(usage.capture)(event, {})', 'event'],
+    ['an optional chain in parentheses', '(usage?.capture)(event, {})', 'event'],
+    ['a callee with type arguments in parentheses', "(usage.capture<'$pageview'>)(event, {})", 'event'],
     ['a callee behind a non-null assertion', 'usage.capture!(event, {})', 'event'],
     ['an object behind a non-null assertion', 'usage!.capture(event, {})', 'event'],
     ['a callee cast', '(usage.capture as Capture)(event, {})', 'event'],
