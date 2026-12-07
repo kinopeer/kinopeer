@@ -55,9 +55,9 @@ export interface Shift {
   input: boolean
 }
 
-/** CLS's session windows: a shift more than this after the last starts a new window… */
+/** CLS's session windows: a shift this long or longer after the last starts a new window… */
 export const SHIFT_GAP_MS = 1000
-/** …as does one more than this after the window's first. */
+/** …as does one this long or longer after the window's first, as Web Vitals has it. */
 export const SHIFT_WINDOW_MS = 5000
 
 /**
@@ -72,7 +72,7 @@ export function screenCls(shifts: readonly Shift[], from: number, to: number): n
   let last = 0
   for (const shift of shifts) {
     if (shift.input || shift.at < from || shift.at > to) continue
-    if (first === undefined || shift.at - last > SHIFT_GAP_MS || shift.at - first > SHIFT_WINDOW_MS) {
+    if (first === undefined || shift.at - last >= SHIFT_GAP_MS || shift.at - first >= SHIFT_WINDOW_MS) {
       sum = 0
       first = shift.at
     }

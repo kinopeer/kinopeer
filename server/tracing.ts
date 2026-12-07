@@ -139,13 +139,18 @@ export function requestTracing(deps: TracingDeps) {
       else for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
       trace.open.clear()
       const status = finished ? response.statusCode : CLIENT_CLOSED
-      // Speed metrics (#646): the memory now, and how long the process took to listen, on its first.
+      // Speed metrics (#646): the memory now, and how long the process took to listen, until a
+      // transaction carrying it is taken: one dropped (the switch off, the minute's limit, Sentry's
+      // wait) leaves it to the next.
       const { rss, heapUsed } = memory()
       const started = startSent ? undefined : deps.started?.()
-      if (started !== undefined) startSent = true
       const measurements = { 'memory.rss': rss, 'memory.heap_used': heapUsed, 'server.start': started }
       const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans, measurements }
-      current.exit(() => void deps.reporter.trace(traced))
+      current.exit(() =>
+        void deps.reporter.trace(traced).then((taken) => {
+          if (taken && started !== undefined) startSent = true
+        }),
+      )
     })
     current.run(trace, next)
   }

@@ -22,9 +22,9 @@ export interface ErrorReporter {
   report: (error: unknown, where: { mechanism: ErrorMechanism; handled: boolean; path?: string }) => Promise<void>
   /**
    * Sends a request's transaction (#645, `requestTracing`), when the error reports switch allows it,
-   * as an error report goes, at most `MAX_TRACES_PER_MINUTE` a minute.
+   * as an error report goes, at most `MAX_TRACES_PER_MINUTE` a minute; resolves with whether Sentry took it.
    */
-  trace: (traced: TracedTransaction) => Promise<void>
+  trace: (traced: TracedTransaction) => Promise<boolean>
 }
 
 export interface ErrorReporterDeps {
@@ -106,13 +106,14 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
   // Each kind's own wait, since Sentry keeps a quota for each: a month's transactions used up mustn't hold the errors.
   const pausedUntil = { error: -Infinity, transaction: -Infinity }
 
-  // Builds the envelope only while the switch is on and Sentry hasn't asked to wait for its kind, and sends it.
-  const send = async (kind: keyof typeof pausedUntil, envelope: (installId: string | null) => string | undefined) => {
+  // Builds the envelope only while the switch is on and Sentry hasn't asked to wait for its kind, and
+  // sends it; says whether Sentry took it.
+  const send = async (kind: keyof typeof pausedUntil, envelope: (installId: string | null) => string | undefined): Promise<boolean> => {
     try {
       const consent = deps.consent()
-      if (!dsn || consent?.errors !== true || now() < pausedUntil[kind]) return
+      if (!dsn || consent?.errors !== true || now() < pausedUntil[kind]) return false
       const body = envelope(consent.installId ?? null)
-      if (body === undefined) return
+      if (body === undefined) return false
       const request = new Request(`http://kinopeer.invalid${RELAY_PATHS.sentry}`, { method: 'POST', headers: { 'Content-Type': 'application/x-sentry-envelope' }, body })
       const answer = await relay(request, { fetch: deps.fetch, projects: deps.projects ?? { ...RELAY_PROJECTS, sentryDsn: dsn } })
       await answer.arrayBuffer().catch(() => {})
@@ -120,18 +121,20 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
         // Sentry's wait, at most ten minutes (`retryAfterSeconds`), else a minute.
         pausedUntil[kind] = now() + (retryAfterSeconds(answer.headers.get('retry-after')) ?? 60) * 1000
       }
+      return answer.ok
     } catch {
       // A report that couldn't be made or sent is dropped: it mustn't take the server down with it.
+      return false
     }
   }
 
   return {
     // An uncaught exception goes past the minute's limit, which a route failing on every request may
     // have used up, as the one report that says why the server stopped; Sentry's 429 holds it too.
-    report: (error, where) =>
-      send('error', (installId) =>
+    report: async (error, where) =>
+      void (await send('error', (installId) =>
         where.mechanism === 'uncaught' || reports() ? errorEnvelope(errorEvent(error, { version: deps.version, build: 'server', installId, isOwnFile: deps.isOwnFile ?? ownFile, ...where }, now()), dsn, now()) : undefined,
-      ),
+      )),
     trace: (traced) =>
       send('transaction', (installId) =>
         traces() ? transactionEnvelope(transactionEvent(traced, { build: 'server', version: deps.version, installId, id: eventId() }), dsn, now()) : undefined,

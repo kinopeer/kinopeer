@@ -57,7 +57,7 @@ interface Screen extends TracedTransaction {
 export interface Tracer {
   /** The app is on `pathname`'s screen: the first starts the page load's transaction, each other path a navigation's. */
   screen: (pathname: string) => void
-  /** The poll's first list of torrents came: its time from the page's start goes with the screen open then, the first only (#646). */
+  /** The poll's first list of torrents came: its time from the page's start goes with the page load's transaction, while it's open (#646). */
   torrentList: () => void
   /**
    * A setter of measurements for the screen open now, for work that ends later (#646): what it's handed
@@ -97,9 +97,11 @@ export function startTracing(deps: TracingDeps): Tracer {
       // (a known limit, SPEC's #645 row; the idea, #694).
       const latest = Math.max(screen.start, ...spans.map((span) => span.timestamp * 1000))
       const end = spans.length > 0 && screen.open.size === 0 ? latest : Math.min(now(), Math.max(screen.start + MAX_MS, latest))
-      // Its Web Vitals are read as it ends, within its own times: what comes after isn't the screen's
-      // (a known limit, SPEC's #646 row).
-      const measurements = { ...screen.measurements, ...screenVitals(vitals.read(), { pageload: screen.op === 'pageload', start: screen.start, end }) }
+      // Its Web Vitals are read as it ends, up to now rather than its end: the paint and the shifts of
+      // its last answer come after that answer's span ended. At most IDLE_MS past its end, when it goes
+      // idle, so a frozen page's late timer adds no time away; what comes after isn't its (SPEC's #646 row).
+      const read = Math.max(end, Math.min(now(), end + IDLE_MS))
+      const measurements = { ...screen.measurements, ...screenVitals(vitals.read(), { pageload: screen.op === 'pageload', start: screen.start, end: read }) }
       const traced: TracedTransaction = { ...screen, end, status: 'ok', spans, measurements }
       const consent = deps.consent()
       if (consent?.errors !== true) return
@@ -175,7 +177,8 @@ export function startTracing(deps: TracingDeps): Tracer {
       // The page's first list only, whether its screen is traced or not: a later one isn't the first.
       if (listed) return
       listed = true
-      if (current) current.measurements.torrent_list = now() - opened
+      // Only on the page's load: on a later screen it would count the time spent on others before it.
+      if (current?.op === 'pageload') current.measurements.torrent_list = now() - opened
     },
     measurer: () => {
       const screen = current

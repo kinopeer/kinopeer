@@ -298,21 +298,25 @@ describe('startTracing', () => {
 })
 
 describe('speed metrics', () => {
-  // Each kind both inside the page load's times (900,000 to 1,000,000) and outside them.
+  // The page load runs from 900,000 to its call's end at 1,000,000 and goes idle at 1,001,000; the
+  // navigation after it from 1,001,000 to 1,001,000, idle at 1,002,000.
   const entries = {
     shifts: [
       { at: 950_000, value: 0.12, input: false },
-      { at: 1_000_500, value: 0.5, input: false },
+      // Its last answer's render, after the call ended.
+      { at: 1_000_030, value: 0.2, input: false },
+      // The navigation's.
+      { at: 1_001_500, value: 0.5, input: false },
     ],
     interactions: [
       { at: 960_000, duration: 180 },
-      { at: 1_000_400, duration: 400 },
+      { at: 1_001_400, duration: 400 },
     ],
-    // The last, past the page load's end, is the navigation's moment: one it mustn't take as its LCP.
-    paints: [920_000, 1_000_300, 1_001_000],
+    // The content's paint, after the last answer; then one in the navigation, which isn't a page load.
+    paints: [920_000, 1_000_030, 1_001_500],
   }
 
-  it('gives the page load its Web Vitals as it ends, within its own times', async () => {
+  it('gives the page load its Web Vitals as it ends, up to when it went idle: its last answer’s paint and shift included', async () => {
     const read = vi.fn(() => entries)
     const { tracer, target, sent, tick } = setup({ vitals: { read } })
     tracer.screen('/')
@@ -320,21 +324,32 @@ describe('speed metrics', () => {
     expect(read).not.toHaveBeenCalled()
     await tick(IDLE_MS)
     expect(read).toHaveBeenCalledTimes(1)
+    // The duration ends with the call, as #645 has it.
     expect(sent[0]).toMatchObject({ start_timestamp: 900, timestamp: 1000 })
-    expect(sent[0].measurements).toEqual({ lcp: { value: 20_000, unit: 'millisecond' }, cls: { value: 0.12, unit: '' }, inp: { value: 180, unit: 'millisecond' } })
+    expect(sent[0].measurements).toEqual({ lcp: { value: 100_030, unit: 'millisecond' }, cls: { value: 0.2, unit: '' }, inp: { value: 180, unit: 'millisecond' } })
   })
 
   it('gives a navigation no LCP, and its own times’ shifts and interactions', async () => {
     const { tracer, target, sent, tick } = setup({ vitals: { read: () => entries } })
     tracer.screen('/')
+    await target.fetch('/qbt/api/v2/sync/maindata')
     await tick(IDLE_MS)
     tracer.screen('/settings')
     await target.fetch('/api/settings')
     await tick(IDLE_MS)
-    // The navigation runs from 1,001,000 to its call's end, 1,001,000: none of the entries fall in it.
-    expect(sent[1]).toMatchObject({ transaction: '/settings', contexts: { trace: { op: 'navigation' } }, measurements: { cls: { value: 0, unit: '' } } })
-    expect(sent[1].measurements).not.toHaveProperty('lcp')
-    expect(sent[1].measurements).not.toHaveProperty('inp')
+    expect(sent[1]).toMatchObject({ transaction: '/settings', contexts: { trace: { op: 'navigation' } } })
+    expect(sent[1].measurements).toEqual({ cls: { value: 0.5, unit: '' }, inp: { value: 400, unit: 'millisecond' } })
+  })
+
+  it('reads no further than IDLE_MS past the end when its timer fires late, as on a frozen page', async () => {
+    let clock = 1_000_000
+    const { tracer, target, sent } = setup({ vitals: { read: () => ({ paints: [1_000_900, 1_001_100] }) }, now: () => clock })
+    tracer.screen('/')
+    await target.fetch('/a')
+    // The page was frozen for a minute before the idle timer ran.
+    clock += 60_000
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
+    expect(sent[0].measurements).toEqual({ lcp: { value: 100_900, unit: 'millisecond' } })
   })
 
   it('sends no measurement the browser doesn’t report', async () => {
@@ -354,6 +369,17 @@ describe('speed metrics', () => {
     tracer.torrentList()
     await tick(IDLE_MS)
     expect(sent[0].measurements).toEqual({ torrent_list: { value: 100_200, unit: 'millisecond' } })
+    expect(sent[1]).not.toHaveProperty('measurements')
+  })
+
+  it('gives a navigation no first list, which would count the time spent on screens before it', async () => {
+    const { tracer, sent, tick } = setup({ vitals: { read: () => ({}) } })
+    tracer.screen('/search')
+    await tick(IDLE_MS)
+    tracer.screen('/')
+    tracer.torrentList()
+    await tick(IDLE_MS)
+    expect(sent).toHaveLength(2)
     expect(sent[1]).not.toHaveProperty('measurements')
   })
 

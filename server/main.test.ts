@@ -155,7 +155,7 @@ describe('a route that throws', () => {
       startJobs: () => async () => {},
       prepare: async () => {},
       telemetry: { consent: () => undefined, links: () => ({}) },
-    }, { report, trace: vi.fn(async () => {}) })
+    }, { report, trace: vi.fn(async () => true) })
     await new Promise<void>((resolve) => throwing.listen(0, '127.0.0.1', resolve))
     try {
       const response = await fetch(`http://127.0.0.1:${(throwing.address() as AddressInfo).port}/api/settings?x=1`)
@@ -177,7 +177,7 @@ describe('request tracing', () => {
   })
 
   it('goes with the error reports: a request the browser traced is sent to the reporter', async () => {
-    const trace = vi.fn(async () => {})
+    const trace = vi.fn(async () => true)
     const kinopeer = { routes: [], startJobs: () => async () => {}, prepare: async () => {}, telemetry: { consent: () => undefined, links: () => ({}) } }
     const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace })
     await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve))

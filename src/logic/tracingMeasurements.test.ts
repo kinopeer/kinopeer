@@ -29,15 +29,17 @@ const shift = (at: number, value: number, input = false): Shift => ({ at, value,
 
 describe('screenCls', () => {
   it('sums the shifts of one session window, and gives the largest window', () => {
-    // Two windows: 0.1 + 0.2 apart by under a second, then a gap past SHIFT_GAP_MS and 0.25 alone.
-    const shifts = [shift(1000, 0.1), shift(1000 + SHIFT_GAP_MS, 0.2), shift(2001 + SHIFT_GAP_MS * 2, 0.25)]
+    // Two windows: 0.1 + 0.2 apart by under a second, then a gap of SHIFT_GAP_MS and 0.25 alone.
+    const shifts = [shift(1000, 0.1), shift(999 + SHIFT_GAP_MS, 0.2), shift(999 + SHIFT_GAP_MS * 2, 0.25)]
     expect(screenCls(shifts, 0, 10_000)).toBeCloseTo(0.3)
+    // A gap of SHIFT_GAP_MS itself starts a new window.
+    expect(screenCls([shift(1000, 0.1), shift(1000 + SHIFT_GAP_MS, 0.2)], 0, 10_000)).toBeCloseTo(0.2)
   })
 
   it(`starts a new window ${SHIFT_WINDOW_MS} ms after the window’s first shift, however close the shifts`, () => {
     const shifts = Array.from({ length: 12 }, (_, n) => shift(1000 + n * 500, 0.1))
-    // 0.1 each half second: a window takes the shifts within SHIFT_WINDOW_MS of its first, 1000..6000 (11).
-    expect(screenCls(shifts, 0, 20_000)).toBeCloseTo(1.1)
+    // 0.1 each half second: a window takes the shifts under SHIFT_WINDOW_MS after its first, 1000..5500 (10).
+    expect(screenCls(shifts, 0, 20_000)).toBeCloseTo(1.0)
   })
 
   it('counts no shift after input, and none outside the screen’s times', () => {

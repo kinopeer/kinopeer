@@ -131,6 +131,21 @@ describe('errorReporter', () => {
     expect(sentry).not.toHaveBeenCalled()
   })
 
+  it('says whether Sentry took a transaction: not when it’s refused, held, over the minute’s limit, not sent or failed (#646)', async () => {
+    const answers = [200, 500, 429]
+    const taken = setup({}, () => new Response(null, { status: answers.shift() }))
+    expect(await taken.reporter.trace(TRACED)).toBe(true)
+    expect(await taken.reporter.trace(TRACED)).toBe(false)
+    expect(await taken.reporter.trace(TRACED)).toBe(false)
+    // Held by that 429 now.
+    expect(await taken.reporter.trace(TRACED)).toBe(false)
+    expect(await setup({ consent: () => ({ errors: false }) }).reporter.trace(TRACED)).toBe(false)
+    expect(await setup({}, () => { throw new TypeError('fetch failed') }).reporter.trace(TRACED)).toBe(false)
+    const limited = setup()
+    for (let n = 0; n < MAX_TRACES_PER_MINUTE; n++) await limited.reporter.trace(TRACED)
+    expect(await limited.reporter.trace(TRACED)).toBe(false)
+  })
+
   it(`sends at most ${MAX_TRACES_PER_MINUTE} transactions a minute, apart from the reports’ limit, and again after it`, async () => {
     const { reporter, sentry, later } = setup()
     for (let n = 0; n < MAX_TRACES_PER_MINUTE + 3; n++) await reporter.trace(TRACED)
