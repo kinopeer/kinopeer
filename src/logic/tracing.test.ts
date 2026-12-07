@@ -157,6 +157,12 @@ describe('transactionEvent', () => {
     expect(event.contexts.trace).not.toHaveProperty('parent_span_id')
   })
 
+  it('carries the speed metrics the tracer read, as Sentry’s measurements, and none when it read none', () => {
+    const context = { build: 'app', version: '1.3.0', installId: null, id: 'e'.repeat(32) } as const
+    expect(transactionEvent({ ...TRACED, measurements: { lcp: 812.4, cls: 0 } }, context).measurements).toEqual({ lcp: { value: 812, unit: 'millisecond' }, cls: { value: 0, unit: '' } })
+    expect(transactionEvent({ ...TRACED, measurements: { lcp: undefined } }, context)).not.toHaveProperty('measurements')
+  })
+
   it(`sends the first ${MAX_SPANS} spans`, () => {
     const spans = Array.from({ length: MAX_SPANS + 5 }, (_, n) => startSpan(PARENT, { link: 'kinopeer', method: 'GET', route: `/${n}` }, 1000))
     expect(transactionEvent({ ...TRACED, spans }, { build: 'app', version: '1.3.0', installId: null, id: 'e'.repeat(32) }).spans).toEqual(spans.slice(0, MAX_SPANS))

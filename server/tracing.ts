@@ -23,6 +23,10 @@ export interface TracingDeps {
   reporter: Pick<ErrorReporter, 'trace'>
   /** Each link's addresses, read as a call starts: a call that goes to none of them gets no span. */
   links: () => ServerLinks
+  /** From the process's start to the server's listening, in milliseconds, once it listens (#646). */
+  started?: () => number | undefined
+  /** The process's memory as a request ends; Node's own by default. */
+  memory?: () => { rss: number; heapUsed: number }
   now?: () => number
 }
 
@@ -87,6 +91,19 @@ function safely(handle: (message: UndiciMessage) => void) {
 /** The middleware that traces the requests the browser traced; first in the chain, so every route's calls are seen. */
 export function requestTracing(deps: TracingDeps) {
   const now = deps.now ?? Date.now
+  const memory = deps.memory ?? (() => process.memoryUsage())
+  // The start time goes with one transaction after the server listened, once a process: held while a
+  // send carrying it is on its way, so no other carries it meanwhile, and let go when that one is dropped.
+  let startState: 'free' | 'held' | 'sent' = 'free'
+  // A read Node can't make (out of file descriptors, `/proc` unreadable) throws: the transaction goes without it.
+  const readMemory = () => {
+    try {
+      const { rss, heapUsed } = memory()
+      return { 'memory.rss': rss, 'memory.heap_used': heapUsed }
+    } catch {
+      return {}
+    }
+  }
   const current = new AsyncLocalStorage<Trace>()
   // The span of each call and the request it's in, from its start to its answer's headers or its failure.
   const calls = new WeakMap<object, { span: SentrySpan; trace: Trace }>()
@@ -132,8 +149,18 @@ export function requestTracing(deps: TracingDeps) {
       else for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
       trace.open.clear()
       const status = finished ? response.statusCode : CLIENT_CLOSED
-      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans }
-      current.exit(() => void deps.reporter.trace(traced))
+      // Speed metrics (#646): the memory now, and how long the process took to listen, on one
+      // transaction Sentry takes: one dropped (the switch off, the minute's limit, Sentry's wait)
+      // leaves it to the next.
+      const started = startState === 'free' ? deps.started?.() : undefined
+      if (started !== undefined) startState = 'held'
+      const measurements = { ...readMemory(), 'server.start': started }
+      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans, measurements }
+      current.exit(() =>
+        void deps.reporter.trace(traced).then((taken) => {
+          if (started !== undefined) startState = taken ? 'sent' : 'free'
+        }),
+      )
     })
     current.run(trace, next)
   }

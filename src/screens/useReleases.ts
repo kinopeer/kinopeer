@@ -43,6 +43,8 @@ import { useLastTorrents } from '../torrents/useMainData'
 import { resultBucket } from '../logic/usageEvents'
 import { unreachableText } from '../lib/unreachable'
 import { captureUsage } from '../telemetry/usage'
+import { screenMeasurer } from '../telemetry/tracing'
+import type { MeasurementValues } from '../logic/tracingMeasurements'
 import { loadTitleDetails } from './useTitleDetails'
 
 export const AUDIO_LABEL = {
@@ -142,14 +144,20 @@ interface Found {
   releases: Release[]
   /** performance.now() when the search started. */
   started: number
+  /** Sets speed metrics on the screen the search started on, while its transaction is open (#646). */
+  measure: (values: MeasurementValues) => void
 }
 
 async function find(queries: string[], signal: AbortSignal): Promise<Found> {
   const started = performance.now()
+  const measure = screenMeasurer()
   // No category filter: some indexers file every release under "Other". The searches go at once, and
   // one that fails fails them all, so the list is never part of what was asked for without saying so.
   const lists = await Promise.all(queries.map((query) => searchReleases(query, { signal })))
-  return { releases: mergeReleases(lists), started }
+  const releases = mergeReleases(lists)
+  // How long it took and how many indexers its releases came from: numbers only, never a name.
+  measure({ search: performance.now() - started, indexers_with_results: new Set(releases.map((release) => release.indexer)).size })
+  return { releases, started, measure }
 }
 
 /**
@@ -207,6 +215,13 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
     const answered = new Set(rows.map((row) => row.release.indexer))
     return (failing.data ?? []).filter((name) => !answered.has(name))
   }, [failing.data, rows])
+
+  // How many indexers failed during the search, once Prowlarr says, on the screen it started on (#646).
+  const measure = search.data?.measure
+  const failedCount = failing.data === undefined ? undefined : missing.length
+  useEffect(() => {
+    if (measure && failedCount !== undefined) measure({ indexers_failed: failedCount })
+  }, [measure, failedCount])
   // Which releases qBittorrent has (#375), from the torrents the page has without starting the poll,
   // asked for once if it has none; worked out inside the subscription, so a poll that changes none
   // of them renders nothing. A hybrid torrent named by its v2 hash isn't found: qBittorrent knows it

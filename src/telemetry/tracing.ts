@@ -17,6 +17,8 @@ import {
   type SentryTransaction,
   type TracedTransaction,
 } from '../logic/tracing'
+import { screenVitals, type MeasurementValues } from '../logic/tracingMeasurements'
+import { observeVitals, type Vitals } from './tracingVitals'
 
 /**
  * The browser builds' request tracing (#645): a transaction for each screen the app shows, sampled at
@@ -37,6 +39,8 @@ export interface TracingDeps {
   send: (envelope: [ReturnType<typeof transactionEnvelopeParts>[0], [[ReturnType<typeof transactionEnvelopeParts>[1], SentryTransaction]]]) => unknown
   /** The object whose `fetch` is traced: the page's `globalThis`. */
   target?: { fetch: typeof fetch }
+  /** The page's performance entries a screen's Web Vitals come from (#646); `observeVitals` by default. */
+  vitals?: Vitals
   /** For tests: the sampling, the clock (milliseconds since the epoch) and when the page was opened. */
   random?: () => number
   now?: () => number
@@ -44,6 +48,7 @@ export interface TracingDeps {
 }
 
 interface Screen extends TracedTransaction {
+  measurements: MeasurementValues
   open: Set<SentrySpan>
   idle?: ReturnType<typeof setTimeout>
   final?: ReturnType<typeof setTimeout>
@@ -52,12 +57,23 @@ interface Screen extends TracedTransaction {
 export interface Tracer {
   /** The app is on `pathname`'s screen: the first starts the page load's transaction, each other path a navigation's. */
   screen: (pathname: string) => void
+  /** The poll's first list of torrents came: its time from the page's start goes with the page load's transaction, while it's open (#646). */
+  torrentList: () => void
+  /**
+   * A setter of measurements for the screen open now, for work that ends later (#646): what it's handed
+   * goes with that screen only, and only while its transaction is still open, so work that outlives it,
+   * or ends on another screen, measures nothing.
+   */
+  measurer: () => (values: MeasurementValues) => void
 }
 
 export function startTracing(deps: TracingDeps): Tracer {
   const now = deps.now ?? (() => performance.timeOrigin + performance.now())
   const random = deps.random ?? Math.random
   const target = deps.target ?? globalThis
+  const vitals = deps.vitals ?? observeVitals()
+  const opened = deps.opened ?? performance.timeOrigin
+  let listed = false
   let pathname: string | undefined
   let current: Screen | undefined
 
@@ -81,7 +97,12 @@ export function startTracing(deps: TracingDeps): Tracer {
       // (a known limit, SPEC's #645 row; the idea, #694).
       const latest = Math.max(screen.start, ...spans.map((span) => span.timestamp * 1000))
       const end = spans.length > 0 && screen.open.size === 0 ? latest : Math.min(now(), Math.max(screen.start + MAX_MS, latest))
-      const traced: TracedTransaction = { ...screen, end, status: 'ok', spans }
+      // Its Web Vitals are read as it ends, up to now rather than its end: the paint and the shifts of
+      // its last answer come after that answer's span ended. At most IDLE_MS past its end, when it goes
+      // idle, so a frozen page's late timer adds no time away; what comes after isn't its (SPEC's #646 row).
+      const read = Math.max(end, Math.min(now(), end + IDLE_MS))
+      const measurements = { ...screen.measurements, ...screenVitals(vitals.read(), { pageload: screen.op === 'pageload', start: screen.start, end: read }) }
+      const traced: TracedTransaction = { ...screen, end, status: 'ok', spans, measurements }
       const consent = deps.consent()
       if (consent?.errors !== true) return
       // The event's ID from `traceId`, random bytes: `crypto.randomUUID` is missing from a page on plain HTTP, Kinopeer's usual LAN address.
@@ -146,11 +167,23 @@ export function startTracing(deps: TracingDeps): Tracer {
       pathname = next
       finish()
       if (random() >= TRACES_SAMPLE_RATE) return
-      const start = first ? (deps.opened ?? performance.timeOrigin) : now()
-      const screen: Screen = { traceId: traceId(), spanId: spanId(), op: first ? 'pageload' : 'navigation', name: screenName(next), start, end: start, status: 'ok', spans: [], open: new Set() }
+      const start = first ? opened : now()
+      const screen: Screen = { traceId: traceId(), spanId: spanId(), op: first ? 'pageload' : 'navigation', name: screenName(next), start, end: start, status: 'ok', spans: [], measurements: {}, open: new Set() }
       current = screen
       idle(screen)
       screen.final = setTimeout(finish, MAX_MS)
+    },
+    torrentList: () => {
+      // The page's first list only, whether its screen is traced or not: a later one isn't the first.
+      if (listed) return
+      listed = true
+      // Only on the page's load: on a later screen it would count the time spent on others before it.
+      if (current?.op === 'pageload') current.measurements.torrent_list = now() - opened
+    },
+    measurer: () => {
+      const screen = current
+      // A screen that has ended has sent its copy (`finish`), so what's set on it later goes nowhere.
+      return (values) => void (screen && Object.assign(screen.measurements, values))
     },
   }
 }
@@ -165,4 +198,14 @@ export function startPageTracing(deps: TracingDeps): void {
 /** The app is on `pathname`'s screen (`ScreenTraces`); nothing while tracing hasn't started. */
 export function traceScreen(pathname: string): void {
   tracer?.screen(pathname)
+}
+
+/** The poll answered with the page's first list of torrents (`useMainData`); nothing while tracing hasn't started. */
+export function traceTorrentList(): void {
+  tracer?.torrentList()
+}
+
+/** A setter of measurements for the screen traced now (`Tracer.measurer`); one that does nothing while tracing hasn't started. */
+export function screenMeasurer(): (values: MeasurementValues) => void {
+  return tracer?.measurer() ?? (() => {})
 }

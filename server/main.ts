@@ -48,10 +48,14 @@ import { VERSION } from './version.ts'
  * listens and what it serves; KINOPEER_DATA_DIR (default ./data) is where settings saved from the
  * app, torrent-to-title matches and the devices' push subscriptions are kept.
  */
-export function createApp(root: string, kinopeer: KinopeerServer, errors?: ErrorReporter) {
+export function createApp(root: string, kinopeer: KinopeerServer, errors?: ErrorReporter, clock = () => performance.now()) {
+  // How long the process took to listen (#646): Node's clock starts with the process.
+  let listened: number | undefined
   // Request tracing goes with the error reports (#645): only `main()` makes a reporter.
-  const tracing = errors ? [requestTracing({ reporter: errors, links: kinopeer.telemetry.links })] : []
-  return createServer(chain([...tracing, contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })], errors))
+  const tracing = errors ? [requestTracing({ reporter: errors, links: kinopeer.telemetry.links, started: () => listened })] : []
+  const server = createServer(chain([...tracing, contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })], errors))
+  server.once('listening', () => (listened = clock()))
+  return server
 }
 
 /** What the server keeps in its data directory. */
