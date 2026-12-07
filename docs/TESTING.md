@@ -143,7 +143,13 @@ neighbours of a change, and answer each that applies with a test or a reason:
   check protects, a class too wide for it being a finding. Then a spelling the stated scope claims
   and the check misses is a finding, fixed in the check with a row in the table; a spelling in none of the named
   classes is a finding against the classes, fixed by correcting them; only a spelling inside a
-  named class is no finding.
+  named class is no finding. Such a check is written only for a defect nothing in place catches:
+  the type check, a CI job that builds or runs what it would read (the `docker` job starting the
+  image), a lint rule. Where one of them does, the PR names it and relies on it, and where none
+  does, the PR says which it looked at, before the first round (#655's Dockerfile reader and
+  #669's scan of the usage events' calls were dropped by the coordinator after three and four
+  rounds of missed spellings, the `docker` job and the types catching what they were for, and
+  #620's reader of the proxy's imports for an issue, #621).
 
 One behavior, one layer: every statement about what Kinopeer does lives in exactly one test, on the
 lowest layer that can see it. Higher layers meet that behavior only as a step towards the state they

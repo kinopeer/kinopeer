@@ -70,7 +70,7 @@ trusted.
   route that a client in `src/api/*` calls needs a test in `server/integration/`, and its service's
   fake the new request, in the same PR; a route no client calls needs its layer-4 test. Ask the
   neighbours of the change too (`docs/TESTING.md` → Choosing a layer: another place, later,
-  meanwhile, the next poll, the edges; and a heuristic's scope, `CLAUDE.md` → Conventions), and check the PR's `Neighbours` lines against them: one left
+  meanwhile, the next poll, the edges; and a mechanism's scope, `CLAUDE.md` → Conventions), and check the PR's `Neighbours` lines against them: one left
   blank, or answered with a test that doesn't run that case, is a finding. Another place is checked
   by a grep for what the diff changes (the function, the text's key, the component, the route), not
   for its words (#310), and a place the PR leaves as it is needs a reason that holds against the
@@ -84,7 +84,9 @@ trusted.
   first round what it reads and the spellings it leaves unread as classes, each class judged
   against what the check protects (one too wide for it is a finding); a spelling the scope
   claims and the check misses is a finding against the check, one in no named class a finding
-  against the classes, and one inside a named class none (#456). Where you can, break the
+  against the classes, and one inside a named class none (#456). A new reader of code for a
+  defect the type check, a CI job or a lint rule already catches, or one whose PR doesn't say which
+  of them it looked at, is a finding: rely on the check in place (#655, #669, #620). Where you can, break the
   code for exactly that case and see whether the named test fails: a green one doesn't answer it
   (#237, #244, #248, #250). Missing → check the Tests
   section's reasons (step 1) → otherwise a finding. A bug `/code-review` finds in the PR's own change
@@ -198,10 +200,11 @@ trusted.
 ## 4. Report
 
 Findings first, most severe first: blocking (B, D, E with a drift, I missing, K but for an
-account alone that you checked yourself, A without a reason), then should-fix (C, F, G, H, and K for the account alone when
-you checked the claim yourself), then nits. A finding of H or F holds the merge only when something
-would go wrong had nobody found it, since each one that holds it costs a round of fixes, and one
-where nothing would is a nit; the other checks keep the severity above:
+account alone that you checked yourself, A without a reason), then should-fix (C, F, G, H), then
+nits. A finding of H or F holds the merge only when something would go wrong had nobody found it,
+since each one that holds it costs a round of fixes, and one where nothing would is a nit; so is a
+finding of C or K about the PR's account alone where you checked the claim yourself; the other
+checks keep the severity above:
 - **H:** show what would go wrong by naming who would read the text and the wrong step or belief
   they'd take from it (a setup or release step run as written, a variable set, a review rule
   applied, code written against a comment on code in use, a claim about security trusted).
@@ -213,13 +216,17 @@ where nothing would is a nit; the other checks keep the severity above:
   assertion weaker than its claim stays should-fix: a count of calls or elements where the
   outcome can be named, text found by text where nothing else pins its role or description, a
   real-time wait, a title or comment that says a state is checked when it isn't.
+- **C:** a layer the Tests table names wrong (its number or name) for a test that sits on the
+  right layer is a nit; a test on the wrong layer (a jsdom assertion about layout, a screen test
+  re-checking a component's own behavior) stays should-fix.
 - **K:** what the `Tests`, `Mutants` and `Broken by hand` lines say is K's, not H's. When only
   that account is wrong and you checked the claim yourself (the test does go red with the code
-  broken, the survivor is equivalent), it's should-fix rather than blocking, and not a nit: a
-  round with nothing but nits approves and the PR merges with the account as it is, which the
-  retro reads. A survivor or a claim with no break that leaves behavior untested stays blocking.
+  broken, the survivor is equivalent), it's a nit: the PR may merge with the account as it is,
+  which nobody acts on after the merge. A survivor or a claim with no break that leaves behavior
+  untested stays blocking, and so does an account you couldn't check.
 
-Why, with the sample behind it: the retro of 2026-11-24's row in `docs/QUALITY.md`.
+Why, with the samples behind it: the rows of the retros of 2026-11-24 and 2026-12-07 in
+`docs/QUALITY.md`.
 
 Each defect is one finding under one check:
 a new sheet or state without a baseline is G, not also A. One line per finding: `file:line`, the defect,

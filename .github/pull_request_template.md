@@ -25,7 +25,7 @@ Not covered: <!-- each part of the diff without a test: the part — an accepted
      the stand or measured, the blind spot and every environment it runs in, the `it` that covers
      it. Or "nothing". -->
 
-Neighbours: <!-- docs/TESTING.md → Choosing a layer, and for a heuristic's scope CLAUDE.md →
+Neighbours: <!-- docs/TESTING.md → Choosing a layer, and for a mechanism's scope CLAUDE.md →
      Conventions. Answer each with the `it` that covers it and
      what you broke for exactly that case to see it red, a reason from Not covered, or "doesn't
      apply" and why. A test that stays green with that case broken doesn't answer it. Another
@@ -33,7 +33,8 @@ Neighbours: <!-- docs/TESTING.md → Choosing a layer, and for a heuristic's sco
      words; a place left as it is, with a reason that holds against the code. The edges of a
      pattern that reads outside text: what else it catches (a title's word, the same letters
      meaning something else, another way of writing it). A check that reads code, config, a workflow or
-     CSS: the format's parser, not a regex, the whole marked where its parts are hard to compare,
+     CSS: first the check in place that already catches the same defect (the type check, a CI job
+     that runs it, a lint rule), which then answers it, or which ones you looked at; then the format's parser, not a regex, the whole marked where its parts are hard to compare,
      and its table of spellings caught and let through; with no parser it can use (the shell in a
      `run:`), what it reads and the spellings it leaves unread as
      classes, each with what in the check leaves it out, named here before the first round. -->
@@ -43,9 +44,10 @@ Neighbours: <!-- docs/TESTING.md → Choosing a layer, and for a heuristic's sco
 - Meanwhile:
 - The next poll:
 - The edges:
-- A heuristic's scope: <!-- a guess from indirect signs (CLAUDE.md → Conventions): the cases it
-     recognizes, each with its `it`, and that it says nothing in any other, a doubtful one
-     included; or "no heuristic". -->
+- A mechanism's scope: <!-- a mechanism whose cases interact (CLAUDE.md → Conventions): a guess
+     from indirect signs, a rule over the order of events, a reader of text it doesn't control,
+     state saved from several places. The cases it handles, each with its `it`, and what it leaves
+     out and what happens then (a heuristic says nothing in a doubtful case); or "none". -->
 
 Mutants: <!-- npm run test:mutants at the commit you mark ready: the count, then each survivor (where
      the deputy named the report as one that can't come, the run's output with the commit it ran at) —
