@@ -11,6 +11,7 @@ import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
 import { TELEGRAM_TOKEN, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
+import type { TracedTransaction } from '../src/logic/tracing.ts'
 
 let root: string
 let server: Server
@@ -176,10 +177,11 @@ describe('request tracing', () => {
     expect(kinopeerServer({ ...env, TMDB_API_URL: 'http://tmdb.test/3', TMDB_IMAGE_URL: 'http://tmdb.test/img' }, dataStores(join(root, 'links2'))).telemetry.links().tmdb).toEqual(['http://tmdb.test/3', 'http://tmdb.test/img'])
   })
 
-  it('goes with the error reports: a request the browser traced is sent to the reporter, with the time the server took to listen', async () => {
-    const trace = vi.fn(async () => true)
+  // A request the browser traced through an app with a fake reporter, and what the reporter got.
+  async function traced(clock?: () => number) {
+    const trace = vi.fn(async (_traced: TracedTransaction) => true)
     const kinopeer = { routes: [], startJobs: () => async () => {}, prepare: async () => {}, telemetry: { consent: () => undefined, links: () => ({}) } }
-    const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace }, () => 4321)
+    const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace }, clock)
     await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve))
     try {
       // Listened to after the app's own handler, so it runs after the tracer's on the same close.
@@ -189,10 +191,22 @@ describe('request tracing', () => {
     } finally {
       await new Promise((resolve) => app.close(resolve))
     }
+    return trace
+  }
+
+  it('goes with the error reports: a request the browser traced is sent to the reporter, with the time the server took to listen', async () => {
+    const trace = await traced(() => 4321)
     expect(trace).toHaveBeenCalledOnce()
     expect(trace).toHaveBeenCalledWith(expect.objectContaining({ name: 'GET /api/nothing', traceId: 'a'.repeat(32), op: 'http.server' }))
     // With how long the process took to listen, by the clock as the server listened (#646).
     expect(trace).toHaveBeenCalledWith(expect.objectContaining({ measurements: expect.objectContaining({ 'server.start': 4321 }) }))
+  })
+
+  it('takes the time to listen from the process’s start by default', async () => {
+    const trace = await traced()
+    const [sent] = trace.mock.calls[0]
+    expect(sent.measurements!['server.start']).toBeGreaterThan(0)
+    expect(sent.measurements!['server.start']).toBeLessThanOrEqual(performance.now())
   })
 })
 
