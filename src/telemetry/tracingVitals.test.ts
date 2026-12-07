@@ -59,6 +59,11 @@ describe('observeVitals', () => {
     expect(observeVitals(0).read()).toEqual({ paints: [] })
   })
 
+  it('reports nothing where the browser doesn’t list the types it supports (Safari before 13)', () => {
+    vi.stubGlobal('PerformanceObserver', class {})
+    expect(observeVitals(0).read()).toEqual({})
+  })
+
   it('reports nothing without PerformanceObserver', () => {
     vi.stubGlobal('PerformanceObserver', undefined)
     expect(observeVitals(0).read()).toEqual({})
