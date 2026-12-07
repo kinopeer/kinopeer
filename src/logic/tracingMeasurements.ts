@@ -38,8 +38,9 @@ export type SentryMeasurements = Partial<Record<MeasurementName, { value: number
 export function sentryMeasurements(values: MeasurementValues | undefined): SentryMeasurements | undefined {
   const out: SentryMeasurements = {}
   for (const name of Object.keys(MEASUREMENT_UNITS) as MeasurementName[]) {
-    const value = values?.[name]
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue
+    // `Number.isFinite` takes a number only: undefined, a string or NaN is left out.
+    const value = values?.[name] as number
+    if (!Number.isFinite(value) || value < 0) continue
     const unit = MEASUREMENT_UNITS[name]
     out[name] = { value: unit === '' ? Math.round(value * 10_000) / 10_000 : Math.round(value), unit }
   }
@@ -66,11 +67,12 @@ export const SHIFT_WINDOW_MS = 5000
 export function screenCls(shifts: readonly Shift[], from: number, to: number): number {
   let largest = 0
   let sum = 0
-  let first = -Infinity
-  let last = -Infinity
+  // The current window's first shift and its last, none before the first counted.
+  let first: number | undefined
+  let last = 0
   for (const shift of shifts) {
     if (shift.input || shift.at < from || shift.at > to) continue
-    if (shift.at - last > SHIFT_GAP_MS || shift.at - first > SHIFT_WINDOW_MS) {
+    if (first === undefined || shift.at - last > SHIFT_GAP_MS || shift.at - first > SHIFT_WINDOW_MS) {
       sum = 0
       first = shift.at
     }
@@ -97,15 +99,18 @@ export function screenInp(interactions: readonly Interaction[], from: number, to
   let slowest: number | undefined
   for (const { at, duration } of interactions) {
     const painted = at + duration
-    if (painted >= from && painted <= to && duration > (slowest ?? -1)) slowest = duration
+    if (painted >= from && painted <= to) slowest = Math.max(slowest ?? duration, duration)
   }
   return slowest
 }
 
-/** The page load's LCP: the latest largest paint by `to`, from when the page opened, or undefined with none. */
+/**
+ * The page load's LCP: the latest largest paint by `to`, from when the page opened, or undefined with
+ * none. The browser reports paints from the page's start, so none comes before `opened`.
+ */
 export function pageLcp(paints: readonly number[], opened: number, to: number): number | undefined {
   let latest: number | undefined
-  for (const at of paints) if (at <= to && at >= opened) latest = Math.max(latest ?? at, at)
+  for (const at of paints) if (at <= to) latest = Math.max(latest ?? at, at)
   return latest === undefined ? undefined : latest - opened
 }
 

@@ -69,6 +69,10 @@ describe('screenInp', () => {
     expect(screenInp([], 1000, 3000)).toBeUndefined()
   })
 
+  it('counts an interaction however short', () => {
+    expect(screenInp([{ at: 1500, duration: 0 }], 1000, 3000)).toBe(0)
+  })
+
   it('takes the bounds themselves as within', () => {
     expect(screenInp([{ at: 900, duration: 100 }], 1000, 3000)).toBe(100)
     expect(screenInp([{ at: 2900, duration: 100 }], 1000, 3000)).toBe(100)
@@ -79,6 +83,10 @@ describe('pageLcp', () => {
   it('gives the latest largest paint by the end, from when the page opened', () => {
     expect(pageLcp([1300, 1800, 2500], 1000, 2000)).toBe(800)
     expect(pageLcp([1800, 1300], 1000, 2000)).toBe(800)
+  })
+
+  it('takes a paint at the end itself', () => {
+    expect(pageLcp([2000], 1000, 2000)).toBe(1000)
   })
 
   it('gives none without a paint by the end', () => {

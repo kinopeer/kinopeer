@@ -61,12 +61,16 @@ beforeEach(() => {
 describe('useReleases', () => {
   it('gives the screen it started on the search’s time and how many indexers its releases came from, then how many failed (#646)', async () => {
     vi.mocked(prowlarr.getFailingIndexers).mockResolvedValue([DUNE_RELEASES[0].indexer, 'Indexer Z'])
+    // The search takes 250 ms by the page's clock, which stands still otherwise.
+    let clock = 5000
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    vi.mocked(prowlarr.searchReleases).mockImplementation(async () => ((clock += 250), DUNE_RELEASES))
     const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
     await waitFor(() => expect(result.current.failing).toEqual(['Indexer Z']))
     const indexers = new Set(DUNE_RELEASES.map((release) => release.indexer)).size
     expect(indexers).toBeGreaterThan(1)
     // The first indexer answered with releases, so it isn't counted as failed, as the screen doesn't name it.
-    expect(measure.mock.calls).toEqual([[{ search: expect.any(Number), indexers_with_results: indexers }], [{ indexers_failed: 1 }]])
+    expect(measure.mock.calls).toEqual([[{ search: 250, indexers_with_results: indexers }], [{ indexers_failed: 1 }]])
   })
 
   it('measures no search that failed, and no failed indexers Prowlarr didn’t say', async () => {
