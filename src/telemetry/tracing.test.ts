@@ -308,7 +308,8 @@ describe('speed metrics', () => {
       { at: 960_000, duration: 180 },
       { at: 1_000_400, duration: 400 },
     ],
-    paints: [920_000, 1_000_300],
+    // The last, past the page load's end, is the navigation's moment: one it mustn't take as its LCP.
+    paints: [920_000, 1_000_300, 1_001_000],
   }
 
   it('gives the page load its Web Vitals as it ends, within its own times', async () => {
