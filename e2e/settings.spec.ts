@@ -274,6 +274,8 @@ test.describe('desktop', () => {
   })
 
   // A hover drawn the card's full width showed square corners over the card's round ones (#706).
+  // Compared at the shared threshold, which a hover's tint is over and glyphs' noise under
+  // (docs/TESTING.md → Tolerance), so nothing is masked.
   test('a row of a card on hover, its corners round, dark, Russian', async ({ page }) => {
     // Settled first, so nothing loading late moves the row from under the pointer.
     await openSettings(page)
