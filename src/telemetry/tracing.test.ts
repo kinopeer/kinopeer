@@ -364,6 +364,8 @@ describe('speed metrics', () => {
     tracer.screen('/')
     await tick(200)
     tracer.torrentList()
+    await tick(100)
+    tracer.torrentList()
     await tick(IDLE_MS)
     tracer.screen('/settings')
     tracer.torrentList()

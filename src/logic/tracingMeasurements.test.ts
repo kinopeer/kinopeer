@@ -37,8 +37,9 @@ describe('screenCls', () => {
   })
 
   it(`starts a new window ${SHIFT_WINDOW_MS} ms after the window’s first shift, however close the shifts`, () => {
-    const shifts = Array.from({ length: 12 }, (_, n) => shift(1000 + n * 500, 0.1))
-    // 0.1 each half second: a window takes the shifts under SHIFT_WINDOW_MS after its first, 1000..5500 (10).
+    // The first under a second after the screen's start, so no gap before it starts the window.
+    const shifts = Array.from({ length: 12 }, (_, n) => shift(500 + n * 500, 0.1))
+    // 0.1 each half second: a window takes the shifts under SHIFT_WINDOW_MS after its first, 500..5000 (10).
     expect(screenCls(shifts, 0, 20_000)).toBeCloseTo(1.0)
   })
 
