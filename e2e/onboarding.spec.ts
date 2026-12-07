@@ -148,6 +148,8 @@ test.describe('onboarding, phone', () => {
     )
     await page.getByRole('button', { name: 'Найти qBittorrent' }).click()
     await expect(page.getByRole('button', { name: 'http://192.168.1.20:8080' })).toBeVisible()
+    // Off the button just pressed, so it doesn't show its hover in some runs and not in others.
+    await page.mouse.move(0, 0)
     await settle(page)
     await expect(page).toHaveScreenshot('connect-address-found-dark-ru.png')
   })

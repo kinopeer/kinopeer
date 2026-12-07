@@ -96,6 +96,9 @@ test.describe('downloads, phone', () => {
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
     await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
     await openKeyboard(page, { height: 508 })
+    // Off the item just pressed: the sheet's Save comes up under it, and Chromium updates a hover
+    // only when it next looks, so the button showed its hover in some runs and not in others.
+    await page.mouse.move(0, 0)
     await settle(page)
     await expect(page).toHaveScreenshot('speed-limits-keyboard-dark-ru.png')
   })
