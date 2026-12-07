@@ -143,7 +143,7 @@ such a mark's `accepted` is null when the subagent called it `sound`, as any `so
 recorded in `docs/SPEC.md`'s decision log, drops a feature, makes a visible change its task didn't
 ask for (a screenshot baseline changed beyond the task, `docs/TESTING.md` → Screenshot tests), or
 grows past what it set out to do (each round finds bugs in the same new mechanism, workarounds
-pile up), or a case falls outside its mechanism's scope in a common setup or does harm there (`CLAUDE.md` → Conventions), for the coordinator to weigh the cost against the gain rather than one more fix asked
+pile up), or a case its mechanism's scope doesn't name is either common or harmful in any setup (`CLAUDE.md` → Conventions), for the coordinator to weigh the cost against the gain rather than one more fix asked
 for. Ask under **For the coordinator**, one line each; each holds the approval, even with nothing
 else open. The author takes it to the coordinator: on autopilot or not, the session that hands out
 the PRs, or, where none does, a fresh session that didn't write the PR, never the author's own.
