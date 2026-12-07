@@ -178,10 +178,18 @@
   gap: var(--space-1);
 }
 
+/* The rows sit inside the card's edge and round their own hover, as a menu's items do: a hover
+   the card's full width would show square corners over the card's round ones. */
 .settings-rows {
   list-style: none;
   margin: 0;
-  padding: var(--space-1) 0;
+  padding: var(--space-1);
+}
+
+/* The row's padding less the list's, so its text lines up with the other cards'. */
+.settings-rows .ks-row-btn {
+  border-radius: var(--r-md);
+  padding: 0 var(--space-3);
 }
 
 .settings-row-text {
@@ -192,13 +200,13 @@
   padding: var(--space-2) 0;
 }
 
-/* A row that only shows a value, laid out like .ks-row-btn. */
+/* A row that only shows a value, laid out like the rows' buttons. */
 .settings-row-static {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-height: 52px;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
 }
 
 /* A value About doesn't know yet: the service is being checked or doesn't answer. */
@@ -314,13 +322,10 @@
     gap: var(--space-5);
   }
 
-  .settings-row-static {
-    padding: 0 var(--space-5);
-  }
-
+  /* The cards' space-5 less the list's space-1. */
+  .settings-row-static,
   .settings-rows .ks-row-btn {
-    padding-left: var(--space-5);
-    padding-right: var(--space-5);
+    padding: 0 var(--space-4);
   }
 }
 

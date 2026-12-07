@@ -273,6 +273,20 @@ test.describe('desktop', () => {
     await expect(page).toHaveScreenshot('desktop-dark-ru.png', { mask: [versionValue(page)] })
   })
 
+  // A hover drawn the card's full width showed square corners over the card's round ones. The hover
+  // is a faint tint (--hover), under the shared threshold, so this picture takes none, with the
+  // icon and the text masked: glyphs may differ by a level between machines, the tint's edges don't.
+  test('a row of a card on hover, its corners round, dark, Russian', async ({ page }) => {
+    await openApp(page, '/settings')
+    const row = page.getByRole('button', { name: /^Папки qBittorrent/ })
+    await row.hover()
+    await settle(page)
+    await expect(page.getByRole('list').filter({ has: row })).toHaveScreenshot('desktop-row-hover-dark-ru.png', {
+      threshold: 0,
+      mask: [row.locator('svg'), row.getByText('Папки qBittorrent', { exact: true }), row.getByText(/^Куда qBittorrent/)],
+    })
+  })
+
   test('changing qBittorrent’s address saved from the app, dark, Russian', async ({ page }) => {
     await openSettings(page, { auth: { enabled: true, source: 'saved' }, addressesFromApp: true })
     await page.getByRole('button', { name: 'Изменить адрес и логин qBittorrent' }).click()
