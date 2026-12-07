@@ -104,6 +104,7 @@
   font: inherit;
   text-decoration: underline;
   text-decoration-style: dotted;
+  text-decoration-thickness: 1px; /* a hairline, as auto draws it, but the same every time: auto came out 1.1px or 1.4px by run */
   text-underline-offset: 3px;
 }
 
