@@ -195,10 +195,12 @@ describe('request tracing', () => {
   }
 
   it('goes with the error reports: a request the browser traced is sent to the reporter, with the time the server took to listen', async () => {
-    const trace = await traced(() => 4321)
+    // A clock that moves on each read: 4321 as the server listens, later for any read after.
+    let ticks = 3321
+    const trace = await traced(() => (ticks += 1000))
     expect(trace).toHaveBeenCalledOnce()
     expect(trace).toHaveBeenCalledWith(expect.objectContaining({ name: 'GET /api/nothing', traceId: 'a'.repeat(32), op: 'http.server' }))
-    // With how long the process took to listen, by the clock as the server listened (#646).
+    // With how long the process took to listen, by the clock as the server listened, not as the request came (#646).
     expect(trace).toHaveBeenCalledWith(expect.objectContaining({ measurements: expect.objectContaining({ 'server.start': 4321 }) }))
   })
 
