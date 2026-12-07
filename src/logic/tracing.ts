@@ -66,7 +66,7 @@ export interface SentryTransaction {
   environment: string
   transaction: string
   transaction_info: { source: 'route' }
-  contexts: { trace: { trace_id: string; span_id: string; parent_span_id?: string; op: TransactionOp; status: SpanStatus } }
+  contexts: { trace: { trace_id: string; span_id: string; parent_span_id?: string; op: TransactionOp; status: SpanStatus; data?: { 'http.request.method': string } } }
   spans: SentrySpan[]
   /** Speed metrics (#646), by name: numbers only (`sentryMeasurements`). */
   measurements?: SentryMeasurements
@@ -159,6 +159,8 @@ export interface TracedTransaction {
   op: TransactionOp
   /** A route template: the screen's (`/title/:type/:id`), or the method and route of a request (`GET /qbt/api/v2/torrents/info`). */
   name: string
+  /** A request's HTTP method, on the server's transactions (`http.server`) only. */
+  method?: string
   /** In milliseconds since the epoch. */
   start: number
   end: number
@@ -172,6 +174,9 @@ export interface TracedTransaction {
 export function transactionEvent(traced: TracedTransaction, context: { build: ErrorBuild; version: string; installId: string | null; id: string }): SentryTransaction {
   const trace: SentryTransaction['contexts']['trace'] = { trace_id: traced.traceId, span_id: traced.spanId, op: traced.op, status: traced.status }
   if (traced.parentSpanId) trace.parent_span_id = traced.parentSpanId
+  // Sentry reads the root span's attributes from the trace context's `data` (Relay's segment span), where
+  // its SDKs put a request's method, which its Backend Overview dashboard shows: only `spanMethod`'s.
+  if (traced.op === 'http.server' && traced.method !== undefined) trace.data = { 'http.request.method': spanMethod(traced.method) }
   const event: SentryTransaction = {
     type: 'transaction',
     event_id: context.id,
