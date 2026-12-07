@@ -277,10 +277,10 @@ test.describe('desktop', () => {
   // is a faint tint (--hover), under the shared threshold, so this picture takes none, with the
   // icon and the text masked: glyphs may differ by a level between machines, the tint's edges don't.
   test('a row of a card on hover, its corners round, dark, Russian', async ({ page }) => {
-    await openApp(page, '/settings')
+    // Settled first, so nothing loading late moves the row from under the pointer.
+    await openSettings(page)
     const row = page.getByRole('button', { name: /^Папки qBittorrent/ })
     await row.hover()
-    await settle(page)
     await expect(page.getByRole('list').filter({ has: row })).toHaveScreenshot('desktop-row-hover-dark-ru.png', {
       threshold: 0,
       mask: [row.locator('svg'), row.getByText('Папки qBittorrent', { exact: true }), row.getByText(/^Куда qBittorrent/)],
