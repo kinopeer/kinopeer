@@ -152,6 +152,20 @@ describe('transactionEvent', () => {
     expect(event).not.toHaveProperty('user')
   })
 
+  it('names a request’s HTTP method on the server’s transaction, as Sentry’s SDKs do, and only a method', () => {
+    const context = { build: 'server', version: '1.3.0', installId: null, id: 'e'.repeat(32) } as const
+    const request = { ...TRACED, op: 'http.server', name: 'POST /qbt/api/v2/torrents/add' } as const
+    expect(transactionEvent({ ...request, method: 'POST' }, context).contexts.trace.data).toEqual({ 'http.request.method': 'POST' })
+    expect(transactionEvent({ ...request, method: 'post /secret' }, context).contexts.trace.data).toEqual({ 'http.request.method': 'GET' })
+  })
+
+  it('names no method on a transaction that isn’t a request’s, nor where the tracer gave none', () => {
+    const context = { build: 'app', version: '1.3.0', installId: null, id: 'e'.repeat(32) } as const
+    expect(transactionEvent(TRACED, context).contexts.trace).not.toHaveProperty('data')
+    expect(transactionEvent({ ...TRACED, op: 'http.server' }, context).contexts.trace).not.toHaveProperty('data')
+    expect(transactionEvent({ ...TRACED, method: 'GET' }, context).contexts.trace).not.toHaveProperty('data')
+  })
+
   it('has no parent span in the browser, where the trace starts', () => {
     const event = transactionEvent(TRACED, { build: 'app', version: '1.3.0', installId: null, id: 'e'.repeat(32) })
     expect(event.contexts.trace).not.toHaveProperty('parent_span_id')

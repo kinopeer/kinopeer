@@ -70,9 +70,9 @@ async function kinopeer(calls: (() => Promise<unknown>)[], deps: Partial<Tracing
       })()
     }),
   )
-  const get = async (path: string, headers: Record<string, string> = { 'sentry-trace': SAMPLED }) => {
+  const get = async (path: string, headers: Record<string, string> = { 'sentry-trace': SAMPLED }, method = 'GET') => {
     const reported = new Promise<void>((resolve) => (sent = resolve))
-    await (await fetch(`${base}${path}`, { headers })).arrayBuffer()
+    await (await fetch(`${base}${path}`, { headers, method })).arrayBuffer()
     return { reported }
   }
   return { get, traced, reporter }
@@ -89,7 +89,7 @@ describe('requestTracing', () => {
     await reported
     expect(traced).toHaveLength(1)
     const [request] = traced
-    expect(request).toMatchObject({ traceId: TRACE, parentSpanId: PAGE_SPAN, name: 'GET /qbt/api/v2/torrents/info', status: 'internal_error' })
+    expect(request).toMatchObject({ traceId: TRACE, parentSpanId: PAGE_SPAN, name: 'GET /qbt/api/v2/torrents/info', method: 'GET', status: 'internal_error' })
     expect(request.spanId).toMatch(/^[0-9a-f]{16}$/)
     expect(request.end).toBeGreaterThanOrEqual(request.start)
     expect(request.spans).toEqual([
@@ -101,6 +101,13 @@ describe('requestTracing', () => {
       expect(span.timestamp).toBeGreaterThanOrEqual(span.start_timestamp)
     }
     expect(JSON.stringify(traced)).not.toMatch(/127\.0\.0\.1|hashes|sendMessage/)
+  })
+
+  it('names the request’s method on its transaction', async () => {
+    const { get, traced } = await kinopeer([])
+    const { reported } = await get('/qbt/api/v2/torrents/add', undefined, 'POST')
+    await reported
+    expect(traced).toEqual([expect.objectContaining({ name: 'POST /qbt/api/v2/torrents/add', method: 'POST' })])
   })
 
   it('names a call that got no answer by why, as connectionFailure reads it', async () => {

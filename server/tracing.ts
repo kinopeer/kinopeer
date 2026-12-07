@@ -137,7 +137,8 @@ export function requestTracing(deps: TracingDeps) {
     if (!parent) return next()
     const trace: Trace = { traceId: parent.traceId, spanId: spanId(), spans: [], open: new Set() }
     const start = now()
-    const name = `${spanMethod(request.method)} ${routeTemplate(request.url ?? '/')}`
+    const method = spanMethod(request.method)
+    const name = `${method} ${routeTemplate(request.url ?? '/')}`
     // Sent once the answer has gone or the browser left before it, outside the request's trace, so the
     // send's own call gets no span; a call still open then ends there, cancelled.
     response.once('close', () => {
@@ -155,7 +156,7 @@ export function requestTracing(deps: TracingDeps) {
       const started = startState === 'free' ? deps.started?.() : undefined
       if (started !== undefined) startState = 'held'
       const measurements = { ...readMemory(), 'server.start': started }
-      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans, measurements }
+      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, method, start, end, status: spanStatus(status), spans: trace.spans, measurements }
       current.exit(() =>
         void deps.reporter.trace(traced).then((taken) => {
           if (started !== undefined) startState = taken ? 'sent' : 'free'
