@@ -7,6 +7,7 @@ import { OFFLINE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from './pollIntervals'
 import { EMPTY_SYNC_STATE, applyMainData, type SyncState } from './sync'
 import { withExpected, type Expected, type TorrentRequests } from './torrentRequests'
 import { TorrentRequestsContext } from './useTorrentRequests'
+import { traceTorrentList } from '../telemetry/tracing'
 
 /**
  * A poll that hasn't been answered in this long is given up and counts as a failure, so the screens
@@ -132,6 +133,8 @@ export function createMainDataStore(): MainDataStore {
       const requestedAt = Date.now()
       state = applyMainData(state, await getMainData(state.rid, controller.signal))
       answered = true
+      // Speed metrics (#646): the page's first list of torrents, timed from the page's start.
+      traceTorrentList()
       // No server checks which torrents qBittorrent no longer has for the WebUI build's matches.
       if (__WEBUI__) checkMissingMatches(state.torrents)
       changes = { data: state, updatedAt: Date.now(), requestedAt, offline: false, unreachable: undefined }

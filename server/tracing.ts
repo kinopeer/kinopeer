@@ -23,6 +23,10 @@ export interface TracingDeps {
   reporter: Pick<ErrorReporter, 'trace'>
   /** Each link's addresses, read as a call starts: a call that goes to none of them gets no span. */
   links: () => ServerLinks
+  /** From the process's start to the server's listening, in milliseconds, once it listens (#646). */
+  started?: () => number | undefined
+  /** The process's memory as a request ends; Node's own by default. */
+  memory?: () => { rss: number; heapUsed: number }
   now?: () => number
 }
 
@@ -87,6 +91,9 @@ function safely(handle: (message: UndiciMessage) => void) {
 /** The middleware that traces the requests the browser traced; first in the chain, so every route's calls are seen. */
 export function requestTracing(deps: TracingDeps) {
   const now = deps.now ?? Date.now
+  const memory = deps.memory ?? (() => process.memoryUsage())
+  // The start time goes with the first transaction sent after the server listened, once a process.
+  let startSent = false
   const current = new AsyncLocalStorage<Trace>()
   // The span of each call and the request it's in, from its start to its answer's headers or its failure.
   const calls = new WeakMap<object, { span: SentrySpan; trace: Trace }>()
@@ -132,7 +139,12 @@ export function requestTracing(deps: TracingDeps) {
       else for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
       trace.open.clear()
       const status = finished ? response.statusCode : CLIENT_CLOSED
-      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans }
+      // Speed metrics (#646): the memory now, and how long the process took to listen, on its first.
+      const { rss, heapUsed } = memory()
+      const started = startSent ? undefined : deps.started?.()
+      if (started !== undefined) startSent = true
+      const measurements = { 'memory.rss': rss, 'memory.heap_used': heapUsed, 'server.start': started }
+      const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans, measurements }
       current.exit(() => void deps.reporter.trace(traced))
     })
     current.run(trace, next)

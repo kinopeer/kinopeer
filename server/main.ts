@@ -48,9 +48,9 @@ import { VERSION } from './version.ts'
  * listens and what it serves; KINOPEER_DATA_DIR (default ./data) is where settings saved from the
  * app, torrent-to-title matches and the devices' push subscriptions are kept.
  */
-export function createApp(root: string, kinopeer: KinopeerServer, errors?: ErrorReporter) {
+export function createApp(root: string, kinopeer: KinopeerServer, errors?: ErrorReporter, started?: () => number | undefined) {
   // Request tracing goes with the error reports (#645): only `main()` makes a reporter.
-  const tracing = errors ? [requestTracing({ reporter: errors, links: kinopeer.telemetry.links })] : []
+  const tracing = errors ? [requestTracing({ reporter: errors, links: kinopeer.telemetry.links, started })] : []
   return createServer(chain([...tracing, contentSecurityPolicy, ...kinopeer.routes, staticMiddleware({ root })], errors))
 }
 
@@ -398,10 +398,13 @@ async function main() {
     },
     process,
   )
-  const server = createApp(root, kinopeer, errors)
+  // How long the process took to listen (#646): Node's clock starts with the process.
+  let listened: number | undefined
+  const server = createApp(root, kinopeer, errors, () => listened)
   const stopJobs = kinopeer.startJobs()
 
   server.listen(port, host, () => {
+    listened = performance.now()
     console.log(`[kinopeer] ${VERSION} listening on http://${host}:${port}`)
     const missing = missingSettings(env, stores.settings)
     if (missing.length) console.warn(`[kinopeer] not set: ${missing.join(', ')}`)

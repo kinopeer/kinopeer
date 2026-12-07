@@ -296,3 +296,76 @@ describe('startTracing', () => {
     expect(sent[0].spans[0].tags).toEqual({ link: 'kinopeer', failure: 'other' })
   })
 })
+
+describe('speed metrics', () => {
+  // Each kind both inside the page load's times (900,000 to 1,000,000) and outside them.
+  const entries = {
+    shifts: [
+      { at: 950_000, value: 0.12, input: false },
+      { at: 1_000_500, value: 0.5, input: false },
+    ],
+    interactions: [
+      { at: 960_000, duration: 180 },
+      { at: 1_000_400, duration: 400 },
+    ],
+    paints: [920_000, 1_000_300],
+  }
+
+  it('gives the page load its Web Vitals as it ends, within its own times', async () => {
+    const read = vi.fn(() => entries)
+    const { tracer, target, sent, tick } = setup({ vitals: { read } })
+    tracer.screen('/')
+    await target.fetch('/qbt/api/v2/sync/maindata')
+    expect(read).not.toHaveBeenCalled()
+    await tick(IDLE_MS)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(sent[0]).toMatchObject({ start_timestamp: 900, timestamp: 1000 })
+    expect(sent[0].measurements).toEqual({ lcp: { value: 20_000, unit: 'millisecond' }, cls: { value: 0.12, unit: '' }, inp: { value: 180, unit: 'millisecond' } })
+  })
+
+  it('gives a navigation no LCP, and its own times’ shifts and interactions', async () => {
+    const { tracer, target, sent, tick } = setup({ vitals: { read: () => entries } })
+    tracer.screen('/')
+    await tick(IDLE_MS)
+    tracer.screen('/settings')
+    await target.fetch('/api/settings')
+    await tick(IDLE_MS)
+    // The navigation runs from 1,001,000 to its call's end, 1,001,000: none of the entries fall in it.
+    expect(sent[1]).toMatchObject({ transaction: '/settings', contexts: { trace: { op: 'navigation' } }, measurements: { cls: { value: 0, unit: '' } } })
+    expect(sent[1].measurements).not.toHaveProperty('lcp')
+    expect(sent[1].measurements).not.toHaveProperty('inp')
+  })
+
+  it('sends no measurement the browser doesn’t report', async () => {
+    const { tracer, sent, tick } = setup({ vitals: { read: () => ({}) } })
+    tracer.screen('/')
+    await tick(IDLE_MS)
+    expect(sent[0]).not.toHaveProperty('measurements')
+  })
+
+  it('gives the screen open then the time from the page’s start to the first list of torrents, once a page', async () => {
+    const { tracer, sent, tick } = setup({ vitals: { read: () => ({}) } })
+    tracer.screen('/')
+    await tick(200)
+    tracer.torrentList()
+    await tick(IDLE_MS)
+    tracer.screen('/settings')
+    tracer.torrentList()
+    await tick(IDLE_MS)
+    expect(sent[0].measurements).toEqual({ torrent_list: { value: 100_200, unit: 'millisecond' } })
+    expect(sent[1]).not.toHaveProperty('measurements')
+  })
+
+  it('gives no later screen the first list of a screen not traced', async () => {
+    let draw = 0.5
+    const { tracer, sent, tick } = setup({ vitals: { read: () => ({}) }, random: () => draw })
+    tracer.screen('/')
+    tracer.torrentList()
+    draw = 0
+    tracer.screen('/settings')
+    tracer.torrentList()
+    await tick(IDLE_MS)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).not.toHaveProperty('measurements')
+  })
+})

@@ -59,6 +59,8 @@ COPY --from=build /app/src/logic/errorReports.ts ./src/logic/errorReports.ts
 COPY --from=build /app/src/logic/retryAfter.ts ./src/logic/retryAfter.ts
 # The transactions of the requests the server traces (server/tracing.ts).
 COPY --from=build /app/src/logic/tracing.ts ./src/logic/tracing.ts
+# Their speed metrics (#646).
+COPY --from=build /app/src/logic/tracingMeasurements.ts ./src/logic/tracingMeasurements.ts
 # The usage heartbeat (server/usage.ts): the event contract, its capture, PostHog's batch API and
 # the heartbeat's properties, shared with the WebUI build.
 COPY --from=build /app/src/logic/usageEvents.ts ./src/logic/usageEvents.ts

@@ -228,4 +228,27 @@ describe('requestTracing', () => {
     await finished
     expect(traced).toMatchObject({ name: 'PUT /api/settings', status: 'ok', spans: [] })
   })
+
+  it('gives each traced request the memory as it ends, and the first after the server listened how long it took to listen', async () => {
+    let listened: number | undefined
+    let rss = 1000
+    const { get, traced } = await kinopeer([], { started: () => listened, memory: () => ({ rss: (rss += 1000), heapUsed: 500 }) })
+    await (await get('/api/settings')).reported
+    listened = 412
+    await (await get('/api/settings')).reported
+    await (await get('/api/settings')).reported
+    expect(traced.map((request) => request.measurements)).toEqual([
+      { 'memory.rss': 2000, 'memory.heap_used': 500, 'server.start': undefined },
+      { 'memory.rss': 3000, 'memory.heap_used': 500, 'server.start': 412 },
+      { 'memory.rss': 4000, 'memory.heap_used': 500, 'server.start': undefined },
+    ])
+  })
+
+  it('reads Node’s own memory by default', async () => {
+    const { get, traced } = await kinopeer([])
+    await (await get('/api/settings')).reported
+    expect(traced[0].measurements).toMatchObject({ 'memory.rss': expect.any(Number), 'memory.heap_used': expect.any(Number) })
+    expect(traced[0].measurements!['memory.rss']).toBeGreaterThan(traced[0].measurements!['memory.heap_used']!)
+  })
+
 })

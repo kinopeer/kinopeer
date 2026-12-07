@@ -11,11 +11,14 @@ import { resetOneOffTorrents } from './oneOffTorrents'
 import * as serverMatches from './serverMatches'
 import { POLL_TIMEOUT_MS, createMainDataStore, useFreeSpace, useLastTorrents, useMainData } from './useMainData'
 import { useTorrentRequests } from './useTorrentRequests'
+import { traceTorrentList } from '../telemetry/tracing'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => {
   const actual = await importOriginal<typeof api>()
   return { ...actual, getMainData: vi.fn(), getTorrents: vi.fn() }
 })
+
+vi.mock('../telemetry/tracing', () => ({ traceTorrentList: vi.fn() }))
 
 vi.mock('./serverMatches', async (importOriginal) => ({
   ...(await importOriginal<typeof serverMatches>()),
@@ -107,6 +110,15 @@ describe('useMainData', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(OFFLINE_POLL_INTERVAL_MS))
     expect(result.current.offline).toBe(false)
+  })
+
+  it('tells request tracing of each list of torrents the poll answers with, not of a poll that failed (#646)', async () => {
+    getMainData.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ rid: 1, full_update: true, torrents: {} })
+    renderHook(() => useMainData(vi.fn()))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(traceTorrentList).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(OFFLINE_POLL_INTERVAL_MS))
+    expect(traceTorrentList).toHaveBeenCalledTimes(1)
   })
 
   it('says who did not answer: Kinopeer on a network failure, qBittorrent on the bridge’s, and forgets it on an answer', async () => {

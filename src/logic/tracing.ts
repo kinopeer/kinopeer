@@ -1,5 +1,6 @@
 import { OTHER_ROUTE, SDK, environmentOf, routeOfUrl, type ErrorBuild, type RoutePage } from './errorReports.ts'
 import { routeTemplate as screenRoute } from './usageEvents.ts'
+import { sentryMeasurements, type MeasurementValues, type SentryMeasurements } from './tracingMeasurements.ts'
 
 /**
  * Request tracing (#645): how long each link of a request takes and where it fails, from the browser
@@ -67,6 +68,8 @@ export interface SentryTransaction {
   transaction_info: { source: 'route' }
   contexts: { trace: { trace_id: string; span_id: string; parent_span_id?: string; op: TransactionOp; status: SpanStatus } }
   spans: SentrySpan[]
+  /** Speed metrics (#646), by name: numbers only (`sentryMeasurements`). */
+  measurements?: SentryMeasurements
   tags: { build: ErrorBuild }
   user?: { id: string }
   sdk: typeof SDK
@@ -161,6 +164,8 @@ export interface TracedTransaction {
   end: number
   status: SpanStatus
   spans: SentrySpan[]
+  /** Speed metrics the tracer read for it (#646). */
+  measurements?: MeasurementValues
 }
 
 /** The transaction Sentry gets for `traced`: each field set here, from what the tracer set. */
@@ -182,6 +187,8 @@ export function transactionEvent(traced: TracedTransaction, context: { build: Er
     tags: { build: context.build },
     sdk: SDK,
   }
+  const measurements = sentryMeasurements(traced.measurements)
+  if (measurements) event.measurements = measurements
   if (context.installId) event.user = { id: context.installId }
   return event
 }
