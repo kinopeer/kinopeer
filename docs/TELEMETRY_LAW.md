@@ -8,7 +8,7 @@ What is sent, the two switches and what is never collected: [SPEC.md → Telemet
 
 - **From** the server build's server, and from the page in the browser in both builds.
 - **Through** Kinopeer's own relay: a route of the server build's server, a Cloudflare Worker for the WebUI build ([#644](https://github.com/kinopeer/kinopeer/issues/644)).
-- **Identified by** a random install ID kept on the user's server or in their qBittorrent ([#642](https://github.com/kinopeer/kinopeer/issues/642)).
+- **Identified by** a random install ID kept on the user's server or in their qBittorrent ([#642](https://github.com/kinopeer/kinopeer/issues/642)). Where none can be kept, error reports carry none and usage statistics a random ID for the visit or the server's run, kept nowhere ([#693](https://github.com/kinopeer/kinopeer/issues/693)).
 
 ## ePrivacy: Article 5(3)
 
