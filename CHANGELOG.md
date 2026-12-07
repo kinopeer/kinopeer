@@ -29,6 +29,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Fixed
 
+- On a computer, a row of Settings' cards (qBittorrent folders, Sign-in's, About's and See the data sent's rows) highlights inside the card's rounded edge on hover, rather than with square corners over it. ([#706](https://github.com/kinopeer/kinopeer/issues/706))
 - Find no longer misses qBittorrent or Prowlarr on `localhost` when Kinopeer runs outside a container on a machine slow to say a name doesn't exist, as macOS is: the time a probe waits for a connection now starts once the name has resolved. ([#625](https://github.com/kinopeer/kinopeer/issues/625))
 - As qBittorrent's Alternative WebUI, Settings' TMDB row no longer says TMDB isn't answering when Kinopeer's TMDB key is used: an answer Kinopeer's TMDB proxy had kept since before 1.3.0 stayed without the headers that let the page read it. The fix is in the proxy, so it needs no update of Kinopeer: the row works again within two days of this release. ([#617](https://github.com/kinopeer/kinopeer/issues/617))
 - When TMDB itself asks Kinopeer's TMDB proxy to slow down and says for how many seconds, title lookups in Downloads wait that long, up to ten minutes, rather than 10 seconds whatever it said. The fix and the cap are both in the proxy, so it needs no update of Kinopeer; with a TMDB key of your own, this version takes TMDB's wait for ten minutes at most too. ([#619](https://github.com/kinopeer/kinopeer/issues/619))
