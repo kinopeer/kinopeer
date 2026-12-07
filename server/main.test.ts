@@ -176,10 +176,10 @@ describe('request tracing', () => {
     expect(kinopeerServer({ ...env, TMDB_API_URL: 'http://tmdb.test/3', TMDB_IMAGE_URL: 'http://tmdb.test/img' }, dataStores(join(root, 'links2'))).telemetry.links().tmdb).toEqual(['http://tmdb.test/3', 'http://tmdb.test/img'])
   })
 
-  it('goes with the error reports: a request the browser traced is sent to the reporter', async () => {
+  it('goes with the error reports: a request the browser traced is sent to the reporter, with the time the server took to listen', async () => {
     const trace = vi.fn(async () => true)
     const kinopeer = { routes: [], startJobs: () => async () => {}, prepare: async () => {}, telemetry: { consent: () => undefined, links: () => ({}) } }
-    const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace })
+    const app = createApp(root, kinopeer, { report: vi.fn(async () => {}), trace }, () => 4321)
     await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve))
     try {
       // Listened to after the app's own handler, so it runs after the tracer's on the same close.
@@ -191,6 +191,8 @@ describe('request tracing', () => {
     }
     expect(trace).toHaveBeenCalledOnce()
     expect(trace).toHaveBeenCalledWith(expect.objectContaining({ name: 'GET /api/nothing', traceId: 'a'.repeat(32), op: 'http.server' }))
+    // With how long the process took to listen, by the clock as the server listened (#646).
+    expect(trace).toHaveBeenCalledWith(expect.objectContaining({ measurements: expect.objectContaining({ 'server.start': 4321 }) }))
   })
 })
 

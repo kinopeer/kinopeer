@@ -92,8 +92,18 @@ function safely(handle: (message: UndiciMessage) => void) {
 export function requestTracing(deps: TracingDeps) {
   const now = deps.now ?? Date.now
   const memory = deps.memory ?? (() => process.memoryUsage())
-  // The start time goes with the first transaction sent after the server listened, once a process.
-  let startSent = false
+  // The start time goes with one transaction after the server listened, once a process: held while a
+  // send carrying it is on its way, so no other carries it meanwhile, and let go when that one is dropped.
+  let startState: 'free' | 'held' | 'sent' = 'free'
+  // A read Node can't make (out of file descriptors, `/proc` unreadable) throws: the transaction goes without it.
+  const readMemory = () => {
+    try {
+      const { rss, heapUsed } = memory()
+      return { 'memory.rss': rss, 'memory.heap_used': heapUsed }
+    } catch {
+      return {}
+    }
+  }
   const current = new AsyncLocalStorage<Trace>()
   // The span of each call and the request it's in, from its start to its answer's headers or its failure.
   const calls = new WeakMap<object, { span: SentrySpan; trace: Trace }>()
@@ -139,16 +149,16 @@ export function requestTracing(deps: TracingDeps) {
       else for (const span of trace.open) endSpan(span, end, { failure: 'cancelled' })
       trace.open.clear()
       const status = finished ? response.statusCode : CLIENT_CLOSED
-      // Speed metrics (#646): the memory now, and how long the process took to listen, until a
-      // transaction carrying it is taken: one dropped (the switch off, the minute's limit, Sentry's
-      // wait) leaves it to the next.
-      const { rss, heapUsed } = memory()
-      const started = startSent ? undefined : deps.started?.()
-      const measurements = { 'memory.rss': rss, 'memory.heap_used': heapUsed, 'server.start': started }
+      // Speed metrics (#646): the memory now, and how long the process took to listen, on one
+      // transaction Sentry takes: one dropped (the switch off, the minute's limit, Sentry's wait)
+      // leaves it to the next.
+      const started = startState === 'free' ? deps.started?.() : undefined
+      if (started !== undefined) startState = 'held'
+      const measurements = { ...readMemory(), 'server.start': started }
       const traced: TracedTransaction = { traceId: trace.traceId, spanId: trace.spanId, parentSpanId: parent.parentSpanId, op: 'http.server', name, start, end, status: spanStatus(status), spans: trace.spans, measurements }
       current.exit(() =>
         void deps.reporter.trace(traced).then((taken) => {
-          if (taken && started !== undefined) startSent = true
+          if (started !== undefined) startState = taken ? 'sent' : 'free'
         }),
       )
     })

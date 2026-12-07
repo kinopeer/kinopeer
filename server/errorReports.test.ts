@@ -131,7 +131,7 @@ describe('errorReporter', () => {
     expect(sentry).not.toHaveBeenCalled()
   })
 
-  it('says whether Sentry took a transaction: not when it’s refused, held, over the minute’s limit, not sent or failed (#646)', async () => {
+  it('says whether Sentry took a transaction: not when it’s refused, held, over the minute’s limit, not sent, failed or its switches unreadable (#646)', async () => {
     const answers = [200, 500, 429]
     const taken = setup({}, () => new Response(null, { status: answers.shift() }))
     expect(await taken.reporter.trace(TRACED)).toBe(true)
@@ -141,6 +141,14 @@ describe('errorReporter', () => {
     expect(await taken.reporter.trace(TRACED)).toBe(false)
     expect(await setup({ consent: () => ({ errors: false }) }).reporter.trace(TRACED)).toBe(false)
     expect(await setup({}, () => { throw new TypeError('fetch failed') }).reporter.trace(TRACED)).toBe(false)
+    // The switches unreadable: the send gives up in its catch.
+    expect(
+      await setup({
+        consent: () => {
+          throw new Error('unreadable')
+        },
+      }).reporter.trace(TRACED),
+    ).toBe(false)
     const limited = setup()
     for (let n = 0; n < MAX_TRACES_PER_MINUTE; n++) await limited.reporter.trace(TRACED)
     expect(await limited.reporter.trace(TRACED)).toBe(false)

@@ -23,7 +23,7 @@ export const MEASUREMENT_UNITS = {
   /** The server's memory as a traced request ends. */
   'memory.rss': 'byte',
   'memory.heap_used': 'byte',
-  /** From the server's process starting to its listening, on the first request it traces. */
+  /** From the server's process starting to its listening, on one traced request Sentry takes. */
   'server.start': 'millisecond',
 } as const
 

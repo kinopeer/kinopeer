@@ -56,7 +56,7 @@ function abortOnArrival(): AbortSignal {
  * Kinopeer's server with request tracing first, whose route calls `calls` in turn, and the requests
  * the reporter got, each once the answer has gone.
  */
-async function kinopeer(calls: (() => Promise<unknown>)[], deps: Partial<TracingDeps> = {}, taken = () => true) {
+async function kinopeer(calls: (() => Promise<unknown>)[], deps: Partial<TracingDeps> = {}, taken: () => boolean | Promise<boolean> = () => true) {
   const traced: TracedTransaction[] = []
   let sent: () => void = () => {}
   const reporter = { trace: vi.fn(async (request: TracedTransaction) => (traced.push(request), sent(), taken())) }
@@ -248,6 +248,35 @@ describe('requestTracing', () => {
       { 'memory.rss': 4000, 'memory.heap_used': 500, 'server.start': 412 },
       { 'memory.rss': 5000, 'memory.heap_used': 500, 'server.start': undefined },
     ])
+  })
+
+  it('gives the start to no other transaction while Sentry hasn’t answered for the one carrying it, and to the next once that one is dropped', async () => {
+    // Sentry's answers, in order, each left on its way until the test gives it.
+    const answers: ((taken: boolean) => void)[] = []
+    const { get, traced } = await kinopeer([], { started: () => 412, memory: () => ({ rss: 1, heapUsed: 1 }) }, () => new Promise<boolean>((resolve) => answers.push(resolve)))
+    // A page load's calls at once: both close before Sentry answers for the first.
+    await (await get('/api/settings')).reported
+    await (await get('/qbt/api/v2/sync/maindata')).reported
+    answers[1](true)
+    answers[0](false)
+    await (await get('/api/settings')).reported
+    answers[2](true)
+    await (await get('/api/settings')).reported
+    expect(traced.map((request) => request.measurements!['server.start'])).toEqual([412, undefined, 412, undefined])
+  })
+
+  it('sends the transaction without the memory, and answers the request, when Node can’t read it', async () => {
+    const { get, traced } = await kinopeer([], {
+      started: () => 412,
+      memory: () => {
+        throw new Error('EMFILE: too many open files, uv_resident_set_memory')
+      },
+    })
+    await (await get('/api/settings')).reported
+    expect(traced).toHaveLength(1)
+    expect(traced[0]).toMatchObject({ status: 'internal_error', measurements: { 'server.start': 412 } })
+    expect(traced[0].measurements).not.toHaveProperty('memory.rss')
+    expect(traced[0].measurements).not.toHaveProperty('memory.heap_used')
   })
 
   it('reads Node’s own memory by default', async () => {
