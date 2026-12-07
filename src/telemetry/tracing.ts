@@ -59,6 +59,12 @@ export interface Tracer {
   screen: (pathname: string) => void
   /** The poll's first list of torrents came: its time from the page's start goes with the screen open then, the first only (#646). */
   torrentList: () => void
+  /**
+   * A setter of measurements for the screen open now, for work that ends later (#646): what it's handed
+   * goes with that screen only, and only while its transaction is still open, so work that outlives it,
+   * or ends on another screen, measures nothing.
+   */
+  measurer: () => (values: MeasurementValues) => void
 }
 
 export function startTracing(deps: TracingDeps): Tracer {
@@ -171,6 +177,11 @@ export function startTracing(deps: TracingDeps): Tracer {
       listed = true
       if (current) current.measurements.torrent_list = now() - opened
     },
+    measurer: () => {
+      const screen = current
+      // A screen that has ended has sent its copy (`finish`), so what's set on it later goes nowhere.
+      return (values) => void (screen && Object.assign(screen.measurements, values))
+    },
   }
 }
 
@@ -189,4 +200,9 @@ export function traceScreen(pathname: string): void {
 /** The poll answered with the page's first list of torrents (`useMainData`); nothing while tracing hasn't started. */
 export function traceTorrentList(): void {
   tracer?.torrentList()
+}
+
+/** A setter of measurements for the screen traced now (`Tracer.measurer`); one that does nothing while tracing hasn't started. */
+export function screenMeasurer(): (values: MeasurementValues) => void {
+  return tracer?.measurer() ?? (() => {})
 }

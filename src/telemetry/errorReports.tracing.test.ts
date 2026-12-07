@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { startErrorReports } from './errorReports'
 import { IDLE_MS } from '../logic/tracing'
-import { traceScreen, traceTorrentList } from './tracing'
+import { screenMeasurer, traceScreen, traceTorrentList } from './tracing'
 
 // A file of its own: the SDK and the tracer each wrap `fetch` once per page, so a test after another
 // that started them would see neither through its own fake.
@@ -23,6 +23,7 @@ it('sends a traced screen through the SDK’s transport to the relay, with the t
   traceScreen('/title/movie/9876543210')
   await fetch('/tmdb/movie/9876543210?language=ru')
   traceTorrentList()
+  screenMeasurer()({ search: 1234 })
   await vi.advanceTimersByTimeAsync(IDLE_MS)
   // The SDK's flush waits on its own timer.
   vi.useRealTimers()
@@ -35,7 +36,7 @@ it('sends a traced screen through the SDK’s transport to the relay, with the t
   expect(item).toMatchObject({ type: 'transaction' })
   expect(body).toMatchObject({ type: 'transaction', transaction: '/title/:type/:id', spans: [{ description: 'GET /tmdb/movie/:id', tags: { link: 'kinopeer' } }] })
   // The speed metrics (#646) go with it as they were read, past the SDK's transport.
-  expect(body.measurements).toEqual({ torrent_list: { value: expect.any(Number), unit: 'millisecond' } })
+  expect(body.measurements).toEqual({ torrent_list: { value: expect.any(Number), unit: 'millisecond' }, search: { value: 1234, unit: 'millisecond' } })
   // By the page's own clock, in seconds since the epoch: the page load from when the page opened, its end after that, by now.
   const [start, end] = [body.start_timestamp as number, body.timestamp as number]
   expect(start).toBe(performance.timeOrigin / 1000)

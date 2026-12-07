@@ -42,6 +42,10 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({ ...(await importOrigi
 
 vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
 
+/** The screen's measurer the search takes as it starts (#646). */
+const measure = vi.hoisted(() => vi.fn())
+vi.mock('../telemetry/tracing', () => ({ screenMeasurer: () => measure, traceTorrentList: () => {} }))
+
 const movie = (id: number, title: string): TitleDetails =>
   ({ type: 'movie', id, title, original_title: title, release_date: '2024-02-27' }) as { type: 'movie' } & MovieDetails
 
@@ -55,6 +59,29 @@ beforeEach(() => {
 })
 
 describe('useReleases', () => {
+  it('gives the screen it started on the search’s time and how many indexers its releases came from, then how many failed (#646)', async () => {
+    vi.mocked(prowlarr.getFailingIndexers).mockResolvedValue([DUNE_RELEASES[0].indexer, 'Indexer Z'])
+    const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
+    await waitFor(() => expect(result.current.failing).toEqual(['Indexer Z']))
+    const indexers = new Set(DUNE_RELEASES.map((release) => release.indexer)).size
+    expect(indexers).toBeGreaterThan(1)
+    // The first indexer answered with releases, so it isn't counted as failed, as the screen doesn't name it.
+    expect(measure.mock.calls).toEqual([[{ search: expect.any(Number), indexers_with_results: indexers }], [{ indexers_failed: 1 }]])
+  })
+
+  it('measures no search that failed, and no failed indexers Prowlarr didn’t say', async () => {
+    vi.mocked(prowlarr.getFailingIndexers).mockRejectedValue(new TypeError('Failed to fetch'))
+    const { result } = renderHook(() => useReleases(movie(1, 'Dune')))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    await waitFor(() => expect(prowlarr.getFailingIndexers).toHaveBeenCalled())
+    expect(measure.mock.calls).toEqual([[{ search: expect.any(Number), indexers_with_results: expect.any(Number) }]])
+    measure.mockClear()
+    vi.mocked(prowlarr.searchReleases).mockRejectedValue(new TypeError('Failed to fetch'))
+    const failed = renderHook(() => useReleases(movie(2, 'Dune')))
+    await waitFor(() => expect(failed.result.current.status).toBe('error'))
+    expect(measure).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['not-configured', 'setup'],
     ['unauthorized', 'rejected'],

@@ -369,4 +369,32 @@ describe('speed metrics', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).not.toHaveProperty('measurements')
   })
+
+  it('gives work that ends later the screen it started on, only while that screen is still open', async () => {
+    const { tracer, sent, tick } = setup({ vitals: { read: () => ({}) } })
+    tracer.screen('/')
+    const first = tracer.measurer()
+    first({ search: 300 })
+    await tick(IDLE_MS)
+    // The screen's transaction is gone: what ends after it measures nothing on the next.
+    tracer.screen('/settings')
+    first({ search: 900 })
+    const second = tracer.measurer()
+    second({ indexers_with_results: 3 })
+    await tick(IDLE_MS)
+    expect(sent.map((event) => event.measurements)).toEqual([{ search: { value: 300, unit: 'millisecond' } }, { indexers_with_results: { value: 3, unit: 'none' } }])
+  })
+
+  it('gives a screen not traced no measurements, and work started then none on the next', async () => {
+    let draw = 0.5
+    const { tracer, sent, tick } = setup({ vitals: { read: () => ({}) }, random: () => draw })
+    tracer.screen('/')
+    const untraced = tracer.measurer()
+    draw = 0
+    tracer.screen('/settings')
+    untraced({ search: 300 })
+    await tick(IDLE_MS)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).not.toHaveProperty('measurements')
+  })
 })

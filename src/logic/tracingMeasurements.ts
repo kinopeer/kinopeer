@@ -15,6 +15,11 @@ export const MEASUREMENT_UNITS = {
   inp: 'millisecond',
   /** From when the page opened to the first list of torrents the poll answered with. */
   torrent_list: 'millisecond',
+  /** A release search, from its start to Prowlarr's answer, when it answered while its screen was traced. */
+  search: 'millisecond',
+  /** How many indexers that search's releases came from, and how many Prowlarr says failed during it: counts, no names. */
+  indexers_with_results: 'none',
+  indexers_failed: 'none',
   /** The server's memory as a traced request ends. */
   'memory.rss': 'byte',
   'memory.heap_used': 'byte',
