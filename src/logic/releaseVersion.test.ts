@@ -77,6 +77,13 @@ describe('newerRelease', () => {
     expect(newerRelease({ tag_name: 'v1.3.0' }, '1.4.0')).toBeNull()
   })
 
+  // The images' `:1` tag and the Compose file follow the newest 1.x, so pulling again never reaches a
+  // 2.0: offering it would leave the notice up after the update it asks for.
+  it('says null for a newer major release, which the image’s tag doesn’t follow', () => {
+    expect(newerRelease({ tag_name: 'v2.0.0' }, '1.4.0')).toBeNull()
+    expect(newerRelease({ tag_name: 'v2.1.0' }, '2.0.3')).toBe('2.1.0')
+  })
+
   it('says null where the running version is no release to compare with', () => {
     expect(newerRelease({ tag_name: 'v1.5.0' }, '1.4.0+abc1234')).toBeNull()
   })

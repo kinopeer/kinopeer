@@ -1852,7 +1852,7 @@ describe('settingsMiddleware: the update check (#715)', () => {
     expect(((await on.json()) as ServerSettings).updates).toEqual({ check: { on: true, source: 'saved' }, install: 'compose', available: '1.5.0' })
   })
 
-  it.each([{}, { check: 'off' }, { check: null }, { check: false, available: '9.9.9' }, [false], 'false', null])('refuses the body %j, saving nothing', async (body) => {
+  it.each([{}, { check: 'off' }, { check: null }, { check: false, available: '9.9.9' }, [false], 'false', null, '{"check":'])('refuses the body %j, saving nothing', async (body) => {
     const store = new SettingsStore(dir)
     const app = await kinopeer(store, { updates: updates() })
     const refused = await patchUpdates(app, body === null ? 'null' : body)

@@ -1,6 +1,6 @@
 import type { TelemetrySwitch, UpdateInstall, UpdateStatus } from '../src/api/settings/types.ts'
 import { installMethod } from '../src/logic/installMethod.ts'
-import { LATEST_RELEASE_URL, UPDATE_CHECK_EVERY_MS, isReleaseVersion, newerRelease } from '../src/logic/releaseVersion.ts'
+import { LATEST_RELEASE_URL, UPDATE_CHECK_ENV, UPDATE_CHECK_EVERY_MS, isReleaseVersion, newerRelease } from '../src/logic/releaseVersion.ts'
 
 /**
  * The update check of the server build (#715): once a day the server asks GitHub for Kinopeer's
@@ -27,9 +27,6 @@ export const UPDATE_CHECK_TIMEOUT_MS = 15_000
  * need to answer, so the call tells it no more than that a Kinopeer asks (docs/TELEMETRY_LAW.md).
  */
 export const UPDATE_CHECK_USER_AGENT = 'Kinopeer'
-
-/** The variable that sets the switch on the server, `on` or `off`, as the telemetry switches' do. */
-export const UPDATE_CHECK_ENV = 'KINOPEER_UPDATE_CHECK'
 
 /**
  * What `KINOPEER_UPDATE_CHECK` sets: undefined when it's unset or empty. Throws for a value other than
@@ -80,7 +77,7 @@ export function updateStatus(saved: unknown, config: UpdatesConfig): UpdateStatu
 export interface UpdateCheckOptions {
   /** The running version, `package.json`'s. */
   readonly current: string
-  /** Whether a check may ask GitHub now: the switch on, read at each tick and again before the request. */
+  /** Whether a check may ask GitHub now: the switch on, read at each tick before the request; a request on its way when it turns off goes on, and what it finds isn't shown while it's off (`updateStatus`). */
   readonly allowed: () => boolean
   readonly fetch?: typeof fetch
   readonly now?: () => number
@@ -102,10 +99,11 @@ export function updateCheck(options: UpdateCheckOptions): UpdateCheck {
     available: () => available,
     start() {
       const controller = new AbortController()
-      let answeredAt: number | undefined
+      // When the last check that answered started; none yet, so the first is due at once.
+      let answeredAt = -Infinity
       let checking = false
       const check = async () => {
-        if (checking || !allowed() || (answeredAt !== undefined && now() - answeredAt < UPDATE_CHECK_EVERY_MS)) return
+        if (checking || !allowed() || now() - answeredAt < UPDATE_CHECK_EVERY_MS) return
         checking = true
         // The day counts from the check, so the same hourly tick is due a day later.
         const startedAt = now()

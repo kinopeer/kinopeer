@@ -199,6 +199,9 @@ describe('App', () => {
     renderApp()
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     expect(await within(nav).findByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
+    // Only Settings: the version is said there.
+    expect(within(nav).getByRole('link', { name: 'Downloads' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Search' })).toBeInTheDocument()
     await userEvent.click(within(nav).getByRole('link', { name: 'Settings, a new version is available' }))
     expect(await screen.findByText('Version 9.0.0 is available')).toBeInTheDocument()
     expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)

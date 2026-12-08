@@ -559,6 +559,22 @@ describe('SettingsScreen', () => {
       expect(privacy().getByRole('switch', { name: 'Check for new versions' })).toBeChecked()
     })
 
+    // Whether the server checks is its environment's, so an older answer still says it, and the
+    // switch isn't added under the telemetry's once the new one comes (a layout shift).
+    it('shows the switch and the version from the first render with the page’s answer gone stale, while it asks again', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...BASE, updates: FOUND })
+      vi.setSystemTime(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS + 1)
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(new Promise(() => {}))
+      renderScreen()
+      expect(privacy().getByRole('switch', { name: 'Check for new versions' })).toBeInTheDocument()
+      expect(about().getByText('Version 1.5.0 is available')).toBeInTheDocument()
+      await waitFor(() => expect(serverSettings.getServerSettings).toHaveBeenCalled())
+    })
+
     it('says no version while none is newer, keeping the switch', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...BASE, updates: { ...FOUND, available: null } })
       renderScreen()

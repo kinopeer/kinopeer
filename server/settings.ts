@@ -836,12 +836,8 @@ async function saveTelemetry(config: SettingsConfig, request: IncomingMessage, r
 /** Turns the update check on or off (#715), where the server checks for updates at all. */
 async function saveUpdateCheck(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
   if (!config.updates) return fail(response, 404, 'not-found')
-  let body: unknown
-  try {
-    body = await readJson(request, MAX_BODY_BYTES)
-  } catch {
-    return fail(response, 400, 'bad-request')
-  }
+  // A body that isn't JSON, or is too large, is refused below as one without the switch.
+  const body = await readJson(request, MAX_BODY_BYTES).catch(() => undefined)
   const check = (body as Partial<UpdateCheckBody> | null)?.check
   if (typeof check !== 'boolean' || Object.keys(body as object).length !== 1) return fail(response, 400, 'bad-request')
   // As for the telemetry switches: a change saved under the variable would wake up once it goes.

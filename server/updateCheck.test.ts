@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { LATEST_RELEASE_URL, UPDATE_CHECK_EVERY_MS } from '../src/logic/releaseVersion.ts'
 import {
   UPDATE_CHECK_TICK_MS,
+  UPDATE_CHECK_TIMEOUT_MS,
   UPDATE_CHECK_USER_AGENT,
   updateCheck,
   updateCheckEnv,
@@ -19,17 +20,22 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** A GitHub that never answers, as `fetch` gives up: rejecting with the signal's reason once it aborts. */
+const unanswered: Answer = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
+
 const release = (tag: string) => new Response(JSON.stringify({ tag_name: tag, name: 'Kinopeer', body: 'Notes' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
-function setup(answers: (() => Response | Promise<Response>)[], { allowed = true, current = '1.4.0' } = {}) {
+type Answer = (signal: AbortSignal) => Response | Promise<Response>
+
+function setup(answers: Answer[], { allowed = true, current = '1.4.0', tickMs = UPDATE_CHECK_TICK_MS, timeoutMs = UPDATE_CHECK_TIMEOUT_MS } = {}) {
   let on = allowed
   let calls = 0
-  const fetcher = vi.fn<typeof fetch>(async () => {
+  const fetcher = vi.fn<typeof fetch>(async (_, init) => {
     const answer = answers[Math.min(calls, answers.length - 1)]
     calls += 1
-    return answer()
+    return answer(init!.signal!)
   })
-  const check = updateCheck({ current, allowed: () => on, fetch: fetcher })
+  const check = updateCheck({ current, allowed: () => on, fetch: fetcher, tickMs, timeoutMs })
   const stop = check.start()
   onTestFinished(stop)
   return { check, fetcher, stop, allow: (next: boolean) => (on = next) }
@@ -106,6 +112,23 @@ describe('updateCheck', () => {
     await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TICK_MS * 2)
     expect(fetcher).toHaveBeenCalledTimes(1)
     answer(release('v1.5.0'))
+  })
+
+  // AbortSignal.timeout runs on Node's own timers, which fake timers don't move: real ones, short.
+  it('gives up a request GitHub doesn’t answer in time, and asks again at the next tick', async () => {
+    vi.useRealTimers()
+    const { check, fetcher } = setup([unanswered, () => release('v1.5.0')], { tickMs: 50, timeoutMs: 10 })
+    await vi.waitFor(() => expect(check.available()).toBe('1.5.0'))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(console.warn).toHaveBeenCalledWith('[kinopeer] the update check failed (GitHub not reached); it tries again within the hour')
+  })
+
+  it('logs nothing for a request given up as it stops', async () => {
+    const { stop } = setup([unanswered])
+    await vi.advanceTimersByTimeAsync(0)
+    stop()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(console.warn).not.toHaveBeenCalled()
   })
 
   it('gives up a request on its way when stopped, keeping nothing it answers after, and asks no more', async () => {

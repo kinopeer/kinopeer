@@ -25,23 +25,26 @@ export function releaseVersion(tag: unknown): string | undefined {
 
 /** Whether release version `candidate` comes after `current`, both as `isReleaseVersion` takes them. */
 export function isNewer(candidate: string, current: string): boolean {
-  const a = candidate.split('.').map(Number)
-  const b = current.split('.').map(Number)
-  for (let index = 0; index < 3; index++) {
-    if (a[index] !== b[index]) return a[index] > b[index]
-  }
-  return false
+  const [a, b] = [candidate, current].map((version) => version.split('.').map(Number))
+  return (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0
 }
+
+/** The variable that sets the update check's switch on the server, which Settings names when it does. */
+export const UPDATE_CHECK_ENV = 'KINOPEER_UPDATE_CHECK'
+
+const majorOf = (version: string) => version.split('.')[0]
 
 /**
  * What an answer of `LATEST_RELEASE_URL` says to an install running `current`: the release's version
- * when it's newer, null when it isn't (or `current` is no release's version, which nothing can be
- * compared with), and undefined when the answer can't be read (no `tag_name`, or a tag that isn't
+ * when it's newer within `current`'s major, null when it isn't (or `current` is no release's version,
+ * which nothing can be compared with), and undefined when the answer can't be read (no `tag_name`, or a tag that isn't
  * `v<major>.<minor>.<patch>`), which counts as a check that failed.
  */
 export function newerRelease(answer: unknown, current: string): string | null | undefined {
   if (typeof answer !== 'object' || answer === null) return undefined
   const version = releaseVersion((answer as { tag_name?: unknown }).tag_name)
   if (version === undefined) return undefined
-  return isReleaseVersion(current) && isNewer(version, current) ? version : null
+  // A newer major isn't offered: the images' `:1` tag and the Compose file follow the newest 1.x, so
+  // pulling again wouldn't reach it, and the notice would stay up after the update it asks for.
+  return isReleaseVersion(current) && majorOf(version) === majorOf(current) && isNewer(version, current) ? version : null
 }

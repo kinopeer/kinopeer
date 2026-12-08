@@ -257,13 +257,14 @@ export function kinopeerServer(
   const channels = [telegramChannel({ store, telegram, title }), pushChannel({ store: stores.push, title }), liveActivities]
   // The update check (#715), only where nothing else offers the update: the image on its own and Compose.
   const install = updateInstall(env, VERSION)
-  const updates = install
-    ? updateCheck({
-        current: VERSION,
-        // Not before settings.json is read, nor while it can't be: a switch saved off would read as on.
-        allowed: () => store.loaded && !store.unreadable && updateCheckSwitch(store.current.updateCheck, envUpdateCheck).on,
-      })
-    : undefined
+  const updates = install && {
+    install,
+    check: updateCheck({
+      current: VERSION,
+      // Not before settings.json is read, nor while it can't be: a switch saved off would read as on.
+      allowed: () => store.loaded && !store.unreadable && updateCheckSwitch(store.current.updateCheck, envUpdateCheck).on,
+    }),
+  }
   const settings: SettingsConfig = {
     store,
     auth: auth.status,
@@ -283,7 +284,7 @@ export function kinopeerServer(
     container: inside,
     find: options.find,
     envTelemetry,
-    updates: install && updates ? { install, env: envUpdateCheck, available: updates.available } : undefined,
+    updates: updates && { install: updates.install, env: envUpdateCheck, available: updates.check.available },
   }
   const consent = () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId, store.current.telemetryNoticed)) : undefined)
   // What the usage heartbeat says (server/usage.ts).
@@ -346,7 +347,7 @@ export function kinopeerServer(
         options.notifyIntervalMs,
       )
       const stopHeartbeat = heartbeat.start()
-      const stopUpdateCheck = updates && !options.checkout ? updates.start() : () => {}
+      const stopUpdateCheck = updates && !options.checkout ? updates.check.start() : () => {}
       return async () => {
         stopCleanup()
         stopHeartbeat()
