@@ -1,10 +1,10 @@
 // docker-compose.yml is the install beside Umbrel's (#358): what the README tells people to download.
 // What ties its services together is checked here, read with a YAML parser as Compose reads it: the
-// script that sets qBittorrent up on its first start, run in a shell, and the addresses, ports and
-// mounts each service relies on in another. Starting it in Docker isn't: that needs the images and the
+// scripts that set qBittorrent up on its first start and add FlareSolverr to Prowlarr, run in a shell,
+// and the addresses, ports and mounts each service relies on in another. Starting it in Docker isn't: that needs the images and the
 // network, so it's done by hand before a release (docs/RELEASE_CHECKLIST.md).
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -19,6 +19,9 @@ interface Service {
   image?: string
   build?: string
   entrypoint?: string[]
+  user?: string
+  restart?: string
+  depends_on?: string[]
   environment?: Record<string, string>
   ports?: string[]
   volumes?: string[]
@@ -197,8 +200,7 @@ describe('Kinopeer’s place on the network', () => {
   })
 
   it('is the network the other services are on', () => {
-    expect(service('qbittorrent').networks).toEqual(['kinopeer'])
-    expect(service('prowlarr').networks).toEqual(['kinopeer'])
+    for (const name of ['qbittorrent', 'prowlarr', 'flaresolverr', 'prowlarr-setup']) expect(service(name).networks).toEqual(['kinopeer'])
   })
 })
 
@@ -292,5 +294,323 @@ describe('The downloads folder, by default in the checkout when the build is che
     const { default: stryker } = (await import(pathToFileURL(join(ROOT, 'stryker.config.mjs')).href)) as { default: { ignorePatterns: string[] } }
 
     expect(stryker.ignorePatterns).toContain(`/${folder}`)
+  })
+})
+
+/** The script prowlarr-setup runs, which adds FlareSolverr to Prowlarr once. */
+const flareScript = (): string => {
+  const entrypoint = service('prowlarr-setup').entrypoint ?? []
+  expect(entrypoint.slice(0, 2)).toEqual(['/bin/sh', '-c'])
+  expect(entrypoint).toHaveLength(3)
+  return entrypoint[2] ?? ''
+}
+
+/**
+ * Prowlarr's API as the script calls it through curl, a shell script in curl's place (a process per
+ * call, so a shell's start rather than Node's: the script makes up to 180 of them). It writes each
+ * call's arguments down for `runFlare` to read, answers from a state folder as Prowlarr does, JSON
+ * indented by two spaces and a tag that exists as it is, and fails as `curl -sS --fail-with-body`
+ * does, its message on stderr: 7 while the `down` file counts (nothing answers), 22 with Prowlarr's
+ * answer on stdout for the tag while the `refuse-tag` file counts and for a proxy while the
+ * `refuse-proxy` file counts (Prowlarr's check of FlareSolverr failing), and 22 for any other call. The script never passes
+ * `-o`: every answer goes to stdout.
+ */
+const FAKE_PROWLARR = String.raw`#!/bin/sh
+cd "$FAKE_STATE"
+printf '%s\037' "$@" >> calls
+printf '\036' >> calls
+down=$(cat down)
+if [ "$down" -gt 0 ]; then
+  echo $((down - 1)) > down
+  echo 'curl: (7) Failed to connect to prowlarr port 9696: Connection refused' >&2
+  exit 7
+fi
+method=GET; data=; url=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -X) method=$2; shift ;;
+    -d) data=$2; shift ;;
+    -H|--max-time) shift ;;
+    -*) ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+case "$method $url" in
+  'GET '*/api/v1/indexerproxy) cat proxies ;;
+  'POST '*/api/v1/tag)
+    refuse=$(cat refuse-tag)
+    if [ "$refuse" -gt 0 ]; then
+      echo $((refuse - 1)) > refuse-tag
+      printf '{\n  "message": "Database is locked"\n}'
+      echo 'curl: (22) The requested URL returned error: 500' >&2
+      exit 22
+    fi
+    [ -f tag ] || printf '{\n  "label": "flaresolverr",\n  "id": 4\n}' > tag
+    cat tag ;;
+  'POST '*/api/v1/indexerproxy)
+    refuse=$(cat refuse-proxy)
+    if [ "$refuse" -gt 0 ]; then
+      echo $((refuse - 1)) > refuse-proxy
+      printf '[\n  {\n    "errorMessage": "Unable to connect to proxy"\n  }\n]'
+      echo 'curl: (22) The requested URL returned error: 400' >&2
+      exit 22
+    fi
+    printf '%s\036' "$data" >> posted
+    printf '{\n  "id": 9\n}' ;;
+  *) echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22 ;;
+esac
+`
+
+interface FlareStart {
+  /** Prowlarr's config.xml, or none yet. */
+  configXml?: string
+  /** The marker of an earlier run is there. */
+  marker?: boolean
+  /** Indexer proxies Prowlarr already has. */
+  proxies?: object[]
+  /** How many calls nothing answers before Prowlarr does. */
+  down?: number
+  /** How many times Prowlarr fails to make the tag. */
+  refuseTag?: number
+  /** How many times Prowlarr refuses the proxy, as it does while FlareSolverr doesn't answer its check. */
+  refuseProxy?: number
+  /** How many seconds `date` moves on with each call: the script asks it once, then after each try. */
+  secondsPerTry?: number
+}
+
+interface Call {
+  method: string
+  url: string
+  headers: string[]
+  data?: string
+}
+
+/** A call's curl arguments as the call. */
+const readCall = (args: string[]): Call => {
+  const call: Call = { method: 'GET', url: '', headers: [] }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ''
+    const next = () => args[++i] ?? ''
+    if (arg === '-H') call.headers.push(next())
+    else if (arg === '-X') call.method = next()
+    else if (arg === '-d') call.data = next()
+    else if (arg === '--max-time') next()
+    else if (!arg.startsWith('-')) call.url = arg
+  }
+  return call
+}
+
+interface Proxy {
+  name: string
+  implementation: string
+  configContract: string
+  tags: number[]
+  fields: { name: string; value: unknown }[]
+}
+
+const CONFIG_XML = '<Config>\n  <Port>9696</Port>\n  <ApiKey>0123abcd</ApiKey>\n</Config>\n'
+
+/**
+ * Runs the script as Compose hands it to the shell, with /config moved into a temporary folder, curl
+ * answered by `FAKE_PROWLARR`, sleep doing nothing and `date +%s` a clock from 0 that moves
+ * `secondsPerTry` with each call.
+ */
+const runFlare = ({ configXml = CONFIG_XML, marker = false, proxies = [], down = 0, refuseTag = 0, refuseProxy = 0, secondsPerTry = 1 }: FlareStart = {}) => {
+  const folder = mkdtempSync(join(tmpdir(), 'kinopeer-flare-'))
+  folders.push(folder)
+  const config = join(folder, 'config')
+  const state = join(folder, 'state')
+  const bin = join(folder, 'bin')
+  for (const dir of [config, state, bin]) execFileSync('mkdir', ['-p', dir])
+  if (configXml) writeFileSync(join(config, 'config.xml'), configXml)
+  if (marker) writeFileSync(join(config, 'kinopeer-flaresolverr-added'), '')
+  writeFileSync(join(state, 'proxies'), JSON.stringify(proxies, null, 2))
+  writeFileSync(join(state, 'down'), String(down))
+  writeFileSync(join(state, 'refuse-tag'), String(refuseTag))
+  writeFileSync(join(state, 'refuse-proxy'), String(refuseProxy))
+  writeFileSync(join(bin, 'curl'), FAKE_PROWLARR, { mode: 0o755 })
+  writeFileSync(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  writeFileSync(join(state, 'clock'), '0')
+  writeFileSync(join(bin, 'date'), `#!/bin/sh\nnow=$(cat "$FAKE_STATE/clock")\necho $((now + ${secondsPerTry})) > "$FAKE_STATE/clock"\necho "$now"\n`, { mode: 0o755 })
+  const script = flareScript().replaceAll('$$', '$')
+  expect(script).toContain('/config/config.xml')
+  let status = 0
+  let stderr = ''
+  try {
+    execFileSync('sh', ['-c', script.replaceAll('/config/', `${config}/`)], {
+      env: { PATH: `${bin}:${process.env.PATH ?? ''}`, FAKE_STATE: state },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (error) {
+    status = (error as { status: number }).status
+    stderr = String((error as { stderr: string }).stderr)
+  }
+  const records = (name: string) => (existsSync(join(state, name)) ? readFileSync(join(state, name), 'utf8').split('\x1e').slice(0, -1) : [])
+  const posted = records('posted').map((data) => JSON.parse(data) as Proxy)
+  return {
+    status,
+    stderr,
+    marked: existsSync(join(config, 'kinopeer-flaresolverr-added')),
+    calls: records('calls').map((record) => readCall(record.split('\x1f').slice(0, -1))),
+    proxies: [...(proxies as Proxy[]), ...posted],
+    /** The tag Prowlarr made, if asked to. */
+    tagged: existsSync(join(state, 'tag')),
+  }
+}
+
+describe('FlareSolverr in Prowlarr', () => {
+  it('is added on the first start as an indexer proxy with the flaresolverr tag, and marked as done', () => {
+    const run = runFlare()
+
+    expect(run.status).toBe(0)
+    expect(run.calls.find((call) => call.url.endsWith('/api/v1/tag'))).toMatchObject({ method: 'POST', data: '{"label":"flaresolverr"}' })
+    expect(run.proxies).toHaveLength(1)
+    expect(run.proxies[0]).toMatchObject({ name: 'FlareSolverr', implementation: 'FlareSolverr', configContract: 'FlareSolverrSettings', tags: [4] })
+    expect(run.marked).toBe(true)
+  })
+
+  it('points at the FlareSolverr service, at the port its image listens at, with Prowlarr’s default timeout', () => {
+    const fields = Object.fromEntries((runFlare().proxies[0]?.fields ?? []).map((field) => [field.name, field.value]))
+
+    // FlareSolverr listens at 8191 (its README's PORT); Prowlarr's own default timeout is 60 seconds.
+    expect(fields).toEqual({ host: 'http://flaresolverr:8191/', requestTimeout: 60 })
+    expect(compose.services.flaresolverr).toBeDefined()
+  })
+
+  it('calls Prowlarr where Kinopeer does, with the key from its config.xml', () => {
+    const { calls } = runFlare()
+    const prowlarr = service('kinopeer').environment?.PROWLARR_URL ?? ''
+
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) {
+      expect(call.url.startsWith(`${prowlarr}/api/v1/`)).toBe(true)
+      expect(call.headers).toContain('X-Api-Key: 0123abcd')
+    }
+  })
+
+  it('isn’t added again once marked, so a proxy deleted in Prowlarr stays deleted', () => {
+    const run = runFlare({ marker: true })
+
+    expect(run.status).toBe(0)
+    expect(run.calls).toEqual([])
+    expect(run.proxies).toEqual([])
+  })
+
+  it('leaves a FlareSolverr proxy already in Prowlarr as it is, and marks it as done', () => {
+    const own = { id: 1, name: 'Mine', implementation: 'FlareSolverr', tags: [9], fields: [{ name: 'host', value: 'http://elsewhere:8191/' }] }
+    const run = runFlare({ proxies: [own] })
+
+    expect(run.status).toBe(0)
+    expect(run.proxies).toEqual([own])
+    expect(run.tagged).toBe(false)
+    expect(run.marked).toBe(true)
+  })
+
+  it('leaves another proxy named FlareSolverr as it is, since Prowlarr takes no second one by that name', () => {
+    const own = { id: 1, name: 'flaresolverr', implementation: 'Http', tags: [] }
+    const run = runFlare({ proxies: [own] })
+
+    expect(run.status).toBe(0)
+    expect(run.proxies).toEqual([own])
+    expect(run.tagged).toBe(false)
+    expect(run.marked).toBe(true)
+  })
+
+  it('adds it beside another kind of proxy', () => {
+    const run = runFlare({ proxies: [{ id: 1, name: 'Socks', implementation: 'Socks5', tags: [] }] })
+
+    expect(run.proxies.map((proxy) => proxy.implementation)).toEqual(['Socks5', 'FlareSolverr'])
+  })
+
+  it('waits for Prowlarr to answer, then adds it once', () => {
+    const run = runFlare({ down: 5 })
+
+    expect(run.status).toBe(0)
+    expect(run.proxies).toHaveLength(1)
+    expect(run.tagged).toBe(true)
+  })
+
+  it('waits for Prowlarr’s config.xml, which it writes on its first start', () => {
+    const run = runFlare({ configXml: '', secondsPerTry: 50 })
+
+    // No key within five minutes, so no call either.
+    expect(run.status).toBe(1)
+    expect(run.calls).toEqual([])
+    expect(run.stderr).toContain("Prowlarr's config.xml has no API key yet.")
+    expect(run.marked).toBe(false)
+  })
+
+  it('waits for FlareSolverr, which Prowlarr checks before it takes the proxy, then adds it once', () => {
+    const run = runFlare({ refuseProxy: 3 })
+
+    expect(run.status).toBe(0)
+    expect(run.proxies).toHaveLength(1)
+    expect(run.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/indexerproxy'))).toHaveLength(4)
+    expect(run.marked).toBe(true)
+  })
+
+  it('gives up once five minutes have passed, unmarked, saying what the last try met', () => {
+    // 50 seconds a try: the deadline is at 300, which the sixth failure reaches.
+    const run = runFlare({ down: 1000, secondsPerTry: 50 })
+
+    expect(run.status).toBe(1)
+    expect(run.calls).toHaveLength(6)
+    expect(run.stderr).toContain("FlareSolverr isn't in Prowlarr yet")
+    expect(run.stderr).toContain('curl: (7) Failed to connect to prowlarr port 9696')
+    expect(run.marked).toBe(false)
+    expect(run.proxies).toEqual([])
+  })
+
+  it('posts no proxy without the tag, which no indexer could then share, and tries again', () => {
+    const run = runFlare({ refuseTag: 1000, secondsPerTry: 50 })
+
+    // A proxy with no tag reaches no indexer, and the marker would keep it that way.
+    expect(run.status).toBe(1)
+    // Each of the six tries until the deadline asks for the tag again.
+    expect(run.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/tag'))).toHaveLength(6)
+    expect(run.stderr).toContain("FlareSolverr isn't in Prowlarr yet")
+    expect(run.stderr).toContain('curl: (22) The requested URL returned error: 500')
+    expect(run.proxies).toEqual([])
+    expect(run.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/indexerproxy'))).toEqual([])
+    expect(run.marked).toBe(false)
+  })
+
+  it('adds it once Prowlarr makes the tag', () => {
+    const run = runFlare({ refuseTag: 2 })
+
+    expect(run.status).toBe(0)
+    expect(run.proxies[0]?.tags).toEqual([4])
+    expect(run.marked).toBe(true)
+  })
+
+  it('says why Prowlarr refused the proxy when it gives up', () => {
+    const run = runFlare({ refuseProxy: 1000, secondsPerTry: 50 })
+
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('"errorMessage": "Unable to connect to proxy"')
+    expect(run.marked).toBe(false)
+  })
+
+  it('is started again by Docker twice after it gives up, and not once it’s done', () => {
+    // on-failure:2: a run that exits 1 is restarted twice, then left until the next docker compose up;
+    // one that exits 0, the marked one, isn't.
+    expect(service('prowlarr-setup').restart).toBe('on-failure:2')
+  })
+
+  it('writes every $ as $$, which Compose hands to the shell as $ rather than read as its variable', () => {
+    expect(flareScript().replaceAll('$$', '')).not.toContain('$')
+  })
+
+  it('runs on Prowlarr’s image, as Prowlarr’s user, in Prowlarr’s config folder', () => {
+    const prowlarr = service('prowlarr')
+    const setup = service('prowlarr-setup')
+    const configVolume = (prowlarr.volumes ?? []).find((volume) => volume.endsWith(':/config'))
+
+    expect(setup.image).toBe(prowlarr.image)
+    expect(setup.user).toBe(`${prowlarr.environment?.PUID}:${prowlarr.environment?.PGID}`)
+    expect(setup.volumes).toEqual([configVolume])
+    expect(setup.depends_on).toEqual(['prowlarr', 'flaresolverr'])
   })
 })

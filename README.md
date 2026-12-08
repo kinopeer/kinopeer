@@ -51,7 +51,7 @@ Every install runs the same app. They differ in what they need and in what only 
 | Install | What it needs | Notifications | Login | TMDB | Where settings live | Updating |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Umbrel](#install-on-umbrel) | umbrelOS with its qBittorrent and Prowlarr apps | Push (over HTTPS), Telegram and Live Activities | Umbrel's | Kinopeer's key, or your own | On your Umbrel | Umbrel offers it |
-| [Docker Compose](#install-with-docker-compose) | Docker with Compose; the file brings qBittorrent and Prowlarr | Push (over HTTPS), Telegram and Live Activities | Kinopeer's own password | Kinopeer's key, or your own | Kinopeer's Docker volume | `docker compose pull`, then `up -d` |
+| [Docker Compose](#install-with-docker-compose) | Docker with Compose; the file brings qBittorrent, Prowlarr and FlareSolverr | Push (over HTTPS), Telegram and Live Activities | Kinopeer's own password | Kinopeer's key, or your own | Kinopeer's Docker volume | `docker compose pull`, then `up -d` |
 | [Next to your own qBittorrent and Prowlarr](#install-next-to-your-own-qbittorrent-and-prowlarr), [TrueNAS](#truenas), [Unraid](#unraid), [CasaOS](#casaos-and-zimaos) | Docker, qBittorrent 4.6.0 or later and Prowlarr | Push (over HTTPS), Telegram and Live Activities | Kinopeer's own password | Kinopeer's key, or your own | Kinopeer's Docker volume (Unraid: its appdata folder; TrueNAS: an ixVolume or a folder you pick) | Pull the image, then a new container (TrueNAS: its Apps page offers it) |
 | [qBittorrent's Alternative WebUI](#install-as-qbittorrents-alternative-webui) | qBittorrent 5.2.0 or later and Prowlarr; no Docker | None ([qBittorrent's e-mail](#what-the-alternative-webui-doesnt-have)) | qBittorrent's | Kinopeer's key at a home-network address, else your own | In qBittorrent, shared by every browser | Unpack the new zip over the old |
 
@@ -77,7 +77,7 @@ Umbrel offers updates when a new version is out. What changed is in [CHANGELOG.m
 > [!NOTE]
 > This works from Kinopeer 1.1.0, the first version with a password of its own.
 
-Kinopeer's [`docker-compose.yml`](docker-compose.yml) runs Kinopeer beside **qBittorrent** (the qBittorrent project's own image) and **Prowlarr** (LinuxServer.io's image, which Prowlarr's wiki points to), each in a container of its own. It needs Docker with Compose.
+Kinopeer's [`docker-compose.yml`](docker-compose.yml) runs Kinopeer beside **qBittorrent** (the qBittorrent project's own image), **Prowlarr** (LinuxServer.io's image, which Prowlarr's wiki points to) and **FlareSolverr** (its project's own image), each in a container of its own. It needs Docker with Compose.
 
 1. In an empty folder, download the file from the latest release, make the folder for downloads and start it:
 
@@ -95,6 +95,8 @@ Kinopeer's [`docker-compose.yml`](docker-compose.yml) runs Kinopeer beside **qBi
 
 2. Open Kinopeer at `http://<your server>:8797` right away and set its password: until then, whoever opens it first sets it. To set it beforehand, put `KINOPEER_PASSWORD='…'` with a password of 8 characters or more in a `.env` file next to `docker-compose.yml`, in single quotes, so that Compose keeps a `$` in it as it is.
 3. Open Prowlarr at `http://<your server>:9696`, set up its login and add your indexers. Kinopeer reads Prowlarr's API key itself.
+
+**Indexers behind Cloudflare.** Some sites show Cloudflare's challenge to anything but a browser, and Prowlarr's searches there fail. FlareSolverr opens those requests in a browser of its own: the file adds it to Prowlarr as an indexer proxy with the `flaresolverr` tag, so give that tag to an indexer that needs it (in Prowlarr, the indexer's **Tags**). Prowlarr shows **FlareSolverr Info** among the settings of an indexer whose site may need it. Other indexers don't go through it, since it's slower and takes more memory while it works. The file adds it once, on its first start (or the first after an update that brings it): if you delete the proxy in Prowlarr, it stays deleted, and a FlareSolverr proxy you added yourself, or another proxy named FlareSolverr, is left as it is. Prowlarr checks the proxy by having FlareSolverr open the Prowlarr project's server on the internet, so adding it needs internet access. The `prowlarr-setup` container tries for about fifteen minutes; if Prowlarr has no FlareSolverr proxy after that, `docker compose logs prowlarr-setup` says what failed, and `docker compose up -d` tries again.
 
 qBittorrent and TMDB need no setup. Downloads go into that `downloads` folder, `/downloads` inside qBittorrent, where Settings → qBittorrent folders sets qBittorrent's folders, and belong to whoever owns it, you when you made it. Should Docker make it instead, it's root's, and qBittorrent writes as user 1000 rather than as root. Rootless Docker and Podman show your own folder as root's too: there, put `PUID=0` and `PGID=0` in the `.env` file, which they map to you. The file confirms qBittorrent's legal notice for you, which qBittorrent asks for before it starts.
 
@@ -118,7 +120,7 @@ qBittorrent and TMDB need no setup. Downloads go into that `downloads` folder, `
 
 If `docker compose up` says the network's range overlaps another, change the range `172.30.97.0/24`, the part of it Docker gives the other containers (`172.30.97.128/25`) and Kinopeer's address `172.30.97.10`, in both places it's written, in `docker-compose.yml` before the first start. Keep Kinopeer's address in the range and out of that part.
 
-**Updating:** `docker compose pull`, then `docker compose up -d`. Kinopeer's image follows the newest 1.x release, qBittorrent's and Prowlarr's their newest releases. A release that changes `docker-compose.yml` says so in [CHANGELOG.md](CHANGELOG.md); download it again then, keeping your `.env`. Settings → About says when a new version is out, and a dot marks Settings until you update: once a day Kinopeer's server asks GitHub for the latest release ([what that sends](PRIVACY.md#the-update-check); Settings → Privacy → Check for new versions turns it off).
+**Updating:** `docker compose pull`, then `docker compose up -d`. Kinopeer's image follows the newest 1.x release, qBittorrent's, Prowlarr's and FlareSolverr's their newest releases. A release that changes `docker-compose.yml` says so in [CHANGELOG.md](CHANGELOG.md); download it again then, keeping your `.env`. Settings → About says when a new version is out, and a dot marks Settings until you update: once a day Kinopeer's server asks GitHub for the latest release ([what that sends](PRIVACY.md#the-update-check); Settings → Privacy → Check for new versions turns it off).
 
 **HTTPS** is up to a reverse proxy in front of Kinopeer, which this file doesn't include; here's an example, not a setup we support. Kinopeer answers only at names it knows, so add the proxy's domain to `KINOPEER_ALLOWED_HOSTS` (`KINOPEER_ALLOWED_HOSTS=kinopeer.example.com`), and have the proxy pass on the name the page was opened at, as Caddy does. With the proxy on the same machine, `KINOPEER_PORT=127.0.0.1:8797` keeps Kinopeer's own port to that machine, so it isn't also open over plain HTTP:
 
