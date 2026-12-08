@@ -127,6 +127,17 @@ describe('UpdateCheckSetting', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings/updates', '/api/settings/updates', '/api/settings/updates'])
   })
 
+  it('asks nothing again when an earlier save fails while a later tap’s is on its way', async () => {
+    const answers: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    renderWithRouter(<UpdateCheckSetting updates={ON} />)
+    await userEvent.click(checkSwitch())
+    await userEvent.click(checkSwitch())
+    await act(async () => answers[0](Response.json({ error: 'failed' }, { status: 502 })))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings/updates', '/api/settings/updates'])
+  })
+
   it('shows it set on the server, disabled, naming the variable', () => {
     renderWithRouter(<UpdateCheckSetting updates={{ ...ON, check: { on: false, source: 'env' } }} />)
     expect(checkSwitch()).toBeDisabled()

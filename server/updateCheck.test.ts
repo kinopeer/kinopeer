@@ -27,7 +27,7 @@ const release = (tag: string) => new Response(JSON.stringify({ tag_name: tag, na
 
 type Answer = (signal: AbortSignal) => Response | Promise<Response>
 
-function setup(answers: Answer[], { allowed = true, current = '1.4.0', tickMs = UPDATE_CHECK_TICK_MS, timeoutMs = UPDATE_CHECK_TIMEOUT_MS } = {}) {
+function setup(answers: Answer[], { allowed = true, current = '1.4.0' } = {}) {
   let on = allowed
   let calls = 0
   const fetcher = vi.fn<typeof fetch>(async (_, init) => {
@@ -35,7 +35,7 @@ function setup(answers: Answer[], { allowed = true, current = '1.4.0', tickMs = 
     calls += 1
     return answer(init!.signal!)
   })
-  const check = updateCheck({ current, allowed: () => on, fetch: fetcher, tickMs, timeoutMs })
+  const check = updateCheck({ current, allowed: () => on, fetch: fetcher })
   const stop = check.start()
   onTestFinished(stop)
   return { check, fetcher, stop, allow: (next: boolean) => (on = next) }
@@ -73,17 +73,18 @@ describe('updateCheck', () => {
   })
 
   it.each([
-    ['no answer', () => Promise.reject(new TypeError('fetch failed'))],
-    ['a rate limit', () => new Response('{"message":"API rate limit exceeded"}', { status: 403 })],
-    ['an answer other than 200', () => new Response('', { status: 404 })],
-    ['an answer that isn’t JSON', () => new Response('<html>', { status: 200 })],
-    ['a tag that isn’t a release’s', () => release('nightly')],
-  ])('changes nothing shown after %s, and tries again at the next tick', async (_, failure) => {
+    ['no answer', () => Promise.reject(new TypeError('fetch failed')), 'GitHub not reached'],
+    ['a rate limit', () => new Response('{"message":"API rate limit exceeded"}', { status: 403 }), 'GitHub answered 403'],
+    ['an answer other than 200', () => new Response('', { status: 404 }), 'GitHub answered 404'],
+    ['an answer that isn’t JSON', () => new Response('<html>', { status: 200 }), "GitHub's answer names no release"],
+    ['a tag that isn’t a release’s', () => release('nightly'), "GitHub's answer names no release"],
+  ])('changes nothing shown after %s, and tries again at the next tick, saying why', async (_, failure, why) => {
     const { check, fetcher } = setup([() => release('v1.5.0'), failure, () => release('v1.6.0')])
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(UPDATE_CHECK_EVERY_MS)
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(check.available()).toBe('1.5.0')
+    expect(console.warn).toHaveBeenCalledWith(`[kinopeer] the update check failed (${why}); it tries again within the hour`)
     await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TICK_MS)
     expect(fetcher).toHaveBeenCalledTimes(3)
     expect(check.available()).toBe('1.6.0')

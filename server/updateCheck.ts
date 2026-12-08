@@ -81,8 +81,6 @@ export interface UpdateCheckOptions {
   readonly allowed: () => boolean
   readonly fetch?: typeof fetch
   readonly now?: () => number
-  readonly tickMs?: number
-  readonly timeoutMs?: number
 }
 
 export interface UpdateCheck {
@@ -109,7 +107,7 @@ export function updateCheck(options: UpdateCheckOptions): UpdateCheck {
         const startedAt = now()
         // A timer of the server's own rather than AbortSignal.timeout, so tests can move it.
         const timeout = new AbortController()
-        const timer = setTimeout(() => timeout.abort(new DOMException('The update check timed out', 'TimeoutError')), options.timeoutMs ?? UPDATE_CHECK_TIMEOUT_MS)
+        const timer = setTimeout(() => timeout.abort(new DOMException('The update check timed out', 'TimeoutError')), UPDATE_CHECK_TIMEOUT_MS)
         try {
           const signal = AbortSignal.any([controller.signal, timeout.signal])
           const found = await latestRelease(current, options.fetch ?? fetch, signal)
@@ -126,7 +124,7 @@ export function updateCheck(options: UpdateCheckOptions): UpdateCheck {
         }
       }
       void check()
-      const interval = setInterval(() => void check(), options.tickMs ?? UPDATE_CHECK_TICK_MS)
+      const interval = setInterval(() => void check(), UPDATE_CHECK_TICK_MS)
       interval.unref?.()
       return () => {
         controller.abort()
