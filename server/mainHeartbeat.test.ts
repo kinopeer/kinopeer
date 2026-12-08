@@ -82,7 +82,7 @@ describe("the server's jobs", () => {
     const [{ facts }] = vi.mocked(serverHeartbeat).mock.calls[0]
     const read = await facts()
     // Every list answers one enabled indexer, so the proxies' and statuses' lists hold nothing FlareSolverr's.
-    const flaresolverr = { proxy: false, needing: 0, untagged: 0, untaggedFailed: 0 }
+    const flaresolverr = { proxy: false, needing: 0, untagged: 0, untaggedOnHold: 0 }
     expect(read.prowlarr).toEqual(asked ? { version: '1.30.2.4939', indexers: 1, flaresolverr } : undefined)
     expect(fetch.mock.calls.some(([url]) => new URL(String(url)).host === 'prowlarr.test')).toBe(asked)
     await stop()

@@ -62,7 +62,7 @@ export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'hea
       flaresolverr_proxy: facts.prowlarr.flaresolverr.proxy,
       flaresolverr_indexers: indexerBucket(facts.prowlarr.flaresolverr.needing),
       flaresolverr_untagged: indexerBucket(facts.prowlarr.flaresolverr.untagged),
-      flaresolverr_untagged_failed: indexerBucket(facts.prowlarr.flaresolverr.untaggedFailed),
+      flaresolverr_untagged_on_hold: indexerBucket(facts.prowlarr.flaresolverr.untaggedOnHold),
     }),
     ...(facts.torrents !== undefined && { torrents: torrentBucket(facts.torrents) }),
     ...(settings && {

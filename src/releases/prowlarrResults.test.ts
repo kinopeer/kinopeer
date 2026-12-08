@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FLARESOLVERR_FAILED_WITHIN_MS, MAX_TORRENT_BYTES, downloadToken, downloadUrl, failedIds, flareSolverrFacts, indexerNames, isTorrentFile, toRelease } from './prowlarrResults'
+import { MAX_TORRENT_BYTES, downloadToken, downloadUrl, failedIds, flareSolverrFacts, indexerNames, isTorrentFile, toRelease } from './prowlarrResults'
 
 const KEY = 'secret-key-123'
 
@@ -109,8 +109,9 @@ describe('failedIds and indexerNames', () => {
 
 describe('flareSolverrFacts', () => {
   const NOW = Date.parse('2026-12-08T12:00:00Z')
-  const NEEDS = [{ name: 'username' }, { name: 'info_flaresolverr' }]
+  const NEEDS = [{ name: 'username' }, { name: 'info_flaresolverr', label: 'FlareSolverr Info' }]
   const SOLVER = { implementation: 'FlareSolverr', tags: [1] }
+  const held = (indexerId: number, ms: number) => ({ indexerId, disabledTill: new Date(NOW + ms).toISOString() })
 
   it('counts the enabled indexers whose definition needs FlareSolverr', () => {
     const indexers = [
@@ -119,7 +120,16 @@ describe('flareSolverrFacts', () => {
       { id: 3, enable: true, fields: [{ name: 'username' }] },
       { id: 4, enable: true },
     ]
-    expect(flareSolverrFacts(indexers, [], [], NOW)).toEqual({ proxy: false, needing: 1, untagged: 1, untaggedFailed: 0 })
+    expect(flareSolverrFacts(indexers, [], [], NOW)).toEqual({ proxy: false, needing: 1, untagged: 1, untaggedOnHold: 0 })
+  })
+
+  it('knows the setting by the name every definition gives it, or by the label Prowlarr gives its type', () => {
+    const indexers = [
+      { id: 1, enable: true, fields: [{ name: 'info_flaresolverr' }] },
+      { id: 2, enable: true, fields: [{ name: 'info_cloudflare', label: 'FlareSolverr Info' }] },
+      { id: 3, enable: true, fields: [{ name: 'info_cookie', label: 'How to get the Cookie' }] },
+    ]
+    expect(flareSolverrFacts(indexers, [], [], NOW).needing).toBe(2)
   })
 
   it('counts as untagged an indexer sharing no tag with a FlareSolverr proxy, whatever its other tags', () => {
@@ -130,20 +140,20 @@ describe('flareSolverrFacts', () => {
       { id: 4, enable: true, fields: NEEDS, tags: [2, 1] },
     ]
     const proxies = [SOLVER, { implementation: 'Http', tags: [2] }]
-    expect(flareSolverrFacts(indexers, proxies, [], NOW)).toEqual({ proxy: true, needing: 4, untagged: 2, untaggedFailed: 0 })
+    expect(flareSolverrFacts(indexers, proxies, [], NOW)).toEqual({ proxy: true, needing: 4, untagged: 2, untaggedOnHold: 0 })
   })
 
   it('says no FlareSolverr proxy when Prowlarr has only other kinds, and counts every indexer needing it as untagged', () => {
     const indexers = [{ id: 1, enable: true, fields: NEEDS, tags: [2] }]
-    expect(flareSolverrFacts(indexers, [{ implementation: 'Socks5', tags: [2] }], [], NOW)).toEqual({ proxy: false, needing: 1, untagged: 1, untaggedFailed: 0 })
+    expect(flareSolverrFacts(indexers, [{ implementation: 'Socks5', tags: [2] }], [], NOW)).toEqual({ proxy: false, needing: 1, untagged: 1, untaggedOnHold: 0 })
   })
 
   it('says a FlareSolverr proxy without tags is there, though Prowlarr uses it for no saved indexer', () => {
     const indexers = [{ id: 1, enable: true, fields: NEEDS, tags: [1] }]
-    expect(flareSolverrFacts(indexers, [{ implementation: 'FlareSolverr' }], [], NOW)).toEqual({ proxy: true, needing: 1, untagged: 1, untaggedFailed: 0 })
+    expect(flareSolverrFacts(indexers, [{ implementation: 'FlareSolverr' }], [], NOW)).toEqual({ proxy: true, needing: 1, untagged: 1, untaggedOnHold: 0 })
   })
 
-  it('counts the untagged ones that failed in the last day or are on hold, not the tagged ones', () => {
+  it('counts the untagged ones Prowlarr holds off now, not those whose hold is over, nor the tagged ones', () => {
     const indexers = [
       { id: 1, enable: true, fields: NEEDS },
       { id: 2, enable: true, fields: NEEDS },
@@ -151,19 +161,25 @@ describe('flareSolverrFacts', () => {
       { id: 4, enable: true, fields: NEEDS, tags: [1] },
       { id: 5, enable: true, fields: [] },
     ]
-    const dayAgo = new Date(NOW - FLARESOLVERR_FAILED_WITHIN_MS).toISOString()
     const statuses = [
-      { indexerId: 1, mostRecentFailure: dayAgo },
-      { indexerId: 2, mostRecentFailure: new Date(NOW - FLARESOLVERR_FAILED_WITHIN_MS - 1).toISOString(), disabledTill: new Date(NOW + 1).toISOString() },
-      { indexerId: 3, mostRecentFailure: new Date(NOW - FLARESOLVERR_FAILED_WITHIN_MS - 1).toISOString() },
-      { indexerId: 4, mostRecentFailure: dayAgo },
-      { indexerId: 5, mostRecentFailure: dayAgo },
+      held(1, 1),
+      // A hold that ends this instant is over.
+      held(2, 0),
+      { indexerId: 3, mostRecentFailure: new Date(NOW).toISOString() },
+      held(4, 60_000),
+      held(5, 60_000),
     ]
-    expect(flareSolverrFacts(indexers, [SOLVER], statuses, NOW)).toEqual({ proxy: true, needing: 4, untagged: 3, untaggedFailed: 2 })
+    expect(flareSolverrFacts(indexers, [SOLVER], statuses, NOW)).toEqual({ proxy: true, needing: 4, untagged: 3, untaggedOnHold: 1 })
   })
 
-  it('counts nothing failed for an indexer without an id', () => {
-    const statuses = [{ indexerId: 1, mostRecentFailure: new Date(NOW).toISOString() }]
-    expect(flareSolverrFacts([{ enable: true, fields: NEEDS }], [], statuses, NOW)).toEqual({ proxy: false, needing: 1, untagged: 1, untaggedFailed: 0 })
+  it('counts nothing on hold for an indexer without an id, even beside a status without one', () => {
+    expect(flareSolverrFacts([{ enable: true, fields: NEEDS }], [], [{ disabledTill: new Date(NOW + 60_000).toISOString() }], NOW).untaggedOnHold).toBe(0)
+  })
+
+  it('reads a malformed entry or list in any of the three as nothing, and counts the rest', () => {
+    const indexers = [null, 'x', { id: 1, enable: true, fields: {}, tags: [1] }, { id: 2, enable: true, fields: [null, ...NEEDS], tags: 'none' }]
+    const proxies = [null, { implementation: 'FlareSolverr', tags: ['1', 1] }]
+    expect(flareSolverrFacts(indexers, proxies, [null, held(2, 60_000)], NOW)).toEqual({ proxy: true, needing: 1, untagged: 1, untaggedOnHold: 1 })
+    expect(flareSolverrFacts({}, 'x', null, NOW)).toEqual({ proxy: false, needing: 0, untagged: 0, untaggedOnHold: 0 })
   })
 })

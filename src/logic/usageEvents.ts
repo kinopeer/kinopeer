@@ -137,7 +137,7 @@ export const USAGE_EVENTS = {
       flaresolverr_proxy: { rule: { kind: 'boolean' }, description: 'Prowlarr has a FlareSolverr proxy' },
       flaresolverr_indexers: { rule: { kind: 'enum', values: INDEXER_BUCKETS }, description: "How many enabled indexers Prowlarr's definitions mark as needing FlareSolverr, as a range (never which)" },
       flaresolverr_untagged: { rule: { kind: 'enum', values: INDEXER_BUCKETS }, description: 'How many of those share no tag with a FlareSolverr proxy, so Prowlarr reaches them without it, as a range' },
-      flaresolverr_untagged_failed: { rule: { kind: 'enum', values: INDEXER_BUCKETS }, description: 'How many of those untagged ones failed in the last day, for whatever reason, as a range' },
+      flaresolverr_untagged_on_hold: { rule: { kind: 'enum', values: INDEXER_BUCKETS }, description: 'How many of those untagged ones Prowlarr holds off now after failures, for whatever reason, as a range' },
       torrents: { rule: { kind: 'enum', values: TORRENT_BUCKETS }, description: 'How many torrents qBittorrent has, as a range' },
       own_tmdb_key: { rule: { kind: 'boolean' }, description: "A TMDB key of the user's own is set, not Kinopeer's shared one (never the key)" },
       telegram: { rule: { kind: 'boolean' }, description: 'Telegram notifications are set up, whether or not Telegram still takes them (never the bot or the chat)' },

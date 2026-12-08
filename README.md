@@ -349,7 +349,7 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `flaresolverr_proxy` | Prowlarr has a FlareSolverr proxy | yes or no |
 | `flaresolverr_indexers` | How many enabled indexers Prowlarr's definitions mark as needing FlareSolverr, as a range (never which) | `0`, `1`, `2-5`, `6-10`, `11+` |
 | `flaresolverr_untagged` | How many of those share no tag with a FlareSolverr proxy, so Prowlarr reaches them without it, as a range | `0`, `1`, `2-5`, `6-10`, `11+` |
-| `flaresolverr_untagged_failed` | How many of those untagged ones failed in the last day, for whatever reason, as a range | `0`, `1`, `2-5`, `6-10`, `11+` |
+| `flaresolverr_untagged_on_hold` | How many of those untagged ones Prowlarr holds off now after failures, for whatever reason, as a range | `0`, `1`, `2-5`, `6-10`, `11+` |
 | `torrents` | How many torrents qBittorrent has, as a range | `0`, `1-10`, `11-100`, `101+` |
 | `own_tmdb_key` | A TMDB key of the user's own is set, not Kinopeer's shared one (never the key) | yes or no |
 | `telegram` | Telegram notifications are set up, whether or not Telegram still takes them (never the bot or the chat) | yes or no |

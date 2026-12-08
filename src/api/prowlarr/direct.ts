@@ -8,6 +8,7 @@ import { withTimeout } from '../../logic/withTimeout'
 import {
   downloadUrl,
   enabledIndexers,
+  FLARESOLVERR_TIMEOUT_MS,
   failedIds,
   flareSolverrFacts,
   indexerNames,
@@ -16,7 +17,6 @@ import {
   toReleases,
   type FlareSolverrFacts,
   type ProwlarrIndexer,
-  type ProwlarrIndexerProxy,
   type ProwlarrIndexerStatus,
   type ProwlarrRelease,
 } from '../../releases/prowlarrResults'
@@ -88,28 +88,28 @@ export async function searchDirect(term: string, type: SearchType, categories: n
 /**
  * Prowlarr's version and how many indexers are enabled, as the bridge's `/prowlarr/status`. With
  * `flaresolverr`, for the heartbeat only (#713), also what it says about FlareSolverr, as the
- * server's `readProwlarrStatus` reads it, left out on its own when Prowlarr's proxies or indexer
- * statuses aren't read.
+ * server's `readProwlarrStatus` reads it: once the indexer list is read, Prowlarr's proxies and
+ * indexer statuses, given `FLARESOLVERR_TIMEOUT_MS` of their own and left out on their own when
+ * either isn't read in time.
  */
 export async function statusDirect(signal?: AbortSignal, options: { flaresolverr?: boolean } = {}): Promise<ProwlarrStatus & { flaresolverr?: FlareSolverrFacts }> {
   const stored = await prowlarr(signal)
-  /** A list from Prowlarr, or undefined for anything else; never rejects, so it can be left waiting. */
-  const optionalList = (path: string): Promise<unknown[] | undefined> =>
-    json<unknown>(stored, path, signal).then(
-      (body) => (Array.isArray(body) ? body : undefined),
-      () => undefined,
-    )
-  const extra = options.flaresolverr ? Promise.all([optionalList('/api/v1/indexerproxy'), optionalList('/api/v1/indexerstatus')]) : undefined
   const [system, indexers] = await Promise.all([
     json<{ version?: string } | null>(stored, '/api/v1/system/status', signal),
     json<ProwlarrIndexer[]>(stored, '/api/v1/indexer', signal),
   ])
   if (typeof system !== 'object' || system === null) throw new ProwlarrError('Prowlarr answered with no status', 502, 'upstream')
-  const list = Array.isArray(indexers) ? indexers : []
-  const status = { version: system.version ?? '', indexers: enabledIndexers(list) }
-  const [proxies, statuses] = (await extra) ?? []
-  if (!proxies || !statuses || !Array.isArray(indexers)) return status
-  return { ...status, flaresolverr: flareSolverrFacts(list, proxies as ProwlarrIndexerProxy[], statuses as ProwlarrIndexerStatus[], Date.now()) }
+  const status = { version: system.version ?? '', indexers: Array.isArray(indexers) ? enabledIndexers(indexers) : 0 }
+  if (!options.flaresolverr || !Array.isArray(indexers)) return status
+  const lists = await withTimeout(FLARESOLVERR_TIMEOUT_MS, signal ?? new AbortController().signal, (timed) => {
+    /** A list from Prowlarr, or undefined for anything else, a request given up on included. */
+    const optionalList = (path: string): Promise<unknown[] | undefined> =>
+      json<unknown>(stored, path, timed).then((body) => (Array.isArray(body) ? body : undefined)).catch(() => undefined)
+    return Promise.all([optionalList('/api/v1/indexerproxy'), optionalList('/api/v1/indexerstatus')])
+  })
+  const [proxies, statuses] = lists
+  if (!proxies || !statuses) return status
+  return { ...status, flaresolverr: flareSolverrFacts(indexers, proxies, statuses, Date.now()) }
 }
 
 /**

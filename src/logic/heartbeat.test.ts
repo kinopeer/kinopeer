@@ -75,7 +75,7 @@ describe('heartbeatProperties', () => {
   })
 
   it("says FlareSolverr's facts with each count as a range, when Prowlarr's proxies and statuses were read", () => {
-    const flaresolverr = { proxy: true, needing: 3, untagged: 2, untaggedFailed: 1 }
+    const flaresolverr = { proxy: true, needing: 3, untagged: 2, untaggedOnHold: 1 }
     expect(heartbeatProperties({ installMethod: 'compose', prowlarr: { version: '2.0.5.5160', indexers: 4, flaresolverr } })).toEqual({
       install_method: 'compose',
       prowlarr_version: '2.0.5.5160',
@@ -83,7 +83,7 @@ describe('heartbeatProperties', () => {
       flaresolverr_proxy: true,
       flaresolverr_indexers: '2-5',
       flaresolverr_untagged: '2-5',
-      flaresolverr_untagged_failed: '1',
+      flaresolverr_untagged_on_hold: '1',
     })
   })
 
