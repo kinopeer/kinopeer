@@ -90,6 +90,32 @@ export interface ServerSettings {
   notifications?: boolean
   /** The telemetry switches (#641). Older servers don't send it, and the senders then send nothing. */
   telemetry?: TelemetryStatus
+  /**
+   * The update check (#715), only where Kinopeer says a new version is out: the image on its own and
+   * Docker Compose, from a release build. Not sent on Umbrel, TrueNAS and Unraid, which offer updates
+   * themselves, by an edge build, while the server can't read settings.json, nor by servers before 1.4.
+   */
+  updates?: UpdateStatus
+}
+
+/** How an install Kinopeer tells about new versions updates: the image on its own, or Docker Compose. */
+export type UpdateInstall = 'docker' | 'compose'
+
+/** The update check, as `GET /api/settings` says it (#715). */
+export interface UpdateStatus {
+  /** Settings → Privacy's "Check for new versions", on by default; `KINOPEER_UPDATE_CHECK` sets it on the server. */
+  check: TelemetrySwitch
+  install: UpdateInstall
+  /**
+   * A newer release's version (`1.5.0`), parsed from its tag, which the last check that answered
+   * found; null with the switch off, before a check has answered, and when none is newer.
+   */
+  available: string | null
+}
+
+/** Body of PATCH /api/settings/updates: the update check's switch. */
+export interface UpdateCheckBody {
+  check: boolean
 }
 
 /** The two telemetry switches (#641): error reports (Sentry: errors, tracing, speed) and usage statistics (PostHog). */
@@ -283,6 +309,8 @@ export interface SettingsErrorBody {
     | 'rate-limited'
     /** A telemetry switch the server's environment sets, which the app can't change. */
     | 'env-telemetry'
+    /** The update check's switch, which the server's environment sets (`KINOPEER_UPDATE_CHECK`). */
+    | 'env-update-check'
     /** The install ID's reset while the server can't read settings.json, which it would write over (#642). */
     | 'unreadable'
   /** With `rate-limited`: how long until a Live Activity can start again. */

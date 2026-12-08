@@ -13,6 +13,11 @@ vi.mock('./usage.ts', async (actual) => ({
   ...(await actual<typeof import('./usage.ts')>()),
   serverHeartbeat: vi.fn(() => ({ start: startHeartbeat, shown: vi.fn() })),
 }))
+// The update check's start is mainUpdateCheck.test.ts's, where it's mocked too, so no test here asks GitHub.
+vi.mock('./updateCheck.ts', async (actual) => ({
+  ...(await actual<typeof import('./updateCheck.ts')>()),
+  updateCheck: () => ({ start: () => () => {}, available: () => null }),
+}))
 const stopHeartbeat = vi.fn()
 const startHeartbeat = vi.fn(() => stopHeartbeat)
 

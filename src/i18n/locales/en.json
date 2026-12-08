@@ -204,7 +204,8 @@
     "search": "Search",
     "settings": "Settings",
     "downloading_one": "{{count}} downloading",
-    "downloading_other": "{{count}} downloading"
+    "downloading_other": "{{count}} downloading",
+    "updateAvailable": "a new version is available"
   },
   "sidebar": {
     "connected": "qBittorrent {{version}}",
@@ -820,5 +821,14 @@
     "errorsOff": "Error reports aren’t being sent now, so none goes out.",
     "example": "An example, not sent",
     "noErrorReports": "This copy of Kinopeer sends no error reports."
+  },
+  "update": {
+    "available": "Version {{version}} is available",
+    "howDocker": "To update, pull the new image and recreate the container.",
+    "howCompose": "To update, run this in the folder with docker-compose.yml:",
+    "whatsNew": "What’s new",
+    "check": "Check for new versions",
+    "checkInfo": "What checking for new versions sends",
+    "checkHint": "Once a day Kinopeer’s server asks GitHub for the latest release, to tell you when a new version is out. GitHub sees your server’s IP address and nothing else of yours."
   }
 }

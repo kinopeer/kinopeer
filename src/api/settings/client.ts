@@ -15,6 +15,7 @@ import type {
   TelegramTestBody,
   TelegramTokenBody,
   TmdbKeyBody,
+  UpdateCheckBody,
 } from './types'
 import { knownFailure } from '../connectionFailure'
 import { isContainerHint, isSourceAddress } from '../containerHints'
@@ -204,6 +205,14 @@ export function saveDownloadDefaults(changes: DownloadDefaultsBody): Promise<Ser
  */
 export function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
   return changeTelemetry(changes, () => (__WEBUI__ ? saveWebuiTelemetry(changes).then(saved) : send<TelemetryBody>('PATCH', 'telemetry', changes)))
+}
+
+/**
+ * Turns the update check on or off (#715). Only the server's build has one: the WebUI build's is its
+ * own (#716). Rejects with code 'env-update-check' while the server's environment sets it.
+ */
+export function saveUpdateCheck(check: boolean): Promise<ServerSettings> {
+  return send<UpdateCheckBody>('PATCH', 'updates', { check })
 }
 
 /**

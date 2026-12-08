@@ -38,6 +38,15 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('list-dark-ru.png')
   })
 
+  // A newer release found (#715): the dot on Settings, a tab not open, drawn on the tab bar alone.
+  test('the tab bar with a new version, dark, Russian', async ({ page }) => {
+    await openDownloads(page, { updates: { check: { on: true, source: null }, install: 'docker', available: '9.0.0' } })
+    const tabs = page.getByRole('navigation', { name: 'Основное' })
+    // Chromium puts a space before the hidden text, as before the sidebar's count's.
+    await expect(tabs.getByRole('link', { name: /^Настройки ?, доступна новая версия$/ })).toBeVisible()
+    await expect(tabs).toHaveScreenshot('tabbar-update-dark-ru.png')
+  })
+
   test('poster grid, dark, Russian', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'grid' })
     await showWholePage(page)

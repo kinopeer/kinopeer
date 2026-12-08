@@ -48,6 +48,8 @@ import { QbittorrentLoginForm } from './QbittorrentLoginForm'
 import { TelegramForm } from './TelegramForm'
 import { ActionRow } from './ActionRow'
 import { TelemetrySettings } from './TelemetrySettings'
+import { UpdateCheckSetting } from './UpdateCheckSetting'
+import { UpdateNotice } from './UpdateNotice'
 import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
 import './SettingsScreen.css'
@@ -238,6 +240,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // page's answer says it however old: the Sign-in section is there from the first render rather
   // than added under the rows when a stale answer is asked again (a layout shift on desktop).
   const [keptAuth] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.auth)
+  // Whether the server checks for updates is its environment's too, fixed while it runs: the switch
+  // is there from the first render, so nothing below it moves when the page's answer is asked again.
+  const [keptUpdates] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates)
+  // The WebUI build's check is its own (#716).
+  const updates = __WEBUI__ ? undefined : server ? server.updates : keptUpdates
   // Set when the server answers that its login is off, which it was turned since that answer.
   const [loginOff, setLoginOff] = useState(false)
   // The WebUI build has no Kinopeer server, so nothing here that needs one: its login, an address
@@ -570,9 +577,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
       <Section id="settings-privacy" title={t('telemetry.title')}>
         {/* An answer without the switches: the server can't read settings.json and sends nothing (#641). */}
         <TelemetrySettings unreadable={serverLoad.data !== undefined && !serverLoad.data.telemetry} />
+        {updates && <UpdateCheckSetting updates={updates} />}
       </Section>
 
       <Section id="settings-about" title={t('settings.about')}>
+        {updates?.available && <UpdateNotice version={updates.available} install={updates.install} />}
         <ul className="ks-card settings-rows">
           <AboutValue label={t('settings.version')} value={__APP_VERSION__} />
           <AboutValue label={t('settings.qbtVersion')} value={qbittorrent.data} />

@@ -39,8 +39,12 @@ export function Sidebar({ items, label, footer, pathname: page }: SidebarProps) 
       <nav className="ks-side-nav" aria-label={label}>
         {items.map((item) => (
           <TabLink key={item.to} item={item} page={page} className={(on) => cx('ks-nav', on && 'is-on')}>
-            <Icon name={item.icon} size={22} />
+            <span className="ks-nav-icon">
+              <Icon name={item.icon} size={22} />
+              {item.dot && <span className="ks-nav-dot" aria-hidden="true" />}
+            </span>
             <span className="ks-nav-label">{item.label}</span>
+            {item.dot && <span className="sr-only">, {item.dot}</span>}
             {item.count && (
               <span className="ks-nav-count">
                 <span aria-hidden="true">{item.count.value}</span>

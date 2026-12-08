@@ -236,8 +236,24 @@ test('changing qBittorrent’s and Prowlarr’s addresses saved from the app, da
   await expect(page).toHaveScreenshot('prowlarr-address-dark-ru.png')
 })
 
+// A newer release found (#715): the notice in About with how this install updates, the switch in
+// Privacy, and the dot on Settings in the tab bar.
+const NEWER = { check: { on: true, source: null }, available: '9.0.0' } as const
+
+test('a new version, on Docker Compose, dark, Russian', async ({ page }) => {
+  await openSettings(page, { updates: { ...NEWER, install: 'compose' } })
+  await expect(page.getByText('Доступна версия 9.0.0')).toBeVisible()
+  await expect(page).toHaveScreenshot('settings-update-dark-ru.png', { mask: [versionValue(page)] })
+})
+
 test.describe('desktop', () => {
   test.use(DESKTOP)
+
+  test('a new version, on the image on its own, dark, Russian', async ({ page }) => {
+    await openSettings(page, { updates: { ...NEWER, install: 'docker' } })
+    await expect(page.getByText('Доступна версия 9.0.0')).toBeVisible()
+    await expect(page).toHaveScreenshot('desktop-update-dark-ru.png', { mask: [versionValue(page)] })
+  })
 
   test('Telegram notifications, dark, Russian', async ({ page }) => {
     await openApp(page, '/settings', { telegram: CONNECTED })
@@ -306,6 +322,12 @@ test.describe('desktop rail', () => {
   test('dark, Russian', async ({ page }) => {
     await openSettings(page)
     await expect(page).toHaveScreenshot('rail-dark-ru.png', { mask: [versionValue(page)] })
+  })
+
+  test('a new version, dark, Russian', async ({ page }) => {
+    await openSettings(page, { updates: { ...NEWER, install: 'docker' } })
+    await expect(page.getByText('Доступна версия 9.0.0')).toBeVisible()
+    await expect(page).toHaveScreenshot('rail-update-dark-ru.png', { mask: [versionValue(page)] })
   })
 })
 

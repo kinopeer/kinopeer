@@ -34,6 +34,7 @@ import { telemetryConsent, telemetryEnv, telemetryStatus } from './telemetry.ts'
 import { telemetryRelayMiddleware } from './telemetryRelay.ts'
 import { API_BASE as TMDB_API_BASE, IMAGE_BASE as TMDB_IMAGE_BASE, tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
 import { requestTracing, type ServerLinks } from './tracing.ts'
+import { updateCheck, updateCheckEnv, updateCheckSwitch, updateInstall } from './updateCheck.ts'
 import { heartbeatMiddleware, readHeartbeatFacts, serverHeartbeat } from './usage.ts'
 import { VERSION } from './version.ts'
 
@@ -87,7 +88,8 @@ export interface KinopeerServer {
    */
   routes: Middleware[]
   /**
-   * Starts the background jobs (the hourly matches cleanup, the watcher of finished downloads);
+   * Starts the background jobs (the hourly matches cleanup, the watcher of finished downloads, the
+   * usage heartbeat, the daily update check);
    * returns a function that stops them and ends the Live Activities, resolving once they're ended or
    * STOP_WITHIN_MS has passed, never rejecting.
    */
@@ -197,7 +199,8 @@ export function installWarning(env: Record<string, string | undefined>): string 
  * besides the known ones (the integration tests' fake). KINOPEER_ALLOWED_HOSTS adds the host names it answers at
  * (`allowedHosts`). KINOPEER_AUTH=off turns Kinopeer's own login off (server/auth.ts), and throws
  * for a value it doesn't know, so the server doesn't start, as it does for KINOPEER_ERROR_REPORTS and
- * KINOPEER_USAGE_STATISTICS other than on or off (server/telemetry.ts) and for a KINOPEER_PASSWORD
+ * KINOPEER_USAGE_STATISTICS other than on or off (server/telemetry.ts), for KINOPEER_UPDATE_CHECK
+ * other than on or off (server/updateCheck.ts) and for a KINOPEER_PASSWORD
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
  * the real ones unless a test fakes them, how often the notifier's pass runs (`notifyIntervalMs`,
@@ -214,7 +217,7 @@ export function kinopeerServer(
     stopWithinMs?: number
     /**
      * A checkout's servers (Vite's dev and preview servers, the tests'), which are no install: no
-     * usage heartbeat and no telemetry relay, so no checkout sends to Kinopeer's Sentry and PostHog
+     * usage heartbeat, no update check (Settings still shows its switch) and no telemetry relay, so no checkout sends to Kinopeer's Sentry and PostHog
      * projects: a built page's sends there (preview's, the tests') get a 404, which it drops, and the
      * dev server's page captures nothing in the first place (#668).
      */
@@ -224,6 +227,7 @@ export function kinopeerServer(
   const store = stores.settings
   const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
   const envTelemetry = telemetryEnv(env)
+  const envUpdateCheck = updateCheckEnv(env)
   // The environment's login and key go only to the environment's address: where an address comes
   // from the app, a browser chose where they'd be sent, so only a login or key saved from the app is.
   const envQbittorrent = baseOf(env.QBITTORRENT_URL) ? { username: env.QBITTORRENT_USERNAME, password: env.QBITTORRENT_PASSWORD } : {}
@@ -251,6 +255,15 @@ export function kinopeerServer(
   const notifyApp = env.NOTIFY_APP_URL ? { base: env.NOTIFY_APP_URL } : undefined
   const liveActivities = liveActivityChannel({ store, title, notifyApp })
   const channels = [telegramChannel({ store, telegram, title }), pushChannel({ store: stores.push, title }), liveActivities]
+  // The update check (#715), only where nothing else offers the update: the image on its own and Compose.
+  const install = updateInstall(env, VERSION)
+  const updates = install
+    ? updateCheck({
+        current: VERSION,
+        // Not before settings.json is read, nor while it can't be: a switch saved off would read as on.
+        allowed: () => store.loaded && !store.unreadable && updateCheckSwitch(store.current.updateCheck, envUpdateCheck).on,
+      })
+    : undefined
   const settings: SettingsConfig = {
     store,
     auth: auth.status,
@@ -270,6 +283,7 @@ export function kinopeerServer(
     container: inside,
     find: options.find,
     envTelemetry,
+    updates: install && updates ? { install, env: envUpdateCheck, available: updates.available } : undefined,
   }
   const consent = () => (store.loaded && !store.unreadable ? telemetryConsent(telemetryStatus(store.current.telemetry, envTelemetry, store.current.installId, store.current.telemetryNoticed)) : undefined)
   // What the usage heartbeat says (server/usage.ts).
@@ -332,9 +346,11 @@ export function kinopeerServer(
         options.notifyIntervalMs,
       )
       const stopHeartbeat = heartbeat.start()
+      const stopUpdateCheck = updates && !options.checkout ? updates.start() : () => {}
       return async () => {
         stopCleanup()
         stopHeartbeat()
+        stopUpdateCheck()
         // As the server stops, so its tiles don't stay up for hours showing a download that no longer
         // moves; after the pass that's running, so it starts none after them.
         // Neither rejects: a pass catches its own failures, and an end Notify! didn't answer is only logged.

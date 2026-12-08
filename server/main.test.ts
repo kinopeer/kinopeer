@@ -13,6 +13,12 @@ import { TELEGRAM_TOKEN, closeServers, fakeProwlarr, fakePushService, fakeQbitto
 import { TORRENTS } from '../src/test/fixtures.ts'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
 
+// The update check's start is mainUpdateCheck.test.ts's, where it's mocked too, so no test here asks GitHub.
+vi.mock('./updateCheck.ts', async (actual) => ({
+  ...(await actual<typeof import('./updateCheck.ts')>()),
+  updateCheck: () => ({ start: () => () => {}, available: () => null }),
+}))
+
 let root: string
 let server: Server
 let app: string
@@ -54,6 +60,7 @@ describe('createApp', () => {
       liveActivity: { device: null, refused: null },
       notifications: false,
       telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
+      updates: { check: { on: true, source: null }, install: 'docker', available: null },
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })

@@ -40,7 +40,15 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
     <>
       <div className="ks-card settings-card">
         {KINDS.map((kind) => (
-          <TelemetryRow key={kind} kind={kind} on={status?.[kind].on} env={status?.[kind].source === 'env'} onChange={(on) => change(kind, on)} />
+          <PrivacySwitch
+            key={kind}
+            label={t(`telemetry.${kind}`)}
+            infoLabel={t(`telemetry.${kind}Info`)}
+            hint={t(`telemetry.${kind}Hint`)}
+            on={status?.[kind].on}
+            envName={status?.[kind].source === 'env' ? TELEMETRY_ENV_NAMES[kind] : undefined}
+            onChange={(on) => change(kind, on)}
+          />
         ))}
       </div>
       <p className="t-cap c3 settings-hint">
@@ -61,46 +69,44 @@ export function TelemetrySettings({ unreadable = false }: { unreadable?: boolean
   )
 }
 
-interface TelemetryRowProps {
-  kind: TelemetryKind
+export interface PrivacySwitchProps {
+  label: string
+  /** The (i)'s label, which opens `hint` under the switch. */
+  infoLabel: string
+  /** What it sends, opened by the (i). */
+  hint: string
   /** Undefined while the settings haven't said it. */
   on: boolean | undefined
-  /** The server's environment sets it, so it isn't changed here. */
-  env: boolean
+  /** The variable the server's environment sets it with, so it isn't changed here; undefined when it doesn't. */
+  envName?: string
   onChange: (on: boolean) => void
 }
 
-function TelemetryRow({ kind, on, env, onChange }: TelemetryRowProps) {
+/** A switch of Settings → Privacy, with an (i) that opens what it sends under it, on a tap as well as a click. */
+export function PrivacySwitch({ label, infoLabel, hint, on, envName, onChange }: PrivacySwitchProps) {
   const { t } = useTranslation()
   const [explained, setExplained] = useState(false)
   const hintId = useId()
   const envId = useId()
-  const label = t(`telemetry.${kind}`)
   return (
     <div className="settings-telemetry">
       <div className="settings-toggle">
         <span className="t-body">{label}</span>
-        <IconButton
-          icon="info"
-          label={t(`telemetry.${kind}Info`)}
-          aria-expanded={explained}
-          aria-controls={hintId}
-          onClick={() => setExplained((open) => !open)}
-        />
+        <IconButton icon="info" label={infoLabel} aria-expanded={explained} aria-controls={hintId} onClick={() => setExplained((open) => !open)} />
         <Toggle
           label={label}
           checked={on ?? false}
-          disabled={on === undefined || env}
-          aria-describedby={env ? envId : undefined}
+          disabled={on === undefined || envName !== undefined}
+          aria-describedby={envName !== undefined ? envId : undefined}
           onChange={onChange}
         />
       </div>
       <p id={hintId} className="t-cap c2" hidden={!explained}>
-        {t(`telemetry.${kind}Hint`)}
+        {hint}
       </p>
-      {env && (
+      {envName !== undefined && (
         <p id={envId} className="t-cap c3">
-          {t('telemetry.fromEnv', { name: TELEMETRY_ENV_NAMES[kind] })}
+          {t('telemetry.fromEnv', { name: envName })}
         </p>
       )}
     </div>

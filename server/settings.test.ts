@@ -45,6 +45,7 @@ function kinopeer(
     envUser?: string
     auth?: SettingsConfig['auth']
     envTelemetry?: SettingsConfig['envTelemetry']
+    updates?: SettingsConfig['updates']
   } = {},
 ) {
   return serve(
@@ -59,6 +60,7 @@ function kinopeer(
       envQbittorrent: { username: options.envUser, password: 'adminadmin' },
       auth: options.auth,
       envTelemetry: options.envTelemetry,
+      updates: options.updates,
     }),
   )
 }
@@ -1811,3 +1813,72 @@ describe('settingsMiddleware: telemetry switches', () => {
   })
 })
 
+
+function patchUpdates(app: string, body: unknown, contentType = 'application/json') {
+  return fetch(`${app}/api/settings/updates`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': contentType },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+}
+
+describe('settingsMiddleware: the update check (#715)', () => {
+  const updates = (available: string | null = '1.5.0', env?: boolean): SettingsConfig['updates'] => ({ install: 'compose', env, available: () => available })
+  const read = async (app: string) => ((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).updates
+
+  it('says nothing of it where the server checks for no updates, and refuses its switch there', async () => {
+    const app = await kinopeer(new SettingsStore(dir))
+    expect(await read(app)).toBeUndefined()
+    const refused = await patchUpdates(app, { check: false })
+    expect([refused.status, await refused.json()]).toEqual([404, { error: 'not-found' }])
+  })
+
+  it('says the switch on by default, the install and the newer version found', async () => {
+    const app = await kinopeer(new SettingsStore(dir), { updates: updates() })
+    expect(await read(app)).toEqual({ check: { on: true, source: null }, install: 'compose', available: '1.5.0' })
+  })
+
+  it('turns the check off and on, saving it, and says no version while it’s off', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ telemetry: { usage: false } })
+    const app = await kinopeer(store, { updates: updates() })
+
+    const off = await patchUpdates(app, { check: false })
+    expect(off.status).toBe(200)
+    expect(((await off.json()) as ServerSettings).updates).toEqual({ check: { on: false, source: 'saved' }, install: 'compose', available: null })
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ telemetry: { usage: false }, updateCheck: false })
+
+    const on = await patchUpdates(app, { check: true })
+    expect(((await on.json()) as ServerSettings).updates).toEqual({ check: { on: true, source: 'saved' }, install: 'compose', available: '1.5.0' })
+  })
+
+  it.each([{}, { check: 'off' }, { check: null }, { check: false, available: '9.9.9' }, [false], 'false', null])('refuses the body %j, saving nothing', async (body) => {
+    const store = new SettingsStore(dir)
+    const app = await kinopeer(store, { updates: updates() })
+    const refused = await patchUpdates(app, body === null ? 'null' : body)
+    expect([refused.status, await refused.json()]).toEqual([400, { error: 'bad-request' }])
+    expect(store.current.updateCheck).toBeUndefined()
+  })
+
+  it('refuses a body that isn’t JSON, which another site’s form could send', async () => {
+    const app = await kinopeer(new SettingsStore(dir), { updates: updates() })
+    expect((await patchUpdates(app, '{"check":false}', 'text/plain')).status).toBe(415)
+  })
+
+  it('says the switch the environment sets, over the one saved, and refuses to change it, saving nothing', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ updateCheck: true })
+    const app = await kinopeer(store, { updates: updates('1.5.0', false) })
+    expect(await read(app)).toEqual({ check: { on: false, source: 'env' }, install: 'compose', available: null })
+    const refused = await patchUpdates(app, { check: true })
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'env-update-check' }])
+    expect(store.current.updateCheck).toBe(true)
+  })
+
+  it('says nothing of it while settings.json can’t be read, where a switch saved off would read as on', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "updateCheck": false, }')
+    const app = await kinopeer(new SettingsStore(dir), { updates: updates() })
+    expect(await read(app)).toBeUndefined()
+  })
+})

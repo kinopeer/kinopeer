@@ -190,6 +190,27 @@ describe('App', () => {
     expect(await screen.findByText('5.2.4')).toBeInTheDocument()
   })
 
+  it('marks Settings in the tab bar when the server found a newer version, from the settings asked at the start (#715)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue({
+      ...(await serverSettings.getServerSettings()),
+      updates: { check: { on: true, source: null }, install: 'docker', available: '9.0.0' },
+    })
+    vi.mocked(serverSettings.getServerSettings).mockClear()
+    renderApp()
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    expect(await within(nav).findByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
+    await userEvent.click(within(nav).getByRole('link', { name: 'Settings, a new version is available' }))
+    expect(await screen.findByText('Version 9.0.0 is available')).toBeInTheDocument()
+    expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Settings unmarked without a newer version', async () => {
+    renderApp()
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    await act(async () => {})
+    expect(within(nav).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+  })
+
   it('puts the selection’s actions in place of the tab bar while selecting downloads', async () => {
     getMainData.mockResolvedValue({
       rid: 1,
@@ -222,6 +243,17 @@ describe('App', () => {
       await userEvent.click(within(nav).getByRole('link', { name: 'Search' }))
       expect(screen.getByRole('heading', { name: 'Search', level: 1 })).toBeInTheDocument()
       expect(within(nav).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('marks Settings in the sidebar when the server found a newer version (#715)', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({
+        ...(await serverSettings.getServerSettings()),
+        updates: { check: { on: true, source: null }, install: 'compose', available: '9.0.0' },
+      })
+      renderApp()
+      const nav = await screen.findByRole('navigation', { name: 'Main' })
+      expect(nav.closest('.ks-side')).not.toBeNull()
+      expect(await within(nav).findByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
     })
 
     it('says in the sidebar when Kinopeer itself stops answering the poll', async () => {
