@@ -124,13 +124,15 @@ services:
     networks:
       - kinopeer
 
-  # Runs and exits. Once, it adds FlareSolverr to Prowlarr as an indexer proxy with the flaresolverr
-  # tag, so an indexer behind Cloudflare's challenge needs only that tag (the README's "Indexers behind
-  # Cloudflare"). A marker in Prowlarr's folder keeps it to once: a proxy deleted in Prowlarr stays
-  # deleted, and a FlareSolverr proxy already there is left as it is.
+  # Once, it adds FlareSolverr to Prowlarr as an indexer proxy with the flaresolverr tag, so an indexer
+  # behind Cloudflare's challenge needs only that tag (the README's "Indexers behind Cloudflare"), then
+  # exits. A marker in Prowlarr's folder keeps it to once: a proxy deleted in Prowlarr stays deleted,
+  # and a FlareSolverr proxy already there, or another proxy with its name, is left as it is.
   prowlarr-setup:
     # Prowlarr's image, for the curl it carries: nothing else to download.
     image: lscr.io/linuxserver/prowlarr:latest
+    # Until it's added: Docker starts it again after it gives up (below).
+    restart: on-failure
     depends_on:
       - prowlarr
       - flaresolverr
@@ -140,39 +142,48 @@ services:
       - prowlarr-config:/config
     networks:
       - kinopeer
-    # Prowlarr writes its API key into config.xml on its first start, then answers a while later;
-    # Prowlarr also checks that FlareSolverr answers before it takes the proxy. Each step repeats
-    # until both are up, for up to five minutes. A tag that exists is returned as it is.
+    # Prowlarr writes its API key into config.xml on its first start and answers a while later, and
+    # before it takes the proxy it checks it by having FlareSolverr open Prowlarr's own server on the
+    # internet. So it tries every five seconds, for five minutes and the last try, then says what
+    # failed (`docker compose logs prowlarr-setup`) and exits. Prowlarr returns a tag that exists.
     entrypoint:
       - /bin/sh
       - -c
       - |
         marker=/config/kinopeer-flaresolverr-added
         [ -f "$$marker" ] && exit 0
+        log=/tmp/prowlarr-setup.log
         api() {
-          curl -fs --max-time 90 -H "X-Api-Key: $$key" -H 'Content-Type: application/json' "$$@"
+          curl -sS --fail-with-body --max-time 90 -H "X-Api-Key: $$key" \
+            -H 'Content-Type: application/json' "$$@"
         }
         add() {
+          : > "$$log"
           key="$$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml 2>/dev/null)"
-          [ -n "$$key" ] || return 1
-          proxies="$$(api http://prowlarr:9696/api/v1/indexerproxy)" || return 1
-          if ! printf '%s' "$$proxies" | grep -q '"implementation": *"FlareSolverr"'; then
-            tag="$$(api -X POST -d '{"label":"flaresolverr"}' http://prowlarr:9696/api/v1/tag |
+          if [ -z "$$key" ]; then
+            echo "Prowlarr's config.xml has no API key yet." > "$$log"
+            return 1
+          fi
+          proxies="$$(api http://prowlarr:9696/api/v1/indexerproxy 2>> "$$log")" || return 1
+          # Prowlarr takes no second proxy with a name already used, whatever its case.
+          if ! printf '%s' "$$proxies" |
+            grep -qi -e '"implementation": *"FlareSolverr"' -e '"name": *"FlareSolverr"'; then
+            tag="$$(api -X POST -d '{"label":"flaresolverr"}' http://prowlarr:9696/api/v1/tag 2>> "$$log" |
               sed -n 's/.*"id": *\([0-9][0-9]*\).*/\1/p')"
             [ -n "$$tag" ] || return 1
-            api -o /dev/null -X POST http://prowlarr:9696/api/v1/indexerproxy -d '{
+            api -X POST http://prowlarr:9696/api/v1/indexerproxy -d '{
               "name": "FlareSolverr", "implementation": "FlareSolverr",
               "configContract": "FlareSolverrSettings", "tags": ['"$$tag"'],
               "fields": [{"name": "host", "value": "http://flaresolverr:8191/"},
-                {"name": "requestTimeout", "value": 60}]}' || return 1
+                {"name": "requestTimeout", "value": 60}]}' >> "$$log" 2>&1 || return 1
           fi
           touch "$$marker"
         }
-        tries=0
+        deadline=$$(($$(date +%s) + 300))
         until add; do
-          tries=$$((tries + 1))
-          if [ "$$tries" -ge 60 ]; then
-            echo "Prowlarr or FlareSolverr didn't answer in five minutes, so FlareSolverr isn't in Prowlarr yet. The next docker compose up tries again." >&2
+          if [ "$$(date +%s)" -ge "$$deadline" ]; then
+            echo "FlareSolverr isn't in Prowlarr yet, and Docker tries again. Prowlarr checks it on the internet, so this needs internet access. The last try:" >&2
+            cat "$$log" >&2
             exit 1
           fi
           sleep 5
