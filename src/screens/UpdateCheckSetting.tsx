@@ -9,7 +9,7 @@ import { useTelemetryNotSaved } from './useTelemetryNotSaved'
 
 /**
  * Settings → Privacy's "Check for new versions" (#715): the server asks GitHub once a day while it's
- * on. A tap shows at once; the save's answer becomes the page's settings, so the dot in the navigation
+ * on, or as qBittorrent's Alternative WebUI the page, keeping what it found in qBittorrent (#716). A tap shows at once; the save's answer becomes the page's settings, so the dot in the navigation
  * goes with it, and a save that fails puts the switch back, says who didn't save it and asks the
  * settings again, since one whose answer was lost may have reached the server; so does an earlier
  * save settling after the last one did.
@@ -60,7 +60,7 @@ export function UpdateCheckSetting({ updates }: { updates: UpdateStatus }) {
       <PrivacySwitch
         label={t('update.check')}
         infoLabel={t('update.checkInfo')}
-        hint={t('update.checkHint')}
+        hint={t(__WEBUI__ ? 'webui.updateCheckHint' : 'update.checkHint')}
         on={asked ?? updates.check.on}
         envName={updates.check.source === 'env' ? UPDATE_CHECK_ENV : undefined}
         onChange={change}

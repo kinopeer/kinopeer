@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNewer, isReleaseVersion, newerRelease, releaseVersion } from './releaseVersion.ts'
+import { UPDATE_CHECK_EVERY_MS, isNewer, isReleaseVersion, latestVersion, newerRelease, newerVersion, releaseVersion, updateCheckDue } from './releaseVersion.ts'
 
 describe('releaseVersion', () => {
   it.each([
@@ -42,6 +42,9 @@ describe('isReleaseVersion', () => {
     expect(isReleaseVersion('1.4.0-rc.1')).toBe(false)
     expect(isReleaseVersion('v1.4.0')).toBe(false)
     expect(isReleaseVersion('1.4')).toBe(false)
+    // Read from qBittorrent's store, which may hold anything: an array whose text is a version too.
+    expect(isReleaseVersion(['1.4.0'])).toBe(false)
+    expect(isReleaseVersion(undefined)).toBe(false)
   })
 })
 
@@ -94,4 +97,44 @@ describe('newerRelease', () => {
       expect(newerRelease(answer, '1.4.0')).toBeUndefined()
     },
   )
+})
+
+describe('newerVersion', () => {
+  it('names a newer version within the running major', () => {
+    expect(newerVersion('1.5.0', '1.4.0')).toBe('1.5.0')
+    expect(newerVersion('1.10.0', '1.9.0')).toBe('1.10.0')
+  })
+
+  it('says null for the same or an older one, a newer major, or a version that’s no release’s', () => {
+    expect(newerVersion('1.4.0', '1.4.0')).toBeNull()
+    expect(newerVersion('1.3.0', '1.4.0')).toBeNull()
+    expect(newerVersion('2.0.0', '1.4.0')).toBeNull()
+    expect(newerVersion('1.5.0', '1.4.0+abc1234')).toBeNull()
+    expect(newerVersion('1.5.0-rc.1', '1.4.0')).toBeNull()
+    expect(newerVersion(undefined, '1.4.0')).toBeNull()
+  })
+})
+
+describe('latestVersion', () => {
+  it('reads the version a release’s tag names, whatever the running one', () => {
+    expect(latestVersion({ tag_name: 'v1.3.0' })).toBe('1.3.0')
+  })
+
+  it.each([null, 'v1.5.0', {}, { tag_name: 'nightly' }])('names none in %j', (answer) => {
+    expect(latestVersion(answer)).toBeUndefined()
+  })
+})
+
+describe('updateCheckDue', () => {
+  const day = UPDATE_CHECK_EVERY_MS
+  it('is due with no check yet, and a day after the last one', () => {
+    expect(updateCheckDue(undefined, 1000)).toBe(true)
+    expect(updateCheckDue(1000, 1000 + day - 1)).toBe(false)
+    expect(updateCheckDue(1000, 1000)).toBe(false)
+    expect(updateCheckDue(1000, 1000 + day)).toBe(true)
+  })
+
+  it('is due when the last check is later than now, kept by a clock that ran ahead', () => {
+    expect(updateCheckDue(1000 + day * 300, 1000)).toBe(true)
+  })
 })

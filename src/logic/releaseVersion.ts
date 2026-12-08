@@ -14,8 +14,8 @@ const VERSION = new RegExp(`^${PART}\\.${PART}\\.${PART}$`)
 const TAG = new RegExp(`^v${PART}\\.${PART}\\.${PART}$`)
 
 /** Whether `version` is a release's version, `1.4.0`: no pre-release, no build, no commit. */
-export function isReleaseVersion(version: string): boolean {
-  return VERSION.test(version)
+export function isReleaseVersion(version: unknown): version is string {
+  return typeof version === 'string' && VERSION.test(version)
 }
 
 /** The version a release's tag names (`v1.4.0` → `1.4.0`); undefined for any other tag or value. */
@@ -41,10 +41,30 @@ const majorOf = (version: string) => version.split('.')[0]
  * `v<major>.<minor>.<patch>`), which counts as a check that failed.
  */
 export function newerRelease(answer: unknown, current: string): string | null | undefined {
-  if (typeof answer !== 'object' || answer === null) return undefined
-  const version = releaseVersion((answer as { tag_name?: unknown }).tag_name)
-  if (version === undefined) return undefined
+  const version = latestVersion(answer)
+  return version === undefined ? undefined : newerVersion(version, current)
+}
+
+/** The release version an answer of `LATEST_RELEASE_URL` names; undefined when it names none. */
+export function latestVersion(answer: unknown): string | undefined {
+  return typeof answer === 'object' && answer !== null ? releaseVersion((answer as { tag_name?: unknown }).tag_name) : undefined
+}
+
+/**
+ * Release version `version` when it's newer than `current` within `current`'s major, else null, as
+ * `newerRelease` reads an answer; null too when either is no release's version, which nothing compares with.
+ */
+export function newerVersion(version: string | undefined, current: string): string | null {
   // A newer major isn't offered: the images' `:1` tag and the Compose file follow the newest 1.x, so
   // pulling again wouldn't reach it, and the notice would stay up after the update it asks for.
-  return isReleaseVersion(current) && majorOf(version) === majorOf(current) && isNewer(version, current) ? version : null
+  return isReleaseVersion(version) && isReleaseVersion(current) && majorOf(version) === majorOf(current) && isNewer(version, current) ? version : null
+}
+
+/**
+ * Whether an install whose last check that answered was at `checkedAt` (ms, a device's clock) asks
+ * again at `now` (#716): with none yet, a day after it, and when it's later than `now`, as a device
+ * whose clock ran ahead would keep it, so a clock wrong once doesn't stop the checks for as long.
+ */
+export function updateCheckDue(checkedAt: number | undefined, now: number): boolean {
+  return checkedAt === undefined || now < checkedAt || now - checkedAt >= UPDATE_CHECK_EVERY_MS
 }

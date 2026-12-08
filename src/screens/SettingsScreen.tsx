@@ -240,11 +240,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // page's answer says it however old: the Sign-in section is there from the first render rather
   // than added under the rows when a stale answer is asked again (a layout shift on desktop).
   const [keptAuth] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.auth)
-  // Whether the server checks for updates is its environment's too, fixed while it runs: the switch
-  // is there from the first render, so nothing below it moves when the page's answer is asked again.
+  // Whether this install offers the update check is fixed while the page runs (the server's
+  // environment, or the WebUI build's version, #716): the switch is there from the first render, so nothing below it moves when
+  // the page's answer is asked again.
   const [keptUpdates] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates)
-  // The WebUI build's check is its own (#716).
-  const updates = __WEBUI__ ? undefined : server ? server.updates : keptUpdates
+  const updates = server ? server.updates : keptUpdates
   // Set when the server answers that its login is off, which it was turned since that answer.
   const [loginOff, setLoginOff] = useState(false)
   // The WebUI build has no Kinopeer server, so nothing here that needs one: its login, an address
