@@ -21,7 +21,7 @@ A reference elsewhere to "ARCHITECTURE → *a section*" names a section of one o
 | [`adding.md`](../.claude/rules/architecture/adding.md) | Adding a release (Free up space with it) | `src/releases/`, `src/torrents/`, the add sheet, the releases screens |
 | [`screens.md`](../.claude/rules/architecture/screens.md) | Routing, Desktop Downloads, Multi-select in Downloads, Overlays, Toasts, Screens and components, A screen's own requests | `src/screens/`, `src/components/`, `src/lib/`, `src/search/`, `App` |
 | [`browser.md`](../.claude/rules/architecture/browser.md) | The two builds, Preferences, PWA | `main.tsx`, the service worker, `src/pwa/`, `src/settings/`, `src/i18n/`, `src/theme/`, the Vite config, `public/` |
-| [`webui.md`](../.claude/rules/architecture/webui.md) | The WebUI build: The transport, Settings in qBittorrent, Shipping it, Matches in qBittorrent, What the WebUI build shows | the transports and the WebUI's clients, its screens, texts, scripts and smoke journeys |
+| [`webui.md`](../.claude/rules/architecture/webui.md) | The WebUI build: The transport, Settings in qBittorrent, Shipping it, Matches in qBittorrent, The update check, What the WebUI build shows | the transports and the WebUI's clients, its screens, texts, scripts and smoke journeys |
 | [`usage.md`](../.claude/rules/architecture/usage.md) | The event contract and the capture, The page, The path, Feature use, The heartbeat, What Settings shows | the usage statistics' contract, capture and transport, the page's sender and pageviews, the path's and the features' captures in their hooks and screens, `App` |
 | [`pure-logic.md`](../.claude/rules/architecture/pure-logic.md) | Pure logic | `src/releases/`, `src/search/`, `src/torrents/`, `src/logic/`, `.oxlintrc.json` |
 

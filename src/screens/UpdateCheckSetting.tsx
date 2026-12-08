@@ -60,7 +60,7 @@ export function UpdateCheckSetting({ updates }: { updates: UpdateStatus }) {
       <PrivacySwitch
         label={t('update.check')}
         infoLabel={t('update.checkInfo')}
-        hint={t('update.checkHint')}
+        hint={t(__WEBUI__ ? 'webui.updateCheckHint' : 'update.checkHint')}
         on={asked ?? updates.check.on}
         envName={updates.check.source === 'env' ? UPDATE_CHECK_ENV : undefined}
         onChange={change}

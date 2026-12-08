@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { LATEST_RELEASE_URL, UPDATE_CHECK_EVERY_MS } from '../../logic/releaseVersion'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_KEY, dismissTelemetry, forgetInstallId, forgetTmdbKey, getServerSettings, noticeTelemetry, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey } from './client'
+import { SERVER_SETTINGS_KEY, checkForUpdate, dismissTelemetry, forgetInstallId, forgetTmdbKey, getServerSettings, noticeTelemetry, saveDownloadDefaults, saveProwlarrKey, saveTelemetry, saveTmdbKey, saveUpdateCheck } from './client'
 import { telemetryConsent } from './telemetry'
 import { telemetryStatus } from './telemetryState'
 import { UnauthorizedError } from '../qbittorrent/errors'
@@ -23,6 +24,8 @@ import {
   saveWebuiProwlarr,
   saveWebuiTmdbKey,
   sharedTmdbAvailable,
+  WEBUI_UPDATE_TIMEOUT_MS,
+  checkWebuiUpdate,
 } from './webui'
 
 let fetchMock: Mock<typeof fetch>
@@ -60,6 +63,8 @@ beforeEach(() => {
     if (target.origin === 'https://api.themoviedb.org' && target.pathname === '/3/authentication') return tmdbAccepts()
     // Prowlarr's check of a key (`checkProwlarrKey`), which takes any key unless a test says otherwise.
     if (target.pathname === '/api/v1/system/status') return prowlarrAccepts()
+    // GitHub's latest release, for the update check (#716).
+    if (target.href === LATEST_RELEASE_URL) return github(init!.signal!)
     return new Response('Not Found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -67,6 +72,13 @@ beforeEach(() => {
   vi.stubGlobal('__TMDB_PROXY__', 'https://tmdb.example.test/3')
   // jsdom's page is on localhost, which the proxy answers; a test on a public origin says so.
   vi.stubGlobal('location', new URL('http://192.168.1.20:8080/'))
+})
+
+/** GitHub's answer to the update check: a newer release unless a test says otherwise. */
+let github: (signal: AbortSignal) => Response | Promise<Response>
+const release = (tag: string) => Response.json({ tag_name: tag, name: 'Kinopeer', body: 'Notes' })
+beforeEach(() => {
+  github = () => release('v1.5.0')
 })
 
 /** Prowlarr's status, its answer to a key it takes. */
@@ -618,6 +630,118 @@ describe('Find for Prowlarr in the WebUI build (#560)', () => {
   it('looks nowhere without a page, as in Node', async () => {
     vi.stubGlobal('location', undefined)
     await expect(findWebuiProwlarr()).resolves.toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('the update check in the WebUI build (#716)', () => {
+  const NOW = Date.UTC(2026, 11, 8, 12)
+  const githubCalls = () => fetchMock.mock.calls.filter(([url]) => String(url) === LATEST_RELEASE_URL)
+  beforeEach(() => {
+    vi.stubGlobal('__APP_VERSION__', '1.4.0')
+  })
+
+  it('asks GitHub with only Accept, keeps what it names and when in qBittorrent, and says the newer version', async () => {
+    await checkForUpdate()
+    const [[, init]] = githubCalls()
+    expect(Object.fromEntries(new Headers(init?.headers))).toEqual({ accept: 'application/vnd.github+json' })
+    expect(kept['kinopeer.update.latest']).toBe('1.5.0')
+    expect(kept['kinopeer.update.checkedAt']).toEqual(expect.any(Number))
+    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual({
+      check: { on: true, source: null },
+      install: 'webui',
+      available: '1.5.0',
+    })
+  })
+
+  it('keeps the latest release even when it isn’t newer, saying none', async () => {
+    github = () => release('v1.4.0')
+    const settings = await checkWebuiUpdate(() => NOW)
+    expect(kept).toMatchObject({ 'kinopeer.update.latest': '1.4.0', 'kinopeer.update.checkedAt': NOW })
+    expect(settings?.updates?.available).toBeNull()
+  })
+
+  it('asks again only a day after the install’s last check, whichever browser made it', async () => {
+    kept['kinopeer.update.checkedAt'] = NOW - UPDATE_CHECK_EVERY_MS + 1
+    kept['kinopeer.update.latest'] = '1.5.0'
+    expect(await checkWebuiUpdate(() => NOW)).toBeUndefined()
+    expect(githubCalls()).toHaveLength(0)
+    // What that check found is the page's still.
+    expect((await getServerSettings()).updates?.available).toBe('1.5.0')
+  })
+
+  it('asks GitHub once a page at most', async () => {
+    github = () => new Response('', { status: 503 })
+    await checkWebuiUpdate(() => NOW)
+    await checkWebuiUpdate(() => NOW)
+    expect(githubCalls()).toHaveLength(1)
+  })
+
+  it('asks nothing while the switch is off, and says nothing found', async () => {
+    kept['kinopeer.updateCheck'] = false
+    kept['kinopeer.update.latest'] = '1.5.0'
+    expect(await checkWebuiUpdate(() => NOW)).toBeUndefined()
+    expect(githubCalls()).toHaveLength(0)
+    expect((await getServerSettings()).updates).toEqual({ check: { on: false, source: 'saved' }, install: 'webui', available: null })
+  })
+
+  it('neither asks nor says anything in a build that isn’t a release’s', async () => {
+    vi.stubGlobal('__APP_VERSION__', '1.4.0+abc1234')
+    expect(await checkWebuiUpdate(() => NOW)).toBeUndefined()
+    expect(githubCalls()).toHaveLength(0)
+    expect((await getServerSettings()).updates).toBeUndefined()
+  })
+
+  it.each([
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a rate limit', () => Response.json({ message: 'API rate limit exceeded' }, { status: 403 })],
+    ['an answer that isn’t JSON', () => new Response('<html>', { status: 200 })],
+    ['a tag that isn’t a release’s', () => release('nightly')],
+  ])('keeps nothing after %s, for the next page to try again', async (_, answer) => {
+    github = answer
+    expect(await checkWebuiUpdate(() => NOW)).toBeUndefined()
+    expect(githubCalls()).toHaveLength(1)
+    expect(stored()).toEqual([])
+  })
+
+  it('gives up GitHub after its time, keeping nothing', async () => {
+    vi.useFakeTimers()
+    github = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
+    const check = checkWebuiUpdate(() => NOW)
+    await vi.advanceTimersByTimeAsync(WEBUI_UPDATE_TIMEOUT_MS - 1)
+    expect(githubCalls()[0][1]?.signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await check).toBeUndefined()
+    expect(stored()).toEqual([])
+  })
+
+  it('says nothing found when qBittorrent doesn’t take it', async () => {
+    const answer = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) =>
+      String(url).endsWith('/clientdata/store') ? new Response('', { status: 500 }) : answer(url, init),
+    )
+    expect(await checkWebuiUpdate(() => NOW)).toBeUndefined()
+  })
+
+  it('saves the switch in qBittorrent, its own key alone, and the page’s settings say it', async () => {
+    await saveUpdateCheck(false)
+    expect(stored()).toEqual([{ 'kinopeer.updateCheck': false }])
+    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates?.check).toEqual({ on: false, source: 'saved' })
+  })
+
+  it('reads a version or a time that isn’t the shape it keeps as none', async () => {
+    kept['kinopeer.update.latest'] = 'v1.5.0'
+    kept['kinopeer.update.checkedAt'] = 'yesterday'
+    expect((await getServerSettings()).updates?.available).toBeNull()
+    await checkWebuiUpdate(() => NOW)
+    expect(githubCalls()).toHaveLength(1)
+  })
+})
+
+describe('checkForUpdate in the server build', () => {
+  it('asks nothing: the server checks for itself', async () => {
+    vi.stubGlobal('__WEBUI__', false)
+    await checkForUpdate()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

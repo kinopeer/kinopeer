@@ -20,6 +20,13 @@ describe('UpdateNotice', () => {
     expect(screen.queryByText(/recreate the container/)).not.toBeInTheDocument()
   })
 
+  it('gives the WebUI build the release’s zip to unpack over its folder (#716)', () => {
+    render(<UpdateNotice version="1.5.0" install="webui" />)
+    expect(screen.getByText(/download kinopeer-webui\.zip from the release and unpack it over the old folder/)).toBeInTheDocument()
+    expect(screen.getByText('unzip -o kinopeer-webui.zip')).toBeInTheDocument()
+    expect(screen.queryByText(/recreate the container/)).not.toBeInTheDocument()
+  })
+
   it('isn’t announced as it shows: it’s part of the page, not news of an action', () => {
     render(<UpdateNotice version="1.5.0" install="docker" />)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()

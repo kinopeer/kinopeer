@@ -98,8 +98,11 @@ export interface ServerSettings {
   updates?: UpdateStatus
 }
 
-/** How an install Kinopeer tells about new versions updates: the image on its own, or Docker Compose. */
-export type UpdateInstall = 'docker' | 'compose'
+/**
+ * How an install Kinopeer tells about new versions updates: the image on its own, Docker Compose, or
+ * qBittorrent's Alternative WebUI, from the release's zip (#716).
+ */
+export type UpdateInstall = 'docker' | 'compose' | 'webui'
 
 /** The update check, as `GET /api/settings` says it (#715). */
 export interface UpdateStatus {

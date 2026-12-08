@@ -34,6 +34,8 @@ import {
   resetWebuiInstallId,
   saveWebuiTelemetry,
   saveWebuiTmdbKey,
+  saveWebuiUpdateCheck,
+  checkWebuiUpdate,
 } from './webui'
 
 /** Settings the Kinopeer server keeps (server/settings.ts). */
@@ -208,11 +210,20 @@ export function saveTelemetry(changes: TelemetryBody): Promise<ServerSettings> {
 }
 
 /**
- * Turns the update check on or off (#715). Only the server's build has one: the WebUI build's is its
- * own (#716). Rejects with code 'env-update-check' while the server's environment sets it.
+ * Turns the update check on or off (#715), kept in qBittorrent in the WebUI build (#716). Rejects
+ * with code 'env-update-check' while the server's environment sets it.
  */
 export function saveUpdateCheck(check: boolean): Promise<ServerSettings> {
-  return send<UpdateCheckBody>('PATCH', 'updates', { check })
+  return __WEBUI__ ? saveWebuiUpdateCheck(check).then(saved) : send<UpdateCheckBody>('PATCH', 'updates', { check })
+}
+
+/**
+ * The WebUI build's update check (#716), once a page: what it found becomes the page's settings, so
+ * the notice and the dot show it. The server build's runs on the server, so this asks nothing there.
+ */
+export async function checkForUpdate(): Promise<void> {
+  const settings = __WEBUI__ ? await checkWebuiUpdate() : undefined
+  if (settings) saved(settings)
 }
 
 /**

@@ -583,12 +583,14 @@ describe('SettingsScreen', () => {
       expect(about().queryByText(/is available/)).not.toBeInTheDocument()
     })
 
-    it('offers neither in the WebUI build, whose check is its own', () => {
+    it('offers both in the WebUI build, with its own way to update (#716)', () => {
       vi.stubGlobal('__WEBUI__', true)
-      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, updates: UPDATE_FOUND })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, updates: { ...UPDATE_FOUND, install: 'webui' } })
       renderScreen()
-      expect(privacy().queryByRole('switch', { name: 'Check for new versions' })).not.toBeInTheDocument()
-      expect(about().queryByText(/is available/)).not.toBeInTheDocument()
+      expect(privacy().getByRole('switch', { name: 'Check for new versions' })).toBeChecked()
+      expect(about().getByText('Version 1.5.0 is available')).toBeInTheDocument()
+      expect(about().getByText(/download kinopeer-webui.zip from the release/)).toBeInTheDocument()
+      expect(about().getByText('unzip -o kinopeer-webui.zip')).toBeInTheDocument()
     })
   })
 

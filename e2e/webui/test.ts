@@ -1,6 +1,7 @@
 import type { BrowserContext } from '@playwright/test'
 import { expect, test as base } from '../smoke/test.ts'
 import { QBITTORRENT_URL, resetClientData, turnTelemetryOff } from './qbittorrent.ts'
+import { LATEST_RELEASE_URL } from '../../src/logic/releaseVersion.ts'
 
 /** A TMDB call the page sent, as the fake below took it. */
 export interface TmdbCall {
@@ -36,7 +37,8 @@ function answer(path: string): unknown {
 /**
  * The page talks to qBittorrent for real and to TMDB through a fake in the browser: the build has
  * no TMDB proxy (`TMDB_PROXY_URL=` in scripts/test-smoke-webui.sh), so TMDB is called with the
- * user's own key, which the fake accepts as any. Any other request leaving qBittorrent's origin is
+ * user's own key, which the fake accepts as any. GitHub's latest release is answered too (the update
+ * check). Any other request leaving qBittorrent's origin is
  * refused and fails the journey, so nothing reaches a real service.
  */
 async function fakeTmdb(context: BrowserContext, device: TmdbCall['device'], { calls, strays }: FakeTmdb): Promise<void> {
@@ -44,6 +46,9 @@ async function fakeTmdb(context: BrowserContext, device: TmdbCall['device'], { c
     (url) => url.origin !== QBITTORRENT_URL,
     async (route) => {
       const url = new URL(route.request().url())
+      // The update check (#716) asks GitHub as the app starts: a release older than any build, so no
+      // journey shows a notice, while what it keeps goes through the real qBittorrent's store.
+      if (url.href === LATEST_RELEASE_URL) return route.fulfill({ json: { tag_name: 'v0.1.0' }, headers: { 'Access-Control-Allow-Origin': '*' } })
       if (url.origin !== 'https://api.themoviedb.org') {
         strays.push(url.href)
         return route.abort()

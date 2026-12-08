@@ -286,7 +286,7 @@ fetch('api/v2/app/setPreferences', { method: 'POST', body: new URLSearchParams({
 
 and reload. Moving or deleting the `kinopeer-webui` folder doesn't reliably bring qBittorrent's interface back.
 
-**Updating:** download the new `kinopeer-webui.zip` and unpack it over the old folder (`unzip -o kinopeer-webui.zip`); open pages reload into the new version by themselves. New versions are on the [releases page](https://github.com/kinopeer/kinopeer/releases), what changed in [CHANGELOG.md](CHANGELOG.md).
+**Updating:** download the new `kinopeer-webui.zip` and unpack it over the old folder (`unzip -o kinopeer-webui.zip`); open pages reload into the new version by themselves. Settings → About says when a new version is out, with a dot on Settings: once a day the page asks GitHub for the latest release ([what that sends](PRIVACY.md#the-update-check); Settings → Privacy → Check for new versions turns it off). New versions are on the [releases page](https://github.com/kinopeer/kinopeer/releases), what changed in [CHANGELOG.md](CHANGELOG.md).
 
 ### What the Alternative WebUI doesn't have
 

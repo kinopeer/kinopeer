@@ -3,6 +3,7 @@ import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
 import { setSignInNeed } from './api/auth/signInNeed'
 import { resetTelemetry } from './api/settings/telemetryState'
+import { resetWebuiUpdateCheck } from './api/settings/webui'
 import i18n from './i18n'
 import { saves } from './logic/saves'
 import { sharedRequests } from './logic/sharedRequests'
@@ -45,6 +46,8 @@ afterEach(async () => {
   setSignInNeed(null)
   // The telemetry switches one test's settings said aren't known in the next.
   resetTelemetry()
+  // Each test is a new page for the WebUI build's update check, which runs once a page.
+  resetWebuiUpdateCheck()
   resetThemePreference()
   // Every test starts in English (above), so a language chosen in one test doesn't stay saved for the next.
   localStorage.removeItem(LANGUAGE_STORAGE_KEY)

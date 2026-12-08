@@ -138,6 +138,14 @@ describe('UpdateCheckSetting', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings/updates', '/api/settings/updates'])
   })
 
+  it('says under its (i) that in the WebUI build this browser asks GitHub (#716)', async () => {
+    vi.stubGlobal('__WEBUI__', true)
+    renderWithRouter(<UpdateCheckSetting updates={{ ...ON, install: 'webui' }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'What checking for new versions sends' }))
+    expect(screen.getByText(/this browser asks GitHub/)).toBeVisible()
+    expect(screen.queryByText(/Kinopeer’s server asks GitHub/)).not.toBeInTheDocument()
+  })
+
   it('shows it set on the server, disabled, naming the variable', () => {
     renderWithRouter(<UpdateCheckSetting updates={{ ...ON, check: { on: false, source: 'env' } }} />)
     expect(checkSwitch()).toBeDisabled()

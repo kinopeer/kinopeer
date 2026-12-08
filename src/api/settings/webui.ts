@@ -3,6 +3,7 @@
 // client (./client.ts) sends its calls here in that build and answers with the same `ServerSettings`,
 // so the screens read one shape on both builds (docs/ARCHITECTURE.md → Settings in qBittorrent).
 import { installIdFrom, isInstallId } from '../../logic/installId'
+import { LATEST_RELEASE_URL, isReleaseVersion, latestVersion, newerVersion, updateCheckDue } from '../../logic/releaseVersion'
 import { isPrivateOrigin } from '../../logic/privateOrigin'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { withTimeout } from '../../logic/withTimeout'
@@ -10,7 +11,7 @@ import { checkProwlarrKey } from '../../releases/prowlarrResults'
 import { isStoreFull, loadClientData, storeClientData, type ClientData } from '../qbittorrent/webui'
 import { checkTmdbKey } from '../tmdb/direct'
 import { SettingsError } from './errors'
-import type { DownloadDefaults, ServerSettings, TelemetryBody, TelemetryKind, TelemetryStatus } from './types'
+import type { DownloadDefaults, ServerSettings, TelemetryBody, TelemetryKind, TelemetryStatus, UpdateStatus } from './types'
 
 /**
  * The key of each setting in qBittorrent's store, with Kinopeer's prefix, since qBittorrent's own
@@ -35,8 +36,20 @@ export const SETTING_KEYS = {
   installId: 'kinopeer.installId',
   telemetryNoticed: 'kinopeer.telemetry.noticed',
   telemetryDismissed: 'kinopeer.telemetry.dismissed',
+  updateCheck: 'kinopeer.updateCheck',
+  latestRelease: 'kinopeer.update.latest',
+  updateCheckedAt: 'kinopeer.update.checkedAt',
 } as const satisfies Record<
-  'tmdbKey' | 'prowlarr' | keyof DownloadDefaults | TelemetryKind | 'installId' | 'telemetryNoticed' | 'telemetryDismissed',
+  | 'tmdbKey'
+  | 'prowlarr'
+  | keyof DownloadDefaults
+  | TelemetryKind
+  | 'installId'
+  | 'telemetryNoticed'
+  | 'telemetryDismissed'
+  | 'updateCheck'
+  | 'latestRelease'
+  | 'updateCheckedAt',
   `kinopeer.${string}`
 >
 
@@ -62,6 +75,12 @@ export interface WebuiSettings {
   telemetryNoticed: boolean
   /** Whether Downloads' line about telemetry was dismissed (`TelemetryStatus.dismissed`). */
   telemetryDismissed: boolean
+  /** Settings → Privacy's "Check for new versions" as saved (#716); a missing one is on. */
+  updateCheck?: boolean
+  /** The version GitHub's latest release named at the install's last check that answered; none before one. */
+  latestRelease?: string
+  /** When that check was, by the clock of the device that made it (ms); none before one. */
+  updateCheckedAt?: number
 }
 
 /**
@@ -114,6 +133,8 @@ export function readSettings(data: ClientData): WebuiSettings {
   }
   const prowlarr = data[SETTING_KEYS.prowlarr] as Partial<StoredProwlarr> | null | undefined
   const tmdbKey = data[SETTING_KEYS.tmdbKey]
+  const latestRelease = data[SETTING_KEYS.latestRelease]
+  const updateCheckedAt = data[SETTING_KEYS.updateCheckedAt]
   const telemetry: TelemetryBody = {}
   for (const kind of TELEMETRY_KINDS) {
     const value = data[SETTING_KEYS[kind]]
@@ -127,6 +148,9 @@ export function readSettings(data: ClientData): WebuiSettings {
     installId: isInstallId(data[SETTING_KEYS.installId]) ? (data[SETTING_KEYS.installId] as string) : null,
     telemetryNoticed: data[SETTING_KEYS.telemetryNoticed] === true,
     telemetryDismissed: data[SETTING_KEYS.telemetryDismissed] === true,
+    updateCheck: typeof data[SETTING_KEYS.updateCheck] === 'boolean' ? (data[SETTING_KEYS.updateCheck] as boolean) : undefined,
+    latestRelease: typeof latestRelease === 'string' && isReleaseVersion(latestRelease) ? latestRelease : undefined,
+    updateCheckedAt: Number.isFinite(updateCheckedAt) ? (updateCheckedAt as number) : undefined,
   }
 }
 
@@ -168,7 +192,20 @@ export function asServerSettings(stored: WebuiSettings, shared: boolean): Server
       noticed: stored.telemetryNoticed,
       dismissed: stored.telemetryDismissed,
     },
+    updates: webuiUpdates(stored),
   }
+}
+
+/**
+ * The update check as the page's settings say it (#716): the switch, and the newer version the
+ * install's last check found, compared with this page's; none in a build that isn't a release's
+ * (`__APP_VERSION__` with a commit), which never checks.
+ */
+function webuiUpdates(stored: WebuiSettings): UpdateStatus | undefined {
+  if (!isReleaseVersion(__APP_VERSION__)) return undefined
+  const check = telemetrySwitch(stored.updateCheck)
+  const available = check.on && stored.latestRelease !== undefined ? newerVersion(stored.latestRelease, __APP_VERSION__) : null
+  return { check, install: 'webui', available }
 }
 
 async function loadStored(signal: AbortSignal): Promise<ClientData> {
@@ -400,4 +437,52 @@ export function saveWebuiTelemetry(changes: TelemetryBody): Promise<ServerSettin
     if (on !== undefined) values[SETTING_KEYS[kind]] = on
   }
   return store(values)
+}
+
+/** Saves the update check's switch (#716). */
+export function saveWebuiUpdateCheck(check: boolean): Promise<ServerSettings> {
+  return store({ [SETTING_KEYS.updateCheck]: check })
+}
+
+/** Keeps what a check of GitHub's latest release found, and when, for every browser of this qBittorrent. */
+export function keepWebuiLatestRelease(version: string, checkedAt: number): Promise<ServerSettings> {
+  return store({ [SETTING_KEYS.latestRelease]: version, [SETTING_KEYS.updateCheckedAt]: checkedAt })
+}
+
+/** How long the page waits for GitHub's answer, the body's read included, as the server does. */
+export const WEBUI_UPDATE_TIMEOUT_MS = 15_000
+
+/** Whether this page has run its update check: once a page at most. */
+let updateChecked = false
+
+/**
+ * The WebUI build's update check (#716), which the page runs as the server runs its own: with the
+ * switch on and the install's last check that answered a day old (`updateCheckDue`), asks GitHub for
+ * the latest release and keeps the version it names in qBittorrent, for every browser of the install,
+ * answering the settings with it. Once a page at most, and never in a build that isn't a release's;
+ * a check that fails (no answer in `WEBUI_UPDATE_TIMEOUT_MS`, an answer other than 200, no release's
+ * tag, qBittorrent not taking it) keeps nothing, answers undefined and is tried again by the next page.
+ */
+export async function checkWebuiUpdate(now: () => number = Date.now): Promise<ServerSettings | undefined> {
+  if (updateChecked || !isReleaseVersion(__APP_VERSION__)) return undefined
+  updateChecked = true
+  try {
+    const stored = await getWebuiSettings()
+    if (stored.updateCheck === false || !updateCheckDue(stored.updateCheckedAt, now())) return undefined
+    const checkedAt = now()
+    // Only `Accept`, which needs no preflight; GitHub answers any origin (`Access-Control-Allow-Origin: *`).
+    const answer = await withTimeout(WEBUI_UPDATE_TIMEOUT_MS, new AbortController().signal, async (signal) => {
+      const response = await fetch(LATEST_RELEASE_URL, { headers: { Accept: 'application/vnd.github+json' }, signal })
+      return response.ok ? ((await response.json()) as unknown) : undefined
+    })
+    const version = latestVersion(answer)
+    return version === undefined ? undefined : await keepWebuiLatestRelease(version, checkedAt)
+  } catch {
+    return undefined
+  }
+}
+
+/** Lets the next call check again, as a new page would: for tests. */
+export function resetWebuiUpdateCheck(): void {
+  updateChecked = false
 }

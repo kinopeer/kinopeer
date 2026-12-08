@@ -26,6 +26,8 @@
     "switchInterfaceBack": "Чтобы вернуть Kinopeer, в интерфейсе qBittorrent откройте «Сервис → Настройки… → Веб-интерфейс», включите «Использовать альтернативный веб-интерфейс» и сохраните: папка останется указанной.",
     "switchInterfaceConfirm": "Перейти",
     "telemetryNotSaved": "qBittorrent не сохранил настройку. Попробуйте ещё раз.",
-    "telemetryStoreFull": "Настройка не сохранена. $t(webui.storeFull)"
+    "telemetryStoreFull": "Настройка не сохранена. $t(webui.storeFull)",
+    "updateHow": "Чтобы обновиться, скачайте kinopeer-webui.zip из релиза и распакуйте поверх старой папки:",
+    "updateCheckHint": "Раз в день этот браузер спрашивает у GitHub последний релиз, чтобы сказать вам о новой версии. GitHub видит IP-адрес этого браузера и больше ничего о вас."
   }
 }
