@@ -63,6 +63,23 @@
   color: var(--accent-text);
 }
 
+.ks-nav-icon {
+  position: relative;
+  display: flex;
+}
+
+/* `dot`: on the icon in the rail and with the labels, as the tab bar's; out of the flow. */
+.ks-nav-dot {
+  position: absolute;
+  top: -2px; /* over the 22px icon's top right corner */
+  right: -3px;
+  width: 9px; /* IconButton's dot */
+  height: 9px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
 /* Read out in the rail, where only the icons show. */
 .ks-nav-label {
   position: absolute;

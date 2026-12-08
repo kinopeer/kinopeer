@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey } from '../../src/api/settings/client.ts'
+import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey, saveUpdateCheck } from '../../src/api/settings/client.ts'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { resetTelemetry } from '../../src/api/settings/telemetryState.ts'
 import { getProwlarrStatus } from '../../src/api/prowlarr/client.ts'
@@ -25,6 +25,7 @@ describe('settings client through /api/settings', () => {
       liveActivity: { device: null, refused: null },
       notifications: false,
       telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
+      updates: { check: { on: true, source: null }, install: 'docker', available: null },
     })
     expect(await responses[0].text()).not.toMatch(/good-key|pass word/)
   })
@@ -99,6 +100,16 @@ describe('settings client through /api/settings', () => {
       downloads: { startPaused: true, movieCategory: null, sequential: true },
     })
     expect(stores.settings.current.downloads).toEqual({ startPaused: true, movieCategory: null, sequential: true })
+  })
+
+  it('turns the update check off and on (#715), refusing it while the environment sets it', async () => {
+    const { stores } = await startKinopeer()
+    await expect(saveUpdateCheck(false)).resolves.toMatchObject({ updates: { check: { on: false, source: 'saved' }, install: 'docker', available: null } })
+    expect(stores.settings.current.updateCheck).toBe(false)
+    await expect(saveUpdateCheck(true)).resolves.toMatchObject({ updates: { check: { on: true, source: 'saved' } } })
+    await stopKinopeer()
+    await startKinopeer({ env: { KINOPEER_UPDATE_CHECK: 'off' } })
+    await expect(saveUpdateCheck(true)).rejects.toMatchObject({ status: 409, code: 'env-update-check' })
   })
 
   it('turns a telemetry switch off, refusing one the environment sets (#641)', async () => {

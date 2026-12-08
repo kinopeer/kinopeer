@@ -18,7 +18,7 @@ import { sampleTracing } from './tracing.ts'
 import { expect } from './test.ts'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type { Release } from '../src/api/prowlarr/types.ts'
-import type { LiveActivityStatus, TelegramFoundChat, TelegramStatus } from '../src/api/settings/types.ts'
+import type { LiveActivityStatus, TelegramFoundChat, TelegramStatus, UpdateStatus } from '../src/api/settings/types.ts'
 import type { Torrent } from '../src/api/qbittorrent/types.ts'
 
 export interface AppOptions {
@@ -77,6 +77,11 @@ export interface AppOptions {
   push?: { device?: 'on' | 'off' }
   /** Notify!'s device as /api/settings says it (1.4 and later), which notifies once set up; without it, no card. */
   liveActivity?: LiveActivityStatus
+  /**
+   * The update check as /api/settings says it, on the image on its own or Docker Compose (#715);
+   * without it the server says nothing of updates, as on Umbrel.
+   */
+  updates?: UpdateStatus
   /** qBittorrent's and Prowlarr's addresses were saved from the app, not set in the server's environment. */
   addressesFromApp?: boolean
   /** Prowlarr doesn't answer the server's connection check. */
@@ -231,6 +236,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         ...(telegram && { telegram }),
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),
+        ...(options.updates && { updates: options.updates }),
         ...((telegram || options.liveActivity) && { notifications: Boolean(telegram?.chat) || Boolean(options.liveActivity?.device) }),
       })
     },

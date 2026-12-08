@@ -178,6 +178,12 @@
   gap: var(--space-1);
 }
 
+/* Compose's update command on a line of its own, so a narrow screen breaks it nowhere but between
+   its words, and What's new on the next. */
+.settings-update-command {
+  display: block;
+}
+
 /* The rows sit inside the card's edge and round their own hover, as a menu's items do: a hover
    the card's full width would show square corners over the card's round ones. */
 .settings-rows {

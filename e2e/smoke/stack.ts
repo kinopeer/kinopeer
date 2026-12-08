@@ -99,6 +99,8 @@ async function start(options: ResetOptions): Promise<Stand> {
       // what the page sends, which the switch then sends, as an install's does.
       ...(!options.errorReports && { KINOPEER_ERROR_REPORTS: 'off' }),
       ...(!options.usageStatistics && { KINOPEER_USAGE_STATISTICS: 'off' }),
+      // Off, so no journey asks GitHub for Kinopeer's latest release (server/updateCheck.ts).
+      KINOPEER_UPDATE_CHECK: 'off',
     },
   })
   const exited = new Promise<never>((_, reject) => app.once('exit', (code) => reject(new Error(`The server exited with ${code}`))))

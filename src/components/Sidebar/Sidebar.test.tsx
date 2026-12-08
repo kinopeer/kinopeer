@@ -76,6 +76,15 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /^Downloads.*2 downloading$/ })).toBeInTheDocument()
     expect(screen.getByText('Status')).toBeInTheDocument()
   })
+
+  it('puts a dot on an item’s icon, read out after its label', () => {
+    const { container } = renderWithRouter(
+      <Sidebar label="Main" items={[...items.slice(0, -1), { ...items[items.length - 1], dot: 'a new version is available' }]} />,
+    )
+    const last = items[items.length - 1].label
+    expect(screen.getByRole('link', { name: `${last}, a new version is available` })).toBeInTheDocument()
+    expect(container.querySelectorAll('.ks-nav-dot')).toHaveLength(1)
+  })
 })
 
 describe('SidebarStatus', () => {

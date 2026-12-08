@@ -67,6 +67,8 @@ COPY --from=build /app/src/logic/usageEvents.ts ./src/logic/usageEvents.ts
 COPY --from=build /app/src/logic/usageCapture.ts ./src/logic/usageCapture.ts
 COPY --from=build /app/src/logic/posthogBatch.ts ./src/logic/posthogBatch.ts
 COPY --from=build /app/src/logic/heartbeat.ts ./src/logic/heartbeat.ts
+# The release versions the update check reads and compares (server/updateCheck.ts, #715).
+COPY --from=build /app/src/logic/releaseVersion.ts ./src/logic/releaseVersion.ts
 COPY --from=build /app/dist ./dist
 # Settings saved from the app (the TMDB key). Mount a volume here to keep them across updates.
 COPY --from=build --chown=node:node /data /data

@@ -65,6 +65,10 @@ You can **complain to a supervisory authority**, in particular in the EU country
 - **PostHog** stores usage statistics in PostHog Cloud EU, in Frankfurt. Some of it may be processed outside the EU, under PostHog's data processing agreement: by its support staff, in traffic routed through Cloudflare, and by the third-party AI providers its AI features use (Anthropic, OpenAI, Alphabet and Microsoft's Azure), which the maintainers have turned on.
 - **Cloudflare** runs the Alternative WebUI's relay. A request is handled by the Cloudflare data center that receives it, which may be outside the EU; Cloudflare's data processing terms include the EU Standard Contractual Clauses and the Data Privacy Framework.
 
+## The update check
+
+This isn't telemetry: nothing of it reaches the maintainers. Where Kinopeer's server runs as the image on its own or with Docker Compose, it asks [GitHub](https://github.com)'s API once a day for Kinopeer's latest release, to say in Settings when a new version is out. GitHub sees your server's IP address and that a Kinopeer asks (its `User-Agent`, without the version), as when Docker pulls Kinopeer's image from GitHub; nothing else is sent, and the answer is compared with the running version on your server. What GitHub keeps is told in [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Turn it off in **Settings → Privacy → Check for new versions**, or for good with `KINOPEER_UPDATE_CHECK=off`. Umbrel, Unraid and the Alternative WebUI make no such check, nor does TrueNAS once its apps catalog's entry tells Kinopeer it runs there; until then a TrueNAS install checks as the image on its own does.
+
 ## Kinopeer's TMDB proxy
 
 This policy is about telemetry. Without a TMDB key of your own, Kinopeer's calls to TMDB go through the maintainers' TMDB proxy on Cloudflare, which sees your server's IP address (the browser's, as the Alternative WebUI). What it and Cloudflare keep: README → [Privacy and security](README.md#privacy-and-security). With your own key in Settings, the calls go to TMDB directly.

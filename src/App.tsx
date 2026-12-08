@@ -31,6 +31,7 @@ import { downloadStatus } from './torrents/status'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
+import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
 import { useTitleOpens } from './telemetry/useTitleOpens'
 import { useWebuiHeartbeat } from './telemetry/useWebuiHeartbeat'
@@ -130,7 +131,7 @@ function SignedIn() {
               {isDesktop ? (
                 <AppSidebar items={tabs} version={session.version} pathname={background?.pathname} />
               ) : (
-                !selecting && <TabBar items={tabs} label={t('nav.label')} />
+                !selecting && <AppTabBar items={tabs} />
               )}
             </div>
           </TorrentRequestsProvider>
@@ -194,9 +195,23 @@ function screenKeyOf(pathname: string, isDesktop: boolean): string {
   return title ? `/title/${title.params.type}/${title.params.id}` : pathname
 }
 
-/** The desktop sidebar with how many torrents are downloading and qBittorrent's status, from the shared poll. */
-function AppSidebar({ items, version, pathname }: { items: TabBarItem[]; version: string; pathname?: string }) {
+/** The tabs with a dot on Settings while the update check says a new version is out (#715). */
+function useWithUpdateDot(items: TabBarItem[]): TabBarItem[] {
   const { t } = useTranslation()
+  const update = useUpdateAvailable()
+  return update ? items.map((item) => (item.to === '/settings' ? { ...item, dot: t('nav.updateAvailable') } : item)) : items
+}
+
+/** The phone's tab bar. */
+function AppTabBar({ items }: { items: TabBarItem[] }) {
+  const { t } = useTranslation()
+  return <TabBar items={useWithUpdateDot(items)} label={t('nav.label')} />
+}
+
+/** The desktop sidebar with how many torrents are downloading and qBittorrent's status, from the shared poll. */
+function AppSidebar({ items: tabs, version, pathname }: { items: TabBarItem[]; version: string; pathname?: string }) {
+  const { t } = useTranslation()
+  const items = useWithUpdateDot(tabs)
   const main = useMainData()
   const { data, offline, unreachable } = main
   const altSpeed = useAltSpeedSwitch(main)

@@ -33,4 +33,20 @@ describe('TabBar', () => {
     // Which screens count is isTabOn's (isTabOn.test.ts); the tab shows it with its class.
     expect(screen.getByRole('link', { name: 'Downloads' })).toHaveClass('is-on')
   })
+
+  it('puts a dot on a tab, read out after its label, and none on the others', () => {
+    const { container } = renderWithRouter(
+      <TabBar
+        label="Main"
+        items={[
+          { to: '/', icon: 'download', label: 'Downloads' },
+          { to: '/settings', icon: 'settings', label: 'Settings', dot: 'a new version is available' },
+        ]}
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Downloads' })).toBeInTheDocument()
+    expect(container.querySelectorAll('.ks-tab-dot')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: /^Settings/ }).querySelector('.ks-tab-dot')).toHaveAttribute('aria-hidden', 'true')
+  })
 })

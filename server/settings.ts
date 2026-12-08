@@ -24,6 +24,7 @@ import type {
   LiveActivityTestBody,
   TmdbFallback,
   TmdbKeyBody,
+  UpdateCheckBody,
 } from '../src/api/settings/types.ts'
 import { abandoned } from './abandoned.ts'
 import { baseOf, parseAddress } from './address.ts'
@@ -41,6 +42,7 @@ import { NotifyAppUnavailable, checkDevice, endActivity, isNotifyAppCredential, 
 import { botName, isBotToken, sendMessage, startedChats, type TelegramOptions } from './telegram.ts'
 import { TMDB_TIMEOUT_MS, checkTmdbKey } from './tmdb.ts'
 import { TELEMETRY_KINDS, telemetryChanges, telemetryStatus, type TelemetryEnv } from './telemetry.ts'
+import { updateStatus, type UpdatesConfig } from './updateCheck.ts'
 
 /**
  * Settings the user enters in the app and the server keeps: the TMDB key, Prowlarr's key and address,
@@ -72,6 +74,10 @@ import { TELEMETRY_KINDS, telemetryChanges, telemetryStatus, type TelemetryEnv }
  *   nothing is sent before, answers ServerSettings
  * PUT /api/settings/telemetry/dismissed → keeps that too, and that Downloads' line about it was
  *   dismissed (#679), answers ServerSettings
+ * PATCH /api/settings/updates { check } → turns the update check on or off (#715), answers
+ *   ServerSettings; refused (409 env-update-check) while KINOPEER_UPDATE_CHECK sets it, (409
+ *   unreadable) while settings.json can't be read, and (404) where the server checks for no updates
+ *   (`SettingsConfig.updates`)
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -108,6 +114,8 @@ export interface StoredSettings {
   telemetryNoticed?: boolean
   /** Whether Downloads' line about telemetry was dismissed (`TelemetryStatus.dismissed`). */
   telemetryDismissed?: boolean
+  /** The update check's switch saved from the app (#715); `KINOPEER_UPDATE_CHECK` wins. */
+  updateCheck?: boolean
 }
 
 /** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
@@ -247,6 +255,8 @@ export interface SettingsConfig {
   notifyApp?: Omit<NotifyAppOptions, 'signal'>
   /** The telemetry switches the environment sets (`telemetryEnv`); none by default. */
   envTelemetry?: TelemetryEnv
+  /** The update check (server/updateCheck.ts), only where the server checks for updates; none by default. */
+  updates?: UpdatesConfig
 }
 
 /** Whether the Telegram bot has a token and a chat, so it can send. */
@@ -415,6 +425,8 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     notifications: config.notifications?.() ?? false,
     // Not while settings.json can't be read: a switch saved off would read as on (#641).
     ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed, stored.telemetryDismissed) }),
+    // Not while settings.json can't be read either: a switch saved off would read as on, and the check doesn't run.
+    ...(config.updates && !config.store.unreadable && { updates: updateStatus(stored.updateCheck, config.updates) }),
   }
 }
 
@@ -822,6 +834,21 @@ async function saveTelemetry(config: SettingsConfig, request: IncomingMessage, r
   await save(config, response, config.store.updateTelemetry(changes))
 }
 
+/** Turns the update check on or off (#715), where the server checks for updates at all. */
+async function saveUpdateCheck(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
+  if (!config.updates) return fail(response, 404, 'not-found')
+  // A body that isn't JSON, or is too large, is refused below as one without the switch.
+  const body = await readJson(request, MAX_BODY_BYTES).catch(() => undefined)
+  const check = (body as Partial<UpdateCheckBody> | null)?.check
+  if (typeof check !== 'boolean' || Object.keys(body as object).length !== 1) return fail(response, 400, 'bad-request')
+  // As for the telemetry switches: a change saved under the variable would wake up once it goes.
+  if (config.updates.env !== undefined) return fail(response, 409, 'env-update-check')
+  // A write would replace a settings.json the server couldn't read, and what was in it with it.
+  await config.store.load()
+  if (config.store.unreadable) return fail(response, 409, 'unreadable')
+  await save(config, response, config.store.update({ updateCheck: check }))
+}
+
 /** Forgets the install ID for a new random one (#642), so what's sent from now on can't be tied to what was sent before. */
 async function forgetInstallId(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
   // The write would replace a file it couldn't read, with every key and login in it, and the switches
@@ -883,6 +910,7 @@ const ROUTES: Record<string, Handler> = {
   [`DELETE ${PREFIX}/telemetry/install-id`]: forgetInstallId,
   [`PUT ${PREFIX}/telemetry/noticed`]: noticeTelemetry,
   [`PUT ${PREFIX}/telemetry/dismissed`]: dismissTelemetry,
+  [`PATCH ${PREFIX}/updates`]: saveUpdateCheck,
   [`PUT ${PREFIX}/telegram`]: saveTelegramToken,
   [`DELETE ${PREFIX}/telegram`]: forgetTelegram,
   [`GET ${PREFIX}/telegram/chat`]: findTelegramChat,
