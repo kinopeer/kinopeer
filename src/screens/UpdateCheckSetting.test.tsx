@@ -143,7 +143,7 @@ describe('UpdateCheckSetting', () => {
     renderWithRouter(<UpdateCheckSetting updates={{ ...ON, install: 'webui' }} />)
     await userEvent.click(screen.getByRole('button', { name: 'What checking for new versions sends' }))
     // The page's origin goes with a request to another origin, as PRIVACY.md says.
-    expect(screen.getByText(/this browser asks GitHub.*the address you open qBittorrent at/)).toBeVisible()
+    expect(screen.getByText(/the first browser to open Kinopeer asks GitHub.*the address you open qBittorrent at, and what a browser tells any site/)).toBeVisible()
     expect(screen.queryByText(/Kinopeer’s server asks GitHub/)).not.toBeInTheDocument()
   })
 

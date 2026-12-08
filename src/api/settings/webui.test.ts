@@ -694,7 +694,9 @@ describe('the update check in the WebUI build (#716)', () => {
 
   it.each([
     ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['a rate limit', () => Response.json({ message: 'API rate limit exceeded' }, { status: 403 })],
+    // With a release's tag in the body, so only the status keeps it out.
+    ['a rate limit', () => Response.json({ message: 'API rate limit exceeded', tag_name: 'v1.5.0' }, { status: 403 })],
+    ['a server error', () => Response.json({ tag_name: 'v1.5.0' }, { status: 502 })],
     ['an answer that isn’t JSON', () => new Response('<html>', { status: 200 })],
     ['a tag that isn’t a release’s', () => release('nightly')],
   ])('keeps nothing after %s, for the next page to try again', async (_, answer) => {
