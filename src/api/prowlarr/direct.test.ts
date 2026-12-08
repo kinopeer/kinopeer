@@ -139,6 +139,46 @@ describe('statusDirect', () => {
     ])
   })
 
+  describe('with FlareSolverr, for the heartbeat', () => {
+    beforeEach(() => {
+      answers['/api/v1/system/status'] = () => Response.json({ version: '3.0.2.5780' })
+      answers['/api/v1/indexer'] = () =>
+        Response.json([
+          { id: 1, enable: true, tags: [1], fields: [{ name: 'info_flaresolverr' }] },
+          { id: 2, enable: true, tags: [], fields: [{ name: 'info_flaresolverr' }] },
+          { id: 3, enable: true, fields: [] },
+        ])
+      answers['/api/v1/indexerproxy'] = () => Response.json([{ implementation: 'FlareSolverr', tags: [1] }])
+      answers['/api/v1/indexerstatus'] = () => Response.json([{ indexerId: 2, disabledTill: new Date(Date.now() + 60_000).toISOString() }])
+    })
+
+    it('also says what Prowlarr says about FlareSolverr, from its proxies and indexer statuses, with the key', async () => {
+      await expect(statusDirect(undefined, { flaresolverr: true })).resolves.toEqual({
+        version: '3.0.2.5780',
+        indexers: 3,
+        flaresolverr: { proxy: true, needing: 2, untagged: 1, untaggedFailed: 1 },
+      })
+      expect(prowlarrCalls().map(([url, init]) => [new URL(String(url)).pathname, init?.headers]).sort()).toEqual(
+        ['/api/v1/indexer', '/api/v1/indexerproxy', '/api/v1/indexerstatus', '/api/v1/system/status'].map((path) => [path, { 'X-Api-Key': KEY, Accept: 'application/json' }]),
+      )
+    })
+
+    it.each([
+      ['proxies', '/api/v1/indexerproxy', () => new Response(null, { status: 500 })],
+      ['indexer statuses', '/api/v1/indexerstatus', () => new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } })],
+      ['proxies, as no list,', '/api/v1/indexerproxy', () => Response.json({ message: 'NotFound' })],
+      ['indexer statuses, never answered,', '/api/v1/indexerstatus', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ])('leaves FlareSolverr out, and keeps the version and indexers, when its %s aren’t read', async (_case, path, answer) => {
+      answers[path] = answer
+      await expect(statusDirect(undefined, { flaresolverr: true })).resolves.toEqual({ version: '3.0.2.5780', indexers: 3 })
+    })
+
+    it('leaves FlareSolverr out when the indexer list is JSON but no list', async () => {
+      answers['/api/v1/indexer'] = () => Response.json({ message: 'odd' })
+      await expect(statusDirect(undefined, { flaresolverr: true })).resolves.toEqual({ version: '3.0.2.5780', indexers: 0 })
+    })
+  })
+
   it('reads a status that isn’t JSON as an answer that isn’t Prowlarr’s', async () => {
     answers['/api/v1/system/status'] = () => new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } })
     answers['/api/v1/indexer'] = () => Response.json([])

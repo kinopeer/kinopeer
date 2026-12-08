@@ -28,6 +28,17 @@ export interface ProwlarrIndexer {
   id?: number
   name?: string
   enable?: boolean
+  /** Ids of the tags it has: Prowlarr uses an indexer proxy only for an indexer sharing a tag with it. */
+  tags?: number[]
+  /** Its settings, as its definition lists them; read only for their names. */
+  fields?: { name?: string }[]
+}
+
+/** What Kinopeer reads from Prowlarr's /api/v1/indexerproxy. */
+export interface ProwlarrIndexerProxy {
+  /** The proxy's kind, `FlareSolverr` for FlareSolverr. */
+  implementation?: string
+  tags?: number[]
 }
 
 /** What Kinopeer reads from Prowlarr's /api/v1/indexerstatus: indexers that have failed lately. */
@@ -166,4 +177,45 @@ export async function checkProwlarrKey(
   if (!response.ok) throw new Error(`Prowlarr answered ${response.status}`)
   const body = (await response.json().catch(() => undefined)) as { version?: unknown } | undefined
   return typeof body?.version === 'string' ? 'valid' : 'not-prowlarr'
+}
+
+/**
+ * The setting a definition carries when its site sits behind Cloudflare's challenge, so Prowlarr
+ * needs FlareSolverr to reach it (Prowlarr's `IndexerResource`, "FlareSolverr Info").
+ */
+export const FLARESOLVERR_SETTING = 'info_flaresolverr'
+
+/** How long ago a failure counts for the heartbeat, which looks once a day. */
+export const FLARESOLVERR_FAILED_WITHIN_MS = 24 * 60 * 60_000
+
+/** What the heartbeat says about FlareSolverr (#713): counts and a yes or no, never an indexer. */
+export interface FlareSolverrFacts {
+  /** Prowlarr has a FlareSolverr proxy. */
+  readonly proxy: boolean
+  /** Enabled indexers whose definition says they need FlareSolverr. */
+  readonly needing: number
+  /** Of those, the ones sharing no tag with a FlareSolverr proxy, so Prowlarr doesn't use it for them. */
+  readonly untagged: number
+  /** Of those, the ones that failed in the last day or are on hold now (`failedIds`), for whatever reason. */
+  readonly untaggedFailed: number
+}
+
+/** The FlareSolverr facts from Prowlarr's indexers, proxies and indexer statuses, at `now`. */
+export function flareSolverrFacts(
+  indexers: ProwlarrIndexer[],
+  proxies: ProwlarrIndexerProxy[],
+  statuses: ProwlarrIndexerStatus[],
+  now: number,
+): FlareSolverrFacts {
+  const solvers = proxies.filter((proxy) => proxy.implementation === 'FlareSolverr')
+  const solverTags = new Set(solvers.flatMap((proxy) => proxy.tags ?? []))
+  const needing = indexers.filter((indexer) => indexer.enable && (indexer.fields ?? []).some((field) => field.name === FLARESOLVERR_SETTING))
+  const untagged = needing.filter((indexer) => !(indexer.tags ?? []).some((tag) => solverTags.has(tag)))
+  const failed = failedIds(statuses, now - FLARESOLVERR_FAILED_WITHIN_MS, now)
+  return {
+    proxy: solvers.length > 0,
+    needing: needing.length,
+    untagged: untagged.length,
+    untaggedFailed: untagged.filter((indexer) => typeof indexer.id === 'number' && failed.has(indexer.id)).length,
+  }
 }

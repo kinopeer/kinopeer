@@ -296,21 +296,55 @@ describe('readHeartbeatFacts', () => {
     downloads: null,
   }
   const qbittorrent = async (path: string) => (path === '/api/v2/app/version' ? new Response('v5.1.2') : Response.json([{ hash: 'a' }]))
-  /** Prowlarr at http://prowlarr.test, taking the key `k`, with two indexers, one enabled. */
-  function prowlarrAnswers(status = 200) {
+  /**
+   * Prowlarr at http://prowlarr.test, taking the key `k`, with two indexers, one enabled and needing
+   * FlareSolverr without its tag, which failed a minute ago, and a FlareSolverr proxy; `extra` answers
+   * the proxies' and statuses' paths in their place.
+   */
+  function prowlarrAnswers(status = 200, extra: Record<string, () => Response> = {}) {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
       if (new Headers(init?.headers).get('X-Api-Key') !== 'k') return new Response(null, { status: 401 })
-      if (String(url) === 'http://prowlarr.test/api/v1/system/status') return Response.json({ version: '1.30.2.4939' }, { status })
-      return Response.json([{ enable: true }, { enable: false }], { status })
+      const path = new URL(String(url)).pathname
+      if (extra[path]) return extra[path]()
+      if (path === '/api/v1/system/status') return Response.json({ version: '1.30.2.4939' }, { status })
+      if (path === '/api/v1/indexerproxy') return Response.json([{ implementation: 'FlareSolverr', tags: [1] }], { status })
+      if (path === '/api/v1/indexerstatus') return Response.json([{ indexerId: 1, mostRecentFailure: new Date(Date.now() - 60_000).toISOString() }], { status })
+      return Response.json([{ id: 1, enable: true, tags: [], fields: [{ name: 'info_flaresolverr' }] }, { id: 2, enable: false }], { status })
     })
     vi.stubGlobal('fetch', fetch)
     return fetch
   }
 
-  it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status", async () => {
+  it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status with what it says of FlareSolverr", async () => {
     prowlarrAnswers()
     const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
-    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: '5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
+    expect(facts).toEqual({
+      installMethod: 'compose',
+      settings: SETTINGS,
+      qbittorrentVersion: '5.1.2',
+      torrents: 1,
+      prowlarr: { version: '1.30.2.4939', indexers: 1, flaresolverr: { proxy: true, needing: 1, untagged: 1, untaggedFailed: 1 } },
+    })
+  })
+
+  it.each([
+    ['proxies', '/api/v1/indexerproxy', () => new Response(null, { status: 500 })],
+    ['indexer statuses', '/api/v1/indexerstatus', () => new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } })],
+    ['proxies, as no list,', '/api/v1/indexerproxy', () => Response.json({ message: 'NotFound' })],
+  ])("leaves FlareSolverr out, and keeps Prowlarr's version and indexers, when its %s aren't read", async (_, path, answer) => {
+    prowlarrAnswers(200, { [path]: answer })
+    const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
+    expect(facts.prowlarr).toEqual({ version: '1.30.2.4939', indexers: 1 })
+  })
+
+  it("leaves FlareSolverr out, and keeps the rest, when Prowlarr's proxies don't answer at all", async () => {
+    prowlarrAnswers(200, {
+      '/api/v1/indexerproxy': () => {
+        throw new TypeError('fetch failed')
+      },
+    })
+    const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
+    expect(facts.prowlarr).toEqual({ version: '1.30.2.4939', indexers: 1 })
   })
 
   it("asks Prowlarr nothing while its address or key is missing", async () => {
