@@ -81,7 +81,9 @@ describe("the server's jobs", () => {
     const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', ...env }, stores).startJobs()
     const [{ facts }] = vi.mocked(serverHeartbeat).mock.calls[0]
     const read = await facts()
-    expect(read.prowlarr).toEqual(asked ? { version: '1.30.2.4939', indexers: 1 } : undefined)
+    // Every list answers one enabled indexer, so the proxies' and statuses' lists hold nothing FlareSolverr's.
+    const flaresolverr = { proxy: false, needing: 0, untagged: 0, untaggedOnHold: 0 }
+    expect(read.prowlarr).toEqual(asked ? { version: '1.30.2.4939', indexers: 1, flaresolverr } : undefined)
     expect(fetch.mock.calls.some(([url]) => new URL(String(url)).host === 'prowlarr.test')).toBe(asked)
     await stop()
   })

@@ -74,6 +74,23 @@ describe('heartbeatProperties', () => {
     })
   })
 
+  it("says FlareSolverr's facts with each count as a range, when Prowlarr's proxies and statuses were read", () => {
+    const flaresolverr = { proxy: true, needing: 3, untagged: 2, untaggedOnHold: 1 }
+    expect(heartbeatProperties({ installMethod: 'compose', prowlarr: { version: '2.0.5.5160', indexers: 4, flaresolverr } })).toEqual({
+      install_method: 'compose',
+      prowlarr_version: '2.0.5.5160',
+      indexers: '2-5',
+      flaresolverr_proxy: true,
+      flaresolverr_indexers: '2-5',
+      flaresolverr_untagged: '2-5',
+      flaresolverr_untagged_on_hold: '1',
+    })
+  })
+
+  it("leaves FlareSolverr's facts out when only Prowlarr's version and indexers were read", () => {
+    expect(Object.keys(heartbeatProperties({ installMethod: 'docker', prowlarr: { version: '2.0.5.5160', indexers: 0 } }))).toEqual(['install_method', 'prowlarr_version', 'indexers'])
+  })
+
   it('says no for each switch an install with nothing set up has', () => {
     const properties = heartbeatProperties({ installMethod: 'docker', settings: BARE })
     expect(Object.entries(properties).filter(([, value]) => value !== false)).toEqual([['install_method', 'docker']])

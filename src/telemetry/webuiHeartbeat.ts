@@ -1,4 +1,4 @@
-import { getProwlarrStatus } from '../api/prowlarr'
+import { statusDirect } from '../api/prowlarr/direct'
 import { loadClientData, storeClientData } from '../api/qbittorrent/webui'
 import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, getServerSettings } from '../api/settings'
 import { HEARTBEAT_CHECK_MS, factOf, heartbeatDue, heartbeatProperties, sameUtcDay, type HeartbeatFacts } from '../logic/heartbeat'
@@ -100,8 +100,9 @@ export function startWebuiHeartbeat(options: WebuiHeartbeatOptions): () => void 
 export async function readWebuiHeartbeatFacts(qbittorrentVersion: string | undefined, torrents: number | undefined): Promise<HeartbeatFacts> {
   const [settings, prowlarr] = await Promise.all([
     factOf(() => sharedRequests.get(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })),
-    // No address or key kept, or Prowlarr not answering: the heartbeat goes without it.
-    factOf((signal) => getProwlarrStatus(signal)),
+    // No address or key kept, or Prowlarr not answering: the heartbeat goes without it. Straight to
+    // Prowlarr, as this build's `getProwlarrStatus` does, with what it says about FlareSolverr.
+    factOf((signal) => statusDirect(signal, { flaresolverr: true })),
   ])
   return { installMethod: 'webui', settings, qbittorrentVersion, torrents, prowlarr }
 }

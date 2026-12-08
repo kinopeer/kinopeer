@@ -1,4 +1,5 @@
 import type { ServerSettings } from '../api/settings/types.ts'
+import type { FlareSolverrFacts } from '../releases/prowlarrResults.ts'
 import type { InstallMethod } from './installMethod.ts'
 import type { UsageProperties } from './usageEvents.ts'
 
@@ -41,7 +42,12 @@ export interface HeartbeatFacts {
   readonly installMethod: InstallMethod
   readonly settings?: ServerSettings
   readonly qbittorrentVersion?: string
-  readonly prowlarr?: { readonly version: string; readonly indexers: number }
+  readonly prowlarr?: {
+    readonly version: string
+    readonly indexers: number
+    /** Left out when Prowlarr's proxies or indexer statuses weren't read. */
+    readonly flaresolverr?: FlareSolverrFacts
+  }
   readonly torrents?: number
 }
 
@@ -52,6 +58,12 @@ export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'hea
     install_method: facts.installMethod,
     ...(facts.qbittorrentVersion !== undefined && { qbittorrent_version: facts.qbittorrentVersion }),
     ...(facts.prowlarr && { prowlarr_version: facts.prowlarr.version, indexers: indexerBucket(facts.prowlarr.indexers) }),
+    ...(facts.prowlarr?.flaresolverr && {
+      flaresolverr_proxy: facts.prowlarr.flaresolverr.proxy,
+      flaresolverr_indexers: indexerBucket(facts.prowlarr.flaresolverr.needing),
+      flaresolverr_untagged: indexerBucket(facts.prowlarr.flaresolverr.untagged),
+      flaresolverr_untagged_on_hold: indexerBucket(facts.prowlarr.flaresolverr.untaggedOnHold),
+    }),
     ...(facts.torrents !== undefined && { torrents: torrentBucket(facts.torrents) }),
     ...(settings && {
       // A key of the user's own: saved from the app or in TMDB_API_KEY, not Kinopeer's shared one.

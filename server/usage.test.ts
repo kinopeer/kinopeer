@@ -5,6 +5,7 @@ import type { ServerSettings } from '../src/api/settings/types.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
 import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, SHOWN_HEARTBEAT_PATH } from '../src/logic/heartbeat.ts'
+import { FLARESOLVERR_TIMEOUT_MS } from '../src/releases/prowlarrResults.ts'
 import { closeServers, serve } from './test/fakes.ts'
 import {
   HEARTBEAT_FIRST_MS,
@@ -296,21 +297,78 @@ describe('readHeartbeatFacts', () => {
     downloads: null,
   }
   const qbittorrent = async (path: string) => (path === '/api/v2/app/version' ? new Response('v5.1.2') : Response.json([{ hash: 'a' }]))
-  /** Prowlarr at http://prowlarr.test, taking the key `k`, with two indexers, one enabled. */
-  function prowlarrAnswers(status = 200) {
+  /**
+   * Prowlarr at http://prowlarr.test, taking the key `k`, with two indexers, one enabled and needing
+   * FlareSolverr without its tag, which Prowlarr holds off for another minute, and a FlareSolverr
+   * proxy; `extra` answers the proxies' and statuses' paths in their place.
+   */
+  function prowlarrAnswers(status = 200, extra: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {}) {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
       if (new Headers(init?.headers).get('X-Api-Key') !== 'k') return new Response(null, { status: 401 })
-      if (String(url) === 'http://prowlarr.test/api/v1/system/status') return Response.json({ version: '1.30.2.4939' }, { status })
-      return Response.json([{ enable: true }, { enable: false }], { status })
+      const path = new URL(String(url)).pathname
+      if (extra[path]) return extra[path](init)
+      if (path === '/api/v1/system/status') return Response.json({ version: '1.30.2.4939' }, { status })
+      if (path === '/api/v1/indexerproxy') return Response.json([{ implementation: 'FlareSolverr', tags: [1] }], { status })
+      if (path === '/api/v1/indexerstatus') return Response.json([{ indexerId: 1, disabledTill: new Date(Date.now() + 60_000).toISOString() }], { status })
+      return Response.json([{ id: 1, enable: true, tags: [], fields: [{ name: 'info_flaresolverr' }] }, { id: 2, enable: false }], { status })
     })
     vi.stubGlobal('fetch', fetch)
     return fetch
   }
 
-  it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status", async () => {
+  it("reads the settings, qBittorrent's version and torrents, and Prowlarr's status with what it says of FlareSolverr", async () => {
     prowlarrAnswers()
     const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
-    expect(facts).toEqual({ installMethod: 'compose', settings: SETTINGS, qbittorrentVersion: '5.1.2', torrents: 1, prowlarr: { version: '1.30.2.4939', indexers: 1 } })
+    expect(facts).toEqual({
+      installMethod: 'compose',
+      settings: SETTINGS,
+      qbittorrentVersion: '5.1.2',
+      torrents: 1,
+      prowlarr: { version: '1.30.2.4939', indexers: 1, flaresolverr: { proxy: true, needing: 1, untagged: 1, untaggedOnHold: 1 } },
+    })
+    // The extra reads' own deadline is cleared once they're read, not left to fire.
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each([
+    ['proxies', '/api/v1/indexerproxy', () => new Response(null, { status: 500 })],
+    ['indexer statuses', '/api/v1/indexerstatus', () => new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } })],
+    ['proxies, as no list,', '/api/v1/indexerproxy', () => Response.json({ message: 'NotFound' })],
+    ['indexer statuses, refused with a list,', '/api/v1/indexerstatus', () => Response.json([], { status: 500 })],
+  ])("leaves FlareSolverr out, and keeps Prowlarr's version and indexers, when its %s aren't read", async (_, path, answer) => {
+    prowlarrAnswers(200, { [path]: answer })
+    const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
+    expect(facts.prowlarr).toEqual({ version: '1.30.2.4939', indexers: 1 })
+  })
+
+  it("leaves FlareSolverr out, and keeps Prowlarr's version and indexers, when its proxies hang past their own time", async () => {
+    const fetch = prowlarrAnswers(200, {
+      // As fetch does: no answer, until the request is given up.
+      '/api/v1/indexerproxy': (init) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+    })
+    const facts = readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
+    await vi.advanceTimersByTimeAsync(FLARESOLVERR_TIMEOUT_MS)
+    await expect(facts).resolves.toMatchObject({ prowlarr: { version: '1.30.2.4939', indexers: 1 } })
+    expect((await facts).prowlarr).not.toHaveProperty('flaresolverr')
+    // Given up, not left open.
+    const proxyCall = fetch.mock.calls.find(([url]) => String(url).endsWith('/api/v1/indexerproxy'))
+    expect(proxyCall?.[1]?.signal?.aborted).toBe(true)
+  })
+
+  it('asks for the proxies and statuses only once the key is taken', async () => {
+    const fetch = prowlarrAnswers()
+    await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'wrong' }) })
+    expect(fetch.mock.calls.map(([url]) => new URL(String(url)).pathname).sort()).toEqual(['/api/v1/indexer', '/api/v1/system/status'])
+  })
+
+  it("leaves FlareSolverr out, and keeps the rest, when Prowlarr's proxies don't answer at all", async () => {
+    prowlarrAnswers(200, {
+      '/api/v1/indexerproxy': () => {
+        throw new TypeError('fetch failed')
+      },
+    })
+    const facts = await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'k' }) })
+    expect(facts.prowlarr).toEqual({ version: '1.30.2.4939', indexers: 1 })
   })
 
   it("asks Prowlarr nothing while its address or key is missing", async () => {

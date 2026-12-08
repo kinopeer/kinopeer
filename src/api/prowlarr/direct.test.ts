@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 
 import { PROWLARR_ADDRESS as PROWLARR, opaqueRedirect } from '../../test/fixtures'
 import { UnauthorizedError } from '../qbittorrent/errors'
 import { SETTING_KEYS } from '../settings/webui'
+import { FLARESOLVERR_TIMEOUT_MS } from '../../releases/prowlarrResults'
 import { FAILING_TIMEOUT_MS, downloadDirect, failingDirect, searchDirect, statusDirect } from './direct'
 import { ProwlarrError, ProwlarrKeyReadError, ProwlarrSetupError } from './errors'
 
@@ -11,7 +12,7 @@ let fetchMock: Mock<typeof fetch>
 let kept: Record<string, unknown>
 
 /** Prowlarr's answer to each call, by its path. */
-let answers: Record<string, () => Promise<Response> | Response>
+let answers: Record<string, (init?: RequestInit) => Promise<Response> | Response>
 
 const KEY = 'prowlarr-key'
 
@@ -21,10 +22,10 @@ const prowlarrCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).s
 beforeEach(() => {
   kept = { [SETTING_KEYS.prowlarr]: { url: PROWLARR, apiKey: KEY } }
   answers = {}
-  fetchMock = vi.fn<typeof fetch>(async (url) => {
+  fetchMock = vi.fn<typeof fetch>(async (url, init) => {
     if (String(url).startsWith('api/v2/clientdata/load')) return Response.json(kept)
     const { pathname } = new URL(String(url))
-    return answers[pathname]?.() ?? new Response('Not Found', { status: 404 })
+    return answers[pathname]?.(init) ?? new Response('Not Found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('__WEBUI__', true)
@@ -137,6 +138,65 @@ describe('statusDirect', () => {
       { 'X-Api-Key': KEY, Accept: 'application/json' },
       { 'X-Api-Key': KEY, Accept: 'application/json' },
     ])
+  })
+
+  describe('with FlareSolverr, for the heartbeat', () => {
+    beforeEach(() => {
+      answers['/api/v1/system/status'] = () => Response.json({ version: '3.0.2.5780' })
+      answers['/api/v1/indexer'] = () =>
+        Response.json([
+          { id: 1, enable: true, tags: [1], fields: [{ name: 'info_flaresolverr' }] },
+          { id: 2, enable: true, tags: [], fields: [{ name: 'info_flaresolverr' }] },
+          { id: 3, enable: true, fields: [] },
+        ])
+      answers['/api/v1/indexerproxy'] = () => Response.json([{ implementation: 'FlareSolverr', tags: [1] }])
+      answers['/api/v1/indexerstatus'] = () => Response.json([{ indexerId: 2, disabledTill: new Date(Date.now() + 60_000).toISOString() }])
+    })
+
+    it('also says what Prowlarr says about FlareSolverr, from its proxies and indexer statuses, with the key', async () => {
+      await expect(statusDirect(undefined, { flaresolverr: true })).resolves.toEqual({
+        version: '3.0.2.5780',
+        indexers: 3,
+        flaresolverr: { proxy: true, needing: 2, untagged: 1, untaggedOnHold: 1 },
+      })
+      expect(prowlarrCalls().map(([url, init]) => [new URL(String(url)).pathname, init?.headers]).sort()).toEqual(
+        ['/api/v1/indexer', '/api/v1/indexerproxy', '/api/v1/indexerstatus', '/api/v1/system/status'].map((path) => [path, { 'X-Api-Key': KEY, Accept: 'application/json' }]),
+      )
+    })
+
+    it.each([
+      ['proxies', '/api/v1/indexerproxy', () => new Response(null, { status: 500 })],
+      ['indexer statuses', '/api/v1/indexerstatus', () => new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } })],
+      ['proxies, as no list,', '/api/v1/indexerproxy', () => Response.json({ message: 'NotFound' })],
+      ['indexer statuses, never answered,', '/api/v1/indexerstatus', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['indexer statuses, refused with a list,', '/api/v1/indexerstatus', () => Response.json([], { status: 500 })],
+    ])('leaves FlareSolverr out, and keeps the version and indexers, when its %s aren’t read', async (_case, path, answer) => {
+      answers[path] = answer
+      await expect(statusDirect(undefined, { flaresolverr: true })).resolves.toEqual({ version: '3.0.2.5780', indexers: 3 })
+    })
+
+    it('leaves FlareSolverr out, and keeps the version and indexers, when its proxies hang past their own time', async () => {
+      vi.useFakeTimers()
+      onTestFinished(() => void vi.useRealTimers())
+      // As fetch does: no answer, until the request is given up.
+      answers['/api/v1/indexerproxy'] = (init) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
+      const status = statusDirect(undefined, { flaresolverr: true })
+      await vi.advanceTimersByTimeAsync(FLARESOLVERR_TIMEOUT_MS)
+      await expect(status).resolves.toEqual({ version: '3.0.2.5780', indexers: 3 })
+      const proxyCall = prowlarrCalls().find(([url]) => String(url).endsWith('/api/v1/indexerproxy'))
+      expect(proxyCall?.[1]?.signal?.aborted).toBe(true)
+    })
+
+    it('asks for the proxies and statuses only once the key is taken', async () => {
+      answers['/api/v1/indexer'] = () => new Response(null, { status: 401 })
+      await expect(statusDirect(undefined, { flaresolverr: true })).rejects.toMatchObject({ name: 'ProwlarrSetupError', code: 'unauthorized' })
+      expect(prowlarrCalls().map(([url]) => new URL(String(url)).pathname).sort()).toEqual(['/api/v1/indexer', '/api/v1/system/status'])
+    })
+
+    it('leaves FlareSolverr out when the indexer list is JSON but no list', async () => {
+      answers['/api/v1/indexer'] = () => Response.json({ message: 'odd' })
+      await expect(statusDirect(undefined, { flaresolverr: true })).resolves.toEqual({ version: '3.0.2.5780', indexers: 0 })
+    })
   })
 
   it('reads a status that isn’t JSON as an answer that isn’t Prowlarr’s', async () => {

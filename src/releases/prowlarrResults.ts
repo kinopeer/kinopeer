@@ -28,6 +28,17 @@ export interface ProwlarrIndexer {
   id?: number
   name?: string
   enable?: boolean
+  /** Ids of the tags it has: Prowlarr uses an indexer proxy only for an indexer sharing a tag with it. */
+  tags?: number[]
+  /** Its settings, as its definition lists them; read only for their names and labels. */
+  fields?: { name?: string; label?: string }[]
+}
+
+/** What Kinopeer reads from Prowlarr's /api/v1/indexerproxy. */
+export interface ProwlarrIndexerProxy {
+  /** The proxy's kind, `FlareSolverr` for FlareSolverr. */
+  implementation?: string
+  tags?: number[]
 }
 
 /** What Kinopeer reads from Prowlarr's /api/v1/indexerstatus: indexers that have failed lately. */
@@ -166,4 +177,63 @@ export async function checkProwlarrKey(
   if (!response.ok) throw new Error(`Prowlarr answered ${response.status}`)
   const body = (await response.json().catch(() => undefined)) as { version?: unknown } | undefined
   return typeof body?.version === 'string' ? 'valid' : 'not-prowlarr'
+}
+
+/**
+ * How a definition says its site sits behind Cloudflare's challenge, so Prowlarr needs FlareSolverr
+ * to reach it: a setting of the type `info_flaresolverr`, which Prowlarr's API gives as an `info`
+ * field labelled "FlareSolverr Info" (`IndexerResource.MapCardigannField`), named as the definition
+ * names it, `info_flaresolverr` in every definition so far.
+ */
+export const FLARESOLVERR_LABEL = 'FlareSolverr Info'
+export const FLARESOLVERR_SETTING = 'info_flaresolverr'
+
+/** How long the heartbeat waits for Prowlarr's proxies and indexer statuses once its status is read. */
+export const FLARESOLVERR_TIMEOUT_MS = 5000
+
+/** What the heartbeat says about FlareSolverr (#713): counts and a yes or no, never an indexer. */
+export interface FlareSolverrFacts {
+  /** Prowlarr has a FlareSolverr proxy. */
+  readonly proxy: boolean
+  /** Enabled indexers whose definition says they need FlareSolverr. */
+  readonly needing: number
+  /** Of those, the ones sharing no tag with a FlareSolverr proxy, so Prowlarr doesn't use it for them. */
+  readonly untagged: number
+  /**
+   * Of those, the ones Prowlarr holds off now after failures, for whatever reason: its
+   * /api/v1/indexerstatus lists only those (`GetBlockedProviders`), so an earlier failure isn't seen.
+   */
+  readonly untaggedOnHold: number
+}
+
+/**
+ * Each of `items` but null and undefined, so a malformed entry in Prowlarr's answer counts as
+ * nothing: any other value reads every property as undefined.
+ */
+function records<T extends object>(items: unknown): Partial<T>[] {
+  return Array.isArray(items) ? items.filter((item): item is Partial<T> => item != null) : []
+}
+
+/** The ids `items` holds, read as a list of numbers whatever Prowlarr sent. */
+function ids(items: unknown): number[] {
+  return Array.isArray(items) ? items.filter((item): item is number => typeof item === 'number') : []
+}
+
+/** The FlareSolverr facts from Prowlarr's indexers, proxies and indexer statuses, at `now`. */
+export function flareSolverrFacts(indexers: unknown, proxies: unknown, statuses: unknown, now: number): FlareSolverrFacts {
+  const solvers = records<ProwlarrIndexerProxy>(proxies).filter((proxy) => proxy.implementation === 'FlareSolverr')
+  const solverTags = new Set(solvers.flatMap((proxy) => ids(proxy.tags)))
+  const needing = records<ProwlarrIndexer>(indexers).filter(
+    (indexer) =>
+      indexer.enable === true &&
+      records<{ name: string; label: string }>(indexer.fields).some((field) => field.name === FLARESOLVERR_SETTING || field.label === FLARESOLVERR_LABEL),
+  )
+  const untagged = needing.filter((indexer) => !ids(indexer.tags).some((tag) => solverTags.has(tag)))
+  const onHold = new Set<unknown>(ids(records<ProwlarrIndexerStatus>(statuses).filter((status) => Date.parse(status.disabledTill ?? '') > now).map((status) => status.indexerId)))
+  return {
+    proxy: solvers.length > 0,
+    needing: needing.length,
+    untagged: untagged.length,
+    untaggedOnHold: untagged.filter((indexer) => onHold.has(indexer.id)).length,
+  }
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { getProwlarrStatus } from '../api/prowlarr'
+import { statusDirect } from '../api/prowlarr/direct'
 import { loadClientData, storeClientData } from '../api/qbittorrent/webui'
 import { getServerSettings, type ServerSettings } from '../api/settings'
 import { HEARTBEAT_CHECK_MS } from '../logic/heartbeat'
@@ -8,7 +8,7 @@ import { HEARTBEAT_STAMP_KEY, startWebuiHeartbeat } from './webuiHeartbeat'
 
 vi.mock('./usage', () => ({ captureUsage: vi.fn(), usageAllowed: vi.fn() }))
 vi.mock('../api/qbittorrent/webui', async (original) => ({ ...(await original()), loadClientData: vi.fn(), storeClientData: vi.fn() }))
-vi.mock('../api/prowlarr', async (original) => ({ ...(await original()), getProwlarrStatus: vi.fn() }))
+vi.mock('../api/prowlarr/direct', async (original) => ({ ...(await original()), statusDirect: vi.fn() }))
 vi.mock('../api/settings', async (original) => ({ ...(await original()), getServerSettings: vi.fn() }))
 
 const NOW = Date.UTC(2026, 11, 6, 12)
@@ -56,7 +56,7 @@ beforeEach(() => {
     stamp = data[HEARTBEAT_STAMP_KEY]
   })
   vi.mocked(getServerSettings).mockReset().mockResolvedValue(SETTINGS)
-  vi.mocked(getProwlarrStatus).mockReset().mockResolvedValue({ version: '1.30.2.4939', indexers: 7 })
+  vi.mocked(statusDirect).mockReset().mockResolvedValue({ version: '1.30.2.4939', indexers: 7 })
 })
 
 afterEach(() => {
@@ -96,7 +96,7 @@ describe('startWebuiHeartbeat', () => {
     expect(storeClientData).toHaveBeenCalledExactlyOnceWith({ [HEARTBEAT_STAMP_KEY]: NOW })
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('heartbeat', PROPERTIES)
     // Given up with the fact, so Prowlarr's requests don't stay open past its time (round 1).
-    expect(getProwlarrStatus).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
+    expect(statusDirect).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), { flaresolverr: true })
   })
 
   it('stamps only once the event is queued, so a heartbeat the capture dropped leaves no stamp', async () => {
@@ -169,7 +169,7 @@ describe('startWebuiHeartbeat', () => {
     setup()
     await vi.advanceTimersByTimeAsync(0)
     expect(getServerSettings).not.toHaveBeenCalled()
-    expect(getProwlarrStatus).not.toHaveBeenCalled()
+    expect(statusDirect).not.toHaveBeenCalled()
     expect(storeClientData).not.toHaveBeenCalled()
     expect(captureUsage).not.toHaveBeenCalled()
   })
@@ -274,7 +274,7 @@ describe('startWebuiHeartbeat', () => {
   })
 
   it('goes without what it cannot read: Prowlarr not set up, the settings not answering', async () => {
-    vi.mocked(getProwlarrStatus).mockRejectedValue(new Error('no address'))
+    vi.mocked(statusDirect).mockRejectedValue(new Error('no address'))
     vi.mocked(getServerSettings).mockRejectedValue(new Error('no answer'))
     setup()
     await vi.advanceTimersByTimeAsync(0)
@@ -313,7 +313,7 @@ describe('startWebuiHeartbeat', () => {
     load({})
     await vi.advanceTimersByTimeAsync(0)
     // Nor asks Prowlarr or the store for the facts.
-    expect(getProwlarrStatus).not.toHaveBeenCalled()
+    expect(statusDirect).not.toHaveBeenCalled()
     expect(storeClientData).not.toHaveBeenCalled()
     expect(captureUsage).not.toHaveBeenCalled()
     expect(unwatch).toHaveBeenCalledTimes(1)

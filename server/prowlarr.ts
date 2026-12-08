@@ -5,11 +5,14 @@ import type { FailingIndexers, MagnetResponse, ProwlarrErrorBody, ProwlarrStatus
 import {
   downloadUrl,
   enabledIndexers,
+  FLARESOLVERR_TIMEOUT_MS,
   failedIds,
+  flareSolverrFacts,
   indexerNames,
   isTorrentFile,
   searchQuery,
   toReleases,
+  type FlareSolverrFacts,
   type ProwlarrIndexer,
   type ProwlarrIndexerStatus,
   type ProwlarrRelease,
@@ -122,9 +125,17 @@ async function download(base: string, apiKey: string, query: URLSearchParams, re
 /**
  * Prowlarr's version and how many indexers it has enabled, for Settings' check and the usage
  * heartbeat (server/usage.ts); 'unauthorized' when Prowlarr refuses the key, 'upstream' when it
- * answers anything else. Rejects when nothing answers.
+ * answers anything else. Rejects when nothing answers. With `flaresolverr`, for the heartbeat only
+ * (#713), also what it says about FlareSolverr, from the same indexer list and, once that is read,
+ * Prowlarr's proxies and indexer statuses, which get `FLARESOLVERR_TIMEOUT_MS` of their own and are
+ * left out on their own when either isn't read in time.
  */
-export async function readProwlarrStatus(base: string, apiKey: string, signal: AbortSignal): Promise<ProwlarrStatus | 'unauthorized' | 'upstream'> {
+export async function readProwlarrStatus(
+  base: string,
+  apiKey: string,
+  signal: AbortSignal,
+  options: { flaresolverr?: boolean } = {},
+): Promise<(ProwlarrStatus & { flaresolverr?: FlareSolverrFacts }) | 'unauthorized' | 'upstream'> {
   const headers = { 'X-Api-Key': apiKey, Accept: 'application/json' }
   const [system, indexers] = await Promise.all([
     fetch(`${base}/api/v1/system/status`, { headers, signal }),
@@ -135,7 +146,26 @@ export async function readProwlarrStatus(base: string, apiKey: string, signal: A
 
   const { version } = (await system.json()) as { version?: string }
   const list = (await indexers.json()) as ProwlarrIndexer[]
-  return { version: version ?? '', indexers: enabledIndexers(list) }
+  const status = { version: version ?? '', indexers: enabledIndexers(list) }
+  if (!options.flaresolverr) return status
+  // A timer rather than AbortSignal.timeout, so the tests' fake clock runs it.
+  const timed = new AbortController()
+  const timer = setTimeout(() => timed.abort(), FLARESOLVERR_TIMEOUT_MS)
+  /** A list from Prowlarr, or undefined for anything else, a request given up on included. */
+  const optionalList = (path: string): Promise<unknown[] | undefined> =>
+    fetch(`${base}${path}`, { headers, signal: AbortSignal.any([signal, timed.signal]) })
+      .then(async (response) => {
+        if (!response.ok) {
+          await response.body?.cancel()
+          return undefined
+        }
+        const body: unknown = await response.json()
+        return Array.isArray(body) ? body : undefined
+      })
+      .catch(() => undefined)
+  const [proxies, statuses] = await Promise.all([optionalList('/api/v1/indexerproxy'), optionalList('/api/v1/indexerstatus')]).finally(() => clearTimeout(timer))
+  if (!proxies || !statuses) return status
+  return { ...status, flaresolverr: flareSolverrFacts(list, proxies, statuses, Date.now()) }
 }
 
 async function status(base: string, apiKey: string, _query: URLSearchParams, response: ServerResponse, signal: AbortSignal): Promise<void> {

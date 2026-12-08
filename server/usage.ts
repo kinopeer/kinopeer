@@ -188,7 +188,7 @@ export async function readHeartbeatFacts(sources: HeartbeatSources): Promise<Hea
     factOf(async () => {
       const target = await sources.prowlarr()
       if (!target) return undefined
-      const status = await readProwlarrStatus(target.base, target.apiKey, AbortSignal.timeout(ms))
+      const status = await readProwlarrStatus(target.base, target.apiKey, AbortSignal.timeout(ms), { flaresolverr: true })
       return typeof status === 'string' ? undefined : status
     }, ms),
   ])
