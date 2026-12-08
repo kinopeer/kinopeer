@@ -28,6 +28,6 @@
     "telemetryNotSaved": "qBittorrent didn’t save the setting. Try again.",
     "telemetryStoreFull": "The setting wasn’t saved. $t(webui.storeFull)",
     "updateHow": "To update, download kinopeer-webui.zip from the release and unpack it over the old folder:",
-    "updateCheckHint": "Once a day this browser asks GitHub for the latest release, to tell you when a new version is out. GitHub sees this browser’s IP address and nothing else of yours."
+    "updateCheckHint": "Once a day this browser asks GitHub for the latest release, to tell you when a new version is out. GitHub sees this browser’s IP address and the address you open qBittorrent at, nothing else of yours."
   }
 }

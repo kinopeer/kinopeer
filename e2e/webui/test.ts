@@ -47,7 +47,7 @@ async function fakeTmdb(context: BrowserContext, device: TmdbCall['device'], { c
     async (route) => {
       const url = new URL(route.request().url())
       // The update check (#716) asks GitHub as the app starts: a release older than any build, so no
-      // journey shows a notice, while what it keeps goes through the real qBittorrent's store.
+      // journey shows a notice or fails on a stray request.
       if (url.href === LATEST_RELEASE_URL) return route.fulfill({ json: { tag_name: 'v0.1.0' }, headers: { 'Access-Control-Allow-Origin': '*' } })
       if (url.origin !== 'https://api.themoviedb.org') {
         strays.push(url.href)
