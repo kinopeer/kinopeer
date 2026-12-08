@@ -138,7 +138,7 @@ describe('UpdateCheckSetting', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings/updates', '/api/settings/updates'])
   })
 
-  it('says under its (i) that in the WebUI build this browser asks GitHub (#716)', async () => {
+  it('says under its (i) that in the WebUI build the first browser to open Kinopeer asks GitHub, and what a browser tells it (#716)', async () => {
     vi.stubGlobal('__WEBUI__', true)
     renderWithRouter(<UpdateCheckSetting updates={{ ...ON, install: 'webui' }} />)
     await userEvent.click(screen.getByRole('button', { name: 'What checking for new versions sends' }))

@@ -39,7 +39,7 @@ describe('useUpdateAvailable', () => {
     expect(result.current).toBeUndefined()
   })
 
-  // The WebUI build's check runs from the page (#716); the server build's call asks nothing (client.test.ts).
+  // The WebUI build's check runs from the page (#716); the server build's call asks nothing (webui.test.ts › checkForUpdate in the server build).
   it('starts the page’s update check once the settings answered, and only then', async () => {
     let answer: (value: settings.ServerSettings) => void = () => {}
     vi.mocked(settings.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
