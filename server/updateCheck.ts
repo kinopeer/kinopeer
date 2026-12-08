@@ -107,8 +107,11 @@ export function updateCheck(options: UpdateCheckOptions): UpdateCheck {
         checking = true
         // The day counts from the check, so the same hourly tick is due a day later.
         const startedAt = now()
+        // A timer of the server's own rather than AbortSignal.timeout, so tests can move it.
+        const timeout = new AbortController()
+        const timer = setTimeout(() => timeout.abort(new DOMException('The update check timed out', 'TimeoutError')), options.timeoutMs ?? UPDATE_CHECK_TIMEOUT_MS)
         try {
-          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(options.timeoutMs ?? UPDATE_CHECK_TIMEOUT_MS)])
+          const signal = AbortSignal.any([controller.signal, timeout.signal])
           const found = await latestRelease(current, options.fetch ?? fetch, signal)
           if (controller.signal.aborted) return
           available = found
@@ -118,6 +121,7 @@ export function updateCheck(options: UpdateCheckOptions): UpdateCheck {
           const why = error instanceof CheckFailed ? error.message : 'GitHub not reached'
           if (!controller.signal.aborted) console.warn(`[kinopeer] the update check failed (${why}); it tries again within the hour`)
         } finally {
+          clearTimeout(timer)
           checking = false
         }
       }
@@ -145,7 +149,12 @@ async function latestRelease(current: string, fetcher: typeof fetch, signal: Abo
     await response.body?.cancel()
     throw new CheckFailed(`GitHub answered ${response.status}`)
   }
-  const found = newerRelease(await response.json().catch(() => undefined), current)
+  // A body given up on the way is GitHub not reached, not an answer it can't read.
+  const body: unknown = await response.json().catch((error: unknown) => {
+    if (signal.aborted) throw error
+    return undefined
+  })
+  const found = newerRelease(body, current)
   if (found === undefined) throw new CheckFailed("GitHub's answer names no release")
   return found
 }

@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as settings from '../api/settings'
 import { sharedRequests } from '../logic/sharedRequests'
+import { SERVER_SETTINGS as SETTINGS, UPDATE_CHECK_OFF, UPDATE_FOUND as FOUND } from '../test/fixtures'
 import { useUpdateAvailable } from './useUpdateAvailable'
 
 vi.mock('../api/settings', async (importOriginal) => ({
@@ -9,13 +10,6 @@ vi.mock('../api/settings', async (importOriginal) => ({
   getServerSettings: vi.fn(),
 }))
 
-const SETTINGS: settings.ServerSettings = {
-  tmdb: { configured: true, source: 'saved', fallback: null },
-  prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-  qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
-  downloads: null,
-}
-const FOUND: settings.UpdateStatus = { check: { on: true, source: null }, install: 'compose', available: '1.5.0' }
 
 describe('useUpdateAvailable', () => {
   it('says the newer version the server found, from the page’s answer of its settings', async () => {
@@ -40,7 +34,7 @@ describe('useUpdateAvailable', () => {
     const { result } = renderHook(() => useUpdateAvailable())
     expect(result.current).toEqual(FOUND)
     expect(settings.getServerSettings).not.toHaveBeenCalled()
-    act(() => sharedRequests.set<settings.ServerSettings>(settings.SERVER_SETTINGS_KEY, { ...SETTINGS, updates: { check: { on: false, source: 'saved' }, install: 'compose', available: null } }))
+    act(() => sharedRequests.set<settings.ServerSettings>(settings.SERVER_SETTINGS_KEY, { ...SETTINGS, updates: UPDATE_CHECK_OFF }))
     expect(result.current).toBeUndefined()
   })
 

@@ -1881,4 +1881,13 @@ describe('settingsMiddleware: the update check (#715)', () => {
     const app = await kinopeer(new SettingsStore(dir), { updates: updates() })
     expect(await read(app)).toBeUndefined()
   })
+
+  it('refuses the switch while settings.json can’t be read, which the write would replace', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "updateCheck": false, "tmdbApiKey": "kept", }')
+    const app = await kinopeer(new SettingsStore(dir), { updates: updates() })
+    const refused = await patchUpdates(app, { check: true })
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'unreadable' }])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "updateCheck": false, "tmdbApiKey": "kept", }')
+  })
 })

@@ -9,6 +9,7 @@
  */
 import type { Release } from '../api/prowlarr/types.ts'
 import type { MainData, ServerState, Torrent, TorrentFile } from '../api/qbittorrent/types.ts'
+import type { ServerSettings, UpdateStatus } from '../api/settings/types.ts'
 import type { MovieDetails, MovieResult, Paged, Title, TvDetails, TvResult } from '../api/tmdb/types.ts'
 
 export const GB = 1024 ** 3
@@ -545,3 +546,17 @@ export const opaqueRedirect = () => ({ type: 'opaqueredirect', status: 0, ok: fa
 
 /** A Telegram bot token as @BotFather gives one, for the forms that take it; the server's tests have their own beside the fake Bot API. */
 export const TELEGRAM_TOKEN = '123456:ABCdefGhIJKlmNoPQRsTUVwxyZ-_0123456'
+
+// Kinopeer's server settings
+
+/** Server settings with every service set up and no update check, for the update check's tests to add theirs to. */
+export const SERVER_SETTINGS: ServerSettings = {
+  tmdb: { configured: true, source: 'saved', fallback: null },
+  prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+  qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
+  downloads: null,
+}
+/** The update check on, as the server says it with a newer version found. */
+export const UPDATE_FOUND: UpdateStatus = { check: { on: true, source: null }, install: 'compose', available: '1.5.0' }
+/** The update check turned off in Settings. */
+export const UPDATE_CHECK_OFF: UpdateStatus = { check: { on: false, source: 'saved' }, install: 'compose', available: null }

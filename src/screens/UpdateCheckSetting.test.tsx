@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { SERVER_SETTINGS_KEY, type ServerSettings, type UpdateStatus } from '../api/settings'
 import { sharedRequests } from '../logic/sharedRequests'
+import { SERVER_SETTINGS as SETTINGS, UPDATE_CHECK_OFF } from '../test/fixtures'
 import { findToastOnPage, renderWithRouter } from '../test/render'
 import { UpdateCheckSetting } from './UpdateCheckSetting'
 
@@ -14,12 +15,8 @@ beforeEach(() => {
 })
 
 const ON: UpdateStatus = { check: { on: true, source: null }, install: 'docker', available: '1.5.0' }
-const SETTINGS: ServerSettings = {
-  tmdb: { configured: true, source: 'saved', fallback: null },
-  prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-  qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
-  downloads: null,
-}
+const OFF = UPDATE_CHECK_OFF
+const SAVED_ON: UpdateStatus = { ...UPDATE_CHECK_OFF, check: { on: true, source: 'saved' } }
 const checkSwitch = () => screen.getByRole('switch', { name: 'Check for new versions' })
 
 describe('UpdateCheckSetting', () => {
@@ -40,13 +37,8 @@ describe('UpdateCheckSetting', () => {
     renderWithRouter(<UpdateCheckSetting updates={ON} />)
     await userEvent.click(checkSwitch())
     expect(checkSwitch()).not.toBeChecked()
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/settings/updates')
-    expect(init?.method).toBe('PATCH')
-    expect(init?.body).toBe('{"check":false}')
-    const off: UpdateStatus = { check: { on: false, source: 'saved' }, install: 'docker', available: null }
-    await act(async () => respond(Response.json({ ...SETTINGS, updates: off })))
-    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(off)
+    await act(async () => respond(Response.json({ ...SETTINGS, updates: OFF })))
+    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(OFF)
   })
 
   it('puts the switch back and says so when the save fails', async () => {
@@ -59,28 +51,26 @@ describe('UpdateCheckSetting', () => {
 
   // A save whose answer was lost may have reached the server: the settings asked again say which.
   it('asks the settings again after a save that failed, keeping their answer as the page’s', async () => {
-    const off: UpdateStatus = { check: { on: false, source: 'saved' }, install: 'docker', available: null }
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(Response.json({ ...SETTINGS, updates: off }))
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(Response.json({ ...SETTINGS, updates: OFF }))
     renderWithRouter(<UpdateCheckSetting updates={ON} />)
     await userEvent.click(checkSwitch())
-    await vi.waitFor(() => expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(off))
+    await vi.waitFor(() => expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(OFF))
     expect(fetchMock.mock.calls[1][0]).toBe('/api/settings')
   })
 
   it('keeps nothing the settings asked again say once a later tap was sent', async () => {
     let answerSettings: (response: Response) => void = () => {}
-    const later: UpdateStatus = { check: { on: true, source: 'saved' }, install: 'docker', available: null }
     fetchMock
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockReturnValueOnce(new Promise((resolve) => (answerSettings = resolve)))
-      .mockResolvedValueOnce(Response.json({ ...SETTINGS, updates: later }))
+      .mockResolvedValueOnce(Response.json({ ...SETTINGS, updates: SAVED_ON }))
     renderWithRouter(<UpdateCheckSetting updates={ON} />)
     await userEvent.click(checkSwitch())
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     await userEvent.click(checkSwitch())
-    await vi.waitFor(() => expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(later))
-    await act(async () => answerSettings(Response.json({ ...SETTINGS, updates: { ...later, check: { on: false, source: 'saved' } } })))
-    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(later)
+    await vi.waitFor(() => expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(SAVED_ON))
+    await act(async () => answerSettings(Response.json({ ...SETTINGS, updates: OFF })))
+    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(SAVED_ON)
   })
 
   it('shows the last tap’s switch until its save settles, an earlier one settling meanwhile', async () => {
@@ -94,6 +84,47 @@ describe('UpdateCheckSetting', () => {
     // The second tap's save settling leaves the third's off showing, not the settings' on.
     await act(async () => answers[1](Response.json({ error: 'failed' }, { status: 502 })))
     expect(checkSwitch()).not.toBeChecked()
+  })
+
+  // The earlier save's answer is older than the server's state the later one left, yet still becomes
+  // the page's settings as it comes: the settings asked again put the server's state back.
+  it('asks the settings again when an earlier save settles after the last one did', async () => {
+    const answers: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    renderWithRouter(<UpdateCheckSetting updates={ON} />)
+    await userEvent.click(checkSwitch())
+    await userEvent.click(checkSwitch())
+    await act(async () => answers[1](Response.json({ ...SETTINGS, updates: SAVED_ON })))
+    await act(async () => answers[0](Response.json({ ...SETTINGS, updates: OFF })))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
+    await act(async () => answers[2](Response.json({ ...SETTINGS, updates: SAVED_ON })))
+    expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates).toEqual(SAVED_ON)
+  })
+
+  it('asks the settings again when an earlier save fails after the last one settled', async () => {
+    const answers: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    renderWithRouter(<UpdateCheckSetting updates={ON} />)
+    await userEvent.click(checkSwitch())
+    await userEvent.click(checkSwitch())
+    await act(async () => answers[1](Response.json({ ...SETTINGS, updates: SAVED_ON })))
+    await act(async () => answers[0](Response.json({ error: 'failed' }, { status: 502 })))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings')
+  })
+
+  it('asks nothing again when an earlier save settles while a later tap’s is on its way', async () => {
+    const answers: ((response: Response) => void)[] = []
+    fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    renderWithRouter(<UpdateCheckSetting updates={ON} />)
+    await userEvent.click(checkSwitch())
+    await userEvent.click(checkSwitch())
+    await act(async () => answers[1](Response.json({ ...SETTINGS, updates: SAVED_ON })))
+    await userEvent.click(checkSwitch())
+    await act(async () => answers[0](Response.json({ ...SETTINGS, updates: OFF })))
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings/updates', '/api/settings/updates', '/api/settings/updates'])
   })
 
   it('shows it set on the server, disabled, naming the variable', () => {

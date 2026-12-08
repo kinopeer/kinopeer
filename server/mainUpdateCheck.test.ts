@@ -73,6 +73,18 @@ describe("the server's update check (#715)", () => {
     expect(stopCheck).toHaveBeenCalledOnce()
   })
 
+  it('asks nothing while settings.json can’t be read, where a switch saved off would read as on', async () => {
+    const dir = join(root, 'unreadable')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "updateCheck": false, }')
+    const stores = dataStores(dir)
+    kinopeerServer(BASE, stores)
+    const [{ allowed }] = vi.mocked(updateCheck).mock.calls[0]
+    await loadStores(stores)
+    expect(stores.settings.unreadable).toBe(true)
+    expect(allowed()).toBe(false)
+  })
+
   it('follows KINOPEER_UPDATE_CHECK over the switch saved', async () => {
     const stores = dataStores(join(root, 'env'))
     await loadStores(stores)

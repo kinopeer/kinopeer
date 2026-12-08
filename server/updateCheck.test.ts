@@ -114,12 +114,27 @@ describe('updateCheck', () => {
     answer(release('v1.5.0'))
   })
 
-  // AbortSignal.timeout runs on Node's own timers, which fake timers don't move: real ones, short.
   it('gives up a request GitHub doesn’t answer in time, and asks again at the next tick', async () => {
-    vi.useRealTimers()
-    const { check, fetcher } = setup([unanswered, () => release('v1.5.0')], { tickMs: 50, timeoutMs: 10 })
-    await vi.waitFor(() => expect(check.available()).toBe('1.5.0'))
+    const { check, fetcher } = setup([unanswered, () => release('v1.5.0')])
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TIMEOUT_MS - 1)
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(true)
+    expect(console.warn).toHaveBeenCalledWith('[kinopeer] the update check failed (GitHub not reached); it tries again within the hour')
+    // To the next tick, an hour from the start.
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TICK_MS - UPDATE_CHECK_TIMEOUT_MS)
     expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(check.available()).toBe('1.5.0')
+    // The answered request's timer went with it: only the ticks' is left.
+    expect(vi.getTimerCount()).toBe(1)
+  })
+
+  it('says GitHub wasn’t reached when its answer’s body doesn’t come in time', async () => {
+    // As fetch does, the body errors with the signal's reason once it aborts.
+    const stalled: Answer = (signal) =>
+      new Response(new ReadableStream({ start: (body) => signal.addEventListener('abort', () => body.error(signal.reason)) }), { status: 200 })
+    setup([stalled])
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TIMEOUT_MS)
     expect(console.warn).toHaveBeenCalledWith('[kinopeer] the update check failed (GitHub not reached); it tries again within the hour')
   })
 

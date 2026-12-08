@@ -75,8 +75,9 @@ import { updateStatus, type UpdatesConfig } from './updateCheck.ts'
  * PUT /api/settings/telemetry/dismissed → keeps that too, and that Downloads' line about it was
  *   dismissed (#679), answers ServerSettings
  * PATCH /api/settings/updates { check } → turns the update check on or off (#715), answers
- *   ServerSettings; refused (409 env-update-check) while KINOPEER_UPDATE_CHECK sets it, and (404)
- *   where the server checks for no updates (`SettingsConfig.updates`)
+ *   ServerSettings; refused (409 env-update-check) while KINOPEER_UPDATE_CHECK sets it, (409
+ *   unreadable) while settings.json can't be read, and (404) where the server checks for no updates
+ *   (`SettingsConfig.updates`)
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -842,6 +843,9 @@ async function saveUpdateCheck(config: SettingsConfig, request: IncomingMessage,
   if (typeof check !== 'boolean' || Object.keys(body as object).length !== 1) return fail(response, 400, 'bad-request')
   // As for the telemetry switches: a change saved under the variable would wake up once it goes.
   if (config.updates.env !== undefined) return fail(response, 409, 'env-update-check')
+  // A write would replace a settings.json the server couldn't read, and what was in it with it.
+  await config.store.load()
+  if (config.store.unreadable) return fail(response, 409, 'unreadable')
   await save(config, response, config.store.update({ updateCheck: check }))
 }
 

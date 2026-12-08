@@ -16,7 +16,7 @@ import { held } from '../test/held'
 import * as push from '../pwa/push'
 import { getSettings, resetSettings } from '../settings/settings'
 import { namesTheFailedLink } from '../test/failedLinks'
-import { TELEGRAM_TOKEN } from '../test/fixtures'
+import { SERVER_SETTINGS, TELEGRAM_TOKEN, UPDATE_FOUND } from '../test/fixtures'
 import { russianUnreachable } from '../test/languages'
 import { findToastOnPage, renderWithRouter, saying } from '../test/render'
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router'
@@ -541,18 +541,11 @@ describe('SettingsScreen', () => {
   })
 
   describe('the update check (#715)', () => {
-    const BASE: serverSettings.ServerSettings = {
-      tmdb: { configured: true, source: 'saved', fallback: null },
-      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-      qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
-      downloads: null,
-    }
-    const FOUND: serverSettings.UpdateStatus = { check: { on: true, source: null }, install: 'compose', available: '1.5.0' }
     const about = () => within(screen.getByRole('region', { name: 'About' }))
     const privacy = () => within(screen.getByRole('region', { name: 'Privacy' }))
 
     it('says the newer version in About and offers its switch in Privacy, from the page’s answer before it’s asked again', () => {
-      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...BASE, updates: FOUND })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, updates: UPDATE_FOUND })
       renderScreen()
       expect(about().getByText('Version 1.5.0 is available')).toBeInTheDocument()
       expect(about().getByText('docker compose pull && docker compose up -d')).toBeInTheDocument()
@@ -566,7 +559,7 @@ describe('SettingsScreen', () => {
       onTestFinished(() => {
         vi.useRealTimers()
       })
-      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...BASE, updates: FOUND })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, updates: UPDATE_FOUND })
       vi.setSystemTime(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS + 1)
       vi.mocked(serverSettings.getServerSettings).mockReturnValue(new Promise(() => {}))
       renderScreen()
@@ -576,7 +569,7 @@ describe('SettingsScreen', () => {
     })
 
     it('says no version while none is newer, keeping the switch', async () => {
-      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...BASE, updates: { ...FOUND, available: null } })
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, updates: { ...UPDATE_FOUND, available: null } })
       renderScreen()
       expect(await privacy().findByRole('switch', { name: 'Check for new versions' })).toBeInTheDocument()
       expect(about().queryByText(/is available/)).not.toBeInTheDocument()
@@ -592,7 +585,7 @@ describe('SettingsScreen', () => {
 
     it('offers neither in the WebUI build, whose check is its own', () => {
       vi.stubGlobal('__WEBUI__', true)
-      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...BASE, updates: FOUND })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, updates: UPDATE_FOUND })
       renderScreen()
       expect(privacy().queryByRole('switch', { name: 'Check for new versions' })).not.toBeInTheDocument()
       expect(about().queryByText(/is available/)).not.toBeInTheDocument()
