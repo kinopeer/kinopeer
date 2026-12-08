@@ -309,10 +309,10 @@ const flareScript = (): string => {
  * Prowlarr's API as the script calls it through curl, a shell script in curl's place (a process per
  * call, so a shell's start rather than Node's: the script makes up to 180 of them). It writes each
  * call's arguments down for `runFlare` to read, answers from a state folder as Prowlarr does, JSON
- * indented by two spaces and a tag that exists as it is, and fails as `curl --fail-with-body` does: 7
- * with curl's message while the `down` file counts (nothing answers), 22 with Prowlarr's answer for
- * the tag while the `refuse-tag` file counts and for a proxy while the `refuse-proxy` file counts
- * (Prowlarr's check of FlareSolverr failing), and 22 for any other call. The script never passes
+ * indented by two spaces and a tag that exists as it is, and fails as `curl -sS --fail-with-body`
+ * does, its message on stderr: 7 while the `down` file counts (nothing answers), 22 with Prowlarr's
+ * answer on stdout for the tag while the `refuse-tag` file counts and for a proxy while the
+ * `refuse-proxy` file counts (Prowlarr's check of FlareSolverr failing), and 22 for any other call. The script never passes
  * `-o`: every answer goes to stdout.
  */
 const FAKE_PROWLARR = String.raw`#!/bin/sh
@@ -343,6 +343,7 @@ case "$method $url" in
     if [ "$refuse" -gt 0 ]; then
       echo $((refuse - 1)) > refuse-tag
       printf '{\n  "message": "Database is locked"\n}'
+      echo 'curl: (22) The requested URL returned error: 500' >&2
       exit 22
     fi
     [ -f tag ] || printf '{\n  "label": "flaresolverr",\n  "id": 4\n}' > tag
@@ -352,11 +353,12 @@ case "$method $url" in
     if [ "$refuse" -gt 0 ]; then
       echo $((refuse - 1)) > refuse-proxy
       printf '[\n  {\n    "errorMessage": "Unable to connect to proxy"\n  }\n]'
+      echo 'curl: (22) The requested URL returned error: 400' >&2
       exit 22
     fi
     printf '%s\036' "$data" >> posted
     printf '{\n  "id": 9\n}' ;;
-  *) exit 22 ;;
+  *) echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22 ;;
 esac
 `
 
@@ -566,6 +568,10 @@ describe('FlareSolverr in Prowlarr', () => {
 
     // A proxy with no tag reaches no indexer, and the marker would keep it that way.
     expect(run.status).toBe(1)
+    // Each of the six tries until the deadline asks for the tag again.
+    expect(run.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/tag'))).toHaveLength(6)
+    expect(run.stderr).toContain("FlareSolverr isn't in Prowlarr yet")
+    expect(run.stderr).toContain('curl: (22) The requested URL returned error: 500')
     expect(run.proxies).toEqual([])
     expect(run.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/indexerproxy'))).toEqual([])
     expect(run.marked).toBe(false)
