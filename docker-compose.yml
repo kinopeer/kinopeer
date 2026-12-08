@@ -1,4 +1,4 @@
-# Kinopeer with qBittorrent and Prowlarr. How to install, update and set it up: the README's
+# Kinopeer with qBittorrent, Prowlarr and FlareSolverr. How to install, update and set it up: the README's
 # "Install with Docker Compose". Settings go in a .env file next to this one; none is needed.
 # Each release attaches the file that goes with its image.
 name: kinopeer
@@ -115,6 +115,68 @@ services:
       - prowlarr-config:/config
     networks:
       - kinopeer
+
+  flaresolverr:
+    # FlareSolverr's own image. Prowlarr sends it the requests of indexers with the flaresolverr tag,
+    # and it opens them in a browser of its own to get past Cloudflare's challenge.
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    restart: unless-stopped
+    networks:
+      - kinopeer
+
+  # Runs and exits. Once, it adds FlareSolverr to Prowlarr as an indexer proxy with the flaresolverr
+  # tag, so an indexer behind Cloudflare's challenge needs only that tag (the README's "Indexers behind
+  # Cloudflare"). A marker in Prowlarr's folder keeps it to once: a proxy deleted in Prowlarr stays
+  # deleted, and a FlareSolverr proxy already there is left as it is.
+  prowlarr-setup:
+    # Prowlarr's image, for the curl it carries: nothing else to download.
+    image: lscr.io/linuxserver/prowlarr:latest
+    depends_on:
+      - prowlarr
+      - flaresolverr
+    # Prowlarr's own user (its PUID and PGID, above), so the marker is Prowlarr's like its folder.
+    user: "1000:1000"
+    volumes:
+      - prowlarr-config:/config
+    networks:
+      - kinopeer
+    # Prowlarr writes its API key into config.xml on its first start, then answers a while later;
+    # Prowlarr also checks that FlareSolverr answers before it takes the proxy. Each step repeats
+    # until both are up, for up to five minutes. A tag that exists is returned as it is.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        marker=/config/kinopeer-flaresolverr-added
+        [ -f "$$marker" ] && exit 0
+        api() {
+          curl -fs --max-time 90 -H "X-Api-Key: $$key" -H 'Content-Type: application/json' "$$@"
+        }
+        add() {
+          key="$$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' /config/config.xml 2>/dev/null)"
+          [ -n "$$key" ] || return 1
+          proxies="$$(api http://prowlarr:9696/api/v1/indexerproxy)" || return 1
+          if ! printf '%s' "$$proxies" | grep -q '"implementation": *"FlareSolverr"'; then
+            tag="$$(api -X POST -d '{"label":"flaresolverr"}' http://prowlarr:9696/api/v1/tag |
+              sed -n 's/.*"id": *\([0-9][0-9]*\).*/\1/p')"
+            [ -n "$$tag" ] || return 1
+            api -o /dev/null -X POST http://prowlarr:9696/api/v1/indexerproxy -d '{
+              "name": "FlareSolverr", "implementation": "FlareSolverr",
+              "configContract": "FlareSolverrSettings", "tags": ['"$$tag"'],
+              "fields": [{"name": "host", "value": "http://flaresolverr:8191/"},
+                {"name": "requestTimeout", "value": 60}]}' || return 1
+          fi
+          touch "$$marker"
+        }
+        tries=0
+        until add; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then
+            echo "Prowlarr or FlareSolverr didn't answer in five minutes, so FlareSolverr isn't in Prowlarr yet. The next docker compose up tries again." >&2
+            exit 1
+          fi
+          sleep 5
+        done
 
 networks:
   kinopeer:
