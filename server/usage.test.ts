@@ -326,6 +326,8 @@ describe('readHeartbeatFacts', () => {
       torrents: 1,
       prowlarr: { version: '1.30.2.4939', indexers: 1, flaresolverr: { proxy: true, needing: 1, untagged: 1, untaggedOnHold: 1 } },
     })
+    // The extra reads' own deadline is cleared once they're read, not left to fire.
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it.each([

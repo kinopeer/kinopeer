@@ -206,9 +206,12 @@ export interface FlareSolverrFacts {
   readonly untaggedOnHold: number
 }
 
-/** Each of `items` that is an object, so a malformed entry in Prowlarr's answer counts as nothing. */
+/**
+ * Each of `items` but null and undefined, so a malformed entry in Prowlarr's answer counts as
+ * nothing: any other value reads every property as undefined.
+ */
 function records<T extends object>(items: unknown): Partial<T>[] {
-  return Array.isArray(items) ? items.filter((item): item is Partial<T> => typeof item === 'object' && item !== null) : []
+  return Array.isArray(items) ? items.filter((item): item is Partial<T> => item != null) : []
 }
 
 /** The ids `items` holds, read as a list of numbers whatever Prowlarr sent. */
