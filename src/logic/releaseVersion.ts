@@ -14,8 +14,8 @@ const VERSION = new RegExp(`^${PART}\\.${PART}\\.${PART}$`)
 const TAG = new RegExp(`^v${PART}\\.${PART}\\.${PART}$`)
 
 /** Whether `version` is a release's version, `1.4.0`: no pre-release, no build, no commit. */
-export function isReleaseVersion(version: string): boolean {
-  return VERSION.test(version)
+export function isReleaseVersion(version: unknown): version is string {
+  return typeof version === 'string' && VERSION.test(version)
 }
 
 /** The version a release's tag names (`v1.4.0` → `1.4.0`); undefined for any other tag or value. */
@@ -54,7 +54,7 @@ export function latestVersion(answer: unknown): string | undefined {
  * Release version `version` when it's newer than `current` within `current`'s major, else null, as
  * `newerRelease` reads an answer; null too when either is no release's version, which nothing compares with.
  */
-export function newerVersion(version: string, current: string): string | null {
+export function newerVersion(version: string | undefined, current: string): string | null {
   // A newer major isn't offered: the images' `:1` tag and the Compose file follow the newest 1.x, so
   // pulling again wouldn't reach it, and the notice would stay up after the update it asks for.
   return isReleaseVersion(version) && isReleaseVersion(current) && majorOf(version) === majorOf(current) && isNewer(version, current) ? version : null

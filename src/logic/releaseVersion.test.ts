@@ -42,6 +42,9 @@ describe('isReleaseVersion', () => {
     expect(isReleaseVersion('1.4.0-rc.1')).toBe(false)
     expect(isReleaseVersion('v1.4.0')).toBe(false)
     expect(isReleaseVersion('1.4')).toBe(false)
+    // Read from qBittorrent's store, which may hold anything: an array whose text is a version too.
+    expect(isReleaseVersion(['1.4.0'])).toBe(false)
+    expect(isReleaseVersion(undefined)).toBe(false)
   })
 })
 
@@ -108,6 +111,7 @@ describe('newerVersion', () => {
     expect(newerVersion('2.0.0', '1.4.0')).toBeNull()
     expect(newerVersion('1.5.0', '1.4.0+abc1234')).toBeNull()
     expect(newerVersion('1.5.0-rc.1', '1.4.0')).toBeNull()
+    expect(newerVersion(undefined, '1.4.0')).toBeNull()
   })
 })
 

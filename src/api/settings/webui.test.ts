@@ -729,9 +729,11 @@ describe('the update check in the WebUI build (#716)', () => {
     expect(sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates?.check).toEqual({ on: false, source: 'saved' })
   })
 
-  it('reads a version or a time that isn’t the shape it keeps as none', async () => {
+  it('reads a switch, a version or a time that isn’t the shape it keeps as none', async () => {
+    kept['kinopeer.updateCheck'] = 'off'
     kept['kinopeer.update.latest'] = 'v1.5.0'
     kept['kinopeer.update.checkedAt'] = 'yesterday'
+    expect((await getServerSettings()).updates?.check).toEqual({ on: true, source: null })
     expect((await getServerSettings()).updates?.available).toBeNull()
     await checkWebuiUpdate(() => NOW)
     expect(githubCalls()).toHaveLength(1)

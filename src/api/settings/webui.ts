@@ -149,7 +149,7 @@ export function readSettings(data: ClientData): WebuiSettings {
     telemetryNoticed: data[SETTING_KEYS.telemetryNoticed] === true,
     telemetryDismissed: data[SETTING_KEYS.telemetryDismissed] === true,
     updateCheck: typeof data[SETTING_KEYS.updateCheck] === 'boolean' ? (data[SETTING_KEYS.updateCheck] as boolean) : undefined,
-    latestRelease: typeof latestRelease === 'string' && isReleaseVersion(latestRelease) ? latestRelease : undefined,
+    latestRelease: isReleaseVersion(latestRelease) ? latestRelease : undefined,
     updateCheckedAt: Number.isFinite(updateCheckedAt) ? (updateCheckedAt as number) : undefined,
   }
 }
@@ -204,7 +204,7 @@ export function asServerSettings(stored: WebuiSettings, shared: boolean): Server
 function webuiUpdates(stored: WebuiSettings): UpdateStatus | undefined {
   if (!isReleaseVersion(__APP_VERSION__)) return undefined
   const check = telemetrySwitch(stored.updateCheck)
-  const available = check.on && stored.latestRelease !== undefined ? newerVersion(stored.latestRelease, __APP_VERSION__) : null
+  const available = check.on ? newerVersion(stored.latestRelease, __APP_VERSION__) : null
   return { check, install: 'webui', available }
 }
 
@@ -478,7 +478,7 @@ export async function checkWebuiUpdate(now: () => number = Date.now): Promise<Se
     const version = latestVersion(answer)
     return version === undefined ? undefined : await keepWebuiLatestRelease(version, checkedAt)
   } catch {
-    return undefined
+    // Kept nothing: the next page tries again.
   }
 }
 
