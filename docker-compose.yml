@@ -131,8 +131,9 @@ services:
   prowlarr-setup:
     # Prowlarr's image, for the curl it carries: nothing else to download.
     image: lscr.io/linuxserver/prowlarr:latest
-    # Until it's added: Docker starts it again after it gives up (below).
-    restart: on-failure
+    # Twice more after it gives up (below), about fifteen minutes in all, so a failing check doesn't
+    # start FlareSolverr's browser for as long as the stack runs; then `docker compose up -d` does.
+    restart: on-failure:2
     depends_on:
       - prowlarr
       - flaresolverr
@@ -182,7 +183,7 @@ services:
         deadline=$$(($$(date +%s) + 300))
         until add; do
           if [ "$$(date +%s)" -ge "$$deadline" ]; then
-            echo "FlareSolverr isn't in Prowlarr yet, and Docker tries again. Prowlarr checks it on the internet, so this needs internet access. The last try:" >&2
+            echo "FlareSolverr isn't in Prowlarr yet. Docker tries twice more, then docker compose up -d tries again. Prowlarr checks it through the Prowlarr project's server on the internet, so this needs internet access. The last try:" >&2
             cat "$$log" >&2
             exit 1
           fi

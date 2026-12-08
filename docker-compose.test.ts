@@ -310,9 +310,10 @@ const flareScript = (): string => {
  * call, so a shell's start rather than Node's: the script makes up to 180 of them). It writes each
  * call's arguments down for `runFlare` to read, answers from a state folder as Prowlarr does, JSON
  * indented by two spaces and a tag that exists as it is, and fails as `curl --fail-with-body` does: 7
- * with curl's message while the `down` file counts (nothing answers), 22 with Prowlarr's answer for a
- * proxy while the `refuse-proxy` file counts (Prowlarr's check of FlareSolverr failing), and 22 for
- * any other call.
+ * with curl's message while the `down` file counts (nothing answers), 22 with Prowlarr's answer for
+ * the tag while the `refuse-tag` file counts and for a proxy while the `refuse-proxy` file counts
+ * (Prowlarr's check of FlareSolverr failing), and 22 for any other call. The script never passes
+ * `-o`: every answer goes to stdout.
  */
 const FAKE_PROWLARR = String.raw`#!/bin/sh
 cd "$FAKE_STATE"
@@ -324,24 +325,28 @@ if [ "$down" -gt 0 ]; then
   echo 'curl: (7) Failed to connect to prowlarr port 9696: Connection refused' >&2
   exit 7
 fi
-method=GET; data=; out=; url=
+method=GET; data=; url=
 while [ $# -gt 0 ]; do
   case "$1" in
     -X) method=$2; shift ;;
     -d) data=$2; shift ;;
-    -o) out=$2; shift ;;
     -H|--max-time) shift ;;
     -*) ;;
     *) url=$1 ;;
   esac
   shift
 done
-answer() { if [ -z "$out" ]; then cat; elif [ "$out" != /dev/null ]; then cat > "$out"; else cat > /dev/null; fi; }
 case "$method $url" in
-  'GET '*/api/v1/indexerproxy) cat proxies | answer ;;
+  'GET '*/api/v1/indexerproxy) cat proxies ;;
   'POST '*/api/v1/tag)
+    refuse=$(cat refuse-tag)
+    if [ "$refuse" -gt 0 ]; then
+      echo $((refuse - 1)) > refuse-tag
+      printf '{\n  "message": "Database is locked"\n}'
+      exit 22
+    fi
     [ -f tag ] || printf '{\n  "label": "flaresolverr",\n  "id": 4\n}' > tag
-    cat tag | answer ;;
+    cat tag ;;
   'POST '*/api/v1/indexerproxy)
     refuse=$(cat refuse-proxy)
     if [ "$refuse" -gt 0 ]; then
@@ -350,7 +355,7 @@ case "$method $url" in
       exit 22
     fi
     printf '%s\036' "$data" >> posted
-    printf '{\n  "id": 9\n}' | answer ;;
+    printf '{\n  "id": 9\n}' ;;
   *) exit 22 ;;
 esac
 `
@@ -364,6 +369,8 @@ interface FlareStart {
   proxies?: object[]
   /** How many calls nothing answers before Prowlarr does. */
   down?: number
+  /** How many times Prowlarr fails to make the tag. */
+  refuseTag?: number
   /** How many times Prowlarr refuses the proxy, as it does while FlareSolverr doesn't answer its check. */
   refuseProxy?: number
   /** How many seconds `date` moves on with each call: the script asks it once, then after each try. */
@@ -386,7 +393,7 @@ const readCall = (args: string[]): Call => {
     if (arg === '-H') call.headers.push(next())
     else if (arg === '-X') call.method = next()
     else if (arg === '-d') call.data = next()
-    else if (arg === '-o' || arg === '--max-time') next()
+    else if (arg === '--max-time') next()
     else if (!arg.startsWith('-')) call.url = arg
   }
   return call
@@ -407,7 +414,7 @@ const CONFIG_XML = '<Config>\n  <Port>9696</Port>\n  <ApiKey>0123abcd</ApiKey>\n
  * answered by `FAKE_PROWLARR`, sleep doing nothing and `date +%s` a clock from 0 that moves
  * `secondsPerTry` with each call.
  */
-const runFlare = ({ configXml = CONFIG_XML, marker = false, proxies = [], down = 0, refuseProxy = 0, secondsPerTry = 1 }: FlareStart = {}) => {
+const runFlare = ({ configXml = CONFIG_XML, marker = false, proxies = [], down = 0, refuseTag = 0, refuseProxy = 0, secondsPerTry = 1 }: FlareStart = {}) => {
   const folder = mkdtempSync(join(tmpdir(), 'kinopeer-flare-'))
   folders.push(folder)
   const config = join(folder, 'config')
@@ -418,6 +425,7 @@ const runFlare = ({ configXml = CONFIG_XML, marker = false, proxies = [], down =
   if (marker) writeFileSync(join(config, 'kinopeer-flaresolverr-added'), '')
   writeFileSync(join(state, 'proxies'), JSON.stringify(proxies, null, 2))
   writeFileSync(join(state, 'down'), String(down))
+  writeFileSync(join(state, 'refuse-tag'), String(refuseTag))
   writeFileSync(join(state, 'refuse-proxy'), String(refuseProxy))
   writeFileSync(join(bin, 'curl'), FAKE_PROWLARR, { mode: 0o755 })
   writeFileSync(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
@@ -553,6 +561,24 @@ describe('FlareSolverr in Prowlarr', () => {
     expect(run.proxies).toEqual([])
   })
 
+  it('posts no proxy without the tag, which no indexer could then share, and tries again', () => {
+    const run = runFlare({ refuseTag: 1000, secondsPerTry: 50 })
+
+    // A proxy with no tag reaches no indexer, and the marker would keep it that way.
+    expect(run.status).toBe(1)
+    expect(run.proxies).toEqual([])
+    expect(run.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/indexerproxy'))).toEqual([])
+    expect(run.marked).toBe(false)
+  })
+
+  it('adds it once Prowlarr makes the tag', () => {
+    const run = runFlare({ refuseTag: 2 })
+
+    expect(run.status).toBe(0)
+    expect(run.proxies[0]?.tags).toEqual([4])
+    expect(run.marked).toBe(true)
+  })
+
   it('says why Prowlarr refused the proxy when it gives up', () => {
     const run = runFlare({ refuseProxy: 1000, secondsPerTry: 50 })
 
@@ -561,9 +587,10 @@ describe('FlareSolverr in Prowlarr', () => {
     expect(run.marked).toBe(false)
   })
 
-  it('is started again by Docker after it gives up, and not once it’s done', () => {
-    // on-failure: a run that exits 1 is restarted; one that exits 0, the marked one, isn't.
-    expect(service('prowlarr-setup').restart).toBe('on-failure')
+  it('is started again by Docker twice after it gives up, and not once it’s done', () => {
+    // on-failure:2: a run that exits 1 is restarted twice, then left until the next docker compose up;
+    // one that exits 0, the marked one, isn't.
+    expect(service('prowlarr-setup').restart).toBe('on-failure:2')
   })
 
   it('writes every $ as $$, which Compose hands to the shell as $ rather than read as its variable', () => {
