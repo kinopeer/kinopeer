@@ -804,7 +804,7 @@
     "subtitle": "Exactly as it goes out",
     "usageOff": "Usage statistics aren’t being sent now, so neither the daily summary nor the usage events go out.",
     "installId": "Install ID",
-    "installIdHint": "Every report and event carries it, so installs are counted apart. Nothing about you.",
+    "installIdHint": "When it’s kept, every report and event carries it, so installs are counted apart. Nothing about you.",
     "heartbeat": "Daily summary",
     "heartbeatHint": "Once a day: how this install is set up, without addresses, keys or names.",
     "events": "Usage events",
