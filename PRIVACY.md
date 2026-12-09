@@ -55,7 +55,7 @@ Sending it isn't required by law or contract, and Kinopeer works the same with b
 
 **You can object** to this processing at any time: the switches above are the quickest way, and writing to privacy@kinopeer.com works too.
 
-You can also ask the maintainers for **access** to the data sent under your install ID, for its **rectification** or **erasure**, or to **restrict** its processing. Write to privacy@kinopeer.com with the install ID Settings → Privacy → See the data sent shows (where none is kept, the `distinct_id` of the usage statistics shown there).
+You can also ask the maintainers for **access** to the data sent under your install ID, for its **rectification** or **erasure**, or to **restrict** its processing. Write to privacy@kinopeer.com with the install ID Settings → Privacy → See the data sent shows (where none is kept, each `distinct_id` of the usage statistics shown there, as each reaches only what was sent in its own visit or run).
 
 You can **complain to a supervisory authority**, in particular in the EU country where you live or work.
 
