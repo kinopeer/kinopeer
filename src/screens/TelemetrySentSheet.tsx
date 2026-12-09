@@ -27,7 +27,7 @@ export interface TelemetrySentSheetProps {
  * than goes. What the page sent is taken as the sheet opens, and the heartbeat is asked for then
  * (in the server's build the server sends it), so opening Settings asks nothing more. A section each,
  * the third an example error report, a made-up error scrubbed as every report is (`exampleErrorReport`). Over them, and over the line saying usage statistics
- * don't go (error reports, which say so in their own section, carry it too), the install ID every event carries, with its reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
+ * don't go (error reports, which say so in their own section, carry it too), the install ID, which every event carries where one is kept, with its reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
  */
 export function TelemetrySentSheet({ open, onClose, unreadable = false }: TelemetrySentSheetProps) {
   const { t } = useTranslation()
