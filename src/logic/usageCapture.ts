@@ -37,8 +37,8 @@ export interface UsageCaptureOptions {
    */
   readonly allowed: () => boolean
   /**
-   * The install ID, or null where there's none to keep (qBittorrent before 5.2, a store with no
-   * room, a data directory the server can't write). Read for each event, as a reset changes it.
+   * The install ID, or null where there's none to keep (one the server or qBittorrent
+   * couldn't save). Read for each event, as a reset changes it.
    */
   readonly installId: () => string | null
   readonly version: string
