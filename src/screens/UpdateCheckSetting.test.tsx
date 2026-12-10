@@ -147,9 +147,11 @@ describe('UpdateCheckSetting', () => {
     expect(screen.queryByText(/Kinopeer’s server asks GitHub/)).not.toBeInTheDocument()
   })
 
-  // How a switch set on the server shows is PrivacySwitch's (PrivacySwitch.test.tsx); here, the variable it names.
-  it('shows it set on the server, naming the variable', () => {
+  // How a switch set on the server shows is PrivacySwitch's (TelemetrySettings.test.tsx); here, the
+  // server's value reaching the switch, and the variable it names.
+  it('shows it as the server sets it, naming the variable', () => {
     renderWithRouter(<UpdateCheckSetting updates={{ ...ON, check: { on: false, source: 'env' } }} />)
+    expect(checkSwitch()).not.toBeChecked()
     expect(checkSwitch()).toHaveAccessibleDescription('Set on the server (KINOPEER_UPDATE_CHECK), so it’s changed there.')
   })
 

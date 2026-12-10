@@ -171,6 +171,7 @@ describe('startWebuiHeartbeat', () => {
     stamp = Date.UTC(2026, 11, 6, 9)
     setup()
     await vi.advanceTimersByTimeAsync(0)
+    expect(loadClientData).toHaveBeenCalledExactlyOnceWith([HEARTBEAT_STAMP_KEY])
     expect(getServerSettings).not.toHaveBeenCalled()
     expect(statusDirect).not.toHaveBeenCalled()
     expect(storeClientData).not.toHaveBeenCalled()

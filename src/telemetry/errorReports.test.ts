@@ -43,10 +43,13 @@ describe('startErrorReports', () => {
     expect(start({ url: undefined }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/title/movie/:id' })
   })
 
-  // How a page's path is read is pageOf's (src/logic/errorReports.test.ts); here, that the build is handed to it.
-  it('reads the page as its build serves it: the WebUI build under a reverse proxy’s path', () => {
+  // How a page's path is read is pageOf's (src/logic/errorReports.test.ts); here, that the build is
+  // handed to it, and the page so read to the event's route and the breadcrumbs' scrubber.
+  it('reads the page as its build serves it: the WebUI build under a reverse proxy’s path, for the event and its breadcrumbs', () => {
     const page = 'https://nas.example.org/johns-qbit/'
-    expect(start({ webui: true, url: () => page }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
+    const webui = start({ webui: true, url: () => page })
+    expect(webui.beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
+    expect(webui.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: `${page}api/v2/sync/maindata` } })).toMatchObject({ data: { url: '/api/v2/sync/maindata' } })
     expect(start({ webui: false, url: () => page }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
   })
 
