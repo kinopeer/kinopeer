@@ -31,8 +31,8 @@ export interface SheetProps {
    */
   focusClose?: boolean
   /**
-   * The control to focus as it opens, in place of the first: the footer's button of a sheet that opens
-   * by itself, whose Enter should be its answer rather than the first link's.
+   * The control to focus as it opens, in place of the first, without a focus ring: the footer's button
+   * of a sheet that opens by itself, whose Enter should be its answer rather than the first link's.
    */
   initialFocus?: RefObject<HTMLElement | null>
   className?: string
@@ -83,7 +83,9 @@ export function Sheet({
       if (typeof dialog.showModal === 'function') dialog.showModal()
       else dialog.setAttribute('open', '')
       if (close) close.inert = false
-      initialFocus?.current?.focus()
+      // Such a sheet opens by itself, often before any tap, when browsers would ring what it focuses:
+      // no key moved the focus there. Browsers without the option (before Chrome 145, Safari 18.4) ring it.
+      initialFocus?.current?.focus({ focusVisible: false })
     } else if (!open && dialog.open) {
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')

@@ -16,9 +16,10 @@ import './TelemetryNotice.css'
  * the screen (#723). Shown, it tells the install, so the senders may start (#679); it shows on each
  * visit until it's closed, which keeps it dismissed for every browser of the install. Any way it
  * closes counts as Got it: the button, its close button, Escape, the backdrop, a drag down, and the
- * link to the switches, which leaves Downloads. Shown only once the settings say it wasn't
- * dismissed, so it never opens over a screen already drawn, and not while both switches are off,
- * when nothing is sent.
+ * link to the switches (a click that opens them in another tab too: they were reached). Shown only
+ * once the settings say it wasn't dismissed, which the app normally knows before Downloads opens
+ * (where that answer failed, a later one opens it over the drawn list), and not while both switches
+ * are off, when nothing is sent.
  */
 export function TelemetryNotice() {
   const { t } = useTranslation()

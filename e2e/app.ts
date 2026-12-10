@@ -55,7 +55,7 @@ export interface AppOptions {
   signIn?: 'set-up' | 'sign-in' | 'throttled'
   /** Kinopeer's own login as /api/settings says it, instead of off, as on Umbrel (KINOPEER_AUTH=off). */
   auth?: AuthStatus
-  /** The line about telemetry in Downloads not yet dismissed (Got it, #679); dismissed by default. */
+  /** The sheet about telemetry over Downloads not yet dismissed (closed, #679, #723); dismissed by default. */
   telemetryNotice?: boolean
   /** The usage statistics switch saved off, rather than on as on a fresh install. */
   usageOff?: boolean

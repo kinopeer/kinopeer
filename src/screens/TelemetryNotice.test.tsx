@@ -12,12 +12,12 @@ let fetchMock: Mock<typeof fetch>
 
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>()
-  // The line shown tells the install (`noticeTelemetry`); the server answers no test but those that say so.
+  // The sheet shown tells the install (`noticeTelemetry`); the server answers no test but those that say so.
   fetchMock.mockReturnValue(new Promise(() => {}))
   vi.stubGlobal('fetch', fetchMock)
 })
 
-/** `dismissed` dismissed the line (and so told the install); `noticed` only told it, as the line shown does. */
+/** `dismissed` dismissed the sheet (and so told the install); `noticed` only told it, as the sheet shown does. */
 const status = (on: { errors: boolean; usage: boolean }, mark: 'none' | 'noticed' | 'dismissed'): TelemetryStatus => ({
   errors: { on: on.errors, source: null },
   usage: { on: on.usage, source: 'saved' },
@@ -99,7 +99,7 @@ describe('TelemetryNotice', () => {
     renderWithRouter(<TelemetryNotice />)
     said(status({ errors: true, usage: true }, 'dismissed'))
     expect(gotIt()).not.toBeInTheDocument()
-    // Told by the line shown on an earlier visit, but not dismissed: it shows on each visit until Got it.
+    // Told by the sheet shown on an earlier visit, but not dismissed: it shows on each visit until closed.
     said(status({ errors: true, usage: true }, 'noticed'))
     expect(gotIt()).toBeInTheDocument()
     said(status({ errors: false, usage: false }, 'none'))

@@ -106,6 +106,15 @@ describe('Sheet', () => {
       expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus()
     })
 
+    it('without a focus ring, since the sheet opened by itself and no key moved the focus there', () => {
+      const focus = vi.spyOn(HTMLButtonElement.prototype, 'focus')
+      const answer = createRef<HTMLButtonElement>()
+      open({ initialFocus: answer, footer: <button ref={answer} type="button">Got it</button> }, null)
+      expect(focus.mock.contexts.at(-1)).toBe(answer.current)
+      expect(focus).toHaveBeenLastCalledWith({ focusVisible: false })
+      focus.mockRestore()
+    })
+
     it('and leaves the close button a control once it has', async () => {
       const onClose = vi.fn()
       open({ onClose }, <input aria-label="Folder" />)
