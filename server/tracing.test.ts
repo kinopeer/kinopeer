@@ -1,8 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
-import { silentService } from './test/fakes.ts'
+import { CLOSED_ADDRESS, closeServers, listen, silentService } from './test/fakes.ts'
 import { tmdbMiddleware } from './tmdb.ts'
 import { requestTracing, type TracingDeps } from './tracing.ts'
 
@@ -10,25 +8,9 @@ const TRACE = 'a'.repeat(32)
 const PAGE_SPAN = 'b'.repeat(16)
 const SAMPLED = `${TRACE}-${PAGE_SPAN}-1`
 
-const servers: Server[] = []
-afterEach(async () => {
-  // A request a test left open (one the browser gave up, a call to `/slow` beyond the answer) would
-  // keep `close` waiting for its connection to end: close them all, the open ones included.
-  await Promise.all(
-    servers.splice(0).map((server) => {
-      const closed = new Promise((resolve) => server.close(resolve))
-      server.closeAllConnections()
-      return closed
-    }),
-  )
-})
-
-async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<string> {
-  const server = createServer(handler)
-  servers.push(server)
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-}
+// A request a test left open (one the browser gave up, a call to `/slow` beyond the answer) would
+// keep `close` alone waiting for its connection to end: `closeServers` closes them all.
+afterEach(closeServers)
 
 /** What the fake qBittorrent does as a request to `/slow` reaches it, before it answers half a second later. */
 let slowArrived = () => {}
@@ -38,7 +20,9 @@ async function upstreams() {
   const qbittorrent = await listen((request, response) => {
     if (request.url?.startsWith('/slow')) {
       slowArrived()
-      return setTimeout(() => response.end(), 500)
+      const answer = setTimeout(() => response.end(), 500)
+      // Not past its test, whose connection the test's end closes.
+      return void response.on('close', () => clearTimeout(answer))
     }
     response.statusCode = request.url?.startsWith('/missing') ? 404 : 200
     response.end('{}')
@@ -120,9 +104,8 @@ describe('requestTracing', () => {
 
   it('names a call that got no answer by why, as connectionFailure reads it', async () => {
     const { qbittorrent } = await upstreams()
-    // A port nothing listens on any more, which refuses the connection.
-    const prowlarr = await listen(() => {})
-    await new Promise((resolve) => servers.pop()!.close(resolve))
+    // A port nothing listens on, which refuses the connection.
+    const prowlarr = CLOSED_ADDRESS
     const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: AbortSignal.timeout(50) }), () => fetch(`${prowlarr}/api/v1/search`)], {
       links: () => ({ qbittorrent: [qbittorrent], prowlarr: [prowlarr] }),
     })
