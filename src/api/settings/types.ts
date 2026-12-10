@@ -165,7 +165,10 @@ export interface TelemetryStatus extends TelemetrySwitches {
  * `TelemetryStatus.noticed`), and the install ID to send it with.
  */
 export interface TelemetryConsent extends Record<TelemetryKind, boolean> {
-  /** Null where none could be kept: events go without one. */
+  /**
+   * Null where none could be kept: error reports, request traces among them, then go without one,
+   * and usage statistics go with a random ID for each visit or run, kept nowhere.
+   */
   installId: string | null
 }
 
