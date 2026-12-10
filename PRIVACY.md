@@ -1,6 +1,6 @@
 # Privacy policy
 
-What Kinopeer sends its maintainers, why, and what you can do about it. Released versions send no telemetry yet; this describes what a coming version sends.
+What Kinopeer sends its maintainers, why, and what you can do about it. Kinopeer sends it from version 1.4.0; earlier versions send none.
 
 ## Who is responsible
 
