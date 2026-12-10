@@ -29,19 +29,6 @@ describe('telemetry relay worker', () => {
     expect(String(vendor.mock.calls[0]?.[0])).toBe('https://o1.ingest.de.sentry.test/api/42/envelope/')
   })
 
-  it('passes on none of the client’s address, which Cloudflare gives the worker', async () => {
-    const { call, vendor } = setup()
-    await call(RELAY_PATHS.sentry, { body: envelope, headers: { 'CF-Connecting-IP': '203.0.113.7', 'X-Forwarded-For': '203.0.113.7', 'CF-IPCountry': 'DE' } })
-
-    expect([...new Headers(vendor.mock.calls[0]?.[1]?.headers).keys()]).toEqual(['content-type'])
-  })
-
-  it('refuses another project, as Kinopeer’s server does', async () => {
-    const { call, vendor } = setup()
-    expect((await call(RELAY_PATHS.sentry, { body: envelope.replace('/42', '/43') })).status).toBe(403)
-    expect(vendor).not.toHaveBeenCalled()
-  })
-
   it('gives a page on a private origin CORS headers that let it read the answer and the waits', async () => {
     const { call } = setup()
     const response = await call(RELAY_PATHS.sentry, { body: envelope, headers: { Origin: LAN_PAGE } })

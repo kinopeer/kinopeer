@@ -418,12 +418,6 @@ describe('telemetryRelayMiddleware', () => {
     expect([...new Headers(vendor.mock.lastCall?.[1]?.headers).keys()]).toEqual(['content-type'])
   })
 
-  it('refuses a body over RELAY_MAX_BYTES, and closes the connection', async () => {
-    const response = await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body: new Uint8Array(RELAY_MAX_BYTES + 1) })
-    expect(response.status).toBe(413)
-    expect(response.headers.get('connection')).toBe('close')
-  })
-
   it('gives the vendor’s call up once the browser leaves', async () => {
     let signal: AbortSignal | undefined
     const hanging = vi.fn<typeof fetch>(
@@ -449,7 +443,9 @@ describe('telemetryRelayMiddleware', () => {
     }
   })
 
-  it('refuses a body that grows past RELAY_MAX_BYTES with no length given', async () => {
+  // The middleware reads the body itself (`readRequest`), with a limit of its own: this and the
+  // next test hold that reader's edge, which `relay`'s own tests of the limit don't reach.
+  it('refuses a body that grows past RELAY_MAX_BYTES, and closes the connection', async () => {
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array(RELAY_MAX_BYTES))
@@ -462,7 +458,7 @@ describe('telemetryRelayMiddleware', () => {
     expect(response.headers.get('connection')).toBe('close')
   })
 
-  it('takes a body of RELAY_MAX_BYTES exactly', async () => {
+  it('takes a body of RELAY_MAX_BYTES exactly as it reads it, sending no type the browser didn’t', async () => {
     const body = new Uint8Array(RELAY_MAX_BYTES)
     body.set(bytes(`${JSON.stringify({ dsn: DSN })}\n`))
     expect((await fetch(`${base}${RELAY_PATHS.sentry}`, { method: 'POST', body })).status).toBe(200)

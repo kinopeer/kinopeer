@@ -82,16 +82,16 @@ describe('TelemetrySettings', () => {
     expect(screen.getByText(/counts its installs/)).toBeVisible()
   })
 
-  it('shows a switch the server’s environment sets as set there, which can’t be changed here', () => {
+  // How a switch set on the server shows is PrivacySwitch's (PrivacySwitch.test.tsx); here, which
+  // switch the settings say is set there, and the variable each names.
+  it('shows the switch the server’s environment sets as set there, naming its variable', () => {
     renderWithRouter(<TelemetrySettings />)
     said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true, dismissed: true })
-    expect(errorReports()).toBeDisabled()
-    expect(errorReports()).not.toBeChecked()
     expect(errorReports()).toHaveAccessibleDescription('Set on the server (KINOPEER_ERROR_REPORTS), so it’s changed there.')
-    expect(usageStatistics()).toBeEnabled()
     expect(usageStatistics()).not.toHaveAccessibleDescription()
   })
 
+  // Its own save's 409 (`env-telemetry`), not PrivacySwitch's, which says only what the settings say.
   it('says a switch the environment set meanwhile is set on the server, naming its variable', async () => {
     vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new SettingsError(409, 'env-telemetry'))
     renderWithRouter(<TelemetrySettings />)
