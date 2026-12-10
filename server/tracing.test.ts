@@ -12,7 +12,15 @@ const SAMPLED = `${TRACE}-${PAGE_SPAN}-1`
 
 const servers: Server[] = []
 afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))))
+  // A request a test left open (one the browser gave up, a call to `/slow` beyond the answer) would
+  // keep `close` waiting for its connection to end: close them all, the open ones included.
+  await Promise.all(
+    servers.splice(0).map((server) => {
+      const closed = new Promise((resolve) => server.close(resolve))
+      server.closeAllConnections()
+      return closed
+    }),
+  )
 })
 
 async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<string> {
