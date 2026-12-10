@@ -24,10 +24,12 @@ test('dark, Russian', async ({ page }) => {
 
 // Opened from Downloads' sheet about telemetry on a notched phone: the page lands on Privacy once the
 // rows that read the server's settings are in, its title clear of the status bar (#641).
-test('opened at Privacy from Downloads’ line about telemetry, under a notch, dark, Russian', async ({ page }) => {
+test('opened at Privacy from Downloads’ sheet about telemetry, under a notch, dark, Russian', async ({ page }) => {
   await emulateNotch(page)
   await openApp(page, '/', { telemetryNotice: true })
   await page.getByRole('link', { name: 'Настройки конфиденциальности' }).click()
+  // The link sat low in the sheet, where Settings has a row the pointer would leave hovered: a phone has no hover.
+  await page.mouse.move(0, 0)
   await expect(page.getByRole('status').filter({ hasText: /^Подключено/ })).toHaveCount(3)
   const privacy = page.getByRole('heading', { name: 'Конфиденциальность', exact: true })
   await expect(privacy).toBeInViewport()
