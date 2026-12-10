@@ -20,5 +20,6 @@ describe('PrivacySwitch', () => {
     const toggle = show()
     expect(toggle).toBeEnabled()
     expect(toggle).not.toHaveAccessibleDescription()
+    expect(screen.queryByText(/Set on the server/)).not.toBeInTheDocument()
   })
 })
