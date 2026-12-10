@@ -218,9 +218,9 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const serverLoad = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
   const server = serverLoad.data
   // The page comes back to where it was left once the server's settings have come or failed, not at
-  // once: its checks change no heights, but the rows that read those settings (Telegram, push, the
-  // Live Activity) come above the place with the answer, which a stale one asks again (#667). The
-  // WebUI build has its answer from qBittorrent, so it settles there too.
+  // once: its checks change no heights, but what reads those settings (the Telegram, push and Live
+  // Activity rows, the Notify when finished switches) comes above the place with the answer, which a
+  // stale one asks again (#667). The WebUI build has its answer from qBittorrent, so it settles there too.
   useScrollRestoration(!serverLoad.loading, '/settings')
   // Sent to the switches: the page goes to them once the server's settings have come, since the rows
   // above that read them (Telegram, push, the Live Activity) would push them down after, then the

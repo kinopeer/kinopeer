@@ -236,15 +236,17 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('dialog', { name: 'qBittorrent folders' })).not.toBeInTheDocument()
   })
 
-  it('comes back through the Settings tab to where the tab was left, without waiting for its checks', async () => {
+  it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {
     // Nothing kept for the entry itself, which every test's router calls "default".
     sessionStorage.clear()
     forgetTabPlaces()
     saveTabPlace('/settings', { search: '', y: 500 })
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     vi.mocked(qbt.getAppVersion).mockReturnValue(new Promise(() => {}))
+    sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, SERVER_SETTINGS)
     renderScreen(TAB_RETURN)
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 500))
+    expect(scrollTo).toHaveBeenCalledWith(0, 500)
+    expect(serverSettings.getServerSettings).not.toHaveBeenCalled()
   })
 
   type HeldSettings = ReturnType<typeof held<serverSettings.ServerSettings>>
@@ -256,11 +258,18 @@ describe('SettingsScreen', () => {
     forgetTabPlaces()
     saveTabPlace('/settings', { search: '', y: 500 })
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    const settings = await serverSettings.getServerSettings()
+    // The page's answer, gone stale, as a minute on Downloads leaves it.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const settings = SERVER_SETTINGS
+    sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, settings)
+    vi.setSystemTime(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS + 1)
     const answer = held<serverSettings.ServerSettings>()
     vi.mocked(serverSettings.getServerSettings).mockReturnValueOnce(answer.promise)
     renderScreen(TAB_RETURN)
-    // The rows that read them (Telegram, push, the Live Activity) come above the place with the answer.
+    // The rows and switches that read them (Telegram, push, the Live Activity) come above the place with the answer.
     await act(async () => {})
     expect(scrollTo).not.toHaveBeenCalledWith(0, 500)
     await act(async () => settle(answer, settings))
