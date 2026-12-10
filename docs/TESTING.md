@@ -353,7 +353,11 @@ at the root: a test that can't run in the sandbox fails on the PR that adds it, 
 whose mutants make Vitest run it (#465, #467). The whole suite took 4 min 5 s there on CI's runner,
 so `dryRunTimeoutMinutes` gives it 15 rather than Stryker's default 5. A PR that also
 changes production lines runs only the tests related to them, so such a test it adds can still pass
-there. Stryker's runs leave out the tests `mutants.testsLeftOut` in `checks.json` names
+there. When none is related to them (the lines are a comment in a module no test imports), Stryker
+would stop with "No tests were executed" (#700), so the script runs it with `--allowEmpty`, which
+ends such a run with no report at all, and then runs the same lines again over the whole suite,
+whose report lists each of their mutants, one in a file no test imports as a survivor
+(`scripts/mutants/run.ts`). Stryker's runs leave out the tests `mutants.testsLeftOut` in `checks.json` names
 (`stryker.config.mjs` adds them to its `ignorePatterns`): `checks.test.ts` lists the repository's
 files through git and finds none in Stryker's sandbox, a git-ignored folder, where a mutated file the
 Vite config imports makes Vitest run every test; it reads configs, so it can't kill a mutant either (#465).
