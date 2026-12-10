@@ -1,6 +1,6 @@
 # Privacy policy
 
-What Kinopeer sends its maintainers, why, and what you can do about it. Kinopeer sends it from version 1.4.0; earlier versions send none.
+What Kinopeer sends its maintainers, why, and what you can do about it. Kinopeer sends it from version 1.4.0; earlier releases send none.
 
 ## Who is responsible
 
