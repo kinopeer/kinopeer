@@ -9,7 +9,7 @@ import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, in
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
-import { TELEGRAM_TOKEN, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
+import { TELEGRAM_TOKEN, closeServer, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
 
@@ -18,17 +18,6 @@ vi.mock('./updateCheck.ts', async (actual) => ({
   ...(await actual<typeof import('./updateCheck.ts')>()),
   updateCheck: () => ({ start: () => () => {}, available: () => null }),
 }))
-
-/**
- * Closes `server` with its connections, open ones included: `close` alone waits for a keep-alive
- * connection it doesn't yet take for idle, which `fetch` closes only after the server's keep-alive
- * timeout less two seconds, three seconds in all (#730).
- */
-function closeServer(server: Server): Promise<unknown> {
-  const closed = new Promise((resolve) => server.close(resolve))
-  server.closeAllConnections()
-  return closed
-}
 
 let root: string
 let server: Server
@@ -548,7 +537,7 @@ describe('kinopeerServer', () => {
       const stop = kinopeerServer({}, stores).startJobs()
       // The first check and the next, each failing to reach qBittorrent.
       await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
-      stop()
+      await stop()
       expect(prune).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
@@ -577,7 +566,7 @@ describe('kinopeerServer', () => {
       await vi.advanceTimersByTimeAsync(60_000)
       await vi.waitFor(() => expect(stores.matches.current[deleted]?.missingSince).toBeTypeOf('number'))
       expect(stores.matches.current[present]?.missingSince).toBeUndefined()
-      stop()
+      await stop()
     } finally {
       vi.useRealTimers()
       await closeServer(qbittorrent)
@@ -615,7 +604,7 @@ describe('kinopeerServer', () => {
       expect(qbittorrent.seen.some((request) => request.url?.startsWith('/api/v2/sync/maindata'))).toBe(false)
 
       // Stopped, it asks nothing more.
-      stop()
+      await stop()
       const asked = qbittorrent.seen.length
       await vi.advanceTimersByTimeAsync(60_000)
       expect(qbittorrent.seen).toHaveLength(asked)
@@ -655,7 +644,7 @@ describe('kinopeerServer', () => {
           tag: finished.hash,
         },
       ])
-      stop()
+      await stop()
     } finally {
       vi.useRealTimers()
     }
@@ -669,7 +658,7 @@ describe('kinopeerServer', () => {
       const stop = kinopeerServer({ QBITTORRENT_URL: qbittorrent.base, QBITTORRENT_USERNAME: 'admin', QBITTORRENT_PASSWORD: 'pass word' }, stores).startJobs()
       await vi.advanceTimersByTimeAsync(59_000)
       expect(qbittorrent.seen).toEqual([])
-      stop()
+      await stop()
     } finally {
       vi.useRealTimers()
     }
