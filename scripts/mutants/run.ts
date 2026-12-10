@@ -13,8 +13,8 @@ export type Stryker = (args: string[], env: Record<string, string>) => void
  * Mutates `ranges` and returns Stryker's report, and whether it took the whole suite. The first run takes only the tests Vitest's
  * `related` finds for the files mutated. When it finds none, Stryker would stop with "No tests were
  * executed" (#700), so it runs with `--allowEmpty`, which instead ends the run with no report at all,
- * not even for a mutant no test runs. Then the ranges run again over the whole suite, whose report
- * lists each mutant, one in a file no test imports as `NoCoverage`, and a comment's ranges as none.
+ * not even for a mutant no test kills. Then the ranges run again over the whole suite, whose report
+ * lists each mutant, one in a file no test imports as a survivor, and a comment's ranges as none.
  * That no report means no test ran rests on Stryker 10's `MutationTestExecutor`, which returns
  * before reporting when `allowEmpty` let an empty dry run through.
  */
