@@ -263,7 +263,9 @@ describe('vite.config.ts', () => {
   it('fails the build when the source maps can’t be uploaded with the workflows’ token, having asked nothing but Kinopeer’s Sentry (#663)', async () => {
     vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', 'a-token')
     vi.stubEnv('SENTRY_CLI_NO_TELEMETRY', undefined)
-    const sent = vi.fn<typeof fetch>(() => Promise.reject(new Error('offline')))
+    // Sentry refusing the token, which the CLI doesn't retry: a request that gets no answer it
+    // retries after a backoff of its own, about 5 s in all, close to Vitest's limit (#735).
+    const sent = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ detail: 'Invalid token' }, { status: 401 })))
     vi.stubGlobal('fetch', sent)
     await expect(build({ ...options, build: { outDir: join(dir, 'dist') } })).rejects.toThrow()
     expect(sent).toHaveBeenCalled()
@@ -271,8 +273,7 @@ describe('vite.config.ts', () => {
     expect(sent.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).not.toContainEqual(expect.stringMatching(/releases/))
     // The CLI's own telemetry, which goes as the process exits, past this test: its documented switch.
     expect(process.env.SENTRY_CLI_NO_TELEMETRY).toBe('1')
-    // The real config's build, then the CLI's retries of a failed request after a backoff of its own,
-    // about 4 s in all: a real wait, the same each run, as long as the build test below allows.
+    // The real config's build: as long as the build test below allows.
   }, 120_000)
 
   // Where it uploads, the plugin turns hidden maps on, which the service worker's own build would take too.
