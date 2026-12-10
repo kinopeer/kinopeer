@@ -43,6 +43,13 @@ describe('startErrorReports', () => {
     expect(start({ url: undefined }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/title/movie/:id' })
   })
 
+  // How a page's path is read is pageOf's (src/logic/errorReports.test.ts); here, that the build is handed to it.
+  it('reads the page as its build serves it: the WebUI build under a reverse proxy’s path', () => {
+    const page = 'https://nas.example.org/johns-qbit/'
+    expect(start({ webui: true, url: () => page }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
+    expect(start({ webui: false, url: () => page }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
+  })
+
   it.each([
     [false, '/relay/sentry'],
     [true, 'https://relay.kinopeer.com/relay/sentry'],
@@ -62,6 +69,7 @@ describe('startErrorReports', () => {
   // Which version is an edge build is environmentOf's (src/logic/errorReports.test.ts).
   it('names the version and its environment', () => {
     expect(start({ version: '1.3.0+abc1234' })).toMatchObject({ release: '1.3.0+abc1234', environment: environmentOf('1.3.0+abc1234') })
+    expect(start()).toMatchObject({ release: '1.3.0', environment: environmentOf('1.3.0') })
   })
 
   it('takes only the integrations listed: no session, console, clicks or wrapped APIs', () => {
