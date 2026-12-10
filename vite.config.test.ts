@@ -264,7 +264,7 @@ describe('vite.config.ts', () => {
     vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', 'a-token')
     vi.stubEnv('SENTRY_CLI_NO_TELEMETRY', undefined)
     // Sentry refusing the token, which the CLI doesn't retry: a request that gets no answer it
-    // retries after a backoff of its own, about 5 s in all, close to Vitest's limit (#735).
+    // retries after a backoff of its own, about 5 s a run (#735).
     const sent = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ detail: 'Invalid token' }, { status: 401 })))
     vi.stubGlobal('fetch', sent)
     await expect(build({ ...options, build: { outDir: join(dir, 'dist') } })).rejects.toThrow()
