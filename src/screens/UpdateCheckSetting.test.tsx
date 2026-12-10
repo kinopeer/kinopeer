@@ -147,13 +147,15 @@ describe('UpdateCheckSetting', () => {
     expect(screen.queryByText(/Kinopeer’s server asks GitHub/)).not.toBeInTheDocument()
   })
 
-  it('shows it set on the server, disabled, naming the variable', () => {
+  // How a switch set on the server shows is PrivacySwitch's (TelemetrySettings.test.tsx); here, the
+  // server's value reaching the switch, and the variable it names.
+  it('shows it as the server sets it, naming the variable', () => {
     renderWithRouter(<UpdateCheckSetting updates={{ ...ON, check: { on: false, source: 'env' } }} />)
-    expect(checkSwitch()).toBeDisabled()
     expect(checkSwitch()).not.toBeChecked()
     expect(checkSwitch()).toHaveAccessibleDescription('Set on the server (KINOPEER_UPDATE_CHECK), so it’s changed there.')
   })
 
+  // Its own save's 409 (`env-update-check`), not PrivacySwitch's, which says only what the settings say.
   it('says the environment set it meanwhile and asks the settings again, which show it so', async () => {
     const env: UpdateStatus = { check: { on: true, source: 'env' }, install: 'docker', available: null }
     fetchMock.mockResolvedValueOnce(Response.json({ error: 'env-update-check' }, { status: 409 }))

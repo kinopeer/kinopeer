@@ -123,30 +123,6 @@ describe('startUsageStatistics', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('drops what is captured before the switch is known, and sends nothing for it once it is', () => {
-    const { send, setConsent } = setup('unknown')
-    captureUsage('$pageview', { $pathname: '/' })
-    setConsent({ usage: true, installId: INSTALL_ID })
-    hide()
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it('drops what waits the moment the switch turns off', () => {
-    const { send, setConsent } = setup()
-    captureUsage('$pageview', { $pathname: '/' })
-    setConsent({ usage: false, installId: INSTALL_ID })
-    setConsent({ usage: true, installId: INSTALL_ID })
-    hide()
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it('sends nothing captured while the switch is off', () => {
-    const { send } = setup({ usage: false, installId: INSTALL_ID })
-    captureUsage('$pageview', { $pathname: '/' })
-    hide()
-    expect(send).not.toHaveBeenCalled()
-  })
-
   it('sends nothing without a project key', () => {
     const { send } = setup({ usage: true, installId: INSTALL_ID }, '')
     captureUsage('$pageview', { $pathname: '/' })
@@ -285,6 +261,7 @@ describe('startUsageStatistics', () => {
 })
 
 describe('usageAllowed', () => {
+  // What `allowed` does to the queue is createUsageCapture's (src/logic/usageCapture.test.ts); here, that the consent feeds it.
   it('says whether an event captured now would be queued: as the switch says once started', () => {
     const { setConsent } = setup({ usage: false, installId: INSTALL_ID })
     expect(usageAllowed()).toBe(false)

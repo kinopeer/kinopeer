@@ -153,6 +153,8 @@ describe('startWebuiHeartbeat', () => {
     expect(loadClientData).toHaveBeenCalledTimes(1)
   })
 
+  // Which stamp is due is heartbeatDue's (src/logic/heartbeat.test.ts); this is the page's own
+  // hourly check, which midnight cuts short.
   it('checks at once past UTC midnight, rather than an hour after the last check', async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 50))
     stamp = Date.UTC(2026, 11, 6, 9)
@@ -164,10 +166,12 @@ describe('startWebuiHeartbeat', () => {
     expect(captureUsage).toHaveBeenCalledTimes(1)
   })
 
+  // Not the day's edge, which heartbeatDue's tests hold: that a stamp not due reads nothing more.
   it('sends nothing on the UTC day of the last, and reads no facts for it', async () => {
-    stamp = Date.UTC(2026, 11, 6)
+    stamp = Date.UTC(2026, 11, 6, 9)
     setup()
     await vi.advanceTimersByTimeAsync(0)
+    expect(loadClientData).toHaveBeenCalledExactlyOnceWith([HEARTBEAT_STAMP_KEY])
     expect(getServerSettings).not.toHaveBeenCalled()
     expect(statusDirect).not.toHaveBeenCalled()
     expect(storeClientData).not.toHaveBeenCalled()
@@ -183,13 +187,6 @@ describe('startWebuiHeartbeat', () => {
       await vi.advanceTimersByTimeAsync(60_000)
       await answer()
     }
-    expect(captureUsage).toHaveBeenCalledTimes(1)
-  })
-
-  it('sends once the last is from an earlier UTC day', async () => {
-    stamp = Date.UTC(2026, 11, 5, 23, 59, 59, 999)
-    setup()
-    await vi.advanceTimersByTimeAsync(0)
     expect(captureUsage).toHaveBeenCalledTimes(1)
   })
 

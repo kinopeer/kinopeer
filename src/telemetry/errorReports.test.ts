@@ -1,6 +1,7 @@
 import { breadcrumbsIntegration, close, defaultStackParser, flush, makeFetchTransport, type BrowserOptions, type ErrorEvent } from '@sentry/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TMDB_API } from '../api/tmdb/direct'
+import { environmentOf } from '../logic/errorReports'
 import { RELAY_PATHS, TELEMETRY_RELAY } from '../logic/telemetryConfig'
 import { TELEMETRY_PROJECTS } from '../test/fixtures'
 import { LOAD_EVERY_MS, MAX_BREADCRUMBS, exampleErrorReport, reportRenderError, startErrorReports, type ErrorReportsDeps } from './errorReports'
@@ -42,6 +43,16 @@ describe('startErrorReports', () => {
     expect(start({ url: undefined }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/title/movie/:id' })
   })
 
+  // How a page's path is read is pageOf's (src/logic/errorReports.test.ts); here, that the build is
+  // handed to it, and the page so read to the event's route and the breadcrumbs' scrubber.
+  it('reads the page as its build serves it: the WebUI build under a reverse proxy’s path, for the event and its breadcrumbs', () => {
+    const page = 'https://nas.example.org/johns-qbit/'
+    const webui = start({ webui: true, url: () => page })
+    expect(webui.beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
+    expect(webui.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: `${page}api/v2/sync/maindata` } })).toMatchObject({ data: { url: '/api/v2/sync/maindata' } })
+    expect(start({ webui: false, url: () => page }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
+  })
+
   it.each([
     [false, '/relay/sentry'],
     [true, 'https://relay.kinopeer.com/relay/sentry'],
@@ -58,9 +69,10 @@ describe('startErrorReports', () => {
     expect(tracing).toHaveBeenCalledWith(expect.objectContaining({ build: webui ? 'webui' : 'app', version: '1.3.0+abc1234', dsn: TELEMETRY_PROJECTS.sentryDsn, services: { tmdb: TMDB_API, tmdbProxy: __TMDB_PROXY__, relay } }))
   })
 
-  it('names the version, an edge build in its own environment', () => {
-    expect(start({ version: '1.3.0+abc1234' })).toMatchObject({ release: '1.3.0+abc1234', environment: 'edge' })
-    expect(start()).toMatchObject({ release: '1.3.0', environment: 'production' })
+  // Which version is an edge build is environmentOf's (src/logic/errorReports.test.ts).
+  it('names the version and its environment', () => {
+    expect(start({ version: '1.3.0+abc1234' })).toMatchObject({ release: '1.3.0+abc1234', environment: environmentOf('1.3.0+abc1234') })
+    expect(start()).toMatchObject({ release: '1.3.0', environment: environmentOf('1.3.0') })
   })
 
   it('takes only the integrations listed: no session, console, clicks or wrapped APIs', () => {
@@ -191,21 +203,13 @@ describe('startErrorReports', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
-  it.each(['https://nas.example.org/johns-qbit/', 'https://nas.example.org/johns-qbit'])('drops the path a reverse proxy serves the WebUI build under at %s from the breadcrumbs’ and the event’s routes, and Prowlarr’s', (page) => {
-    const options = start({ webui: true, url: () => page })
-    expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-qbit/api/v2/sync/maindata' } })).toMatchObject({ data: { url: '/api/v2/sync/maindata' } })
-    expect(options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url: 'https://nas.example.org/johns-prowlarr/api/v1/search?query=x' } })).toMatchObject({ data: { url: '/api/v1/search' } })
-    expect(options.beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/' })
-    expect(start({ webui: false, url: () => 'https://nas.example.org/johns-qbit/' }).beforeSend?.(EVENT, {})).toMatchObject({ transaction: '/johns-qbit' })
-  })
-
-  it('reads the calls to Kinopeer’s own services from their API’s path, TMDB’s and the relay’s, and no other origin’s', () => {
+  // How a service's calls are read is routeOfUrl's (src/logic/errorReports.test.ts); here, which services the page hands it.
+  it('reads the calls to Kinopeer’s own services from their API’s path, TMDB’s and the relay’s', () => {
     const options = start({ webui: true, url: () => 'https://nas.example.org/' })
     const route = (url: string) => (options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url } }) as { data: { url: string } }).data.url
     // From the constants the builds call them by, so a change of a path can't leave these routes behind.
     expect(route(`${TMDB_API}/movie/603`)).toBe('/:id/movie/:id')
     expect(route(`${TELEMETRY_RELAY}${RELAY_PATHS.posthog}/batch/`)).toBe(`${RELAY_PATHS.posthog}/batch`)
-    expect(route('https://nas.example.org/johns-files/3/x')).toBe('/:path')
   })
 
   it('keeps a breadcrumb only scrubbed', () => {

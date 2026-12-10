@@ -7,7 +7,7 @@ import { telemetryConsent } from '../api/settings/telemetry'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { PRIVACY_URL } from '../lib/links'
 import { findToastOnPage, renderWithRouter } from '../test/render'
-import { TelemetrySettings } from './TelemetrySettings'
+import { PrivacySwitch, TelemetrySettings, type PrivacySwitchProps } from './TelemetrySettings'
 
 vi.mock('../api/settings', async (importOriginal) => {
   const original = await importOriginal<typeof settingsApi>()
@@ -82,16 +82,16 @@ describe('TelemetrySettings', () => {
     expect(screen.getByText(/counts its installs/)).toBeVisible()
   })
 
-  it('shows a switch the server’s environment sets as set there, which can’t be changed here', () => {
+  // How a switch set on the server shows is PrivacySwitch's (its `describe` below); here, which
+  // switch the settings say is set there, and the variable each names.
+  it('shows the switch the server’s environment sets as set there, naming its variable', () => {
     renderWithRouter(<TelemetrySettings />)
     said({ errors: { on: false, source: 'env' }, usage: { on: true, source: 'saved' }, installId: null, noticed: true, dismissed: true })
-    expect(errorReports()).toBeDisabled()
-    expect(errorReports()).not.toBeChecked()
     expect(errorReports()).toHaveAccessibleDescription('Set on the server (KINOPEER_ERROR_REPORTS), so it’s changed there.')
-    expect(usageStatistics()).toBeEnabled()
     expect(usageStatistics()).not.toHaveAccessibleDescription()
   })
 
+  // Its own save's 409 (`env-telemetry`), not PrivacySwitch's, which says only what the settings say.
   it('says a switch the environment set meanwhile is set on the server, naming its variable', async () => {
     vi.mocked(settingsApi.saveTelemetry).mockRejectedValueOnce(new SettingsError(409, 'env-telemetry'))
     renderWithRouter(<TelemetrySettings />)
@@ -156,5 +156,26 @@ describe('TelemetrySettings', () => {
       await userEvent.click(usageStatistics())
       expect(await findToastOnPage('qBittorrent didn’t save the setting. Try again.')).toBeInTheDocument()
     })
+  })
+})
+
+function show(props: Partial<PrivacySwitchProps> = {}) {
+  renderWithRouter(<PrivacySwitch label="Error reports" infoLabel="What error reports send" hint="When something breaks" on={true} onChange={vi.fn()} {...props} />)
+  return screen.getByRole('switch', { name: 'Error reports' })
+}
+
+describe('PrivacySwitch', () => {
+  it('shows a switch the server’s environment sets as set there, disabled, naming the variable', () => {
+    const toggle = show({ on: false, envName: 'KINOPEER_ERROR_REPORTS' })
+    expect(toggle).toBeDisabled()
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toHaveAccessibleDescription('Set on the server (KINOPEER_ERROR_REPORTS), so it’s changed there.')
+  })
+
+  it('leaves a switch the environment doesn’t set enabled, with no such line', () => {
+    const toggle = show()
+    expect(toggle).toBeEnabled()
+    expect(toggle).not.toHaveAccessibleDescription()
+    expect(screen.queryByText(/Set on the server/)).not.toBeInTheDocument()
   })
 })
