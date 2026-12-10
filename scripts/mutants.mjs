@@ -94,9 +94,12 @@ if (ranges.length === 0) {
 }
 
 rmSync(REPORT, { force: true })
-const report = mutate(ranges, stryker, () => (existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, 'utf8')) : undefined))
+const { report, wholeSuite } = mutate(ranges, stryker, () => (existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, 'utf8')) : undefined))
 const left = survivors(report)
 const total = Object.values(report.files).reduce((sum, { mutants }) => sum + mutants.length, 0)
-console.log(`**Mutants at ${commit}:** ${left.length} survived of ${total}, over ${ranges.length} changed ranges.`)
+// Said in the report, so a run that takes the whole suite every time (Vitest's `related` broken by a
+// bump) shows there rather than only as a slower check.
+const over = wholeSuite ? ', over the whole suite, since no test imports their files' : ''
+console.log(`**Mutants at ${commit}:** ${left.length} survived of ${total}, over ${ranges.length} changed ranges${over}.`)
 if (left.length > 0) console.log(`\n${left.join('\n')}`)
 survived(left.length)

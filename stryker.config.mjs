@@ -10,8 +10,8 @@ const { mutants } = JSON.parse(readFileSync(new URL('./checks.json', import.meta
 export default {
   testRunner: 'vitest',
   // Vitest's `related` runs only the tests that import the files mutated, those named after them first
-  // (vite.config.ts → RelatedFilesFirst), which is where a static mutant's run stops (#520). So does the run over
-  // changed lines no test imports, which finds none, and scripts/mutants/run.ts runs those again with it off (#700).
+  // (vite.config.ts → RelatedFilesFirst), which is where a static mutant's run stops (#520). For changed lines in
+  // files no test imports it finds no test, and scripts/mutants/run.ts runs those again with it off (#700).
   // The dry run that scripts/mutants.mjs makes for a branch with no production line changed turns it off, so every
   // test runs through the sandbox once and one that can't run there fails on the PR that adds it,
   // rather than on a later PR whose mutants make Vitest run it (#467).

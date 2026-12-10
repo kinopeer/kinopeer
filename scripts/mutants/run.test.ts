@@ -20,14 +20,14 @@ function fakeStryker(reports: (Report | undefined)[]) {
 describe('mutate', () => {
   it("returns the related tests' report when they ran, after one run", () => {
     const fake = fakeStryker([report])
-    expect(mutate(['src/a.ts:1-2', 'src/b.ts:3-3'], fake.stryker, fake.readReport)).toBe(report)
+    expect(mutate(['src/a.ts:1-2', 'src/b.ts:3-3'], fake.stryker, fake.readReport)).toStrictEqual({ report, wholeSuite: false })
     expect(fake.runs).toStrictEqual([{ args: ['--mutate', 'src/a.ts:1-2,src/b.ts:3-3', '--allowEmpty'], env: { MUTANTS_WHOLE_SUITE: '' } }])
   })
 
   // #700: a comment in a file no test imports, which Stryker ended with "No tests were executed".
   it('runs the ranges again over the whole suite when no related test ran and Stryker wrote no report', () => {
     const fake = fakeStryker([undefined, report])
-    expect(mutate(['src/api/settings/types.ts:168-171'], fake.stryker, fake.readReport)).toBe(report)
+    expect(mutate(['src/api/settings/types.ts:168-171'], fake.stryker, fake.readReport)).toStrictEqual({ report, wholeSuite: true })
     expect(fake.runs).toStrictEqual([
       { args: ['--mutate', 'src/api/settings/types.ts:168-171', '--allowEmpty'], env: { MUTANTS_WHOLE_SUITE: '' } },
       { args: ['--mutate', 'src/api/settings/types.ts:168-171'], env: { MUTANTS_WHOLE_SUITE: '1' } },
