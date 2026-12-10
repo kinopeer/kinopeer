@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { mutate } from './mutants/run.ts'
 
 const BASE = process.env.MUTANTS_BASE || 'origin/main'
 const REPORT = 'reports/mutants.json'
@@ -93,10 +94,7 @@ if (ranges.length === 0) {
 }
 
 rmSync(REPORT, { force: true })
-// The whole suite is for the dry run only, so one left set in the shell doesn't make each mutant run it.
-stryker(['--mutate', ranges.join(',')], { MUTANTS_WHOLE_SUITE: '' })
-
-const report = existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, 'utf8')) : { files: {} }
+const report = mutate(ranges, stryker, () => (existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, 'utf8')) : undefined))
 const left = survivors(report)
 const total = Object.values(report.files).reduce((sum, { mutants }) => sum + mutants.length, 0)
 console.log(`**Mutants at ${commit}:** ${left.length} survived of ${total}, over ${ranges.length} changed ranges.`)
