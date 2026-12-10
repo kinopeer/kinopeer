@@ -72,7 +72,7 @@ import { updateStatus, type UpdatesConfig } from './updateCheck.ts'
  *   (#642), answers ServerSettings
  * PUT /api/settings/telemetry/noticed → keeps that the install was told about telemetry, which
  *   nothing is sent before, answers ServerSettings
- * PUT /api/settings/telemetry/dismissed → keeps that too, and that Downloads' line about it was
+ * PUT /api/settings/telemetry/dismissed → keeps that too, and that Downloads' sheet about it was
  *   dismissed (#679), answers ServerSettings
  * PATCH /api/settings/updates { check } → turns the update check on or off (#715), answers
  *   ServerSettings; refused (409 env-update-check) while KINOPEER_UPDATE_CHECK sets it, (409
@@ -112,7 +112,7 @@ export interface StoredSettings {
   installId?: string
   /** Whether the install was told about telemetry (`TelemetryStatus.noticed`). */
   telemetryNoticed?: boolean
-  /** Whether Downloads' line about telemetry was dismissed (`TelemetryStatus.dismissed`). */
+  /** Whether Downloads' sheet about telemetry was dismissed (`TelemetryStatus.dismissed`). */
   telemetryDismissed?: boolean
   /** The update check's switch saved from the app (#715); `KINOPEER_UPDATE_CHECK` wins. */
   updateCheck?: boolean
@@ -193,7 +193,7 @@ export class SettingsStore extends JsonFile<StoredSettings> {
     return this.change((current) => (current.telemetryNoticed === true ? current : { ...current, telemetryNoticed: true }))
   }
 
-  /** Keeps that Downloads' line about telemetry was dismissed, and so that the install was told. */
+  /** Keeps that Downloads' sheet about telemetry was dismissed, and so that the install was told. */
   dismissTelemetry(): Promise<StoredSettings> {
     return this.change((current) =>
       current.telemetryNoticed === true && current.telemetryDismissed === true ? current : { ...current, telemetryNoticed: true, telemetryDismissed: true },
@@ -863,7 +863,7 @@ async function noticeTelemetry(config: SettingsConfig, _request: IncomingMessage
   await keepTelemetryMark(config, response, () => config.store.noticeTelemetry())
 }
 
-/** Keeps that Downloads' line about telemetry was dismissed, so it goes for every browser, and that the install was told. */
+/** Keeps that Downloads' sheet about telemetry was dismissed, so it goes for every browser, and that the install was told. */
 async function dismissTelemetry(config: SettingsConfig, _request: IncomingMessage, response: ServerResponse) {
   await keepTelemetryMark(config, response, () => config.store.dismissTelemetry())
 }

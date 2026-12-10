@@ -40,7 +40,7 @@ export function ConnectScreen({ unreachable: unreachableProp, failure, unsupport
   // Its line about telemetry shows in every state, and Kinopeer takes the mark here, past its own
   // login: the install has been told, so Downloads needs no line (`dismissTelemetry`, once a visit).
   // Not while Kinopeer's server doesn't answer, since the mark can't land then; one it doesn't take
-  // leaves Downloads' line.
+  // leaves Downloads' sheet.
   useEffect(() => {
     if (serverAnswers) dismissTelemetry().catch(() => {})
   }, [serverAnswers])

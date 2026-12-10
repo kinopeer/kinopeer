@@ -40,7 +40,7 @@ export function telemetryEnv(env: Record<string, string | undefined>): Telemetry
  * Each switch: the environment's, else the one saved from the app, else on; and the install ID
  * kept in settings.json (#642), null without one or for a hand-edited value that isn't one, as the
  * WebUI build reads its own; whether the install was told about telemetry (`StoredSettings.telemetryNoticed`);
- * and whether Downloads' line about it was dismissed (`StoredSettings.telemetryDismissed`).
+ * and whether Downloads' sheet about it was dismissed (`StoredSettings.telemetryDismissed`).
  */
 export function telemetryStatus(
   saved: TelemetryBody | undefined,

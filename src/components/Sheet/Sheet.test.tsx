@@ -1,6 +1,6 @@
 import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useLayoutEffect, type ReactNode } from 'react'
+import { createRef, useLayoutEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
@@ -95,6 +95,24 @@ describe('Sheet', () => {
     it('the close button where the sheet asks for it, ahead of an action that shouldn’t run on a stray key', () => {
       open({ focusClose: true }, <button type="button">Reset</button>)
       expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+    })
+
+    it('the control the sheet names, such as its footer’s button', () => {
+      const answer = createRef<HTMLButtonElement>()
+      open(
+        { initialFocus: answer, footer: <button ref={answer} type="button">Got it</button> },
+        <button type="button">Privacy settings</button>,
+      )
+      expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus()
+    })
+
+    it('without a focus ring, since the sheet opened by itself and no key moved the focus there', () => {
+      const focus = vi.spyOn(HTMLButtonElement.prototype, 'focus')
+      const answer = createRef<HTMLButtonElement>()
+      open({ initialFocus: answer, footer: <button ref={answer} type="button">Got it</button> }, null)
+      expect(focus.mock.contexts.at(-1)).toBe(answer.current)
+      expect(focus).toHaveBeenLastCalledWith({ focusVisible: false })
+      focus.mockRestore()
     })
 
     it('and leaves the close button a control once it has', async () => {

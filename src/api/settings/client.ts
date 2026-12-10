@@ -236,7 +236,7 @@ export function forgetInstallId(): Promise<ServerSettings> {
 }
 
 /**
- * Keeps that the install was told about telemetry, which nothing is sent before: by Downloads' line
+ * Keeps that the install was told about telemetry, which nothing is sent before: by Downloads' sheet
  * (`TelemetryNotice`) shown (#679). The senders start once the settings asked after it say it. Asks
  * nothing once the settings say it's kept, or once this visit has asked.
  */
@@ -246,9 +246,9 @@ export async function noticeTelemetry(): Promise<void> {
 }
 
 /**
- * Keeps that Downloads' line about telemetry (`TelemetryNotice`) was dismissed, by its Got it or by
+ * Keeps that Downloads' sheet about telemetry (`TelemetryNotice`) was dismissed, by its closing or by
  * a first-run screen's line (`TelemetryNote`) passed, and so that the install was told. Shown at once,
- * so the line goes and doesn't come back in this visit, kept or not. On an install the settings say
+ * so the sheet closes and doesn't open again in this visit, kept or not. On an install the settings say
  * was told already it changes nothing the senders read, so they keep sending; otherwise it runs as a
  * telemetry save does, and the senders start once the settings asked after it say it. Asks nothing
  * once the settings say it's kept, or once this visit has asked.

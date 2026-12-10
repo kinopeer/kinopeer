@@ -14,8 +14,8 @@ beforeEach(() => {
 })
 
 /**
- * The switches of an install already told about telemetry and past Downloads' line, unless `noticed`
- * says otherwise; `dismissed` the line, which follows `noticed` unless given.
+ * The switches of an install already told about telemetry and past Downloads' sheet, unless `noticed`
+ * says otherwise; `dismissed` Downloads' sheet, which follows `noticed` unless given.
  */
 const status = (errors: boolean, usage: boolean, installId: string | null = null, noticed = true, dismissed = noticed): TelemetryStatus => ({
   errors: { on: errors, source: null },

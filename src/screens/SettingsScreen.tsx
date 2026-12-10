@@ -57,7 +57,7 @@ import './SettingsScreen.css'
 /** Location state from another screen: the TMDB key sheet open (from Search when the key is missing), or the page at its Privacy section. */
 export interface SettingsLocationState {
   editTmdbKey?: boolean
-  /** Sent from Downloads' line about telemetry: the page opens at its Privacy section, where the switches are. */
+  /** Sent from Downloads' sheet about telemetry: the page opens at its Privacy section, where the switches are. */
   privacy?: boolean
 }
 

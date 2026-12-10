@@ -45,14 +45,14 @@ export interface ResetOptions {
   ownLogin?: boolean
   /**
    * Usage statistics on, as an install has them by default, and the install told about telemetry
-   * with Downloads' line dismissed, so the page may send its batch, for the journey that checks it does. Off by default
+   * with Downloads' sheet dismissed, so the page may send its batch, for the journey that checks it does. Off by default
    * (`KINOPEER_USAGE_STATISTICS=off`), so no journey sends to Kinopeer's PostHog project, the
    * page's batches through the server's relay or the server's daily heartbeat (#668).
    */
   usageStatistics?: boolean
   /**
    * Error reports on, as an install has them by default, and the install told about telemetry with
-   * Downloads' line dismissed, so the page may send an error's envelope, for the journey that checks
+   * Downloads' sheet dismissed, so the page may send an error's envelope, for the journey that checks
    * it does. Off by default (`KINOPEER_ERROR_REPORTS=off`), so no journey sends to Kinopeer's Sentry
    * project, the page's envelopes through the server's relay or the server's own reports (#666).
    */
