@@ -86,12 +86,12 @@ export function envPassword(value: string | undefined): string | undefined {
   return value
 }
 
+export type ScryptCost = Required<Pick<ScryptOptions, 'N' | 'r' | 'p'>>
 /**
  * scrypt's cost: 32 MiB and about 50–100 ms a hash on a home server, so a copy of auth.json is slow
  * to guess at, while a sign-in waits no longer than a request does. `maxmem` above Node's 32 MiB
  * default, which this cost would just exceed.
  */
-export type ScryptCost = Required<Pick<ScryptOptions, 'N' | 'r' | 'p'>>
 const SCRYPT: ScryptCost = { N: 2 ** 15, r: 8, p: 1 }
 const SCRYPT_MAXMEM = 64 * 1024 * 1024
 const KEY_LENGTH = 32

@@ -147,8 +147,9 @@ describe('guarded', () => {
 })
 
 describe('the login', () => {
-  it('holds every route back until a password is set, then signs in whoever sets it', async () => {
-    const { store, origin } = kinopeer()
+  it('holds every route back until a password is set, then signs in whoever sets it, at scrypt’s own cost', async () => {
+    // No cost given, as the server gives none: the one login test at the real cost.
+    const { store, origin } = kinopeer({ scrypt: undefined })
     const app = await origin
     const before = await fetch(`${app}/api/settings`)
     expect(before.status).toBe(401)
@@ -175,6 +176,7 @@ describe('the login', () => {
     expect(file).not.toContain('correct horse')
     expect(file).not.toContain(cookieOf(response).split('=')[1])
     expect(store.current).toMatchObject({ source: 'saved', sessions: [{ expiresAt: clock + SESSION_MS }] })
+    expect(store.current.password).toMatch(/^scrypt\$32768\$8\$1\$/)
   })
 
   it('takes the first password only, and none shorter than 8 characters', async () => {
