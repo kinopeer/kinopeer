@@ -79,8 +79,9 @@ in three runs, and no setting tried brought them under 20 (three runs each on th
 optimizer, run twice on the `app` project alone while other sessions ran tests, 14.4 s against
 14.2–14.3 s). It was 30 seconds until 2026-12-10, when it was raised a third time (#734): at 1.4.0
 the suite took 32.6–34.2 s for 310 files, and with the known waits taken out of it (#736, #737,
-#738, #740: 14.6 s of worker time) 31.0–31.4 s in three runs, since those waits held a worker each
-while the other nine went on; the settings above had been tried in #506.
+#738, #740: their four files went from 24.7 s to 6.4 s of worker time) 31.0–31.4 s in three runs,
+since each wait held one worker while the other nine went on; the settings above had been tried in
+#506.
 
 A test in `src/screens/` is layer 3, a sheet or a dialog included: layer 2 is only what knows
 nothing of the app's data. A PR names a test's layer by its number and its name in this table
