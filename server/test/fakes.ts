@@ -81,13 +81,18 @@ export function getWithHost(base: string, path: string, headers: OutgoingHttpHea
 
 /** Closes every server `listen` started, with the requests they hold open; for afterEach. */
 export async function closeServers(): Promise<void> {
-  await Promise.all(
-    servers.splice(0).map((server) => {
-      const closed = new Promise((resolve) => server.close(resolve))
-      server.closeAllConnections()
-      return closed
-    }),
-  )
+  await Promise.all(servers.splice(0).map(closeServer))
+}
+
+/**
+ * Closes `server` with its connections, open ones included: `close` alone waits for a keep-alive
+ * connection it doesn't yet take for idle, which `fetch` closes only after the server's keep-alive
+ * timeout less two seconds, three seconds in all (#730).
+ */
+export function closeServer(server: Server): Promise<unknown> {
+  const closed = new Promise((resolve) => server.close(resolve))
+  server.closeAllConnections()
+  return closed
 }
 
 /**

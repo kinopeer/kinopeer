@@ -9,7 +9,7 @@ import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, in
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
-import { TELEGRAM_TOKEN, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
+import { TELEGRAM_TOKEN, closeServer, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
 
@@ -34,7 +34,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await new Promise((resolve) => server.close(resolve))
+  await closeServer(server)
   await rm(root, { recursive: true, force: true })
 })
 
@@ -92,7 +92,7 @@ describe('createApp', () => {
       expect(await (await fetch(`${base}/settings`)).text()).toContain('Kinopeer')
       expect(await (await fetch(`${base}/version.json`)).json()).toEqual({ version: '1.0.0' })
     } finally {
-      await new Promise((resolve) => guarded.close(resolve))
+      await closeServer(guarded)
       await rm(join(root, 'version.json'))
     }
   })
@@ -108,7 +108,7 @@ describe('createApp', () => {
       // The rest of the server answers as an install's.
       expect((await fetch(`${base}/api/settings`)).status).toBe(200)
     } finally {
-      await new Promise((resolve) => checkout.close(resolve))
+      await closeServer(checkout)
     }
   })
 
@@ -139,7 +139,7 @@ describe('createApp', () => {
       expect((await getWithHost(base, '/healthz', { host: 'kinopeer.example.com' })).body).toBe('ok')
       expect((await getWithHost(base, '/healthz', { host: 'rebound.example' })).status).toBe(403)
     } finally {
-      await new Promise((resolve) => allowing.close(resolve))
+      await closeServer(allowing)
     }
   })
 
@@ -171,7 +171,7 @@ describe('a route that throws', () => {
       expect(await response.text()).toBe('Internal error')
       expect(report).toHaveBeenCalledWith(error, { mechanism: 'route', handled: true, path: '/api/settings?x=1' })
     } finally {
-      await new Promise((resolve) => throwing.close(resolve))
+      await closeServer(throwing)
     }
   })
 })
@@ -196,7 +196,7 @@ describe('request tracing', () => {
       await (await fetch(`http://127.0.0.1:${(app.address() as AddressInfo).port}/api/nothing`, { headers: { 'sentry-trace': `${'a'.repeat(32)}-${'b'.repeat(16)}-1` } })).arrayBuffer()
       await finished
     } finally {
-      await new Promise((resolve) => app.close(resolve))
+      await closeServer(app)
     }
     return trace
   }
@@ -271,7 +271,7 @@ describe('the environment’s login and key', () => {
       const forget = await fetch(`${base}/api/settings/prowlarr`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
       expect(forget.status).toBe(409)
     } finally {
-      await new Promise((resolve) => running.close(resolve))
+      await closeServer(running)
       await closeServers()
     }
   })
@@ -400,7 +400,7 @@ describe('kinopeerServer', () => {
       expect(proxy.seen.map((request) => request.url)).toEqual(['/3/configuration'])
       expect(await (await fetch(`${base}/api/settings`)).json()).toMatchObject({ tmdb: { configured: true, source: 'shared', fallback: 'shared' } })
     } finally {
-      await new Promise((resolve) => server.close(resolve))
+      await closeServer(server)
       await closeServers()
     }
   })
@@ -416,7 +416,7 @@ describe('kinopeerServer', () => {
       expect((await fetch(`${base}/tmdb-img/w342/poster.jpg`)).headers.get('content-type')).toBe('image/jpeg')
       expect(tmdb.seen.map((request) => request.url)).toEqual(['/3/movie/693134?api_key=good-key', '/t/p/w342/poster.jpg'])
     } finally {
-      await new Promise((resolve) => server.close(resolve))
+      await closeServer(server)
       await closeServers()
     }
   })
@@ -537,7 +537,7 @@ describe('kinopeerServer', () => {
       const stop = kinopeerServer({}, stores).startJobs()
       // The first check and the next, each failing to reach qBittorrent.
       await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
-      stop()
+      await stop()
       expect(prune).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
@@ -566,10 +566,10 @@ describe('kinopeerServer', () => {
       await vi.advanceTimersByTimeAsync(60_000)
       await vi.waitFor(() => expect(stores.matches.current[deleted]?.missingSince).toBeTypeOf('number'))
       expect(stores.matches.current[present]?.missingSince).toBeUndefined()
-      stop()
+      await stop()
     } finally {
       vi.useRealTimers()
-      await new Promise((resolve) => qbittorrent.close(resolve))
+      await closeServer(qbittorrent)
     }
   })
 
@@ -604,7 +604,7 @@ describe('kinopeerServer', () => {
       expect(qbittorrent.seen.some((request) => request.url?.startsWith('/api/v2/sync/maindata'))).toBe(false)
 
       // Stopped, it asks nothing more.
-      stop()
+      await stop()
       const asked = qbittorrent.seen.length
       await vi.advanceTimersByTimeAsync(60_000)
       expect(qbittorrent.seen).toHaveLength(asked)
@@ -644,7 +644,7 @@ describe('kinopeerServer', () => {
           tag: finished.hash,
         },
       ])
-      stop()
+      await stop()
     } finally {
       vi.useRealTimers()
     }
@@ -658,7 +658,7 @@ describe('kinopeerServer', () => {
       const stop = kinopeerServer({ QBITTORRENT_URL: qbittorrent.base, QBITTORRENT_USERNAME: 'admin', QBITTORRENT_PASSWORD: 'pass word' }, stores).startJobs()
       await vi.advanceTimersByTimeAsync(59_000)
       expect(qbittorrent.seen).toEqual([])
-      stop()
+      await stop()
     } finally {
       vi.useRealTimers()
     }
