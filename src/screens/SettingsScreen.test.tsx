@@ -244,6 +244,26 @@ describe('SettingsScreen', () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     vi.mocked(qbt.getAppVersion).mockReturnValue(new Promise(() => {}))
     renderScreen(TAB_RETURN)
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 500))
+  })
+
+  type HeldSettings = ReturnType<typeof held<serverSettings.ServerSettings>>
+  it.each([
+    ['come', (answer: HeldSettings, settings: serverSettings.ServerSettings) => answer.resolve(settings)],
+    ['failed', (answer: HeldSettings) => answer.reject(new Error('down'))],
+  ])('comes back to where the tab was left only once the server’s settings asked again have %s (#667)', async (_, settle) => {
+    sessionStorage.clear()
+    forgetTabPlaces()
+    saveTabPlace('/settings', { search: '', y: 500 })
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const settings = await serverSettings.getServerSettings()
+    const answer = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.getServerSettings).mockReturnValueOnce(answer.promise)
+    renderScreen(TAB_RETURN)
+    // The rows that read them (Telegram, push, the Live Activity) come above the place with the answer.
+    await act(async () => {})
+    expect(scrollTo).not.toHaveBeenCalledWith(0, 500)
+    await act(async () => settle(answer, settings))
     expect(scrollTo).toHaveBeenCalledWith(0, 500)
   })
 

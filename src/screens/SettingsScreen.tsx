@@ -209,8 +209,6 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const [telegramVersion, setTelegramVersion] = useState(0)
   const [editingFolders, setEditingFolders] = useState(false)
   const toast = useToast()
-  // Its checks and loads change no heights, so the page is ready to scroll back at once.
-  useScrollRestoration(true, '/settings')
   // Asked after each passing qBittorrent check (on opening, on Test) while
   // they're missing, so a check that finds it back loads them, and loaded selects don't empty on Test.
   const [categoriesLoad, setCategoriesLoad] = useState(0)
@@ -219,6 +217,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // new settings, which the client keeps as the page's, so a save sent from a Settings since left shows too (#545).
   const serverLoad = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
   const server = serverLoad.data
+  // The page comes back to where it was left once the server's settings have come or failed, not at
+  // once: its checks change no heights, but the rows that read those settings (Telegram, push, the
+  // Live Activity) come above the place with the answer, which a stale one asks again (#667). The
+  // WebUI build has its answer from qBittorrent, so it settles there too.
+  useScrollRestoration(!serverLoad.loading, '/settings')
   // Sent to the switches: the page goes to them once the server's settings have come, since the rows
   // above that read them (Telegram, push, the Live Activity) would push them down after, then the
   // entry forgets it, so Back, Forward and a reload keep where it was left. A passive effect: App's
