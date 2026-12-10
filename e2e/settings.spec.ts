@@ -22,7 +22,7 @@ test('dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('settings-dark-ru.png', { mask: [versionValue(page)] })
 })
 
-// Opened from Downloads' line about telemetry on a notched phone: the page lands on Privacy once the
+// Opened from Downloads' sheet about telemetry on a notched phone: the page lands on Privacy once the
 // rows that read the server's settings are in, its title clear of the status bar (#641).
 test('opened at Privacy from Downloads’ line about telemetry, under a notch, dark, Russian', async ({ page }) => {
   await emulateNotch(page)

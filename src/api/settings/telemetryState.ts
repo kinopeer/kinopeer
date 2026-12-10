@@ -23,8 +23,8 @@ let saving = 0
  */
 let told = false
 /**
- * Whether this visit has dismissed Downloads' line about telemetry (`dismissTelemetry` started), so
- * the line stays gone for the visit, kept or not, and before the settings say it.
+ * Whether this visit has dismissed Downloads' sheet about telemetry (`dismissTelemetry` started), so
+ * the sheet stays closed for the visit, kept or not, and before the settings say it.
  */
 let dismissed = false
 /**
@@ -80,7 +80,7 @@ export function telemetryEpoch(): number {
  * Applies `changes` at once, for a save on its way, and stops the senders until an answer asked after
  * it settles; the returned call settles it. Ended as `failed`, each switch it changed is put back to
  * what the settings said, unless a later save changed it meanwhile. `mark` shows the install told
- * about telemetry (`notice`), or that and Downloads' line dismissed (`dismiss`), from now on in this
+ * about telemetry (`notice`), or that and Downloads' sheet dismissed (`dismiss`), from now on in this
  * visit; the senders still wait for an answer after it.
  */
 export function holdTelemetry(changes: TelemetryBody, mark?: 'notice' | 'dismiss'): (failed: boolean) => void {
@@ -122,7 +122,7 @@ export function telemetryTold(): boolean {
 }
 
 /**
- * Shows Downloads' line dismissed from now on in this visit, for a dismissal that changes nothing the
+ * Shows Downloads' sheet dismissed from now on in this visit, for a dismissal that changes nothing the
  * senders read: the last answer taken says the install told already (`telemetryKeptTold`).
  */
 export function dismissTelemetryLine(): void {
@@ -135,7 +135,7 @@ export function telemetryKeptTold(): boolean {
   return known?.noticed === true
 }
 
-/** Whether this visit has dismissed Downloads' line about telemetry, known settings or not (`dismissTelemetry` asks once). */
+/** Whether this visit has dismissed Downloads' sheet about telemetry, known settings or not (`dismissTelemetry` asks once). */
 export function telemetryDismissed(): boolean {
   return dismissed
 }

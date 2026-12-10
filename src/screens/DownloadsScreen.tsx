@@ -379,7 +379,6 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
         </div>
       </div>
       {offlineBanner}
-      {!selecting && <TelemetryNotice />}
       <div className="downloads-toolbar">
         <StatusMenu value={filter} onChange={setFilter} counts={loading ? undefined : counts} />
         <Segmented
@@ -424,7 +423,6 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
           )}
 
           {offlineBanner}
-          {!selecting && <TelemetryNotice />}
         </header>
       )}
 
@@ -461,6 +459,8 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   return (
     <main className="downloads status-strip">
       {header}
+      {/* Over either layout, a native modal in the top layer, so it stays open as the window crosses the breakpoint. */}
+      {!selecting && <TelemetryNotice />}
 
       <section className="downloads-body" aria-label={t('nav.downloads')} aria-busy={loading}>
         {!loading && <InstallCard />}

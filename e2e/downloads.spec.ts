@@ -193,9 +193,9 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('grid-scrolled-safe-area-dark-ru.png')
   })
 
-  test('the one-time line about telemetry under the totals', async ({ page }) => {
+  test('the sheet about telemetry, once, over Downloads', async ({ page }) => {
     await openDownloads(page, { telemetryNotice: true })
-    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Конфиденциальность' }).getByRole('button', { name: 'Понятно' })).toBeVisible()
     await expect(page).toHaveScreenshot('telemetry-notice-dark-ru.png')
   })
 
@@ -209,14 +209,6 @@ test.describe('downloads, phone', () => {
     await openDownloads(page, { goesOffline: true })
     await expect(page.getByText('qBittorrent не отвечает')).toBeVisible()
     await expect(page).toHaveScreenshot('offline-dark-ru.png')
-  })
-
-  // Under the offline banner, as on desktop (#641).
-  test('the one-time line about telemetry while qBittorrent stops answering', async ({ page }) => {
-    await openDownloads(page, { goesOffline: true, telemetryNotice: true })
-    await expect(page.getByText('qBittorrent не отвечает')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
-    await expect(page).toHaveScreenshot('telemetry-notice-offline-dark-ru.png')
   })
 
   // #311: the banner with Retry and Open again side by side.
@@ -275,10 +267,10 @@ test.describe('downloads, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-grid-dark-ru.png')
   })
 
-  test('the one-time line about telemetry under the header', async ({ page }) => {
+  test('the sheet about telemetry, once, over Downloads', async ({ page }) => {
     await openDownloads(page, { telemetryNotice: true })
     await expect(page.getByRole('region', { name: 'qBittorrent' })).toContainText('qBittorrent 5.3.0')
-    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Конфиденциальность' }).getByRole('button', { name: 'Понятно' })).toBeVisible()
     await expect(page).toHaveScreenshot('desktop-telemetry-notice-dark-ru.png')
   })
 
@@ -399,14 +391,6 @@ test.describe('downloads, desktop', () => {
     await openDownloads(page, { goesOffline: true })
     await expect(page.getByText('qBittorrent не отвечает').first()).toBeVisible()
     await expect(page).toHaveScreenshot('desktop-offline-dark-ru.png')
-  })
-
-  // Under the offline banner, as on a phone (#641).
-  test('the one-time line about telemetry while qBittorrent stops answering', async ({ page }) => {
-    await openDownloads(page, { goesOffline: true, telemetryNotice: true })
-    await expect(page.getByText('qBittorrent не отвечает').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Понятно' })).toBeVisible()
-    await expect(page).toHaveScreenshot('desktop-telemetry-notice-offline-dark-ru.png')
   })
 
   // #311: on a desktop's width both buttons stay beside the text.

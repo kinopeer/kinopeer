@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { type TelemetryStatus } from '../api/settings'
@@ -41,11 +41,12 @@ const NOTE = /Kinopeer sends error reports and usage statistics/
 const gotIt = () => screen.queryByRole('button', { name: 'Got it' })
 
 describe('TelemetryNotice', () => {
-  it('says nothing until the settings say whether it was dismissed, then tells what’s sent, with a link to where', () => {
+  it('says nothing until the settings say whether it was dismissed, then tells what’s sent in a sheet, with a link to where', () => {
     renderWithRouter(<TelemetryNotice />)
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
     said(status({ errors: true, usage: true }, 'none'))
-    expect(screen.getByText(NOTE)).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog', { name: 'Privacy' })).getByText(NOTE)).toBeInTheDocument()
+    expect(gotIt()).toHaveFocus()
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
     expect(screen.getByRole('link', { name: 'Privacy settings' })).toHaveAttribute('href', '/settings')
     // It comes with Downloads as it opens, not as news to announce over what the screen reader reads.
@@ -59,9 +60,39 @@ describe('TelemetryNotice', () => {
         <Route path="/settings" element={<SentTo />} />
       </Routes>,
     )
-    said(status({ errors: true, usage: true }, 'none'))
+    said(status({ errors: true, usage: true }, 'noticed'))
     await userEvent.click(screen.getByRole('link', { name: 'Privacy settings' }))
     expect(screen.getByRole('status', { name: 'Sent to' })).toHaveTextContent('/settings {"privacy":true}')
+    // Leaving Downloads for the switches closes it, so it doesn't open again on the way back.
+    expect(calls('/api/settings/telemetry/dismissed')).toEqual([['/api/settings/telemetry/dismissed', expect.objectContaining({ method: 'PUT' })]])
+  })
+
+  it('counts its close button as Got it', async () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'noticed'))
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(calls('/api/settings/telemetry/dismissed')).toHaveLength(1)
+  })
+
+  it('counts Escape as Got it', () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'noticed'))
+    // jsdom has no showModal, so no Escape of its own: the cancel event the browser sends for it.
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(calls('/api/settings/telemetry/dismissed')).toHaveLength(1)
+  })
+
+  it('stays open when the link to what’s sent opens it in a new tab', async () => {
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'noticed'))
+    const link = screen.getByRole('link', { name: /What’s sent and where/ })
+    // jsdom doesn't open the tab; a click that does nothing else is all the sheet sees.
+    link.addEventListener('click', (event) => event.preventDefault())
+    await userEvent.click(link)
+    expect(screen.getByRole('dialog', { name: 'Privacy' })).toBeInTheDocument()
+    expect(calls('/api/settings/telemetry/dismissed')).toHaveLength(0)
   })
 
   it('isn’t shown once dismissed, nor while both switches are off, but is with either on, told or not', () => {

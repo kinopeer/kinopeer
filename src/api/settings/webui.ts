@@ -73,7 +73,7 @@ export interface WebuiSettings {
   installId: string | null
   /** Whether the install was told about telemetry (`TelemetryStatus.noticed`). */
   telemetryNoticed: boolean
-  /** Whether Downloads' line about telemetry was dismissed (`TelemetryStatus.dismissed`). */
+  /** Whether Downloads' sheet about telemetry was dismissed (`TelemetryStatus.dismissed`). */
   telemetryDismissed: boolean
   /** Settings → Privacy's "Check for new versions" as saved (#716); a missing one is on. */
   updateCheck?: boolean
@@ -251,7 +251,7 @@ export function noticeWebuiTelemetry(): Promise<ServerSettings> {
   return store({ [SETTING_KEYS.telemetryNoticed]: true })
 }
 
-/** Keeps that Downloads' line about telemetry was dismissed, and that the install was told, for every browser of this qBittorrent. */
+/** Keeps that Downloads' sheet about telemetry was dismissed, and that the install was told, for every browser of this qBittorrent. */
 export function dismissWebuiTelemetry(): Promise<ServerSettings> {
   return store({ [SETTING_KEYS.telemetryNoticed]: true, [SETTING_KEYS.telemetryDismissed]: true })
 }

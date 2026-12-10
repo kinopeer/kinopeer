@@ -29,7 +29,7 @@ async function openOnboarding(page: Page, step: 'connect' | 'tmdb' | 'address' |
     )
   } else {
     await page.route(
-      // The connect screen keeps the install told about telemetry, and Downloads' line dismissed, as it
+      // The connect screen keeps the install told about telemetry, and Downloads' sheet dismissed, as it
       // shows (#641, #679), answered with the settings.
       (url) => url.pathname === '/api/settings' || url.pathname === '/api/settings/telemetry/dismissed',
       (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(settingsFor(step)) }),

@@ -203,7 +203,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
   let noticed = !options.telemetryNotice
   let dismissed = !options.telemetryNotice
   await page.route(
-    // Downloads' line shown keeps the install told, and Got it or a first-run screen keeps the line
+    // Downloads' sheet shown keeps the install told, and its closing or a first-run screen keeps it
     // dismissed too (#641, #679), answered with the settings.
     (url) => ['/api/settings', '/api/settings/telemetry/noticed', '/api/settings/telemetry/dismissed'].includes(url.pathname),
     (route) => {
@@ -225,7 +225,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         downloads: null,
         auth: options.auth ?? { enabled: false },
         // Both telemetry switches on, as on a fresh install (#641), with its install ID (#642) and
-        // the line about it in Downloads dismissed, so only the screenshots of that line show it.
+        // the sheet about it over Downloads dismissed, so only the screenshots of that sheet show it.
         telemetry: {
           errors: { on: true, source: null },
           usage: options.usageOff ? { on: false, source: 'saved' } : { on: true, source: null },
