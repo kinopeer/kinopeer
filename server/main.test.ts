@@ -19,6 +19,17 @@ vi.mock('./updateCheck.ts', async (actual) => ({
   updateCheck: () => ({ start: () => () => {}, available: () => null }),
 }))
 
+/**
+ * Closes `server` with its connections, open ones included: `close` alone waits for a keep-alive
+ * connection it doesn't yet take for idle, which `fetch` closes only after the server's keep-alive
+ * timeout less two seconds, three seconds in all (#730).
+ */
+function closeServer(server: Server): Promise<unknown> {
+  const closed = new Promise((resolve) => server.close(resolve))
+  server.closeAllConnections()
+  return closed
+}
+
 let root: string
 let server: Server
 let app: string
@@ -34,7 +45,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await new Promise((resolve) => server.close(resolve))
+  await closeServer(server)
   await rm(root, { recursive: true, force: true })
 })
 
@@ -92,7 +103,7 @@ describe('createApp', () => {
       expect(await (await fetch(`${base}/settings`)).text()).toContain('Kinopeer')
       expect(await (await fetch(`${base}/version.json`)).json()).toEqual({ version: '1.0.0' })
     } finally {
-      await new Promise((resolve) => guarded.close(resolve))
+      await closeServer(guarded)
       await rm(join(root, 'version.json'))
     }
   })
@@ -108,7 +119,7 @@ describe('createApp', () => {
       // The rest of the server answers as an install's.
       expect((await fetch(`${base}/api/settings`)).status).toBe(200)
     } finally {
-      await new Promise((resolve) => checkout.close(resolve))
+      await closeServer(checkout)
     }
   })
 
@@ -139,7 +150,7 @@ describe('createApp', () => {
       expect((await getWithHost(base, '/healthz', { host: 'kinopeer.example.com' })).body).toBe('ok')
       expect((await getWithHost(base, '/healthz', { host: 'rebound.example' })).status).toBe(403)
     } finally {
-      await new Promise((resolve) => allowing.close(resolve))
+      await closeServer(allowing)
     }
   })
 
@@ -171,7 +182,7 @@ describe('a route that throws', () => {
       expect(await response.text()).toBe('Internal error')
       expect(report).toHaveBeenCalledWith(error, { mechanism: 'route', handled: true, path: '/api/settings?x=1' })
     } finally {
-      await new Promise((resolve) => throwing.close(resolve))
+      await closeServer(throwing)
     }
   })
 })
@@ -196,7 +207,7 @@ describe('request tracing', () => {
       await (await fetch(`http://127.0.0.1:${(app.address() as AddressInfo).port}/api/nothing`, { headers: { 'sentry-trace': `${'a'.repeat(32)}-${'b'.repeat(16)}-1` } })).arrayBuffer()
       await finished
     } finally {
-      await new Promise((resolve) => app.close(resolve))
+      await closeServer(app)
     }
     return trace
   }
@@ -271,7 +282,7 @@ describe('the environment’s login and key', () => {
       const forget = await fetch(`${base}/api/settings/prowlarr`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })
       expect(forget.status).toBe(409)
     } finally {
-      await new Promise((resolve) => running.close(resolve))
+      await closeServer(running)
       await closeServers()
     }
   })
@@ -400,7 +411,7 @@ describe('kinopeerServer', () => {
       expect(proxy.seen.map((request) => request.url)).toEqual(['/3/configuration'])
       expect(await (await fetch(`${base}/api/settings`)).json()).toMatchObject({ tmdb: { configured: true, source: 'shared', fallback: 'shared' } })
     } finally {
-      await new Promise((resolve) => server.close(resolve))
+      await closeServer(server)
       await closeServers()
     }
   })
@@ -416,7 +427,7 @@ describe('kinopeerServer', () => {
       expect((await fetch(`${base}/tmdb-img/w342/poster.jpg`)).headers.get('content-type')).toBe('image/jpeg')
       expect(tmdb.seen.map((request) => request.url)).toEqual(['/3/movie/693134?api_key=good-key', '/t/p/w342/poster.jpg'])
     } finally {
-      await new Promise((resolve) => server.close(resolve))
+      await closeServer(server)
       await closeServers()
     }
   })
@@ -569,7 +580,7 @@ describe('kinopeerServer', () => {
       stop()
     } finally {
       vi.useRealTimers()
-      await new Promise((resolve) => qbittorrent.close(resolve))
+      await closeServer(qbittorrent)
     }
   })
 
