@@ -2,7 +2,9 @@
 
 Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor versions could change behavior and settings.
 
-## Unreleased
+## 1.4.0 - 2026-12-10
+
+Kinopeer can tell its maintainers what goes wrong and how it's used: error reports through Sentry and usage statistics through PostHog's EU cloud, both sent through Kinopeer's own relay, on by default with a switch each in Settings → Privacy, and never with titles, searches, release names, file paths, addresses or keys ([PRIVACY.md](PRIVACY.md)). It also says when a new version is out, shows a download's progress on an iPhone's Lock Screen as a Live Activity through Notify!, and is in TrueNAS's apps catalog, and the Docker Compose install runs FlareSolverr for indexers behind Cloudflare's challenge.
 
 ### Added
 
