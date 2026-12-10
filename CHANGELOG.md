@@ -33,6 +33,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Fixed
 
+- Settings comes back to where it was left, from its tab or with Back, also when it asks Kinopeer's server for its settings again (a minute after they were last asked): it now waits for the answer, since the rows and switches it brings (Telegram, push, Live Activity, Notify when finished) come above that place and pushed the page down after it was put back. ([#667](https://github.com/kinopeer/kinopeer/issues/667))
 - On a computer, a row of Settings' cards (qBittorrent folders, Sign-in's, About's and See the data sent's rows) highlights inside the card's rounded edge on hover, rather than with square corners over it. ([#706](https://github.com/kinopeer/kinopeer/issues/706))
 - Find no longer misses qBittorrent or Prowlarr on `localhost` when Kinopeer runs outside a container on a machine slow to say a name doesn't exist, as macOS is: the time a probe waits for a connection now starts once the name has resolved. ([#625](https://github.com/kinopeer/kinopeer/issues/625))
 - As qBittorrent's Alternative WebUI, Settings' TMDB row no longer says TMDB isn't answering when Kinopeer's TMDB key is used: an answer Kinopeer's TMDB proxy had kept since before 1.3.0 stayed without the headers that let the page read it. The fix is in the proxy, so it needs no update of Kinopeer: the row works again within two days of this release. ([#617](https://github.com/kinopeer/kinopeer/issues/617))
