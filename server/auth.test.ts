@@ -16,6 +16,7 @@ import {
   kinopeerAuth,
   verifyPassword,
   type AuthConfig,
+  type ScryptCost,
   type StoredAuth,
 } from './auth.ts'
 import { FIRST_LOCK_MS, LoginThrottle } from './loginThrottle.ts'
@@ -26,6 +27,12 @@ vi.mock('node:crypto', async (importOriginal) => {
   const crypto = await importOriginal<typeof import('node:crypto')>()
   return { ...crypto, scrypt: vi.fn(crypto.scrypt) }
 })
+
+/**
+ * scrypt at a cost that takes no time, for every hash but the one test of its own cost: at that cost
+ * this file's hashes took about 5 s (#731).
+ */
+const CHEAP: ScryptCost = { N: 16, r: 8, p: 1 }
 
 let dir: string
 let clock: number
@@ -43,7 +50,7 @@ afterEach(async () => {
 /** Kinopeer's side: the login in front of a route that answers 404 'fallback' when it's reached. */
 function kinopeer(options: Partial<AuthConfig> = {}) {
   const store = options.store ?? new AuthStore(dir)
-  const auth = kinopeerAuth({ mode: 'on', now: () => clock, ...options, store })
+  const auth = kinopeerAuth({ mode: 'on', now: () => clock, scrypt: CHEAP, ...options, store })
   return { store, auth, origin: serve(auth.middleware) }
 }
 
@@ -100,7 +107,7 @@ describe('hashPassword', () => {
   })
 
   it('takes a password in either Unicode form', async () => {
-    const stored = await hashPassword('café au lait')
+    const stored = await hashPassword('café au lait', CHEAP)
     await expect(verifyPassword('café au lait', stored)).resolves.toBe(true)
   })
 
@@ -113,12 +120,12 @@ describe('hashPassword', () => {
     await expect(verifyPassword('anything', `scrypt$${2 ** 20}$8$1$${salt}$${hash}`)).resolves.toBe(false)
     await expect(verifyPassword('anything', 'bcrypt$x$y')).resolves.toBe(false)
     await expect(verifyPassword('anything', 'scrypt$32768$8$1$c2FsdA==$')).resolves.toBe(false)
-    const stored = await hashPassword('anything')
+    const stored = await hashPassword('anything', CHEAP)
     await expect(verifyPassword('anything', stored.replace(/^scrypt/, 'bcrypt'))).resolves.toBe(false)
     // Cut short, or made without a salt: not a hash this server made.
     await expect(verifyPassword('anything', stored.slice(0, -8))).resolves.toBe(false)
-    const unsalted = scryptSync('anything', '', 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('base64')
-    await expect(verifyPassword('anything', `scrypt$32768$8$1$$${unsalted}`)).resolves.toBe(false)
+    const unsalted = scryptSync('anything', '', 32, CHEAP).toString('base64')
+    await expect(verifyPassword('anything', `scrypt$16$8$1$$${unsalted}`)).resolves.toBe(false)
   })
 })
 
@@ -140,8 +147,9 @@ describe('guarded', () => {
 })
 
 describe('the login', () => {
-  it('holds every route back until a password is set, then signs in whoever sets it', async () => {
-    const { store, origin } = kinopeer()
+  it('holds every route back until a password is set, then signs in whoever sets it, at scrypt’s own cost', async () => {
+    // No cost given, as the server gives none: the one login test at the real cost.
+    const { store, origin } = kinopeer({ scrypt: undefined })
     const app = await origin
     const before = await fetch(`${app}/api/settings`)
     expect(before.status).toBe(401)
@@ -168,6 +176,7 @@ describe('the login', () => {
     expect(file).not.toContain('correct horse')
     expect(file).not.toContain(cookieOf(response).split('=')[1])
     expect(store.current).toMatchObject({ source: 'saved', sessions: [{ expiresAt: clock + SESSION_MS }] })
+    expect(store.current.password).toMatch(/^scrypt\$32768\$8\$1\$/)
   })
 
   it('takes the first password only, and none shorter than 8 characters', async () => {
@@ -319,7 +328,7 @@ describe('the login', () => {
     const app = await origin
     await post(app, 'setup', { password: 'correct horse' })
     for (let i = 0; i < 3; i++) await post(app, 'login', { password: `wrong ${i}` })
-    const changed = await hashPassword('battery staple')
+    const changed = await hashPassword('battery staple', CHEAP)
     // As another browser's change of the password lands while this sign-in's hash is computed.
     watch.onAttempt = () => void store.change((current) => ({ ...current, password: changed, sessions: [] }))
 
@@ -343,7 +352,7 @@ describe('the login', () => {
     const { store, origin } = kinopeer({ throttle })
     const app = await origin
     const cookie = cookieOf(await post(app, 'setup', { password: 'correct horse' }))
-    const changed = await hashPassword('battery staple')
+    const changed = await hashPassword('battery staple', CHEAP)
     const left = other(store.current, changed).password
     watch.onAttempt = () => void store.change((current) => other(current, changed))
 

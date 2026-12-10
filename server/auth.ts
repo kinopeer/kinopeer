@@ -86,16 +86,17 @@ export function envPassword(value: string | undefined): string | undefined {
   return value
 }
 
+export type ScryptCost = Required<Pick<ScryptOptions, 'N' | 'r' | 'p'>>
 /**
  * scrypt's cost: 32 MiB and about 50–100 ms a hash on a home server, so a copy of auth.json is slow
  * to guess at, while a sign-in waits no longer than a request does. `maxmem` above Node's 32 MiB
  * default, which this cost would just exceed.
  */
-const SCRYPT: Required<Pick<ScryptOptions, 'N' | 'r' | 'p'>> = { N: 2 ** 15, r: 8, p: 1 }
+const SCRYPT: ScryptCost = { N: 2 ** 15, r: 8, p: 1 }
 const SCRYPT_MAXMEM = 64 * 1024 * 1024
 const KEY_LENGTH = 32
 
-function derive(password: string, salt: Buffer, options: typeof SCRYPT): Promise<Buffer> {
+function derive(password: string, salt: Buffer, options: ScryptCost): Promise<Buffer> {
   return new Promise((resolve, reject) =>
     scrypt(password.normalize('NFC'), salt, KEY_LENGTH, { ...options, maxmem: SCRYPT_MAXMEM }, (error, key) =>
       error ? reject(error) : resolve(key),
@@ -103,11 +104,11 @@ function derive(password: string, salt: Buffer, options: typeof SCRYPT): Promise
   )
 }
 
-/** A new salted scrypt hash of `password`, as auth.json keeps it. */
-export async function hashPassword(password: string): Promise<string> {
+/** A new salted scrypt hash of `password`, as auth.json keeps it, at `cost` (`SCRYPT` but in tests). */
+export async function hashPassword(password: string, cost: ScryptCost = SCRYPT): Promise<string> {
   const salt = randomBytes(16)
-  const hash = await derive(password, salt, SCRYPT)
-  return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), hash.toString('base64')].join('$')
+  const hash = await derive(password, salt, cost)
+  return ['scrypt', cost.N, cost.r, cost.p, salt.toString('base64'), hash.toString('base64')].join('$')
 }
 
 /** Whether `password` is the one `stored` was made from; false for a hash it can't read or use. */
@@ -162,6 +163,11 @@ export interface AuthConfig {
   /** Overridable for tests. */
   now?: () => number
   throttle?: LoginThrottle
+  /**
+   * The cost new hashes are made at, `hashPassword`'s own when not given, which only tests lower,
+   * so their many hashes take no seconds (#731). A hash is checked at the cost it names.
+   */
+  scrypt?: ScryptCost
 }
 
 /** What a request can do with the login on: everything with a session, else what it needs first. */
@@ -219,6 +225,7 @@ export function kinopeerAuth(config: AuthConfig): Auth {
   const { store, mode } = config
   const now = config.now ?? Date.now
   const throttle = config.throttle ?? new LoginThrottle(now)
+  const cost = config.scrypt
   const envPassword = config.envPassword || undefined
   let preparing: Promise<void> | undefined
 
@@ -236,7 +243,7 @@ export function kinopeerAuth(config: AuthConfig): Auth {
         return
       }
       if (stored.source === 'env' && stored.password && (await verifyPassword(envPassword, stored.password))) return
-      const password = await hashPassword(envPassword)
+      const password = await hashPassword(envPassword, cost)
       await store.change(() => ({ password, source: 'env', sessions: [] }))
     })().catch((error: unknown) => {
       preparing = undefined
@@ -329,7 +336,7 @@ export function kinopeerAuth(config: AuthConfig): Auth {
     if (password === undefined) return fail(response, 400, 'bad-request')
     if (password.length < MIN_PASSWORD_LENGTH) return fail(response, 400, 'too-short')
     if (store.current.password) return fail(response, 409, 'already-set')
-    const hash = await hashPassword(password)
+    const hash = await hashPassword(password, cost)
     // Someone else may have set one while this was hashing: theirs stands.
     const set = await startSession(request, response, (current) =>
       current.password ? undefined : { password: hash, source: 'saved', sessions: [] },
@@ -374,7 +381,7 @@ export function kinopeerAuth(config: AuthConfig): Auth {
     if (password.length < MIN_PASSWORD_LENGTH) return fail(response, 400, 'too-short')
     const matched = await checkPassword(request, response, current)
     if (matched === undefined) return
-    const hash = await hashPassword(password)
+    const hash = await hashPassword(password, cost)
     const id = checked.session.id
     const signedIn = (stored: StoredAuth) => live(stored.sessions).some((session) => session.id === id)
     // This browser stays signed in; every other session ends. Unless, while this one was checked
