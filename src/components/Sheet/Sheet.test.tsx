@@ -559,6 +559,21 @@ describe('Sheet', () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
+    it('leaves a finger on its top to the swipe, which takes the whole sheet', () => {
+      const onClose = renderSheet()
+      const event = (type: PointerType, clientY: number, timeStamp: number) => {
+        const created = createEvent[type](handle(), { pointerId: 1, button: 0, clientY, pointerType: 'touch' })
+        Object.defineProperty(created, 'pointerType', { value: 'touch' })
+        Object.defineProperty(created, 'timeStamp', { value: 1000 + timeStamp })
+        fireEvent(handle(), created)
+      }
+      event('pointerDown', 100, 0)
+      event('pointerMove', 300, 1000)
+      event('pointerUp', 300, 1000)
+      expect(dialog().style.transform).toBe('')
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
     it("doesn't drag with a mouse button other than the main one", () => {
       const onClose = renderSheet()
       pointer('pointerDown', handle(), 100, 0, { button: 2 })
@@ -589,7 +604,7 @@ describe('Sheet', () => {
       expect(dialog().style.transform).toBe('')
     })
 
-    it("doesn't drag from its scrolling content", () => {
+    it("doesn't drag with a mouse from its content, where a finger swipes it instead", () => {
       const onClose = renderSheet()
       slowDrag(screen.getByText('Options'), 100, 300)
       expect(onClose).not.toHaveBeenCalled()
@@ -798,6 +813,166 @@ describe('Sheet', () => {
         expect(animation.cancel).toHaveBeenCalledOnce()
         expect(dialog().style.transform).toBe('')
       })
+    })
+  })
+
+  describe('swiped down anywhere on it with a finger on a phone', () => {
+    const dialog = () => screen.getByRole('dialog')
+    const content = () => screen.getByText('Options')
+    const space = () => dialog().querySelector('.ks-sheet-space') as HTMLElement
+
+    type TouchType = 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel'
+    /** A touch event of one finger at (x, y); false when its default was prevented. */
+    const touch = (type: TouchType, target: Element, clientY: number, timeStamp = 0, init: { x?: number; id?: number; fingers?: number } = {}) => {
+      const point = { identifier: init.id ?? 1, clientX: init.x ?? 100, clientY, target }
+      const lifted = type === 'touchEnd' || type === 'touchCancel'
+      const others = Array.from({ length: (init.fingers ?? 1) - 1 }, (_, index) => ({ ...point, identifier: 10 + index }))
+      const event = createEvent[type](target, { touches: lifted ? others : [point, ...others], changedTouches: [point] })
+      Object.defineProperty(event, 'timeStamp', { value: 1000 + timeStamp })
+      return fireEvent(target, event)
+    }
+    /** Down, two moves and up over a second: too slow for a flick, so only the distance closes it. */
+    const swipe = (target: Element, from: number, to: number, end: TouchType = 'touchEnd', x = 100) => {
+      touch('touchStart', target, from, 0, { x: 100 })
+      const moved = touch('touchMove', target, (from + to) / 2, 500, { x: (100 + x) / 2 })
+      touch('touchMove', target, to, 1000, { x })
+      touch(end, target, to, 1000, { x })
+      return moved
+    }
+
+    it('follows the finger from its content at the height it opened at, cancelling the scroll', () => {
+      renderSheet()
+      touch('touchStart', content(), 100)
+      expect(touch('touchMove', content(), 160, 100)).toBe(false)
+      expect(dialog().style.transform).toBe('translateY(60px)')
+    })
+
+    it('closes once swiped far enough, as a drag of its top does', () => {
+      const onClose = renderSheet()
+      swipe(content(), 100, 300)
+      expect(onClose).toHaveBeenCalledOnce()
+    })
+
+    it('goes back up after a short swipe, and when the browser cancels it', () => {
+      const onClose = renderSheet()
+      swipe(content(), 100, 150)
+      expect(dialog().style.transform).toBe('')
+      swipe(content(), 100, 400, 'touchCancel')
+      expect(dialog().style.transform).toBe('')
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('measures how far closes it by the sheet in view, not the room above it', () => {
+      const onClose = renderSheet()
+      // A dialog 1000px tall with 400px of room above the sheet: 30% of the 600px sheet is 180px.
+      Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
+      Object.defineProperty(space(), 'offsetHeight', { value: 400, configurable: true })
+      swipe(content(), 100, 300)
+      expect(onClose).toHaveBeenCalledOnce()
+    })
+
+    it('swipes from a row in it, and the row takes no click from the swipe', () => {
+      const onPick = vi.fn()
+      const onClose = vi.fn()
+      render(
+        <Sheet open onClose={onClose} title="Sort">
+          <button type="button" onClick={onPick}>
+            Name
+          </button>
+        </Sheet>,
+      )
+      const row = screen.getByRole('button', { name: 'Name' })
+      fireEvent.pointerDown(row)
+      swipe(row, 100, 300)
+      fireEvent.click(row)
+      expect(onClose).toHaveBeenCalledOnce()
+      expect(onPick).not.toHaveBeenCalled()
+    })
+
+    it('scrolls a sheet raised or scrolled back, and only the next swipe drags it', () => {
+      const onClose = renderSheet()
+      dialog().scrollTop = 120
+      expect(swipe(content(), 100, 300)).toBe(true)
+      expect(dialog().style.transform).toBe('')
+      dialog().scrollTop = 0
+      swipe(content(), 100, 300)
+      expect(onClose).toHaveBeenCalledOnce()
+    })
+
+    it('scrolls a list in it scrolled down, rather than drag the sheet', () => {
+      const onClose = vi.fn()
+      render(
+        <Sheet open onClose={onClose} title="Files">
+          <div data-testid="list">
+            <p>Episode 1</p>
+          </div>
+        </Sheet>,
+      )
+      screen.getByTestId('list').scrollTop = 40
+      expect(swipe(screen.getByText('Episode 1'), 100, 300)).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['up', 300, 100, 100],
+      ['sideways', 100, 130, 200],
+    ])("leaves a swipe %s to the browser's scroll", (_, from, to, x) => {
+      const onClose = renderSheet()
+      expect(swipe(content(), from, to, 'touchEnd', x)).toBe(true)
+      expect(dialog().style.transform).toBe('')
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('leaves a swipe that starts in a field to its caret and selection', () => {
+      const onClose = vi.fn()
+      render(
+        <Sheet open onClose={onClose} title="Speed limits">
+          <input aria-label="Download limit" />
+        </Sheet>,
+      )
+      expect(swipe(screen.getByRole('textbox', { name: 'Download limit' }), 100, 300)).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('waits for a direction before deciding, and takes no wobble for a swipe', () => {
+      const onClose = renderSheet()
+      touch('touchStart', content(), 100)
+      expect(touch('touchMove', content(), 102, 50)).toBe(true)
+      expect(dialog().style.transform).toBe('')
+      touch('touchEnd', content(), 102, 60)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('follows only the first finger, and starts nothing under a second one', () => {
+      const onClose = renderSheet()
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100)
+      // A second finger's moves don't move it.
+      touch('touchMove', content(), 400, 200, { id: 2 })
+      expect(dialog().style.transform).toBe('translateY(60px)')
+      touch('touchEnd', content(), 400, 300, { id: 2 })
+      expect(onClose).not.toHaveBeenCalled()
+      touch('touchEnd', content(), 160, 1000)
+      // Two fingers down at once: a pinch, not a swipe.
+      touch('touchStart', content(), 100, 0, { fingers: 2 })
+      expect(touch('touchMove', content(), 300, 100, { fingers: 2 })).toBe(true)
+      expect(dialog().style.transform).toBe('')
+    })
+
+    it('neither scrolls nor drags from the room above it, which closes it on a tap as the backdrop does', () => {
+      const onClose = renderSheet()
+      expect(swipe(space(), 100, 300)).toBe(false)
+      expect(dialog().style.transform).toBe('')
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.click(space())
+      expect(onClose).toHaveBeenCalledOnce()
+    })
+
+    it("doesn't swipe on desktop, where it is a centered modal", () => {
+      stubDesktop()
+      const onClose = renderSheet()
+      expect(swipe(content(), 100, 300)).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
     })
   })
 

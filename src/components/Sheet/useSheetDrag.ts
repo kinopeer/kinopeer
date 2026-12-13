@@ -122,6 +122,27 @@ export function useSheetDrag(
     if (closeAsked && open && dialog) putBack(dialog)
   }, [closeAsked, open, ref])
 
+  /** Finishes the swipe off the screen, then closes; the open effect puts it back next time. */
+  const slideOut = (dialog: HTMLDialogElement) => {
+    dialog.style.transition = ''
+    const animation = slide(dialog)
+    if (!animation) {
+      askToClose()
+      return
+    }
+    exit.current = animation
+    // Closed another way meanwhile (Escape, the backdrop) or opened again: not this slide's to close.
+    animation.finished.then(() => {
+      if (exit.current !== animation || !dialog.open) return
+      askToClose()
+    }, () => {})
+  }
+
+  const askToClose = () => {
+    close.current()
+    setCloseAsked((count) => count + 1)
+  }
+
   /**
    * Starts a drag from where the sheet is now, also partway through the opening slide or a spring
    * back. False where it can't: the sheet is gone.
@@ -220,7 +241,9 @@ export function useSheetDrag(
   // browser takes a pointer for its own scrolling (pointercancel) unless the first touchmove is
   // cancelled, which is also what decides between scrolling it and dragging it.
   const swipeHandlers = useRef<SwipeHandlers | null>(null)
-  swipeHandlers.current = { begin, follow, finish }
+  useLayoutEffect(() => {
+    swipeHandlers.current = { begin, follow, finish }
+  })
   useEffect(() => {
     const dialog = ref.current
     if (!enabled || !open || !dialog) return
@@ -286,27 +309,6 @@ export function useSheetDrag(
       dialog.removeEventListener('touchcancel', onTouchEnd)
     }
   }, [enabled, open, ref, space])
-
-  /** Finishes the swipe off the screen, then closes; the open effect puts it back next time. */
-  const slideOut = (dialog: HTMLDialogElement) => {
-    dialog.style.transition = ''
-    const animation = slide(dialog)
-    if (!animation) {
-      askToClose()
-      return
-    }
-    exit.current = animation
-    // Closed another way meanwhile (Escape, the backdrop) or opened again: not this slide's to close.
-    animation.finished.then(() => {
-      if (exit.current !== animation || !dialog.open) return
-      askToClose()
-    }, () => {})
-  }
-
-  const askToClose = () => {
-    close.current()
-    setCloseAsked((count) => count + 1)
-  }
 
   return {
     handle: {

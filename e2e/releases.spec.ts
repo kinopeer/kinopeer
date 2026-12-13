@@ -156,6 +156,18 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('filters-dark-ru.png')
   })
 
+  // Opens at 60% of the screen; scrolled to its end, it has risen to the top limit, its title row
+  // stuck at the top over the content scrolled under it and its footer at the bottom (#743).
+  test('filters sheet scrolled to its end', async ({ page }) => {
+    await openReleases(page)
+    await page.getByRole('button', { name: /^Фильтры/ }).click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet).toBeVisible()
+    await sheet.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight))
+    await expect(sheet.getByRole('heading', { name: 'Фильтры' })).toBeInViewport()
+    await expect(page).toHaveScreenshot('filters-scrolled-dark-ru.png')
+  })
+
   // Counts under a minimum of seeds, with a value that would leave none dimmed (#583).
   test('filters sheet, a value that would leave none', async ({ page }) => {
     await openReleases(page)
