@@ -145,7 +145,7 @@ export function useSheetDrag(
   }
 
   /** Starts a drag from where the sheet is now, also partway through the opening slide or a spring back. */
-  const begin = (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'downY' | 'time'>) => {
+  const begin = (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'downY' | 'time'>): Drag => {
     // Read before the slide is finished below (computed styles are live).
     const { transform, opacity } = getComputedStyle(dialog)
     const offset = offsetOf(transform)
@@ -158,7 +158,7 @@ export function useSheetDrag(
     // Partway faded in, by that slide or by the transition after a drag that cut it short: held there
     // while dragging, and the stylesheet's transition fades in the rest once the drag ends.
     if (parseFloat(opacity) < 1) dialog.style.opacity = opacity
-    drag.current = {
+    const current: Drag = {
       ...start,
       dialog,
       startY: start.downY - offset,
@@ -166,8 +166,10 @@ export function useSheetDrag(
       samples: [{ y: start.downY, time: start.time }],
       moving: false,
     }
+    drag.current = current
     dialog.style.transition = 'none'
     if (offset > 0) dialog.style.transform = `translateY(${offset}px)`
+    return current
   }
 
   /** Follows a move; `handle` is the element whose text stops being selectable once it's a drag. */
@@ -286,8 +288,8 @@ export function useSheetDrag(
       touch = null
       if (!swipes(down.target, dialog, dx, dy)) return
       event.preventDefault()
-      swipeHandlers.current.begin(dialog, { id: down.id, swipe: true, downY: down.y, time: event.timeStamp })
-      if (drag.current) swipeHandlers.current.follow(drag.current, moved.clientY, event.timeStamp, null)
+      const started = swipeHandlers.current.begin(dialog, { id: down.id, swipe: true, downY: down.y, time: event.timeStamp })
+      swipeHandlers.current.follow(started, moved.clientY, event.timeStamp, null)
     }
     const onTouchEnd = (event: TouchEvent) => {
       const current = drag.current
@@ -331,7 +333,7 @@ export function useSheetDrag(
 }
 
 interface SwipeHandlers {
-  begin: (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'downY' | 'time'>) => void
+  begin: (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'downY' | 'time'>) => Drag
   follow: (current: Drag, y: number, time: number, handle: HTMLElement | null) => void
   finish: (current: Drag, letGo: boolean, time: number, handle: HTMLElement | null) => void
 }
