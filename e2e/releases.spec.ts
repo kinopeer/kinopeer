@@ -242,6 +242,49 @@ async function findReleases(page: Page, options: AppOptions = {}) {
   await settle(page)
 }
 
+// A finger through Chromium's own touch input (over CDP, as Playwright's touchscreen only taps): its
+// scrolling and the sheet's cancelled touchmove, which jsdom has neither of. Sheet.test.tsx owns the
+// swipe's rules; this sees them hand off to the browser's scroll. Safari on iOS is the blind spot.
+test.describe('releases, phone with a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('a finger raises a tall sheet, swipes it back down, and then swipes it closed', async ({ page }) => {
+    await openReleases(page)
+    await page.getByRole('button', { name: /^Фильтры/ }).click()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet).toBeVisible()
+    await settle(page)
+    const cdp = await page.context().newCDPSession(page)
+    const swipe = async (from: number, to: number) => {
+      const x = 195
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
+      for (let step = 1; step <= 10; step++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + ((to - from) * step) / 10 }] })
+      }
+      // The finger stops before it lifts, as a slow swipe does: a fling would still be scrolling the
+      // sheet at the next touch, which Chromium then sends uncancellable, and the sheet rightly leaves
+      // to the scroll.
+      await page.waitForTimeout(300)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: to }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    const raised = () => sheet.evaluate((dialog) => dialog.scrollTop)
+    const title = sheet.getByRole('heading', { name: 'Фильтры' })
+
+    // Up from its content: the dialog's own scroll raises it, the title row going with it.
+    await swipe(700, 400)
+    await expect.poll(raised).toBeGreaterThan(0)
+    await expect(title).toBeInViewport()
+    // Down from the raised sheet: a scroll back to where it opened, not a drag.
+    await swipe(400, 820)
+    await expect.poll(raised).toBe(0)
+    await expect(sheet).toBeVisible()
+    // Down again, now at its opening height: a drag that closes it.
+    await swipe(500, 820)
+    await expect(sheet).toBeHidden()
+  })
+})
+
 test.describe('releases, desktop', () => {
   test.use(DESKTOP)
 

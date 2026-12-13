@@ -323,6 +323,22 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(270)
   })
 
+  it('leaves the box alone for a field in a row it pins, as the title search in a phone sheet’s title row', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(0)
+    const row = document.createElement('div')
+    row.style.position = 'sticky'
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 80))
+    row.append(field)
+    box.prepend(row)
+    vi.mocked(field.getBoundingClientRect).mockReturnValue(new DOMRect(0, 110, 400, 48))
+    box.scrollTop = 100
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(100)
+  })
+
   it('scrolls its box back to a field above what it shows', () => {
     stubScreen()
     hold()

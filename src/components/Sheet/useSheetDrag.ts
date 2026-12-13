@@ -194,7 +194,8 @@ export function useSheetDrag(
   const finish = (current: Drag, letGo: boolean, time: number, handle: HTMLElement | null) => {
     const { dialog } = current
     drag.current = null
-    dragged.current = current.moving
+    // Only a release can bring a click; a cancelled drag has none to swallow.
+    dragged.current = letGo && current.moving
     handle?.classList.remove('is-dragging')
     const release = {
       distance: current.y - current.startY,

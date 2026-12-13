@@ -62,6 +62,9 @@ test('fixing the match, dark, Russian', async ({ page }) => {
   const sheet = page.getByRole('dialog', { name: 'Сопоставление' })
   await expect(sheet.getByRole('button', { name: /^Начало/ })).toBeVisible()
   await settle(page)
+  // A long list's sheet keeps its opening height with one result, its footer at the bottom.
+  const footer = await sheet.locator('.ks-sheet-foot').boundingBox()
+  expect(footer && footer.y + footer.height).toBe(page.viewportSize()?.height)
   await expect(page).toHaveScreenshot('change-title-dark-ru.png')
   // On a phone the sheet scrolls, its title row with the search and the type pinned over the results:
   // a search that finds most of the titles, on a phone as short as an iPhone SE, makes them run under it.

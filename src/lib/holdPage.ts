@@ -197,16 +197,20 @@ function bringIntoView(field: HTMLElement, view: Window) {
 
 /**
  * The part of the scroller that shows its content: without what it pins over it at its top and
- * bottom (a phone sheet's title row and footer, sticky in the dialog that scrolls).
+ * bottom (a phone sheet's title row and footer, sticky in the dialog that scrolls). Only the
+ * siblings of the field and of its parents up to the scroller are read, which a sheet's sticky rows
+ * are, rather than every element of a long list.
  */
 function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: number; bottom: number } {
   const box = scroller.getBoundingClientRect()
   let { top, bottom } = box
-  for (const node of scroller.querySelectorAll('*')) {
-    if (node.contains(field) || view.getComputedStyle(node).position !== 'sticky') continue
-    const pinned = node.getBoundingClientRect()
-    if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
-    else if (pinned.bottom >= box.bottom) bottom = Math.min(bottom, pinned.top)
+  for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling === node || view.getComputedStyle(sibling).position !== 'sticky') continue
+      const pinned = sibling.getBoundingClientRect()
+      if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
+      else if (pinned.bottom >= box.bottom) bottom = Math.min(bottom, pinned.top)
+    }
   }
   return { top, bottom }
 }

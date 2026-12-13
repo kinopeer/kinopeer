@@ -1,7 +1,7 @@
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, useLayoutEffect, type ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
 import { ToastProvider, useToast } from '../Toast'
@@ -569,6 +569,16 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledOnce()
     })
 
+    it('keeps a move exactly the window old in the speed, with the moves after it', () => {
+      const onClose = renderSheet()
+      // From the press, 41px in 80ms is a flick (0.51 px/ms); from the move at 40ms, 1px in 40ms isn't.
+      pointer('pointerDown', handle(), 100, 0)
+      pointer('pointerMove', handle(), 140, 40)
+      pointer('pointerMove', handle(), 141, 80)
+      pointer('pointerUp', handle(), 141, 80)
+      expect(onClose).toHaveBeenCalledOnce()
+    })
+
     it('measures how far closes it by the sheet in view while the room above it is partly scrolled away', () => {
       const onClose = renderSheet()
       // 400px of room, 100px of it scrolled away: a 700px sheet in view, which closes at 210px.
@@ -1089,11 +1099,11 @@ describe('Sheet', () => {
       // An error out of a listener reaches the page, not the test.
       const errors = vi.fn((event: ErrorEvent) => event.preventDefault())
       window.addEventListener('error', errors)
+      onTestFinished(() => window.removeEventListener('error', errors))
       touch('touchStart', content(), 100)
       touch('touchMove', content(), 300, 50, { id: 2 })
       expect(dialog().style.transform).toBe('')
       touch('touchMove', content(), 160, 100)
-      window.removeEventListener('error', errors)
       expect(dialog().style.transform).toBe('translateY(60px)')
       expect(errors).not.toHaveBeenCalled()
     })
@@ -1120,11 +1130,11 @@ describe('Sheet', () => {
       // A slide that never ends while the test reads it.
       const animation = { finished: new Promise<void>(() => {}), cancel: vi.fn() }
       Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => animation, configurable: true })
+      onTestFinished(() => Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate'))
       renderSheet()
       swipe(content(), 100, 300)
       touch('touchStart', content(), 100)
       expect(touch('touchMove', content(), 150, 100)).toBe(true)
-      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
     })
 
     it('stops taking swipes once the window is wide enough for desktop', () => {
@@ -1133,6 +1143,31 @@ describe('Sheet', () => {
       act(() => toDesktop(true))
       expect(swipe(content(), 100, 300)).toBe(true)
       expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('drags nothing for a finger that went down on a phone and moves once the window is desktop', () => {
+      const toDesktop = stubDesktop(false)
+      renderSheet()
+      touch('touchStart', content(), 100)
+      act(() => toDesktop(true))
+      touch('touchMove', content(), 300, 100)
+      expect(dialog().style.transform).toBe('')
+    })
+
+    it('swallows no click after a swipe the browser cancelled, which no click follows', () => {
+      const onPick = vi.fn()
+      render(
+        <Sheet open onClose={() => {}} title="Sort">
+          <button type="button" onClick={onPick}>
+            Name
+          </button>
+        </Sheet>,
+      )
+      const row = screen.getByRole('button', { name: 'Name' })
+      swipe(row, 100, 300, 'touchCancel')
+      // An assistive technology's activation, with no touch before it.
+      fireEvent.click(row)
+      expect(onPick).toHaveBeenCalledOnce()
     })
 
     it('springs back a swipe under way as the window turns wide enough for desktop', () => {
