@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, useLayoutEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -146,14 +146,14 @@ describe('Sheet', () => {
       expect(screen.getByRole('button', { name: 'Back' })).not.toHaveFocus()
     })
 
-    it('and leaves its content controls once it has', async () => {
+    it('and leaves its content controls once it has', () => {
       open({}, <input aria-label="Download limit" />)
-      const field = screen.getByRole('textbox', { name: 'Download limit' })
-      await userEvent.click(field)
-      expect(field).toHaveFocus()
+      // jsdom lets an inert field take focus, so what's read is inert itself, up the tree.
+      const inert = (element: HTMLElement | null): boolean => !!element && (element.inert || inert(element.parentElement))
+      expect(inert(screen.getByRole('textbox', { name: 'Download limit' }))).toBe(false)
     })
 
-    it('still focuses the close button or the control the sheet asks for', () => {
+    it('still focuses the control the sheet names, such as its footer’s button', () => {
       const answer = createRef<HTMLButtonElement>()
       open({ initialFocus: answer, footer: <button ref={answer} type="button">Got it</button> }, <input aria-label="Folder" />)
       expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus()
@@ -550,13 +550,35 @@ describe('Sheet', () => {
       expect(dialog().style.transform).toBe('')
     })
 
-    it('follows only the pointer that started the drag', () => {
+    it('follows only the pointer that started the drag, and ends only with it', () => {
       const onClose = renderSheet()
       pointer('pointerDown', handle(), 100)
+      pointer('pointerMove', handle(), 160, 50)
       pointer('pointerMove', handle(), 400, 100, { pointerId: 2 })
       pointer('pointerUp', handle(), 400, 100, { pointerId: 2 })
-      expect(dialog().style.transform).toBe('')
+      expect(dialog().style.transform).toBe('translateY(60px)')
       expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('measures a flick over its last two moves, even ones further apart than the window', () => {
+      const onClose = renderSheet()
+      // 75px in 150ms is 0.5 px/ms: a flick, though both moves can't fit in the 80ms window.
+      pointer('pointerDown', handle(), 100, 0)
+      pointer('pointerMove', handle(), 175, 150)
+      pointer('pointerUp', handle(), 175, 150)
+      expect(onClose).toHaveBeenCalledOnce()
+    })
+
+    it('measures how far closes it by the sheet in view while the room above it is partly scrolled away', () => {
+      const onClose = renderSheet()
+      // 400px of room, 100px of it scrolled away: a 700px sheet in view, which closes at 210px.
+      Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
+      Object.defineProperty(dialog().querySelector('.ks-sheet-space'), 'offsetHeight', { value: 400, configurable: true })
+      dialog().scrollTop = 100
+      slowDrag(handle(), 100, 280)
+      expect(onClose).not.toHaveBeenCalled()
+      slowDrag(handle(), 100, 310)
+      expect(onClose).toHaveBeenCalledOnce()
     })
 
     it('leaves a finger on its top to the swipe, which takes the whole sheet', () => {
@@ -845,6 +867,29 @@ describe('Sheet', () => {
       touch('touchStart', content(), 100)
       expect(touch('touchMove', content(), 160, 100)).toBe(false)
       expect(dialog().style.transform).toBe('translateY(60px)')
+      expect(touch('touchMove', content(), 200, 200)).toBe(false)
+      expect(dialog().style.transform).toBe('translateY(100px)')
+    })
+
+    it('decides as soon as the finger has moved the slop, by the way it went first', () => {
+      renderSheet()
+      // Straight down by the slop: a swipe.
+      touch('touchStart', content(), 100)
+      expect(touch('touchMove', content(), 104, 50)).toBe(false)
+      touch('touchEnd', content(), 104, 60)
+      // Sideways by the slop: a scroll, which a turn down after it doesn't make a swipe.
+      touch('touchStart', content(), 100, 1000)
+      expect(touch('touchMove', content(), 100, 1050, { x: 104 })).toBe(true)
+      expect(touch('touchMove', content(), 300, 1100, { x: 104 })).toBe(true)
+      expect(dialog().style.transform).toBe('')
+    })
+
+    it('drags with the page behind it scrolled, which isn’t a scroller between the finger and the sheet', () => {
+      document.documentElement.scrollTop = 1
+      const onClose = renderSheet()
+      swipe(content(), 100, 300)
+      document.documentElement.scrollTop = 0
+      expect(onClose).toHaveBeenCalledOnce()
     })
 
     it('closes once swiped far enough, as a drag of its top does', () => {
@@ -884,7 +929,8 @@ describe('Sheet', () => {
       const row = screen.getByRole('button', { name: 'Name' })
       fireEvent.pointerDown(row)
       swipe(row, 100, 300)
-      fireEvent.click(row)
+      // Nor its default, which for a link would be to follow it.
+      expect(fireEvent.click(row)).toBe(false)
       expect(onClose).toHaveBeenCalledOnce()
       expect(onPick).not.toHaveBeenCalled()
     })
@@ -916,6 +962,7 @@ describe('Sheet', () => {
     it.each([
       ['up', 300, 100, 100],
       ['sideways', 100, 130, 200],
+      ['as far sideways as down', 100, 200, 200],
     ])("leaves a swipe %s to the browser's scroll", (_, from, to, x) => {
       const onClose = renderSheet()
       expect(swipe(content(), from, to, 'touchEnd', x)).toBe(true)
@@ -957,6 +1004,43 @@ describe('Sheet', () => {
       touch('touchStart', content(), 100, 0, { fingers: 2 })
       expect(touch('touchMove', content(), 300, 100, { fingers: 2 })).toBe(true)
       expect(dialog().style.transform).toBe('')
+    })
+
+    it('starts no swipe from a finger a second one joined before it moved', () => {
+      renderSheet()
+      touch('touchStart', content(), 100)
+      touch('touchStart', content(), 100, 10, { fingers: 2 })
+      expect(touch('touchMove', content(), 300, 100, { fingers: 2 })).toBe(true)
+      expect(dialog().style.transform).toBe('')
+    })
+
+    it('leaves a drag with a mouse to the mouse, and a sheet sliding out to its slide', () => {
+      renderSheet()
+      const head = screen.getByRole('heading', { name: 'Add release' })
+      fireEvent.pointerDown(head, { pointerId: 1, button: 0, clientY: 100 })
+      fireEvent.pointerMove(head, { pointerId: 1, clientY: 150 })
+      expect(dialog().style.transform).toBe('translateY(50px)')
+      expect(swipe(content(), 100, 400, 'touchCancel')).toBe(true)
+      expect(dialog().style.transform).toBe('translateY(50px)')
+    })
+
+    it('ignores a swipe while it slides out after the last one', () => {
+      // A slide that never ends while the test reads it.
+      const animation = { finished: new Promise<void>(() => {}), cancel: vi.fn() }
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => animation, configurable: true })
+      renderSheet()
+      swipe(content(), 100, 300)
+      touch('touchStart', content(), 100)
+      expect(touch('touchMove', content(), 150, 100)).toBe(true)
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    })
+
+    it('stops taking swipes once the window is wide enough for desktop', () => {
+      const toDesktop = stubDesktop(false)
+      const onClose = renderSheet()
+      act(() => toDesktop(true))
+      expect(swipe(content(), 100, 300)).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('neither scrolls nor drags from the room above it, which closes it on a tap as the backdrop does', () => {

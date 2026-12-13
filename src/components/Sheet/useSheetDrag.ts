@@ -12,6 +12,7 @@ const SPEED_WINDOW = 80
 const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
 interface Drag {
+  dialog: HTMLDialogElement
   /** The pointer's id, or the touch's identifier for a swipe. */
   id: number
   /** A swipe from anywhere on the sheet, followed by touch events, rather than a drag of its top. */
@@ -143,13 +144,8 @@ export function useSheetDrag(
     setCloseAsked((count) => count + 1)
   }
 
-  /**
-   * Starts a drag from where the sheet is now, also partway through the opening slide or a spring
-   * back. False where it can't: the sheet is gone.
-   */
-  const begin = (start: Omit<Drag, 'startY' | 'samples'>): boolean => {
-    const dialog = ref.current
-    if (!dialog) return false
+  /** Starts a drag from where the sheet is now, also partway through the opening slide or a spring back. */
+  const begin = (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'downY' | 'time'>) => {
     // Read before the slide is finished below (computed styles are live).
     const { transform, opacity } = getComputedStyle(dialog)
     const offset = offsetOf(transform)
@@ -162,16 +158,20 @@ export function useSheetDrag(
     // Partway faded in, by that slide or by the transition after a drag that cut it short: held there
     // while dragging, and the stylesheet's transition fades in the rest once the drag ends.
     if (parseFloat(opacity) < 1) dialog.style.opacity = opacity
-    drag.current = { ...start, startY: start.downY - offset, samples: [{ y: start.y, time: start.time }] }
+    drag.current = {
+      ...start,
+      dialog,
+      startY: start.downY - offset,
+      y: start.downY,
+      samples: [{ y: start.downY, time: start.time }],
+      moving: false,
+    }
     dialog.style.transition = 'none'
     if (offset > 0) dialog.style.transform = `translateY(${offset}px)`
-    return true
   }
 
   /** Follows a move; `handle` is the element whose text stops being selectable once it's a drag. */
   const follow = (current: Drag, y: number, time: number, handle: HTMLElement | null) => {
-    const dialog = ref.current
-    if (!dialog) return
     if (!current.moving && Math.abs(y - current.downY) >= DRAG_SLOP) {
       current.moving = true
       handle?.classList.add('is-dragging')
@@ -181,16 +181,15 @@ export function useSheetDrag(
     while (current.samples.length > 2 && time - current.samples[0].time > SPEED_WINDOW) current.samples.shift()
     current.y = y
     current.time = time
-    dialog.style.transform = `translateY(${Math.max(0, current.y - current.startY)}px)`
+    current.dialog.style.transform = `translateY(${Math.max(0, current.y - current.startY)}px)`
   }
 
   /** Ends the drag: `letGo` is a release (not a cancel), which may close the sheet. */
   const finish = (current: Drag, letGo: boolean, time: number, handle: HTMLElement | null) => {
-    const dialog = ref.current
+    const { dialog } = current
     drag.current = null
     dragged.current = current.moving
     handle?.classList.remove('is-dragging')
-    if (!dialog) return
     const release = {
       distance: current.y - current.startY,
       speed: speedOf(current.samples),
@@ -213,14 +212,15 @@ export function useSheetDrag(
     if (!enabled || drag.current || exit.current || event.button !== 0 || event.pointerType === 'touch') return
     const control = (event.target as Element).closest(CONTROLS)
     if (control && event.currentTarget.contains(control)) return
-    if (!ref.current) return
+    const dialog = ref.current
+    if (!dialog) return
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId)
     } catch {
       // The pointer is already gone: without the capture its end could land anywhere and never come.
       return
     }
-    begin({ id: event.pointerId, swipe: false, downY: event.clientY, y: event.clientY, time: event.timeStamp, moving: false })
+    begin(dialog, { id: event.pointerId, swipe: false, downY: event.clientY, time: event.timeStamp })
   }
 
   const onPointerMove: Handler = (event) => {
@@ -240,23 +240,27 @@ export function useSheetDrag(
   // A finger swipes the sheet from anywhere on it. Touch events rather than pointer events: the
   // browser takes a pointer for its own scrolling (pointercancel) unless the first touchmove is
   // cancelled, which is also what decides between scrolling it and dragging it.
-  const swipeHandlers = useRef<SwipeHandlers | null>(null)
+  const swipeHandlers = useRef<SwipeHandlers>({ begin, follow, finish })
   useLayoutEffect(() => {
     swipeHandlers.current = { begin, follow, finish }
   })
   useEffect(() => {
     const dialog = ref.current
     if (!enabled || !open || !dialog) return
+    // The finger that went down alone, until its first move past the slop decides.
     let touch: Touch | null = null
     const find = (list: TouchList, id: number) => Array.from(list).find((each) => each.identifier === id)
     const onTouchStart = (event: TouchEvent) => {
-      // A second finger while one is down: the first goes on, and nothing new starts.
-      if (touch || drag.current || exit.current || event.touches.length !== 1) return
+      // A second finger (a pinch): no swipe starts, and one under way goes on with the first finger.
+      if (event.touches.length !== 1) {
+        touch = null
+        return
+      }
+      // Dragged with a mouse already, or sliding out on its way to closing.
+      if (drag.current || exit.current) return
       const first = event.changedTouches[0]
-      const target = event.target instanceof Element ? event.target : null
-      if (!first || !target) return
-      const backdrop = target === space?.current
-      touch = { id: first.identifier, x: first.clientX, y: first.clientY, target, backdrop }
+      const target = event.target as Element
+      touch = { id: first.identifier, x: first.clientX, y: first.clientY, target, backdrop: target === space?.current }
     }
     const onTouchMove = (event: TouchEvent) => {
       const current = drag.current
@@ -264,40 +268,33 @@ export function useSheetDrag(
         const moved = find(event.touches, current.id)
         if (!moved) return
         event.preventDefault()
-        swipeHandlers.current?.follow(current, moved.clientY, event.timeStamp, null)
+        swipeHandlers.current.follow(current, moved.clientY, event.timeStamp, null)
         return
       }
-      if (!touch) return
-      const moved = find(event.touches, touch.id)
-      if (!moved) return
+      // The finger is in `touches` for as long as it's down.
+      const moved = touch && find(event.touches, touch.id)
+      if (!touch || !moved) return
       if (touch.backdrop) {
         event.preventDefault()
         return
       }
       const dx = moved.clientX - touch.x
       const dy = moved.clientY - touch.y
-      // Too short to have a direction yet.
+      // Too short to have a direction yet; decided once, along the way it first went.
       if (Math.abs(dx) < DRAG_SLOP && Math.abs(dy) < DRAG_SLOP) return
       const down = touch
       touch = null
       if (!swipes(down.target, dialog, dx, dy)) return
       event.preventDefault()
-      const started = swipeHandlers.current?.begin({
-        id: down.id,
-        swipe: true,
-        downY: down.y,
-        y: down.y,
-        time: event.timeStamp,
-        moving: true,
-      })
-      if (started && drag.current) swipeHandlers.current?.follow(drag.current, moved.clientY, event.timeStamp, null)
+      swipeHandlers.current.begin(dialog, { id: down.id, swipe: true, downY: down.y, time: event.timeStamp })
+      if (drag.current) swipeHandlers.current.follow(drag.current, moved.clientY, event.timeStamp, null)
     }
     const onTouchEnd = (event: TouchEvent) => {
-      if (touch && find(event.changedTouches, touch.id)) touch = null
       const current = drag.current
       if (!current?.swipe || !find(event.changedTouches, current.id)) return
-      swipeHandlers.current?.finish(current, event.type === 'touchend', event.timeStamp, null)
+      swipeHandlers.current.finish(current, event.type === 'touchend', event.timeStamp, null)
     }
+    // Passive: it never cancels, so the browser needn't wait for it to start scrolling.
     dialog.addEventListener('touchstart', onTouchStart, { passive: true })
     dialog.addEventListener('touchmove', onTouchMove, { passive: false })
     dialog.addEventListener('touchend', onTouchEnd)
@@ -334,7 +331,7 @@ export function useSheetDrag(
 }
 
 interface SwipeHandlers {
-  begin: (start: Omit<Drag, 'startY' | 'samples'>) => boolean
+  begin: (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'downY' | 'time'>) => void
   follow: (current: Drag, y: number, time: number, handle: HTMLElement | null) => void
   finish: (current: Drag, letGo: boolean, time: number, handle: HTMLElement | null) => void
 }
@@ -345,7 +342,8 @@ interface SwipeHandlers {
  * a field, which keeps its caret and selection.
  */
 export function swipes(target: Element, dialog: HTMLElement, dx: number, dy: number): boolean {
-  if (dy <= 0 || Math.abs(dx) > dy) return false
+  // Down, and further down than sideways.
+  if (dy <= Math.abs(dx)) return false
   if (target.closest(FIELDS)) return false
   for (let node: Element | null = target; node && node !== dialog; node = node.parentElement) {
     if (node.scrollTop > 0) return false
