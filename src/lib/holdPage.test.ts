@@ -296,6 +296,30 @@ describe('holdPage', () => {
     expect(window.scrollTo).not.toHaveBeenCalled()
   })
 
+  it('shows the field past what its box pins over its top and bottom, as a phone sheet its title row and footer', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(420)
+    const pin = (top: number) => {
+      const pinned = document.createElement('div')
+      pinned.style.position = 'sticky'
+      vi.spyOn(pinned, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 400, 50))
+      box.prepend(pinned)
+    }
+    // The title row over 100–150px, the footer over 250–300px.
+    pin(100)
+    pin(250)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(218)
+
+    field.blur()
+    box.scrollTop = 290
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(270)
+  })
+
   it('scrolls its box back to a field above what it shows', () => {
     stubScreen()
     hold()

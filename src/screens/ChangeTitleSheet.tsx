@@ -68,42 +68,43 @@ export function ChangeTitleSheet({ torrent, current, saving, failed, onPick, onC
       footer={<p className="t-cap c3 retitle-hint">{t(__WEBUI__ ? 'webui.matchHint' : 'match.hint')}</p>}
       size="lg"
       className="retitle-sheet"
-    >
-      <div className="retitle-controls">
-        <div className="search-field">
-          <Input
-            icon="search"
-            type="search"
-            aria-label={t('match.searchLabel')}
-            placeholder={t('search.placeholder')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            enterKeyHint="search"
-            autoComplete="off"
-          />
-          {query && (
-            <IconButton
-              icon="close"
-              label={t('search.clear')}
-              iconSize={18}
-              className="search-clear"
-              onClick={() => setQuery('')}
+      toolbar={
+        <div className="retitle-controls">
+          <div className="search-field">
+            <Input
+              icon="search"
+              type="search"
+              aria-label={t('match.searchLabel')}
+              placeholder={t('search.placeholder')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              enterKeyHint="search"
+              autoComplete="off"
             />
-          )}
+            {query && (
+              <IconButton
+                icon="close"
+                label={t('search.clear')}
+                iconSize={18}
+                className="search-clear"
+                onClick={() => setQuery('')}
+              />
+            )}
+          </div>
+          <Segmented
+            label={t('common.type')}
+            value={type}
+            onChange={setType}
+            options={[
+              { value: 'all', label: t('common.all') },
+              { value: 'movie', label: t('types.movie') },
+              { value: 'tv', label: t('types.tv') },
+            ]}
+          />
+          {failed && <Banner tone="error">{t(__WEBUI__ && failed === 'store-full' ? 'webui.matchStoreFull' : 'match.saveFailed')}</Banner>}
         </div>
-        <Segmented
-          label={t('common.type')}
-          value={type}
-          onChange={setType}
-          options={[
-            { value: 'all', label: t('common.all') },
-            { value: 'movie', label: t('types.movie') },
-            { value: 'tv', label: t('types.tv') },
-          ]}
-        />
-        {failed && <Banner tone="error">{t(__WEBUI__ && failed === 'store-full' ? 'webui.matchStoreFull' : 'match.saveFailed')}</Banner>}
-      </div>
-
+      }
+    >
       <div className="retitle-results" aria-busy={loading}>
         {!query.trim() ? null : search.error ? (
           <TmdbFailedState error={search.error} onRetry={search.retry} />

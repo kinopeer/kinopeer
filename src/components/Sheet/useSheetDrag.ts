@@ -9,7 +9,7 @@ const DRAG_SLOP = 4
 const SPEED_WINDOW = 80
 
 /** What a swipe from the sheet's content leaves to its own gesture: a field's caret and selection. */
-const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+const FIELDS = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])'
 
 interface Drag {
   dialog: HTMLDialogElement
@@ -35,6 +35,8 @@ interface Touch {
   id: number
   x: number
   y: number
+  /** When it went down: the way it moved before the swipe was decided counts toward its speed. */
+  time: number
   target: Element
   /** Down on the room above the sheet, which is the backdrop's: nothing there scrolls or drags. */
   backdrop: boolean
@@ -61,8 +63,8 @@ export interface SheetDrag {
 }
 
 /**
- * Dragging a sheet down: with a mouse or a pen by its handle (the title row), with a
- * finger from anywhere on it while it's scrolled to its start, so at the height it opened at. A swipe
+ * Dragging a sheet down: with a mouse by its handle (the title row), with a finger or a pen
+ * from anywhere on it while it's scrolled to its start, so at the height it opened at. A swipe
  * that starts with the sheet raised or scrolled scrolls it, and only the next one drags it. The drag
  * follows the finger inline, the spring back is the stylesheet's transition and the slide off the
  * screen a Web Animation of the same length, after which `onClose` runs. A parent that keeps the
@@ -105,8 +107,10 @@ export function useSheetDrag(
   }
 
   useEffect(() => {
-    // A drag the sheet closed under (a second finger tapped Done) never got its end event.
+    // A drag the sheet closed under (a second finger tapped Done) never got its end event, nor a
+    // swipe its click.
     drag.current = null
+    dragged.current = false
     const dialog = ref.current
     // Where a drag left it, from the last time it was open.
     if (open && dialog) putBack(dialog)
@@ -210,8 +214,10 @@ export function useSheetDrag(
   }
 
   const onPointerDown: Handler = (event) => {
-    // A sheet already sliding out is on its way to closing. A finger swipes the whole sheet instead.
-    if (!enabled || drag.current || exit.current || event.button !== 0 || event.pointerType === 'touch') return
+    // A sheet already sliding out is on its way to closing. A finger swipes the whole sheet instead,
+    // and so does a pen, which on a touch screen sends touch events too (iOS Safari's say 'stylus').
+    if (!enabled || drag.current || exit.current || event.button !== 0) return
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') return
     const control = (event.target as Element).closest(CONTROLS)
     if (control && event.currentTarget.contains(control)) return
     const dialog = ref.current
@@ -253,16 +259,18 @@ export function useSheetDrag(
     let touch: Touch | null = null
     const find = (list: TouchList, id: number) => Array.from(list).find((each) => each.identifier === id)
     const onTouchStart = (event: TouchEvent) => {
+      touch = null
+      // A click after the last swipe would have come by now.
+      dragged.current = false
       // A second finger (a pinch): no swipe starts, and one under way goes on with the first finger.
-      if (event.touches.length !== 1) {
-        touch = null
-        return
-      }
-      // Dragged with a mouse already, or sliding out on its way to closing.
-      if (drag.current || exit.current) return
+      // Dragged with a mouse already, or sliding out on its way to closing: none starts either.
+      if (event.touches.length !== 1 || drag.current || exit.current) return
       const first = event.changedTouches[0]
       const target = event.target as Element
-      touch = { id: first.identifier, x: first.clientX, y: first.clientY, target, backdrop: target === space?.current }
+      // The backdrop's: the room above the sheet, or the dimmed page beside one narrower than the
+      // screen, where a touch lands on the dialog itself.
+      const backdrop = target === space?.current || target === dialog
+      touch = { id: first.identifier, x: first.clientX, y: first.clientY, time: event.timeStamp, target, backdrop }
     }
     const onTouchMove = (event: TouchEvent) => {
       const current = drag.current
@@ -286,9 +294,10 @@ export function useSheetDrag(
       if (Math.abs(dx) < DRAG_SLOP && Math.abs(dy) < DRAG_SLOP) return
       const down = touch
       touch = null
-      if (!swipes(down.target, dialog, dx, dy)) return
+      // A move that can't be cancelled is one the browser already scrolls with.
+      if (!event.cancelable || !swipes(down.target, dialog, dx, dy)) return
       event.preventDefault()
-      const started = swipeHandlers.current.begin(dialog, { id: down.id, swipe: true, downY: down.y, time: event.timeStamp })
+      const started = swipeHandlers.current.begin(dialog, { id: down.id, swipe: true, downY: down.y, time: down.time })
       swipeHandlers.current.follow(started, moved.clientY, event.timeStamp, null)
     }
     const onTouchEnd = (event: TouchEvent) => {
@@ -296,12 +305,25 @@ export function useSheetDrag(
       if (!current?.swipe || !find(event.changedTouches, current.id)) return
       swipeHandlers.current.finish(current, event.type === 'touchend', event.timeStamp, null)
     }
+    // A key's click (Enter on a button, a form's Go) isn't the one a swipe's release may bring.
+    const onKeyDown = () => {
+      dragged.current = false
+    }
     // Passive: it never cancels, so the browser needn't wait for it to start scrolling.
     dialog.addEventListener('touchstart', onTouchStart, { passive: true })
     dialog.addEventListener('touchmove', onTouchMove, { passive: false })
     dialog.addEventListener('touchend', onTouchEnd)
     dialog.addEventListener('touchcancel', onTouchEnd)
+    dialog.addEventListener('keydown', onKeyDown, true)
     return () => {
+      // A swipe under way when the window turns wide enough for desktop springs back.
+      if (drag.current?.swipe) {
+        drag.current = null
+        dialog.style.transition = ''
+        dialog.style.transform = ''
+        dialog.style.opacity = ''
+      }
+      dialog.removeEventListener('keydown', onKeyDown, true)
       dialog.removeEventListener('touchstart', onTouchStart)
       dialog.removeEventListener('touchmove', onTouchMove)
       dialog.removeEventListener('touchend', onTouchEnd)

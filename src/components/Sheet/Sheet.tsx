@@ -18,11 +18,13 @@ export interface SheetProps {
   leading?: ReactNode
   /** Next to the title, before the close button, e.g. a Reset button. */
   action?: ReactNode
+  /** Pinned under the title row, above the content that scrolls, e.g. a search over a list. */
+  toolbar?: ReactNode
   /** Pinned under the scrolling content, e.g. the primary button. */
   footer?: ReactNode
   /**
-   * `md` fits its content. `lg` is for long lists: full height on phones, and on desktop a wider
-   * modal of a fixed height.
+   * `md` fits its content. `lg` is for long lists: on phones at least the height a tall sheet opens
+   * at, so it doesn't jump as its list loads, and on desktop a wider modal of a fixed height.
    */
   size?: 'md' | 'lg'
   /**
@@ -53,6 +55,7 @@ export function Sheet({
   subtitle,
   leading,
   action,
+  toolbar,
   footer,
   size = 'md',
   focusClose = false,
@@ -143,6 +146,7 @@ export function Sheet({
               {action}
               <IconButton ref={closeRef} className="ks-sheet-close" icon="close" label={t('common.close')} onClick={onClose} />
             </div>
+            {toolbar}
           </div>
           <div className="ks-sheet-body">{children}</div>
           {footer && <div className="ks-sheet-foot">{footer}</div>}

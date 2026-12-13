@@ -1,8 +1,6 @@
-/* The title search (Fix match, Match title): the search stays put while the results scroll. */
+/* The title search (Fix match, Match title): the search stays put in the sheet's toolbar, under its
+   title, while the results scroll. */
 .retitle-sheet .ks-sheet-body {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
   padding: 0;
 }
 
@@ -11,16 +9,11 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-1) var(--space-5) var(--space-3);
-  flex: none;
+  border-bottom: 1px solid var(--border);
 }
 
 .retitle-results {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: var(--space-2) var(--space-2) var(--space-2);
-  border-top: 1px solid var(--border);
 }
 
 .retitle-list {

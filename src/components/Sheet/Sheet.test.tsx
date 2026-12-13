@@ -581,11 +581,11 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledOnce()
     })
 
-    it('leaves a finger on its top to the swipe, which takes the whole sheet', () => {
+    it.each(['touch', 'pen'])('leaves a %s on its top to the swipe, which takes the whole sheet', (pointerType) => {
       const onClose = renderSheet()
       const event = (type: PointerType, clientY: number, timeStamp: number) => {
-        const created = createEvent[type](handle(), { pointerId: 1, button: 0, clientY, pointerType: 'touch' })
-        Object.defineProperty(created, 'pointerType', { value: 'touch' })
+        const created = createEvent[type](handle(), { pointerId: 1, button: 0, clientY, pointerType })
+        Object.defineProperty(created, 'pointerType', { value: pointerType })
         Object.defineProperty(created, 'timeStamp', { value: 1000 + timeStamp })
         fireEvent(handle(), created)
       }
@@ -845,11 +845,21 @@ describe('Sheet', () => {
 
     type TouchType = 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel'
     /** A touch event of one finger at (x, y); false when its default was prevented. */
-    const touch = (type: TouchType, target: Element, clientY: number, timeStamp = 0, init: { x?: number; id?: number; fingers?: number } = {}) => {
+    const touch = (
+      type: TouchType,
+      target: Element,
+      clientY: number,
+      timeStamp = 0,
+      init: { x?: number; id?: number; fingers?: number; cancelable?: boolean } = {},
+    ) => {
       const point = { identifier: init.id ?? 1, clientX: init.x ?? 100, clientY, target }
       const lifted = type === 'touchEnd' || type === 'touchCancel'
       const others = Array.from({ length: (init.fingers ?? 1) - 1 }, (_, index) => ({ ...point, identifier: 10 + index }))
-      const event = createEvent[type](target, { touches: lifted ? others : [point, ...others], changedTouches: [point] })
+      const event = createEvent[type](target, {
+        touches: lifted ? others : [point, ...others],
+        changedTouches: [point],
+        cancelable: init.cancelable ?? true,
+      })
       Object.defineProperty(event, 'timeStamp', { value: 1000 + timeStamp })
       return fireEvent(target, event)
     }
@@ -935,6 +945,56 @@ describe('Sheet', () => {
       expect(onPick).not.toHaveBeenCalled()
     })
 
+    it('takes the click of a key, a later touch or a sheet opened again after a swipe that sprang back', () => {
+      const onPick = vi.fn()
+      const sheet = (open: boolean) => (
+        <Sheet open={open} onClose={() => {}} title="Sort">
+          <button type="button" onClick={onPick}>
+            Name
+          </button>
+        </Sheet>
+      )
+      const { rerender } = render(sheet(true))
+      const row = () => screen.getByRole('button', { name: 'Name' })
+      // Each swipe is too short to close it, and no click follows its release.
+      swipe(row(), 100, 120)
+      fireEvent.keyDown(row(), { key: 'Enter' })
+      fireEvent.click(row())
+      expect(onPick).toHaveBeenCalledTimes(1)
+
+      swipe(row(), 100, 120)
+      touch('touchStart', row(), 100)
+      touch('touchEnd', row(), 100)
+      fireEvent.click(row())
+      expect(onPick).toHaveBeenCalledTimes(2)
+
+      swipe(row(), 100, 120)
+      rerender(sheet(false))
+      rerender(sheet(true))
+      fireEvent.click(row())
+      expect(onPick).toHaveBeenCalledTimes(3)
+    })
+
+    it('measures a flick from where the finger went down, not from the move that decided it', () => {
+      const onClose = renderSheet()
+      // 24px in 60ms is 0.4 px/ms, too slow; counting the 12px before the decision as instant, 1.2.
+      touch('touchStart', content(), 100, 0)
+      touch('touchMove', content(), 112, 40)
+      touch('touchMove', content(), 124, 60)
+      touch('touchEnd', content(), 124, 60)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('leaves a move the browser already scrolls with, which it can no longer cancel', () => {
+      const onClose = renderSheet()
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100, { cancelable: false })
+      touch('touchMove', content(), 300, 200)
+      touch('touchEnd', content(), 300, 1000)
+      expect(dialog().style.transform).toBe('')
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
     it('scrolls a sheet raised or scrolled back, and only the next swipe drags it', () => {
       const onClose = renderSheet()
       dialog().scrollTop = 120
@@ -979,6 +1039,17 @@ describe('Sheet', () => {
       )
       expect(swipe(screen.getByRole('textbox', { name: 'Download limit' }), 100, 300)).toBe(true)
       expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('swipes from a checkbox, which has no caret to keep', () => {
+      const onClose = vi.fn()
+      render(
+        <Sheet open onClose={onClose} title="Options">
+          <input type="checkbox" aria-label="Sequential" />
+        </Sheet>,
+      )
+      swipe(screen.getByRole('checkbox', { name: 'Sequential' }), 100, 300)
+      expect(onClose).toHaveBeenCalledOnce()
     })
 
     it('waits for a direction before deciding, and takes no wobble for a swipe', () => {
@@ -1040,6 +1111,24 @@ describe('Sheet', () => {
       const onClose = renderSheet()
       act(() => toDesktop(true))
       expect(swipe(content(), 100, 300)).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('springs back a swipe under way as the window turns wide enough for desktop', () => {
+      const toDesktop = stubDesktop(false)
+      renderSheet()
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 200, 100)
+      expect(dialog().style.transform).toBe('translateY(100px)')
+      act(() => toDesktop(true))
+      expect(dialog().style.transform).toBe('')
+      expect(dialog().style.transition).toBe('')
+    })
+
+    it('neither scrolls nor drags from the dimmed page beside a sheet narrower than the screen', () => {
+      const onClose = renderSheet()
+      expect(swipe(dialog(), 100, 300)).toBe(false)
+      expect(dialog().style.transform).toBe('')
       expect(onClose).not.toHaveBeenCalled()
     })
 

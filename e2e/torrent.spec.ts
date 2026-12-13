@@ -63,6 +63,19 @@ test('fixing the match, dark, Russian', async ({ page }) => {
   await expect(sheet.getByRole('button', { name: /^Начало/ })).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('change-title-dark-ru.png')
+  // On a phone the sheet scrolls, its title row with the search and the type pinned over the results:
+  // a search that finds most of the titles, on a phone as short as an iPhone SE, makes them run under it.
+  await page.setViewportSize({ width: 390, height: 667 })
+  await sheet.getByRole('searchbox').fill('а')
+  await expect(sheet.getByRole('listitem')).not.toHaveCount(0)
+  await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0)
+  await sheet.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight))
+  expect(await sheet.evaluate((dialog) => dialog.scrollTop)).toBeGreaterThan(0)
+  await expect(sheet.getByRole('searchbox')).toBeInViewport()
+  // Off the row the menu's button left it over, which would show its hover.
+  await page.mouse.move(0, 0)
+  await settle(page)
+  await expect(page).toHaveScreenshot('change-title-scrolled-dark-ru.png')
 })
 
 test('changing the category, which moves the files, dark, Russian', async ({ page }) => {
