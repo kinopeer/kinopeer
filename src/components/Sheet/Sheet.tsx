@@ -64,8 +64,9 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const spaceRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
-  // On desktop it's a centered modal with no grabber.
+  // On desktop it's a centered modal that nothing drags.
   const isDesktop = useIsDesktop()
   const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop, space: spaceRef })
 
@@ -77,14 +78,17 @@ export function Sheet({
     const dialog = ref.current
     if (!dialog) return
     if (open && !dialog.open) {
-      // showModal focuses the first control, which would be the close button, ahead of the fields
-      // at the end of the title row: inert meanwhile, it's skipped, unless the sheet asks for it.
-      const close = focusClose ? null : closeRef.current
-      if (close) close.inert = true
+      // On a phone a field that took the focus would open the keyboard over a sheet just opened and
+      // take half its room: its content is inert meanwhile, so the dialog itself takes the focus and a
+      // tap puts it where it's wanted (#743). Elsewhere showModal focuses the first control, which
+      // would be the close button, ahead of the fields at the end of the title row: inert meanwhile,
+      // it's skipped. Unless the sheet asks for the close button.
+      const skipped = focusClose ? null : isDesktop ? closeRef.current : innerRef.current
+      if (skipped) skipped.inert = true
       // jsdom has no showModal; the open attribute is enough there.
       if (typeof dialog.showModal === 'function') dialog.showModal()
       else dialog.setAttribute('open', '')
-      if (close) close.inert = false
+      if (skipped) skipped.inert = false
       // Such a sheet opens by itself, often before any tap, when browsers would ring what it focuses:
       // no key moved the focus there. Browsers without the option (before Chrome 145, Safari 18.4) ring it.
       initialFocus?.current?.focus({ focusVisible: false })
@@ -92,7 +96,7 @@ export function Sheet({
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
     }
-  }, [open, focusClose, initialFocus])
+  }, [open, focusClose, initialFocus, isDesktop])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -126,9 +130,8 @@ export function Sheet({
     >
       {open && <div ref={spaceRef} className="ks-sheet-space" aria-hidden="true" />}
       {open && (
-        <div className="ks-sheet-inner">
+        <div ref={innerRef} className="ks-sheet-inner">
           <div className="ks-sheet-handle" {...drag.handle}>
-            <div className="ks-grabber" aria-hidden="true" />
             <div className={leading ? 'ks-sheet-head has-leading' : 'ks-sheet-head'}>
               {leading}
               <div className="ks-sheet-title">

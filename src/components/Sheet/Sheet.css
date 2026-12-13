@@ -77,7 +77,7 @@
   min-height: min(var(--sheet-rest), var(--sheet-max));
 }
 
-/* The grabber and the title row, which stay at the top as the sheet's content scrolls under them. A
+/* The title row, which stays at the top as the sheet's content scrolls under it. A
    mouse drags the sheet down by it, so its text (the subtitle is a torrent's or a release's name)
    stays selectable except while it's being dragged; a finger swipes the whole sheet. */
 .ks-sheet-handle {
@@ -97,20 +97,12 @@
   user-select: none;
 }
 
-.ks-grabber {
-  width: 36px;
-  height: 5px;
-  margin: var(--space-2) auto var(--space-1);
-  border-radius: var(--r-full);
-  background: var(--border-strong);
-  flex: none;
-}
-
 .ks-sheet-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-5) var(--space-1);
+  /* No grabber above it: a finger swipes the whole sheet, and its look says it's a sheet (#743). */
+  padding: var(--space-5) var(--space-5) var(--space-1);
   flex: none;
 }
 
@@ -224,10 +216,6 @@
   .ks-sheet-inner,
   .ks-sheet-inner:has(> .ks-sheet-foot) {
     padding-bottom: 0;
-  }
-
-  .ks-grabber {
-    display: none;
   }
 
   .ks-sheet-head {

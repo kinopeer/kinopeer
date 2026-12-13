@@ -69,9 +69,10 @@ describe('Sheet', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  describe('as it opens, focuses the first control but its close button, which comes before the fields', () => {
+  describe('as it opens on desktop, focuses the first control but its close button, which comes before the fields', () => {
     let restore: () => void = () => {}
     beforeEach(() => {
+      stubDesktop()
       restore = stubShowModal()
     })
     afterEach(() => restore())
@@ -125,6 +126,40 @@ describe('Sheet', () => {
     })
   })
 
+  describe('as it opens on a phone', () => {
+    let restore: () => void = () => {}
+    beforeEach(() => {
+      restore = stubShowModal()
+    })
+    afterEach(() => restore())
+    const open = (props: Partial<Parameters<typeof Sheet>[0]>, content: ReactNode) =>
+      render(
+        <Sheet open onClose={vi.fn()} title="Speed limits" {...props}>
+          {content}
+        </Sheet>,
+      )
+
+    // A field that took it would open the keyboard over the sheet before it was asked for.
+    it('focuses nothing inside it, not even a field', () => {
+      open({ leading: <button type="button">Back</button> }, <input aria-label="Download limit" />)
+      expect(screen.getByRole('textbox', { name: 'Download limit' })).not.toHaveFocus()
+      expect(screen.getByRole('button', { name: 'Back' })).not.toHaveFocus()
+    })
+
+    it('and leaves its content controls once it has', async () => {
+      open({}, <input aria-label="Download limit" />)
+      const field = screen.getByRole('textbox', { name: 'Download limit' })
+      await userEvent.click(field)
+      expect(field).toHaveFocus()
+    })
+
+    it('still focuses the close button or the control the sheet asks for', () => {
+      const answer = createRef<HTMLButtonElement>()
+      open({ initialFocus: answer, footer: <button ref={answer} type="button">Got it</button> }, <input aria-label="Folder" />)
+      expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus()
+    })
+  })
+
   it('stays open when a dialog inside it is cancelled', () => {
     const onClose = vi.fn()
     render(
@@ -147,7 +182,7 @@ describe('Sheet', () => {
   })
 
   describe('dragged down by its top on a phone', () => {
-    // The grabber and the title row are the handle; the grabber itself is aria-hidden.
+    // The title row is the handle.
     const handle = () => screen.getByRole('heading', { name: 'Add release' })
     const dialog = () => screen.getByRole('dialog')
     // The row the drag handlers sit on; it has no role of its own.

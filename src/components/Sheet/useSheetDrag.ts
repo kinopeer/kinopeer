@@ -60,7 +60,7 @@ export interface SheetDrag {
 }
 
 /**
- * Dragging a sheet down: with a mouse or a pen by its handle (the grabber and the title row), with a
+ * Dragging a sheet down: with a mouse or a pen by its handle (the title row), with a
  * finger from anywhere on it while it's scrolled to its start, so at the height it opened at. A swipe
  * that starts with the sheet raised or scrolled scrolls it, and only the next one drags it. The drag
  * follows the finger inline, the spring back is the stylesheet's transition and the slide off the
