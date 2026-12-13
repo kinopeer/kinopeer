@@ -1130,7 +1130,9 @@ describe('Sheet', () => {
       // A slide that never ends while the test reads it.
       const animation = { finished: new Promise<void>(() => {}), cancel: vi.fn() }
       Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => animation, configurable: true })
-      onTestFinished(() => Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate'))
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+      })
       renderSheet()
       swipe(content(), 100, 300)
       touch('touchStart', content(), 100)
