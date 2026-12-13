@@ -1178,9 +1178,26 @@ describe('Sheet', () => {
       const head = screen.getByRole('heading', { name: 'Add release' })
       fireEvent.pointerDown(head, { pointerId: 1, button: 0, clientY: 100 })
       fireEvent.pointerMove(head, { pointerId: 1, clientY: 150 })
+      const row = head.closest('.ks-sheet-handle')
       expect(dialog().style.transform).toBe('translateY(50px)')
+      expect(row).toHaveClass('is-dragging')
       act(() => toDesktop(true))
       expect(dialog().style.transform).toBe('')
+      // The modal's title stays selectable, though the button's release finds no drag to end.
+      expect(row).not.toHaveClass('is-dragging')
+    })
+
+    it("stops the browser's own drag of the title row on a phone, which would cancel the sheet's", () => {
+      renderSheet()
+      const head = screen.getByRole('heading', { name: 'Add release' })
+      expect(fireEvent.dragStart(head)).toBe(false)
+    })
+
+    it("leaves the browser's own drag of the title row alone on desktop, where it doesn't drag", () => {
+      stubDesktop()
+      renderSheet()
+      const head = screen.getByRole('heading', { name: 'Add release' })
+      expect(fireEvent.dragStart(head)).toBe(true)
     })
 
     it('springs back a swipe under way as the window turns wide enough for desktop', () => {
