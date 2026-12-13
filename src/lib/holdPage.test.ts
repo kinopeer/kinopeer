@@ -300,15 +300,18 @@ describe('holdPage', () => {
     stubScreen()
     hold()
     const { box, field } = fieldInBody(420)
-    const pin = (top: number) => {
+    const pin = (top: number, position = 'sticky', height = 50) => {
       const pinned = document.createElement('div')
-      pinned.style.position = 'sticky'
-      vi.spyOn(pinned, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 400, 50))
+      pinned.style.position = position
+      vi.spyOn(pinned, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 400, height))
       box.prepend(pinned)
     }
     // The title row over 100–150px, the footer over 250–300px.
     pin(100)
     pin(250)
+    // Neither a row scrolled up past the top, nor a sticky one in the middle that hasn't reached it.
+    pin(90, 'static', 100)
+    pin(180)
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(218)

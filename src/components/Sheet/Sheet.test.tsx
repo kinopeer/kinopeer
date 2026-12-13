@@ -962,17 +962,24 @@ describe('Sheet', () => {
       fireEvent.click(row())
       expect(onPick).toHaveBeenCalledTimes(1)
 
+      // Also a key a control handles itself and keeps from the sheet.
+      swipe(row(), 100, 120)
+      row().addEventListener('keydown', (event) => event.stopPropagation(), { once: true })
+      fireEvent.keyDown(row(), { key: 'Enter' })
+      fireEvent.click(row())
+      expect(onPick).toHaveBeenCalledTimes(2)
+
       swipe(row(), 100, 120)
       touch('touchStart', row(), 100)
       touch('touchEnd', row(), 100)
       fireEvent.click(row())
-      expect(onPick).toHaveBeenCalledTimes(2)
+      expect(onPick).toHaveBeenCalledTimes(3)
 
       swipe(row(), 100, 120)
       rerender(sheet(false))
       rerender(sheet(true))
       fireEvent.click(row())
-      expect(onPick).toHaveBeenCalledTimes(3)
+      expect(onPick).toHaveBeenCalledTimes(4)
     })
 
     it('measures a flick from where the finger went down, not from the move that decided it', () => {
@@ -1075,6 +1082,20 @@ describe('Sheet', () => {
       touch('touchStart', content(), 100, 0, { fingers: 2 })
       expect(touch('touchMove', content(), 300, 100, { fingers: 2 })).toBe(true)
       expect(dialog().style.transform).toBe('')
+    })
+
+    it('waits for the first finger to decide, whatever a second one does meanwhile', () => {
+      renderSheet()
+      // An error out of a listener reaches the page, not the test.
+      const errors = vi.fn((event: ErrorEvent) => event.preventDefault())
+      window.addEventListener('error', errors)
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 300, 50, { id: 2 })
+      expect(dialog().style.transform).toBe('')
+      touch('touchMove', content(), 160, 100)
+      window.removeEventListener('error', errors)
+      expect(dialog().style.transform).toBe('translateY(60px)')
+      expect(errors).not.toHaveBeenCalled()
     })
 
     it('starts no swipe from a finger a second one joined before it moved', () => {
