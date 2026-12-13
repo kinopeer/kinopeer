@@ -309,9 +309,14 @@ describe('holdPage', () => {
     // The title row over 100–150px, the footer over 250–300px.
     pin(100)
     pin(250)
-    // Neither a row scrolled up past the top, nor a sticky one in the middle that hasn't reached it.
+    // Neither a row scrolled up past the top, nor a sticky one in the middle that hasn't reached it,
+    // nor one outside the box, such as the page's own sticky bar behind a sheet.
     pin(90, 'static', 100)
     pin(180)
+    const outside = document.createElement('div')
+    outside.style.position = 'sticky'
+    vi.spyOn(outside, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 200))
+    box.before(outside)
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(218)

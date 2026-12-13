@@ -317,8 +317,8 @@ export function useSheetDrag(
     dialog.addEventListener('touchcancel', onTouchEnd)
     dialog.addEventListener('keydown', onKeyDown, true)
     return () => {
-      // A swipe under way when the window turns wide enough for desktop springs back.
-      if (drag.current?.swipe) {
+      // A drag under way when the window turns wide enough for desktop springs back.
+      if (drag.current) {
         drag.current = null
         dialog.style.transition = ''
         dialog.style.transform = ''

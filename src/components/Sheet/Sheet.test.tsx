@@ -1172,6 +1172,17 @@ describe('Sheet', () => {
       expect(onPick).toHaveBeenCalledOnce()
     })
 
+    it('springs back a drag with a mouse under way as the window turns wide enough for desktop', () => {
+      const toDesktop = stubDesktop(false)
+      renderSheet()
+      const head = screen.getByRole('heading', { name: 'Add release' })
+      fireEvent.pointerDown(head, { pointerId: 1, button: 0, clientY: 100 })
+      fireEvent.pointerMove(head, { pointerId: 1, clientY: 150 })
+      expect(dialog().style.transform).toBe('translateY(50px)')
+      act(() => toDesktop(true))
+      expect(dialog().style.transform).toBe('')
+    })
+
     it('springs back a swipe under way as the window turns wide enough for desktop', () => {
       const toDesktop = stubDesktop(false)
       renderSheet()
