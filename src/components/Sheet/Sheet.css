@@ -1,20 +1,33 @@
 /* Above the on-screen keyboard and no taller than what it leaves visible (layout.css). While the
-   keyboard is open, a gap apart from it, with its bottom corners rounded too. */
+   keyboard is open, a gap apart from it, with its bottom corners rounded too.
+
+   On a phone the dialog is the scroller and draws nothing itself: in it, the room above the sheet
+   (`.ks-sheet-space`) and the sheet (`.ks-sheet-inner`). The room is what the top limit leaves above
+   the height a tall sheet opens at, so a tall sheet opens at that height and rises as it scrolls, its
+   title row sticking at the top once it gets there and its footer at the bottom; a short one sits
+   at the bottom under a room it doesn't fill, at its own height. */
 .ks-sheet {
   --keyboard-gap: calc(var(--keyboard-open) * var(--space-2));
+  /* The top limit: what's visible but the keyboard's gap and 52px above, the page's top in sight. */
+  --sheet-max: calc(var(--visible-height) - var(--keyboard-gap) - 52px);
+  /* The height a tall sheet opens at, which a thumb reaches (#743). While the keyboard is open, the
+     whole of what's above it. */
+  --sheet-rest: calc(var(--keyboard-open) * var(--sheet-max) + (1 - var(--keyboard-open)) * 0.6 * var(--visible-height)); /* 60% of what's visible: #743 */
+  --sheet-radius: var(--r-xl) var(--r-xl) calc(var(--keyboard-open) * var(--r-xl)) calc(var(--keyboard-open) * var(--r-xl));
   position: fixed;
   inset: auto 0 calc(var(--keyboard-inset) + var(--keyboard-gap));
   width: 100%;
   max-width: 640px;
-  max-height: calc(var(--visible-height) - var(--keyboard-gap) - 52px);
+  max-height: var(--sheet-max);
   margin: 0 auto;
   padding: 0;
   border: none;
-  border-top: 1px solid var(--border);
-  border-radius: var(--r-xl) var(--r-xl) calc(var(--keyboard-open) * var(--r-xl)) calc(var(--keyboard-open) * var(--r-xl));
-  background: var(--raised);
+  /* Clips what scrolls under the title row to its rounded corners once the sheet reaches the top. */
+  border-radius: var(--sheet-radius);
+  background: transparent;
   color: var(--text);
-  box-shadow: var(--shadow-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   /* Springs back up after a short drag, and fades in the rest of the way from a drag that cut the
      opening slide short; a drag in progress turns it off. It also follows the keyboard up and down
      instead of jumping when the browser reports its new size. */
@@ -27,7 +40,7 @@
 }
 
 .ks-sheet[open] {
-  display: flex;
+  display: block;
   animation: ks-up var(--d-slow) var(--ease);
 }
 
@@ -36,24 +49,46 @@
   animation: ks-fade var(--d-base) var(--ease);
 }
 
+.ks-sheet-space {
+  height: max(0px, calc(var(--sheet-max) - var(--sheet-rest)));
+  transition: height var(--d-slow) var(--ease);
+}
+
 .ks-sheet-inner {
-  flex: 1;
   min-width: 0;
-  min-height: 0;
   display: flex;
   flex-direction: column;
+  border-top: 1px solid var(--border);
+  border-radius: var(--sheet-radius);
+  background: var(--raised);
+  /* Above the backdrop, where the sheet's top edge is; clipped once it reaches the top limit. */
+  box-shadow: var(--shadow-3);
   /* The keyboard covers the home indicator's area. */
   padding-bottom: max(0px, calc(var(--safe-bottom) - var(--keyboard-inset)));
 }
 
-/* The grabber and the title row: dragging it down on a phone closes the sheet, so the browser
-   doesn't scroll under that finger. Its text (the subtitle is a torrent's or a release's name)
-   stays selectable except while it's being dragged. */
+/* The footer, pinned at the bottom, keeps the home indicator's area itself. */
+.ks-sheet-inner:has(> .ks-sheet-foot) {
+  padding-bottom: 0;
+}
+
+/* A list's sheet keeps the height it opens at while its list loads or filters. */
+.ks-sheet-lg > .ks-sheet-inner {
+  min-height: min(var(--sheet-rest), var(--sheet-max));
+}
+
+/* The grabber and the title row, which stay at the top as the sheet's content scrolls under them. A
+   mouse drags the sheet down by it, so its text (the subtitle is a torrent's or a release's name)
+   stays selectable except while it's being dragged; a finger swipes the whole sheet. */
 .ks-sheet-handle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   flex: none;
-  touch-action: none;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--raised);
 }
 
 .ks-sheet-handle.is-dragging,
@@ -75,12 +110,26 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-1) var(--space-5);
+  padding: var(--space-2) var(--space-5) var(--space-1);
   flex: none;
 }
 
 .ks-sheet-head.has-leading {
   padding-left: var(--space-1);
+}
+
+/* A phone's sheet closes with a swipe: the button is there for screen readers, which can't swipe. */
+@media not all and (min-width: 1024px) {
+  .ks-sheet-close {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .ks-sheet-title {
@@ -89,25 +138,22 @@
 }
 
 .ks-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  flex: none;
   padding: var(--space-2) var(--space-5) var(--space-4);
 }
 
 .ks-sheet-foot {
-  padding: var(--space-3) var(--space-5) var(--space-2);
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-3) var(--space-5) calc(var(--space-2) + max(0px, calc(var(--safe-bottom) - var(--keyboard-inset))));
   border-top: 1px solid var(--border);
+  background: var(--raised);
   flex: none;
-}
-
-.ks-sheet-lg {
-  height: calc(var(--visible-height) - var(--keyboard-gap) - 52px);
 }
 
 /* Desktop: a centered modal instead of a bottom sheet, centered above the keyboard on a tablet. */
 @media (min-width: 1024px) {
+  /* The dialog is the modal's box, and only its content scrolls. */
   .ks-sheet {
     inset: var(--visible-top) 0 var(--keyboard-inset);
     width: min(600px, calc(100% - 48px));
@@ -116,11 +162,49 @@
     margin: auto;
     border: 1px solid var(--border);
     border-radius: var(--r-xl);
+    background: var(--raised);
     box-shadow: var(--shadow-2);
+    overflow: hidden;
   }
 
   .ks-sheet[open] {
+    display: flex;
     animation: ks-sheet-pop var(--d-base) var(--ease);
+  }
+
+  .ks-sheet-space {
+    display: none;
+  }
+
+  .ks-sheet-inner {
+    flex: 1;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .ks-sheet-lg > .ks-sheet-inner {
+    min-height: 0;
+  }
+
+  .ks-sheet-handle {
+    position: static;
+    border-radius: 0;
+    background: none;
+  }
+
+  .ks-sheet-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ks-sheet-foot {
+    position: static;
+    background: none;
   }
 
   /* Nothing drags here, so nothing springs back; it only follows the keyboard (an iPad). */
@@ -137,16 +221,13 @@
     height: min(720px, calc(var(--visible-height) - 64px));
   }
 
-  .ks-sheet-inner {
+  .ks-sheet-inner,
+  .ks-sheet-inner:has(> .ks-sheet-foot) {
     padding-bottom: 0;
   }
 
   .ks-grabber {
     display: none;
-  }
-
-  .ks-sheet-handle {
-    touch-action: auto;
   }
 
   .ks-sheet-head {

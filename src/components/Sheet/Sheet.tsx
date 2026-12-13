@@ -42,8 +42,9 @@ export interface SheetProps {
 /**
  * Bottom sheet on a native modal <dialog>, a centered modal on desktop: focus moves in and stays
  * there, its close button in the title row, Escape and a tap on the backdrop close it, and focus
- * returns to what opened it. On a phone its top (the grabber and the title row) also drags it down to
- * close it.
+ * returns to what opened it. On a phone a tall sheet opens at the height a thumb reaches and rises
+ * as it scrolls, a swipe down anywhere on it at that height closes it (its top also drags with a
+ * mouse), and its close button is there only for screen readers.
  */
 export function Sheet({
   open,
@@ -62,10 +63,11 @@ export function Sheet({
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const spaceRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   // On desktop it's a centered modal with no grabber.
   const isDesktop = useIsDesktop()
-  const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop })
+  const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop, space: spaceRef })
 
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
@@ -107,15 +109,22 @@ export function Sheet({
         onClose()
       }}
       onPointerDownCapture={drag.onPointerDownCapture}
-      onClick={(event) => {
+      onClickCapture={(event) => {
         // Pointer Events 3 sends the click after a captured drag to the handle, but a browser that
-        // predates it sends it to where the press and the release meet, which can be the dialog.
-        // Chromium follows the spec; Safari is unverified, so this stays.
-        if (drag.endsDrag()) return
-        // A click on the dialog box itself, outside its content, is a click on the backdrop.
-        if (event.target === event.currentTarget) onClose()
+        // predates it sends it to where the press and the release meet, which can be the dialog or,
+        // after a swipe from the content, a control in it. Chromium follows the spec; Safari is
+        // unverified, so this stays.
+        if (!drag.endsDrag()) return
+        event.stopPropagation()
+        event.preventDefault()
+      }}
+      onClick={(event) => {
+        // A click on the dialog box itself, outside its content, or on the room above a phone's
+        // sheet, is a click on the backdrop.
+        if (event.target === event.currentTarget || event.target === spaceRef.current) onClose()
       }}
     >
+      {open && <div ref={spaceRef} className="ks-sheet-space" aria-hidden="true" />}
       {open && (
         <div className="ks-sheet-inner">
           <div className="ks-sheet-handle" {...drag.handle}>
@@ -129,7 +138,7 @@ export function Sheet({
                 {subtitle && <div className="t-cap c3 ks-trunc">{subtitle}</div>}
               </div>
               {action}
-              <IconButton ref={closeRef} icon="close" label={t('common.close')} onClick={onClose} />
+              <IconButton ref={closeRef} className="ks-sheet-close" icon="close" label={t('common.close')} onClick={onClose} />
             </div>
           </div>
           <div className="ks-sheet-body">{children}</div>
