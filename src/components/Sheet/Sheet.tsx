@@ -18,11 +18,13 @@ export interface SheetProps {
   leading?: ReactNode
   /** Next to the title, before the close button, e.g. a Reset button. */
   action?: ReactNode
+  /** Pinned under the title row, above the content that scrolls, e.g. a search over a list. */
+  toolbar?: ReactNode
   /** Pinned under the scrolling content, e.g. the primary button. */
   footer?: ReactNode
   /**
-   * `md` fits its content. `lg` is for long lists: full height on phones, and on desktop a wider
-   * modal of a fixed height.
+   * `md` fits its content. `lg` is for long lists: on phones at least the height a tall sheet opens
+   * at, so it doesn't jump as its list loads, and on desktop a wider modal of a fixed height.
    */
   size?: 'md' | 'lg'
   /**
@@ -42,8 +44,9 @@ export interface SheetProps {
 /**
  * Bottom sheet on a native modal <dialog>, a centered modal on desktop: focus moves in and stays
  * there, its close button in the title row, Escape and a tap on the backdrop close it, and focus
- * returns to what opened it. On a phone its top (the grabber and the title row) also drags it down to
- * close it.
+ * returns to what opened it. On a phone a tall sheet opens at the height a thumb reaches and rises
+ * as it scrolls, a swipe down anywhere on it at that height closes it (its top also drags with a
+ * mouse), and its close button is there only for screen readers.
  */
 export function Sheet({
   open,
@@ -52,6 +55,7 @@ export function Sheet({
   subtitle,
   leading,
   action,
+  toolbar,
   footer,
   size = 'md',
   focusClose = false,
@@ -62,10 +66,12 @@ export function Sheet({
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const spaceRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
-  // On desktop it's a centered modal with no grabber.
+  // On desktop it's a centered modal that nothing drags.
   const isDesktop = useIsDesktop()
-  const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop })
+  const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop, space: spaceRef })
 
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
@@ -75,14 +81,17 @@ export function Sheet({
     const dialog = ref.current
     if (!dialog) return
     if (open && !dialog.open) {
-      // showModal focuses the first control, which would be the close button, ahead of the fields
-      // at the end of the title row: inert meanwhile, it's skipped, unless the sheet asks for it.
-      const close = focusClose ? null : closeRef.current
-      if (close) close.inert = true
+      // On a phone a field that took the focus would open the keyboard over a sheet just opened and
+      // take half its room: its content is inert meanwhile, so the dialog itself takes the focus and a
+      // tap puts it where it's wanted (#743). Elsewhere showModal focuses the first control, which
+      // would be the close button, ahead of the fields at the end of the title row: inert meanwhile,
+      // it's skipped. Unless the sheet asks for the close button.
+      const skipped = focusClose ? null : isDesktop ? closeRef.current : innerRef.current
+      if (skipped) skipped.inert = true
       // jsdom has no showModal; the open attribute is enough there.
       if (typeof dialog.showModal === 'function') dialog.showModal()
       else dialog.setAttribute('open', '')
-      if (close) close.inert = false
+      if (skipped) skipped.inert = false
       // Such a sheet opens by itself, often before any tap, when browsers would ring what it focuses:
       // no key moved the focus there. Browsers without the option (before Chrome 145, Safari 18.4) ring it.
       initialFocus?.current?.focus({ focusVisible: false })
@@ -90,7 +99,7 @@ export function Sheet({
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
     }
-  }, [open, focusClose, initialFocus])
+  }, [open, focusClose, initialFocus, isDesktop])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -107,19 +116,25 @@ export function Sheet({
         onClose()
       }}
       onPointerDownCapture={drag.onPointerDownCapture}
-      onClick={(event) => {
+      onClickCapture={(event) => {
         // Pointer Events 3 sends the click after a captured drag to the handle, but a browser that
-        // predates it sends it to where the press and the release meet, which can be the dialog.
-        // Chromium follows the spec; Safari is unverified, so this stays.
-        if (drag.endsDrag()) return
-        // A click on the dialog box itself, outside its content, is a click on the backdrop.
-        if (event.target === event.currentTarget) onClose()
+        // predates it sends it to where the press and the release meet, which can be the dialog or,
+        // after a swipe from the content, a control in it. Chromium follows the spec; Safari is
+        // unverified, so this stays.
+        if (!drag.endsDrag()) return
+        event.stopPropagation()
+        event.preventDefault()
+      }}
+      onClick={(event) => {
+        // A click on the dialog box itself, outside its content, or on the room above a phone's
+        // sheet, is a click on the backdrop.
+        if (event.target === event.currentTarget || event.target === spaceRef.current) onClose()
       }}
     >
+      {open && <div ref={spaceRef} className="ks-sheet-space" aria-hidden="true" />}
       {open && (
-        <div className="ks-sheet-inner">
+        <div ref={innerRef} className="ks-sheet-inner">
           <div className="ks-sheet-handle" {...drag.handle}>
-            <div className="ks-grabber" aria-hidden="true" />
             <div className={leading ? 'ks-sheet-head has-leading' : 'ks-sheet-head'}>
               {leading}
               <div className="ks-sheet-title">
@@ -129,8 +144,9 @@ export function Sheet({
                 {subtitle && <div className="t-cap c3 ks-trunc">{subtitle}</div>}
               </div>
               {action}
-              <IconButton ref={closeRef} icon="close" label={t('common.close')} onClick={onClose} />
+              <IconButton ref={closeRef} className="ks-sheet-close" icon="close" label={t('common.close')} onClick={onClose} />
             </div>
+            {toolbar}
           </div>
           <div className="ks-sheet-body">{children}</div>
           {footer && <div className="ks-sheet-foot">{footer}</div>}

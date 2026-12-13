@@ -296,6 +296,54 @@ describe('holdPage', () => {
     expect(window.scrollTo).not.toHaveBeenCalled()
   })
 
+  it('shows the field past what its box pins over its top and bottom, as a phone sheet its title row and footer', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(420)
+    const pin = (top: number, position = 'sticky', height = 50) => {
+      const pinned = document.createElement('div')
+      pinned.style.position = position
+      vi.spyOn(pinned, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 400, height))
+      box.prepend(pinned)
+    }
+    // The title row over 100–150px, the footer over 250–300px.
+    pin(100)
+    pin(250)
+    // Neither a row scrolled up past the top, nor a sticky one in the middle that hasn't reached it,
+    // nor one outside the box, such as the page's own sticky bar behind a sheet.
+    pin(90, 'static', 100)
+    pin(180)
+    const outside = document.createElement('div')
+    outside.style.position = 'sticky'
+    vi.spyOn(outside, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 200))
+    box.before(outside)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(218)
+
+    field.blur()
+    box.scrollTop = 290
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(270)
+  })
+
+  it('leaves the box alone for a field in a row it pins, as the title search in a phone sheet’s title row', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(0)
+    const row = document.createElement('div')
+    row.style.position = 'sticky'
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 80))
+    row.append(field)
+    box.prepend(row)
+    vi.mocked(field.getBoundingClientRect).mockReturnValue(new DOMRect(0, 110, 400, 48))
+    box.scrollTop = 100
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(100)
+  })
+
   it('scrolls its box back to a field above what it shows', () => {
     stubScreen()
     hold()

@@ -151,7 +151,8 @@ test.describe('downloads, phone', () => {
     await openDownloads(page)
     await page.getByRole('button', { name: 'Сортировка: Приоритет' }).click()
     await page.getByRole('radio', { name: 'Сериалы' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click()
+    // A phone's sheet shows no close button (#743): a tap above it, on the backdrop, closes it.
+    await page.mouse.click(195, 20)
     await expect(page.getByRole('button', { name: 'Сортировка: Приоритет, Сериалы' })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('series-dark-ru.png')

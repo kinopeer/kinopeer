@@ -8,8 +8,17 @@ const DRAG_SLOP = 4
 /** Ms of moves the release speed is measured over, so one jittery pair of events isn't a flick. */
 const SPEED_WINDOW = 80
 
+/** What a swipe from the sheet's content leaves to its own gesture: a field's caret and selection. */
+const FIELDS = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])'
+
 interface Drag {
-  pointerId: number
+  dialog: HTMLDialogElement
+  /** The pointer's id, or the touch's identifier for a swipe. */
+  id: number
+  /** A swipe from anywhere on the sheet, followed by touch events, rather than a drag of its top. */
+  swipe: boolean
+  /** A mouse's handle, whose text stops being selectable once it's a drag; none for a swipe. */
+  handle: HTMLElement | null
   /** Where the pointer went down, for the slop. */
   downY: number
   /** Where a drag from the sheet's resting place would have started (the sheet may be mid-spring). */
@@ -22,6 +31,18 @@ interface Drag {
   moving: boolean
 }
 type Handler = (event: PointerEvent<HTMLElement>) => void
+
+/** A finger down on the sheet's content, not yet a swipe of the sheet or a scroll. */
+interface Touch {
+  id: number
+  x: number
+  y: number
+  /** When it went down: the way it moved before the swipe was decided counts toward its speed. */
+  time: number
+  target: Element
+  /** Down on the room above the sheet, which is the backdrop's: nothing there scrolls or drags. */
+  backdrop: boolean
+}
 
 export interface SheetDrag {
   /** For the handle. */
@@ -37,21 +58,36 @@ export interface SheetDrag {
   onPointerDownCapture: () => void
   /**
    * Whether a click is the end of a drag rather than a tap: a drag let go over the backdrop can end
-   * in a click on the dialog itself, which would read as a tap on the backdrop.
+   * in a click on the dialog itself, which would read as a tap on the backdrop, and a swipe from a
+   * row in a click on it.
    */
   endsDrag: () => boolean
 }
 
 /**
- * Dragging a sheet down by its handle: the drag follows the finger inline, the spring back is the
- * stylesheet's transition and the slide off the screen a Web Animation of the same length, after
- * which `onClose` runs. A parent that keeps the sheet open (its next render still has `open`) gets
- * it back in view. So `onClose` closes it with a plain state update, as every caller does: one that
- * closes later (in a transition, after an await) sees it come back before it goes.
+ * Dragging a sheet down: with a mouse by its handle (the title row), with a finger or a pen
+ * from anywhere on it while it's scrolled to its start, so at the height it opened at. A swipe
+ * that starts with the sheet raised or scrolled scrolls it, and only the next one drags it. The drag
+ * follows the finger inline, the spring back is the stylesheet's transition and the slide off the
+ * screen a Web Animation of the same length, after which `onClose` runs. A parent that keeps the
+ * sheet open (its next render still has `open`) gets it back in view. So `onClose` closes it with a
+ * plain state update, as every caller does: one that closes later (in a transition, after an await)
+ * sees it come back before it goes.
  */
 export function useSheetDrag(
   ref: RefObject<HTMLDialogElement | null>,
-  { open, onClose, enabled }: { open: boolean; onClose: () => void; enabled: boolean },
+  {
+    open,
+    onClose,
+    enabled,
+    space,
+  }: {
+    open: boolean
+    onClose: () => void
+    enabled: boolean
+    /** The room above a phone's sheet, inside the dialog, which scrolls away as the sheet rises. */
+    space?: RefObject<HTMLElement | null>
+  },
 ): SheetDrag {
   const drag = useRef<Drag | null>(null)
   const dragged = useRef(false)
@@ -73,8 +109,10 @@ export function useSheetDrag(
   }
 
   useEffect(() => {
-    // A drag the sheet closed under (a second finger tapped Done) never got its end event.
+    // A drag the sheet closed under (a second finger tapped Done) never got its end event, nor a
+    // swipe its click.
     drag.current = null
+    dragged.current = false
     const dialog = ref.current
     // Where a drag left it, from the last time it was open.
     if (open && dialog) putBack(dialog)
@@ -90,89 +128,6 @@ export function useSheetDrag(
     const dialog = ref.current
     if (closeAsked && open && dialog) putBack(dialog)
   }, [closeAsked, open, ref])
-
-  const end = (handle: HTMLElement) => handle.classList.remove('is-dragging')
-
-  const onPointerDown: Handler = (event) => {
-    // A sheet already sliding out is on its way to closing.
-    if (!enabled || drag.current || exit.current || event.button !== 0) return
-    const control = (event.target as Element).closest(CONTROLS)
-    if (control && event.currentTarget.contains(control)) return
-    const dialog = ref.current
-    if (!dialog) return
-    // Where it is now, also partway through the opening slide or a spring back, read before the
-    // slide is finished below (computed styles are live).
-    const { transform, opacity } = getComputedStyle(dialog)
-    const offset = offsetOf(transform)
-    try {
-      event.currentTarget.setPointerCapture?.(event.pointerId)
-    } catch {
-      // The pointer is already gone: without the capture its end could land anywhere and never come.
-      return
-    }
-    // The opening slide (a CSS animation) animates transform too and would hide the drag until it
-    // ends, so the drag takes over from where it has got to. A spring back (a CSS transition) gives
-    // way to the inline transform by itself.
-    for (const animation of dialog.getAnimations?.() ?? []) {
-      if (isCssAnimation(animation) && animation.playState === 'running') animation.finish()
-    }
-    // Partway faded in, by that slide or by the transition after a drag that cut it short: held there
-    // while dragging, and the stylesheet's transition fades in the rest once the drag ends.
-    if (parseFloat(opacity) < 1) dialog.style.opacity = opacity
-    drag.current = {
-      pointerId: event.pointerId,
-      downY: event.clientY,
-      startY: event.clientY - offset,
-      y: event.clientY,
-      time: event.timeStamp,
-      samples: [{ y: event.clientY, time: event.timeStamp }],
-      moving: false,
-    }
-    dialog.style.transition = 'none'
-    if (offset > 0) dialog.style.transform = `translateY(${offset}px)`
-  }
-
-  const onPointerMove: Handler = (event) => {
-    const current = drag.current
-    const dialog = ref.current
-    if (!current || !dialog || event.pointerId !== current.pointerId) return
-    if (!current.moving && Math.abs(event.clientY - current.downY) >= DRAG_SLOP) {
-      current.moving = true
-      event.currentTarget.classList.add('is-dragging')
-      window.getSelection?.()?.removeAllRanges()
-    }
-    current.samples.push({ y: event.clientY, time: event.timeStamp })
-    while (current.samples.length > 2 && event.timeStamp - current.samples[0].time > SPEED_WINDOW) current.samples.shift()
-    current.y = event.clientY
-    current.time = event.timeStamp
-    dialog.style.transform = `translateY(${Math.max(0, current.y - current.startY)}px)`
-  }
-
-  const onPointerEnd: Handler = (event) => {
-    const current = drag.current
-    const dialog = ref.current
-    // lostpointercapture bubbles: only the handle's own capture ending ends the drag.
-    if (event.type === 'lostpointercapture' && event.target !== event.currentTarget) return
-    if (!current || !dialog || event.pointerId !== current.pointerId) return
-    drag.current = null
-    dragged.current = current.moving
-    end(event.currentTarget)
-    const release = {
-      distance: current.y - current.startY,
-      speed: speedOf(current.samples),
-      idle: event.timeStamp - current.time,
-      height: dialog.offsetHeight,
-    }
-    // A press that never moved is a tap, even on a sheet caught partway down its spring back.
-    if (event.type === 'pointerup' && current.moving && shouldClose(release)) {
-      slideOut(dialog)
-      return
-    }
-    // Back to the stylesheet's transition, which springs it back up.
-    dialog.style.transition = ''
-    dialog.style.transform = ''
-    dialog.style.opacity = ''
-  }
 
   /** Finishes the swipe off the screen, then closes; the open effect puts it back next time. */
   const slideOut = (dialog: HTMLDialogElement) => {
@@ -195,6 +150,203 @@ export function useSheetDrag(
     setCloseAsked((count) => count + 1)
   }
 
+  /** Starts a drag from where the sheet is now, also partway through the opening slide or a spring back. */
+  const begin = (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'>): Drag => {
+    // Read before the slide is finished below (computed styles are live).
+    const { transform, opacity } = getComputedStyle(dialog)
+    const offset = offsetOf(transform)
+    // The opening slide (a CSS animation) animates transform too and would hide the drag until it
+    // ends, so the drag takes over from where it has got to. A spring back (a CSS transition) gives
+    // way to the inline transform by itself.
+    for (const animation of dialog.getAnimations?.() ?? []) {
+      if (isCssAnimation(animation) && animation.playState === 'running') animation.finish()
+    }
+    // Partway faded in, by that slide or by the transition after a drag that cut it short: held there
+    // while dragging, and the stylesheet's transition fades in the rest once the drag ends.
+    if (parseFloat(opacity) < 1) dialog.style.opacity = opacity
+    const current: Drag = {
+      ...start,
+      dialog,
+      startY: start.downY - offset,
+      y: start.downY,
+      samples: [{ y: start.downY, time: start.time }],
+      moving: false,
+    }
+    drag.current = current
+    dialog.style.transition = 'none'
+    if (offset > 0) dialog.style.transform = `translateY(${offset}px)`
+    return current
+  }
+
+  const follow = (current: Drag, y: number, time: number) => {
+    if (!current.moving && Math.abs(y - current.downY) >= DRAG_SLOP) {
+      current.moving = true
+      current.handle?.classList.add('is-dragging')
+      window.getSelection?.()?.removeAllRanges()
+    }
+    current.samples.push({ y, time })
+    while (current.samples.length > 2 && time - current.samples[0].time > SPEED_WINDOW) current.samples.shift()
+    current.y = y
+    current.time = time
+    current.dialog.style.transform = `translateY(${Math.max(0, current.y - current.startY)}px)`
+  }
+
+  /** Ends the drag: `letGo` is a release (not a cancel), which may close the sheet. */
+  const finish = (current: Drag, letGo: boolean, time: number) => {
+    const { dialog } = current
+    drag.current = null
+    // Only a release can bring a click; a cancelled drag has none to swallow.
+    dragged.current = letGo && current.moving
+    current.handle?.classList.remove('is-dragging')
+    const release = {
+      distance: current.y - current.startY,
+      speed: speedOf(current.samples),
+      idle: time - current.time,
+      height: sheetHeight(dialog, space?.current ?? null),
+    }
+    // A press that never moved is a tap, even on a sheet caught partway down its spring back.
+    if (letGo && current.moving && shouldClose(release)) {
+      slideOut(dialog)
+      return
+    }
+    // Back to the stylesheet's transition, which springs it back up.
+    dialog.style.transition = ''
+    dialog.style.transform = ''
+    dialog.style.opacity = ''
+  }
+
+  const onPointerDown: Handler = (event) => {
+    // A sheet already sliding out is on its way to closing. A finger swipes the whole sheet instead,
+    // and so does a pen, which on a touch screen sends touch events too (iOS Safari's say 'stylus').
+    if (!enabled || drag.current || exit.current || event.button !== 0) return
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') return
+    const control = (event.target as Element).closest(CONTROLS)
+    if (control && event.currentTarget.contains(control)) return
+    const dialog = ref.current
+    if (!dialog) return
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    } catch {
+      // The pointer is already gone: without the capture its end could land anywhere and never come.
+      return
+    }
+    begin(dialog, {
+      id: event.pointerId,
+      swipe: false,
+      handle: event.currentTarget,
+      downY: event.clientY,
+      time: event.timeStamp,
+    })
+  }
+
+  const onPointerMove: Handler = (event) => {
+    const current = drag.current
+    if (!current || current.swipe || event.pointerId !== current.id) return
+    follow(current, event.clientY, event.timeStamp)
+  }
+
+  const onPointerEnd: Handler = (event) => {
+    const current = drag.current
+    // lostpointercapture bubbles: only the handle's own capture ending ends the drag.
+    if (event.type === 'lostpointercapture' && event.target !== event.currentTarget) return
+    if (!current || current.swipe || event.pointerId !== current.id) return
+    finish(current, event.type === 'pointerup', event.timeStamp)
+  }
+
+  // A finger swipes the sheet from anywhere on it. Touch events rather than pointer events: the
+  // browser takes a pointer for its own scrolling (pointercancel) unless the first touchmove is
+  // cancelled, which is also what decides between scrolling it and dragging it.
+  const swipeHandlers = useRef<SwipeHandlers>({ begin, follow, finish })
+  useLayoutEffect(() => {
+    swipeHandlers.current = { begin, follow, finish }
+  })
+  useEffect(() => {
+    const dialog = ref.current
+    if (!enabled || !open || !dialog) return
+    // The finger that went down alone, until its first move past the slop decides.
+    let touch: Touch | null = null
+    const find = (list: TouchList, id: number) => Array.from(list).find((each) => each.identifier === id)
+    const onTouchStart = (event: TouchEvent) => {
+      touch = null
+      // A click after the last swipe would have come by now.
+      dragged.current = false
+      // A second finger (a pinch): no swipe starts, and one under way goes on with the first finger.
+      // Dragged with a mouse already, or sliding out on its way to closing: none starts either.
+      if (event.touches.length !== 1 || drag.current || exit.current) return
+      const first = event.changedTouches[0]
+      const target = event.target as Element
+      // The backdrop's: the room above the sheet, or the dimmed page beside one narrower than the
+      // screen, where a touch lands on the dialog itself.
+      const backdrop = target === space?.current || target === dialog
+      touch = { id: first.identifier, x: first.clientX, y: first.clientY, time: event.timeStamp, target, backdrop }
+    }
+    const onTouchMove = (event: TouchEvent) => {
+      const current = drag.current
+      if (current?.swipe) {
+        const moved = find(event.touches, current.id)
+        if (!moved) return
+        event.preventDefault()
+        swipeHandlers.current.follow(current, moved.clientY, event.timeStamp)
+        return
+      }
+      // The finger is in `touches` for as long as it's down.
+      const moved = touch && find(event.touches, touch.id)
+      if (!touch || !moved) return
+      if (touch.backdrop) {
+        event.preventDefault()
+        return
+      }
+      const dx = moved.clientX - touch.x
+      const dy = moved.clientY - touch.y
+      // Too short to have a direction yet; decided once, along the way it first went.
+      if (Math.abs(dx) < DRAG_SLOP && Math.abs(dy) < DRAG_SLOP) return
+      const down = touch
+      touch = null
+      // A move that can't be cancelled is one the browser already scrolls with.
+      if (!event.cancelable || !swipes(down.target, dialog, dx, dy)) return
+      event.preventDefault()
+      const started = swipeHandlers.current.begin(dialog, {
+        id: down.id,
+        swipe: true,
+        handle: null,
+        downY: down.y,
+        time: down.time,
+      })
+      swipeHandlers.current.follow(started, moved.clientY, event.timeStamp)
+    }
+    const onTouchEnd = (event: TouchEvent) => {
+      const current = drag.current
+      if (!current?.swipe || !find(event.changedTouches, current.id)) return
+      swipeHandlers.current.finish(current, event.type === 'touchend', event.timeStamp)
+    }
+    // A key's click (Enter on a button, a form's Go) isn't the one a swipe's release may bring.
+    const onKeyDown = () => {
+      dragged.current = false
+    }
+    // Passive: it never cancels, so the browser needn't wait for it to start scrolling.
+    dialog.addEventListener('touchstart', onTouchStart, { passive: true })
+    dialog.addEventListener('touchmove', onTouchMove, { passive: false })
+    dialog.addEventListener('touchend', onTouchEnd)
+    dialog.addEventListener('touchcancel', onTouchEnd)
+    dialog.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      // A drag under way when the window turns wide enough for desktop springs back, and the
+      // modal's title stays selectable: its button's release then finds no drag to end.
+      if (drag.current) {
+        drag.current.handle?.classList.remove('is-dragging')
+        drag.current = null
+        dialog.style.transition = ''
+        dialog.style.transform = ''
+        dialog.style.opacity = ''
+      }
+      dialog.removeEventListener('keydown', onKeyDown, true)
+      dialog.removeEventListener('touchstart', onTouchStart)
+      dialog.removeEventListener('touchmove', onTouchMove)
+      dialog.removeEventListener('touchend', onTouchEnd)
+      dialog.removeEventListener('touchcancel', onTouchEnd)
+    }
+  }, [enabled, open, ref, space])
+
   return {
     handle: {
       onPointerDown,
@@ -216,6 +368,33 @@ export function useSheetDrag(
       return was
     },
   }
+}
+
+interface SwipeHandlers {
+  begin: (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'>) => Drag
+  follow: (current: Drag, y: number, time: number) => void
+  finish: (current: Drag, letGo: boolean, time: number) => void
+}
+
+/**
+ * Whether a finger that set off by (dx, dy) from `target` drags the sheet rather than scrolls it: down
+ * more than sideways, with the sheet and every scroller it's in scrolled to their start, and not from
+ * a field, which keeps its caret and selection.
+ */
+export function swipes(target: Element, dialog: HTMLElement, dx: number, dy: number): boolean {
+  // Down, and further down than sideways.
+  if (dy <= Math.abs(dx)) return false
+  if (target.closest(FIELDS)) return false
+  for (let node: Element | null = target; node && node !== dialog; node = node.parentElement) {
+    if (node.scrollTop > 0) return false
+  }
+  return dialog.scrollTop <= 0
+}
+
+/** The sheet's own height, without the room above it that's still in view. */
+function sheetHeight(dialog: HTMLElement, space: HTMLElement | null): number {
+  const room = space ? Math.max(0, space.offsetHeight - dialog.scrollTop) : 0
+  return dialog.offsetHeight - room
 }
 
 /** The slide off the screen, or null where there are no Web Animations or the browser refuses it. */

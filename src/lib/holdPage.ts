@@ -34,8 +34,8 @@ let current: { stop: () => void; pinAhead: () => void } | null = null
  *   swipe (the sheet's body, a row of chips across); two fingers still zoom;
  * - a field that opens the keyboard moves far above the page's top for the frame in which it gets
  *   focus, so Safari scrolls nothing to show it (for `NAVIGATION_HOLD_MS` when the keyboard's
- *   arrows moved focus there); then it's brought into view in its own scroller (the sheet's body),
- *   once the keyboard has opened;
+ *   arrows moved focus there); then it's brought into view in its own scroller (on a phone the sheet,
+ *   past its sticky title row and footer), once the keyboard has opened;
  * - from the moment a modal with such a field opens, the window sits by the top (`PINNED_AT`) and
  *   the body's negative margin keeps the page where it was: on a page scrolled further, opening the
  *   keyboard takes the window to the top in Safari whatever a sheet's field is, and scrolling back
@@ -188,9 +188,29 @@ function overflows(element: Element, axis: Axis): boolean {
 function bringIntoView(field: HTMLElement, view: Window) {
   const scroller = scrollerOf(field.parentElement, 'y', view)
   if (!scroller) return
-  const box = scroller.getBoundingClientRect()
+  const box = shownBy(scroller, field, view)
   const rect = field.getBoundingClientRect()
   if (rect.top < box.top) scroller.scrollTop -= box.top - rect.top
   // A field taller than the box keeps its top in view.
   else if (rect.bottom > box.bottom) scroller.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top)
+}
+
+/**
+ * The part of the scroller that shows its content: without what it pins over it at its top and
+ * bottom (a phone sheet's title row and footer, sticky in the dialog that scrolls). Only the
+ * siblings of the field and of its parents up to the scroller are read, which a sheet's sticky rows
+ * are, rather than every element of a long list.
+ */
+function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: number; bottom: number } {
+  const box = scroller.getBoundingClientRect()
+  let { top, bottom } = box
+  for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling === node || view.getComputedStyle(sibling).position !== 'sticky') continue
+      const pinned = sibling.getBoundingClientRect()
+      if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
+      else if (pinned.bottom >= box.bottom) bottom = Math.min(bottom, pinned.top)
+    }
+  }
+  return { top, bottom }
 }
