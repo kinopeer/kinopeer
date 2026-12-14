@@ -120,7 +120,8 @@ export function createMainDataStore(): MainDataStore {
     clearTimeout(timer)
     update({})
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), POLL_TIMEOUT_MS)
+    // A `TimeoutError`, as `AbortSignal.timeout` gives, so tracing reads it as a timeout, not a drop (#754).
+    const timeout = setTimeout(() => controller.abort(new DOMException('qBittorrent didn’t answer in time', 'TimeoutError')), POLL_TIMEOUT_MS)
     let dropped = false
     dropInFlight = () => {
       dropped = true

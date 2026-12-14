@@ -259,13 +259,13 @@ describe('failingDirect', () => {
     onTestFinished(() => void vi.useRealTimers())
     fetchMock.mockImplementation(async (url, init) => {
       if (String(url).startsWith('api/v2/clientdata/load')) return Response.json(kept)
-      return new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+      return new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))
     })
     const error = failingDirect(60_000).catch((caught: unknown) => caught)
     await vi.advanceTimersByTimeAsync(FAILING_TIMEOUT_MS - 1)
     expect(await Promise.race([error, 'waiting'])).toBe('waiting')
     await vi.advanceTimersByTimeAsync(1)
-    await expect(error).resolves.toMatchObject({ name: 'AbortError' })
+    await expect(error).resolves.toMatchObject({ name: 'TimeoutError' })
   })
 })
 

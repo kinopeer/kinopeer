@@ -181,7 +181,7 @@ describe('TitleRelated', () => {
         (_type, _id, options) =>
           new Promise((_, reject) => {
             signal = options!.signal!
-            signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+            signal.addEventListener('abort', () => reject(signal.reason))
           }),
       )
       renderWithAfter()

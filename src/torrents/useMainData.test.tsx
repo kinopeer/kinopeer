@@ -204,6 +204,20 @@ describe('useMainData', () => {
     expect(result.current.offline).toBe(false)
   })
 
+  it('gives up a poll that hangs with a TimeoutError, so its call reads as a timeout, and one dropped as an abort', async () => {
+    getMainData.mockImplementationOnce(hang).mockImplementationOnce(hang).mockResolvedValue({ rid: 1 })
+    renderHook(() => useMainData(vi.fn()))
+    await act(() => vi.advanceTimersByTimeAsync(POLL_TIMEOUT_MS))
+    const [[, timedOut]] = getMainData.mock.calls
+    expect(timedOut?.reason).toMatchObject({ name: 'TimeoutError' })
+
+    await act(() => vi.advanceTimersByTimeAsync(OFFLINE_POLL_INTERVAL_MS))
+    expect(getMainData).toHaveBeenCalledTimes(2)
+    act(() => setHidden(true))
+    const [, [, dropped]] = getMainData.mock.calls
+    expect(dropped?.reason).toMatchObject({ name: 'AbortError' })
+  })
+
   it('gives up a poll that hangs when the device comes back online and polls again at once', async () => {
     getMainData
       .mockResolvedValueOnce({ rid: 1, full_update: true, torrents: { a: { name: 'A' } } })

@@ -226,14 +226,14 @@ describe('useTitleMatches', () => {
       fail: (error: Error) => void
     }
 
-    /** TMDB searches that wait for the test to answer; like `fetch`, an aborted one rejects. */
+    /** TMDB searches that wait for the test to answer; like `fetch`, an aborted one rejects with its signal's reason. */
     function holdSearches(): Held[] {
       const held: Held[] = []
       searchTitles.mockImplementation(
         (query, options) =>
           new Promise((resolve, reject) => {
             const signal = options!.signal!
-            signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+            signal.addEventListener('abort', () => reject(signal.reason))
             held.push({ query, language: options!.language, signal, answer: (titles) => resolve(searchPage(titles)), fail: reject })
           }),
       )

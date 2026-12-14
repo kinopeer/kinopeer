@@ -628,5 +628,6 @@ describe('who did not answer', () => {
     expect(unreachable(new TypeError('Failed to fetch'))).toBe('unreached')
     expect(unreachable(new ProxySignInError())).toBe('unreached')
     expect(unreachable(new DOMException('The operation was aborted.', 'AbortError'))).toBe('qbittorrent')
+    expect(unreachable(new DOMException('qBittorrent didn’t answer in time', 'TimeoutError'))).toBe('qbittorrent')
   })
 })

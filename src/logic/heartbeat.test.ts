@@ -167,6 +167,16 @@ describe('factOf', () => {
     await expect(factOf(() => Promise.reject(new Error('no address')))).resolves.toBeUndefined()
   })
 
+  it('gives the read up for time with a TimeoutError, so the call it aborts reads as a timeout', async () => {
+    let given: AbortSignal | undefined
+    void factOf((signal) => {
+      given = signal
+      return new Promise<string>(() => {})
+    })
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
+    expect(given?.reason).toMatchObject({ name: 'TimeoutError' })
+  })
+
   it('gives nothing for a read that takes longer than the time', async () => {
     const fact = factOf(() => new Promise<string>(() => {}))
     await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
