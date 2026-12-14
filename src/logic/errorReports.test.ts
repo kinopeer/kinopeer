@@ -51,6 +51,8 @@ describe('safeMessage', () => {
     'The operation was aborted.',
     'signal is aborted without reason',
     'The operation timed out.',
+    // AbortSignal.timeout's in Chromium, which the page's own time limits abort with too (#754).
+    'signal timed out',
     'ResizeObserver loop completed with undelivered notifications.',
     'Importing a module script failed.',
     'Unexpected end of JSON input',
