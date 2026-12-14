@@ -313,11 +313,16 @@ describe('ReleasesBody', () => {
     expect(await screen.findByText(/can only be set on the server: PROWLARR_URL/)).toBeInTheDocument()
     rerender(body('loading'))
 
-    const later = Date.now() + 120_000
-    vi.spyOn(Date, 'now').mockReturnValue(later)
+    // Only the clock is faked: the waits below run on real timers.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    vi.setSystemTime(Date.now() + settings.SERVER_SETTINGS_FRESH_MS + 1)
     let answer: (settings: ServerSettings) => void = () => {}
     vi.mocked(settings.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
     rerender(body('rejected'))
+    expect(screen.getByRole('heading', { name: 'Prowlarr didn’t accept the API key' })).toBeInTheDocument()
     expect(screen.queryByText(/can only be set on the server: PROWLARR_URL/)).not.toBeInTheDocument()
 
     answer(serverSettings({ source: 'env' }))

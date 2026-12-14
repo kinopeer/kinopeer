@@ -18,6 +18,12 @@ export interface RequestOptions {
    * save's answer). Without it the caller asks on its own.
    */
   freshFor?: number
+  /**
+   * What the key settled to goes when the key changes, so a key it comes back to (from `null`, a
+   * state left and entered again) shows only an answer kept for it or nothing, never its own answer or
+   * failure from before. Without it that one shows while the key loads again (Search's browse rows).
+   */
+  forgetOnLeave?: boolean
 }
 
 interface Settled<T> {
@@ -34,17 +40,16 @@ interface Settled<T> {
  * for it), and may change between renders.
  */
 export function useRequest<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, options: RequestOptions = {}): RequestState<T> {
-  const { freshFor } = options
+  const { freshFor, forgetOnLeave = false } = options
   const loadRef = useRef(load)
   // Retries count per key, from 0 again when the key changes, so a key's first run takes a shared
   // answer and a retry renews it.
   const [retries, setRetries] = useState({ key, count: 0 })
   const [settled, setSettled] = useState<Settled<T> | null>(null)
   // Set while rendering, so React renders again at once with the count reset and nothing of this render is used.
-  // What the key settled to goes with it: back on the key, an answer or a failure from before isn't its own run's (#768).
   if (retries.key !== key) {
     setRetries({ key, count: 0 })
-    setSettled(null)
+    if (forgetOnLeave) setSettled(null)
   }
   const attempt = retries.count
 

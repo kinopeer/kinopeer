@@ -81,13 +81,36 @@ describe('useRequest', () => {
     expect(result.current).toMatchObject({ data: 'whole', loading: false })
   })
 
-  it('forgets what its key settled to once the key goes, so coming back shows neither its answer nor its error', async () => {
+  it('keeps showing what its key settled to while it loads again after the key went and came back', async () => {
     const loads: Load[] = []
     const { result, rerender } = renderHook(({ key }: { key: string | null }) =>
       useRequest(key, () => {
         loads.push(load())
         return loads[loads.length - 1].promise
       }),
+      { initialProps: { key: 'a' as string | null } },
+    )
+    await act(async () => loads[0].resolve('rows'))
+    rerender({ key: null })
+    rerender({ key: 'a' })
+    // Search's browse rows stay put while they load again as its field is cleared.
+    expect(result.current).toMatchObject({ data: 'rows', loading: false })
+    expect(loads).toHaveLength(2)
+    await act(async () => loads[1].resolve('new rows'))
+    expect(result.current.data).toBe('new rows')
+  })
+
+  it('forgets what its key settled to once the key goes with forgetOnLeave, so coming back shows neither its answer nor its error', async () => {
+    const loads: Load[] = []
+    const { result, rerender } = renderHook(({ key }: { key: string | null }) =>
+      useRequest(
+        key,
+        () => {
+          loads.push(load())
+          return loads[loads.length - 1].promise
+        },
+        { forgetOnLeave: true },
+      ),
       { initialProps: { key: 'a' as string | null } },
     )
     await act(async () => loads[0].reject(new Error('down')))

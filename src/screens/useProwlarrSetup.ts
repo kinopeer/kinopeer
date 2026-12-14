@@ -22,7 +22,7 @@ export function useProwlarrSetup(active: boolean): ProwlarrSetup {
   const [open, setOpen] = useState(false)
   // Left by anything else (another search), the sheet doesn't come back with the state.
   if (!active && open) setOpen(false)
-  const server = useRequest(active ? SERVER_SETTINGS_KEY : null, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
+  const server = useRequest(active ? SERVER_SETTINGS_KEY : null, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS, forgetOnLeave: true })
   // The last answer stays while the settings are asked again, so the state and an open sheet don't
   // flip to the key alone and back.
   const [lastSettings, setLastSettings] = useState<ServerSettings>()
