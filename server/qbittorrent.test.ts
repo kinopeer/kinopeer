@@ -406,6 +406,17 @@ describe('qbittorrentBridge.get', () => {
   it('fails without an address', async () => {
     await expect(qbittorrentBridge({ url: () => undefined }).get('/api/v2/app/version')).rejects.toThrow('qBittorrent has no address')
   })
+
+  it('gives its request up when the signal it is given aborts (#757)', async () => {
+    const qbittorrent = await silentService()
+    const bridge = qbittorrentBridge({ url: () => qbittorrent.base })
+    const controller = new AbortController()
+    const asked = bridge.get('/api/v2/app/version', controller.signal).catch((error: unknown) => error)
+    await qbittorrent.received
+    controller.abort()
+    expect(await asked).toMatchObject({ name: 'AbortError' })
+    expect(await settlesWithin(qbittorrent.closed, 1000)).toBe(true)
+  })
 })
 
 describe('qbittorrentBridge.post', () => {

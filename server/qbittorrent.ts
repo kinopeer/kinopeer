@@ -435,9 +435,10 @@ export interface QbittorrentBridge {
   middleware: Middleware
   /**
    * A GET of qBittorrent's Web API for the server itself, e.g. `/api/v2/torrents/info`, with the
-   * same session as the browsers'. Rejects when qBittorrent has no address or can't be reached.
+   * same session as the browsers'. Rejects when qBittorrent has no address or can't be reached,
+   * or `signal` aborts first; a login it waits for is the session's, shared, and isn't given up.
    */
-  get(path: string): Promise<Response>
+  get(path: string, signal?: AbortSignal): Promise<Response>
   /** A POST of a form, the same way, e.g. `/api/v2/torrents/removeTags`. */
   post(path: string, form: URLSearchParams): Promise<Response>
 }
@@ -486,10 +487,10 @@ export function qbittorrentBridge(config: QbittorrentConfig): QbittorrentBridge 
 
   return {
     middleware,
-    get: async (path) => {
+    get: async (path, signal) => {
       const base = config.url()
       if (!base) throw new Error('qBittorrent has no address')
-      return send(base, currentSession(base), { method: 'GET', path })
+      return send(base, currentSession(base), { method: 'GET', path, signal })
     },
     post: async (path, form) => {
       const base = config.url()

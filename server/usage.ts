@@ -149,19 +149,22 @@ export function heartbeatMiddleware(heartbeat: Pick<ServerHeartbeat, 'shown'>): 
   }
 }
 
+/** The qBittorrent bridge's `get`, given up when `signal` aborts. */
+type QbittorrentGet = (path: string, signal?: AbortSignal) => Promise<Response>
+
 /**
  * qBittorrent's version (`app/version`), through the server's session, without the "v" qBittorrent
  * writes, as the page's `getAppVersion` reads it, so both builds send one release as one value.
  */
-export async function qbittorrentVersion(get: (path: string) => Promise<Response>): Promise<string | undefined> {
-  const response = await get('/api/v2/app/version')
+export async function qbittorrentVersion(get: QbittorrentGet, signal?: AbortSignal): Promise<string | undefined> {
+  const response = await get('/api/v2/app/version', signal)
   if (!response.ok) return undefined
   return (await response.text()).trim().replace(/^v/, '')
 }
 
 /** How many torrents qBittorrent has (`torrents/info`, which the matches cleanup asks every hour too). */
-export async function torrentCount(get: (path: string) => Promise<Response>): Promise<number | undefined> {
-  const response = await get('/api/v2/torrents/info')
+export async function torrentCount(get: QbittorrentGet, signal?: AbortSignal): Promise<number | undefined> {
+  const response = await get('/api/v2/torrents/info', signal)
   if (!response.ok) return undefined
   const torrents: unknown = await response.json()
   return Array.isArray(torrents) ? torrents.length : undefined
@@ -171,8 +174,8 @@ export interface HeartbeatSources {
   readonly installMethod: InstallMethod
   /** The server's settings as `GET /api/settings` answers them. */
   readonly settings: () => Promise<ServerSettings>
-  /** The qBittorrent bridge's `get`, with the server's session. */
-  readonly qbittorrent: (path: string) => Promise<Response>
+  /** The qBittorrent bridge's `get`, with the server's session, given up with the fact it reads. */
+  readonly qbittorrent: QbittorrentGet
   /** Prowlarr's address and key, undefined while either is missing. */
   readonly prowlarr: () => Promise<{ base: string; apiKey: string } | undefined>
   readonly timeoutMs?: number
@@ -182,13 +185,15 @@ export interface HeartbeatSources {
 export async function readHeartbeatFacts(sources: HeartbeatSources): Promise<HeartbeatFacts> {
   const ms = sources.timeoutMs ?? FACT_TIMEOUT_MS
   const [settings, qbittorrentVersionNow, torrents, prowlarr] = await Promise.all([
+    // Read from local files (settings.json, Prowlarr's config.xml): no request to give up.
     factOf(sources.settings, ms),
-    factOf(() => qbittorrentVersion(sources.qbittorrent), ms),
-    factOf(() => torrentCount(sources.qbittorrent), ms),
-    factOf(async () => {
+    factOf((signal) => qbittorrentVersion(sources.qbittorrent, signal), ms),
+    factOf((signal) => torrentCount(sources.qbittorrent, signal), ms),
+    factOf(async (signal) => {
       const target = await sources.prowlarr()
       if (!target) return undefined
-      const status = await readProwlarrStatus(target.base, target.apiKey, AbortSignal.timeout(ms), { flaresolverr: true })
+      // The fact's own signal: a limit started here would run past it by the time the key took.
+      const status = await readProwlarrStatus(target.base, target.apiKey, signal, { flaresolverr: true })
       return typeof status === 'string' ? undefined : status
     }, ms),
   ])
