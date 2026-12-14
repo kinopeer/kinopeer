@@ -1338,7 +1338,7 @@ describe('Sheet', () => {
           if (this.textContent?.includes('Limits')) menuBehind.push(modalStack.behind(modalStack.getSnapshot()[0]))
         },
       })
-      onTestFinished(() => Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal'))
+      onTestFinished(() => void Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal'))
       function Owner() {
         const [front, setFront] = useState(true)
         return (
