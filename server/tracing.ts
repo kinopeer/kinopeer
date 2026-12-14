@@ -10,8 +10,9 @@ import type { ErrorReporter } from './errorReports.ts'
  * The server's part of request tracing (#645): a request whose `sentry-trace` header says the browser
  * traced it becomes a transaction that continues the browser's trace, with a span for each call the
  * server made for it to qBittorrent, Prowlarr, TMDB or Kinopeer's TMDB proxy. The calls are seen
- * through the `diagnostics_channel` messages Node's `fetch` (undici) publishes, so no call site
- * changes; the request each belongs to is carried by `AsyncLocalStorage`. A span gets only what
+ * through the `diagnostics_channel` messages Node's `fetch` (undici) publishes and through the global
+ * `fetch`, which it wraps, so no call site changes; the request each belongs to is carried by
+ * `AsyncLocalStorage`. A span gets only what
  * `startSpan` and `endSpan` set: its link, method, the route template of its path under the link's
  * address, its times and status; a call to any other host gets none.
  */
@@ -68,13 +69,18 @@ function linkOf(links: ServerLinks, url: URL): { link: TraceLink; path: string }
 }
 
 /**
- * Why a call got no answer, as `connectionFailure` reads it from what `fetch` throws, from undici's own
- * error; `cancelled` when the server gave it up (`abandoned`: the browser left).
+ * Why a call got no answer, from what `fetch` rejected with: `cancelled` when the server gave it up
+ * (`abandoned`: the browser left), else as `connectionFailure` reads it.
  */
-function failureOf(error: unknown): string {
-  if (error instanceof Error && error.name === 'AbortError') return 'cancelled'
-  const thrown = error instanceof Error && error.name === 'TimeoutError' ? error : new Error('fetch failed', { cause: error })
-  return connectionFailure(thrown) ?? 'other'
+function failureOf(rejection: unknown): string {
+  if (rejection instanceof Error && rejection.name === 'AbortError') return 'cancelled'
+  return connectionFailure(rejection) ?? 'other'
+}
+
+/** The same from undici's own error, which `fetch` rejects with as it is for an abort, else as the cause of its `fetch failed`. */
+function undiciFailureOf(error: unknown): string {
+  const aborted = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
+  return failureOf(aborted ? error : new TypeError('fetch failed', { cause: error }))
 }
 
 /** A message's handler that never throws: Node would raise its throw as an uncaught exception, and a span mustn't cost the server. */
@@ -105,6 +111,8 @@ export function requestTracing(deps: TracingDeps) {
     }
   }
   const current = new AsyncLocalStorage<Trace>()
+  // The undici requests a traced `fetch` call has made so far, while it's on its way.
+  const fetching = new AsyncLocalStorage<Set<object>>()
   // The span of each call and the request it's in, from its start to its answer's headers or its failure.
   const calls = new WeakMap<object, { span: SentrySpan; trace: Trace }>()
   // The call's span, once: none after its answer, its failure or its request's end.
@@ -120,6 +128,7 @@ export function requestTracing(deps: TracingDeps) {
     if (!call) return
     const span = startSpan(trace, { link: call.link, method: request.method, route: routeTemplate(call.path) }, now())
     calls.set(request, { span, trace })
+    fetching.getStore()?.add(request)
     trace.spans.push(span)
     trace.open.add(span)
   }))
@@ -129,8 +138,32 @@ export function requestTracing(deps: TracingDeps) {
   }))
   subscribe('undici:request:error', safely(({ request, error }) => {
     const span = ended(request)
-    if (span) endSpan(span, now(), { failure: failureOf(error) })
+    if (span) endSpan(span, now(), { failure: undiciFailureOf(error) })
   }))
+
+  // `fetch` rejects as a call's limit runs out, with the limit's reason, while undici publishes nothing
+  // for a call whose connection isn't open yet until its connect settles, and then its own `AbortError`
+  // in place of the reason, or its connect's failure (#751): so a call's span also ends as its `fetch`
+  // rejects, whichever comes first, and the later one finds it ended. Wrapped here, where the server's
+  // tracing is made, once a server: `fetch` is the global one, so no call site changes. Outside a traced
+  // request a call gets `fetch`'s own promise; in one, a promise that settles as `fetch`'s does, with the
+  // same answer or the same rejection, so a rejection no caller handles is still raised as unhandled.
+  const untraced = globalThis.fetch
+  globalThis.fetch = function traced(this: unknown, ...args: Parameters<typeof fetch>) {
+    if (!current.getStore()) return untraced.apply(this, args)
+    const requests = new Set<object>()
+    return fetching.run(requests, () => untraced.apply(this, args)).then(undefined, (rejection: unknown) => {
+      try {
+        for (const request of requests) {
+          const span = ended(request)
+          if (span) endSpan(span, now(), { failure: failureOf(rejection) })
+        }
+      } catch {
+        // The call goes on without its span.
+      }
+      throw rejection
+    })
+  }
 
   return (request: IncomingMessage, response: ServerResponse, next: () => void) => {
     const parent = sampledTrace(request.headers['sentry-trace'])

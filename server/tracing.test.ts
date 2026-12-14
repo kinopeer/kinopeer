@@ -13,6 +13,11 @@ const SAMPLED = `${TRACE}-${PAGE_SPAN}-1`
 // keep `close` alone waiting for its connection to end: `closeServers` closes them all.
 afterEach(closeServers)
 
+// Each `requestTracing` wraps the global `fetch`, as `main()`'s does once: put back the real one, so
+// a test's tracing doesn't wrap the next one's.
+const realFetch = globalThis.fetch
+afterEach(() => void (globalThis.fetch = realFetch))
+
 /** What the fake qBittorrent does as a request to `/slow` reaches it, before it answers half a second later. */
 let slowArrived = () => {}
 
@@ -48,8 +53,8 @@ function abortOnArrival(reason?: unknown): AbortSignal {
 
 /**
  * What `AbortSignal.timeout` aborts with as its time runs out, taken from one that ran out. Not the
- * timer on the call itself: one that runs out before the connection is open (a machine under load)
- * makes undici publish an `AbortError` in place of its reason, which the span reads as cancelled (#746).
+ * timer on the call itself, whose race with the connect would leave which case a test sees to the
+ * machine's speed (#746): each test aborts at a point of its own, before the connection opens or after.
  */
 async function timedOut(): Promise<unknown> {
   const limit = AbortSignal.timeout(0)
@@ -177,6 +182,59 @@ describe('requestTracing', () => {
     expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([{ status: 'deadline_exceeded', tags: { link: 'qbittorrent', failure: 'timeout' } }])
   })
 
+  it('hands a traced request’s calls what fetch gave them: the same answer, or the very rejection', async () => {
+    const { qbittorrent } = await upstreams()
+    const reason = await timedOut()
+    const results: unknown[] = []
+    const { get } = await kinopeer(
+      [
+        async () => results.push(await (await fetch(`${qbittorrent}/missing/1`)).text()),
+        () => ranOutBeforeConnect(`${qbittorrent}/api/v2/app/version`, reason).catch((rejection: unknown) => results.push(rejection)),
+      ],
+      { links: () => ({ qbittorrent: [qbittorrent] }) },
+    )
+    await (await get('/qbt/api/v2/app/version')).reported
+    expect(results).toEqual(['{}', reason])
+    expect(results[1]).toBe(reason)
+  })
+
+  it('hands a call outside a traced request fetch’s own promise', () => {
+    const own = Promise.resolve(new Response())
+    const stubbed = vi.fn((..._args: Parameters<typeof fetch>) => own)
+    vi.stubGlobal('fetch', stubbed)
+    requestTracing({ reporter: { trace: async () => true }, links: () => ({}) })
+    const init = { method: 'POST' }
+    expect(fetch('http://example.org/a', init)).toBe(own)
+    expect(stubbed).toHaveBeenCalledWith('http://example.org/a', init)
+  })
+
+  it('hands a call its rejection, and answers the request, when its span can’t be ended as fetch rejects', async () => {
+    const { qbittorrent } = await upstreams()
+    const reason = await timedOut()
+    // A clock that throws while the call rejects, and only then.
+    let failing = false
+    const results: unknown[] = []
+    const { get, traced } = await kinopeer(
+      [
+        () => {
+          const call = ranOutBeforeConnect(`${qbittorrent}/api/v2/app/version`, reason)
+          failing = true
+          return call.catch((rejection: unknown) => ((failing = false), results.push(rejection)))
+        },
+      ],
+      {
+        links: () => ({ qbittorrent: [qbittorrent] }),
+        now: () => {
+          if (failing) throw new Error('clock unreadable')
+          return Date.now()
+        },
+      },
+    )
+    await (await get('/qbt/api/v2/app/version')).reported
+    expect(results).toEqual([reason])
+    expect(traced[0]).toMatchObject({ status: 'internal_error' })
+  })
+
   it('names a call by its path under its link’s address, the longest that matches, so a reverse proxy’s path isn’t sent', async () => {
     const { qbittorrent } = await upstreams()
     const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/nas/qbt/api/v2/app/version`), () => fetch(`${qbittorrent}/nas/prowlarr/api/v1/search?query=x`), () => fetch(`${qbittorrent}/nas`)], {
@@ -232,7 +290,7 @@ describe('requestTracing', () => {
     // worker's first fetch, which the fake clock would hold for the rest of the file.
     await (await fetch(base)).arrayBuffer()
     // The bridge's limit runs out only once the call has reached TMDB, so the connection is open then,
-    // whatever the machine's speed (#746: one that runs out before goes without its span, #751).
+    // whatever the machine's speed (#746); a limit that runs out before has its own tests above.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => void vi.useRealTimers())
     const answered = fetch(`${base}/tmdb/movie/771`, { headers: { 'sentry-trace': SAMPLED } })
