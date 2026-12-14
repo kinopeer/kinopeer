@@ -76,7 +76,8 @@ export interface SheetDrag {
   /**
    * A swipe sent it off the screen and it's on its way to closing, as a sheet its owner closes is:
    * leaving in the stack meanwhile, so the one under it is in front as it comes forward. Back to
-   * false once it's closed, or put back for an owner that keeps it open.
+   * false as it's put back: as it opens again, or for an owner that keeps it open. A closed sheet
+   * isn't in the stack, so it opens unmarked whatever this says until then.
    */
   sentOff: boolean
 }
@@ -117,8 +118,6 @@ export function useSheetDrag(
   const followed = useRef<HTMLElement | null>(null)
   const [closeAsked, setCloseAsked] = useState(0)
   const [sentOff, setSentOff] = useState(false)
-  // Closed: not on its way any more, so it's in front of the one under it from the moment it opens again.
-  if (!open && sentOff) setSentOff(false)
   // The slide ends a transition after the pointer-up: the parent's callback by then, not that render's.
   const close = useRef(onClose)
   useLayoutEffect(() => {
