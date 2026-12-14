@@ -124,9 +124,9 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   // Select files and Free up space open over this sheet, which stays behind them (Free up space over
   // the file picker too, when it's opened from there), and closing one comes back to the one under it.
   const [filesOpen, setFilesOpen] = useState(false)
-  const [freeOpen, setFreeOpen] = useState(false)
-  // Where Free up space was opened from last, for usage statistics: the sheet or the file picker.
-  const [freeFrom, setFreeFrom] = useState<'options' | 'files'>()
+  // Free up space once opened: whether it shows, and where it was opened from last, for usage
+  // statistics (the sheet or the file picker).
+  const [freeUpState, setFreeUp] = useState<{ open: boolean; from: 'options' | 'files' }>()
   // The file picker's open folders, so it opens again as it was left.
   const [pickerFolders, setPickerFolders] = useState<ReadonlySet<string>>()
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -250,13 +250,12 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   }
 
   const freeUp = (from: 'options' | 'files') => {
-    setFreeFrom(from)
-    setFreeOpen(true)
+    setFreeUp({ open: true, from })
   }
   // Once opened, rendered while this sheet is, so a delete sent from it that settles after it closed still counts.
-  const freeUpSheet = freeFrom && (
+  const freeUpSheet = freeUpState && (
     <FreeUpSpace
-      open={freeOpen}
+      open={freeUpState.open}
       size={selectedSize}
       free={free}
       estimate={estimate}
@@ -265,9 +264,9 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       onFreed={(bytes) => {
         setFreed((held) => withFreed(held, reported, bytes))
         // Counted in usage statistics: where Free up space was opened from, never what was deleted.
-        captureUsage('space_freed', { from: FREED_FROM[freeFrom] })
+        captureUsage('space_freed', { from: FREED_FROM[freeUpState.from] })
       }}
-      onClose={() => setFreeOpen(false)}
+      onClose={() => setFreeUp({ ...freeUpState, open: false })}
     />
   )
 
