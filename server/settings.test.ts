@@ -1301,13 +1301,22 @@ describe('settingsMiddleware: Telegram', () => {
     expect(store.current.telegram).toEqual(connected)
   })
 
-  it.each([
-    ['PUT', ''],
-    ['PUT', '/chat'],
-    ['POST', '/test'],
-  ])('answers 400 to %s %s with a body that isn’t JSON', async (method, path) => {
+  // `false`, `0` and `""` are JSON that isn't an object, which once went unanswered (#748), and
+  // `null` is read as no fields.
+  it.each(
+    [
+      ['PUT', ''],
+      ['PUT', '/chat'],
+      ['POST', '/test'],
+    ].flatMap(([method, path]) => ['{', 'false', '0', '""', 'null'].map((body) => [method, path, body])),
+  )('answers 400 to %s %s with the body %s', async (method, path, body) => {
     const { app, store } = await setUp(connected)
-    const response = await fetch(`${app}/api/settings/telegram${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: '{' })
+    const response = await fetch(`${app}/api/settings/telegram${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(2000),
+    })
     expect([response.status, await response.json()]).toEqual([400, { error: 'bad-request' }])
     expect(store.current.telegram).toEqual(connected)
   })
@@ -1385,7 +1394,7 @@ describe('settingsMiddleware: Live Activity', () => {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     const status = async () => ((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).liveActivity
-    return { notify, store, send, status, liveActivities }
+    return { app, notify, store, send, status, liveActivities }
   }
   const saved: StoredLiveActivity = { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'ru' }
   const body = { device: ` ${NOTIFY_DEVICE} `, token: ` ${NOTIFY_TOKEN} `, language: 'en' }
@@ -1431,6 +1440,25 @@ describe('settingsMiddleware: Live Activity', () => {
     const response = await send('PUT', '', sent)
     expect(response.status).toBe(400)
     expect(notify.seen).toEqual([])
+  })
+
+  // `false`, `0` and `""` are JSON that isn't an object, which once went unanswered (#748).
+  it.each(
+    [
+      ['PUT', ''],
+      ['POST', '/test'],
+    ].flatMap(([method, path]) => ['{', 'false', '0', '""'].map((body) => [method, path, body])),
+  )('answers 400 to %s %s with the body %s, asking Notify! nothing', async (method, path, body) => {
+    const { app, store, notify } = await setUp(saved)
+    const response = await fetch(`${app}/api/settings/live-activity${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(2000),
+    })
+    expect([response.status, await response.json()]).toEqual([400, { error: 'bad-request' }])
+    expect(notify.seen).toEqual([])
+    expect(store.current.liveActivity).toEqual(saved)
   })
 
   it('gives up checking the device with Notify! when the browser gives up on saving it', async () => {
@@ -1975,7 +2003,7 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
     [{ add: 'kino.example.com', more: true }, 400, 'bad-request'],
     [['kino.example.com'], 400, 'bad-request'],
     ['{"add":', 400, 'bad-request'],
-    // JSON that isn't an object, which `jsonBody` hands on as it is.
+    // JSON that isn't an object (#748).
     ['false', 400, 'bad-request'],
     ['0', 400, 'bad-request'],
     ['""', 400, 'bad-request'],

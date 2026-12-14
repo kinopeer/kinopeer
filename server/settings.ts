@@ -608,15 +608,16 @@ async function saveQbittorrentLogin(config: SettingsConfig, request: IncomingMes
 /** The bot's id, the part of its token before the colon, the same for a token @BotFather renews. */
 const botId = (token: string) => token.split(':', 1)[0]
 
-/** A route's JSON body, or undefined once it has answered 400 for a body it can't read. */
+/**
+ * A route's JSON body, `null` read as `{}`, or undefined once it has answered 400 for a body it
+ * can't read: one that isn't JSON, or JSON that isn't an object (`false`, `0`, `""`, #748).
+ */
 async function jsonBody<T>(request: IncomingMessage, response: ServerResponse): Promise<Partial<T> | undefined> {
-  try {
-    const body = (await readJson(request, MAX_BODY_BYTES)) as Partial<T> | null
-    return body ?? {}
-  } catch {
-    fail(response, 400, 'bad-request')
-    return undefined
-  }
+  const body = await readJson(request, MAX_BODY_BYTES).catch(() => undefined)
+  if (body === null) return {}
+  if (typeof body === 'object') return body as Partial<T>
+  fail(response, 400, 'bad-request')
+  return undefined
 }
 
 async function saveTelegramToken(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
@@ -936,8 +937,7 @@ async function keepTelemetryMark(config: SettingsConfig, response: ServerRespons
 async function changeAllowedHosts(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
   if (!config.hosts) return fail(response, 404, 'not-found')
   const body = await jsonBody<AllowedHostsBody & { add: unknown; remove: unknown }>(request, response)
-  // Only a body that isn't JSON was answered already: `false` or `0` is refused below.
-  if (body === undefined) return
+  if (!body) return
   const keys = Object.keys(body)
   const value = keys.length === 1 && (keys[0] === 'add' || keys[0] === 'remove') ? body[keys[0]] : undefined
   if (typeof value !== 'string') return fail(response, 400, 'bad-request')
