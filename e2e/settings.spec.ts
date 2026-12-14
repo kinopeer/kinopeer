@@ -248,8 +248,44 @@ test('a new version, on Docker Compose, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('settings-update-dark-ru.png', { mask: [versionValue(page)] })
 })
 
+// The allowed addresses (#745): a name refused lately, offered to allow, one from the server's
+// environment and one saved from the app.
+const ALLOWED_HOSTS = {
+  any: false,
+  env: ['kinopeer.example.com'],
+  saved: ['.tail1234.ts.net'],
+  refused: [{ name: 'nas.tail5678.ts.net', at: NOW - 5 * 60_000 }],
+}
+
+test('allowed addresses, dark, Russian', async ({ page }) => {
+  await openSettings(page, { allowedHosts: ALLOWED_HOSTS })
+  const section = page.getByRole('region', { name: 'Разрешённые адреса' })
+  await expect(section.getByText('Не открылся 5 мин назад')).toBeVisible()
+  await section.scrollIntoViewIfNeeded()
+  await settle(page)
+  await expect(page).toHaveScreenshot('settings-allowed-hosts-dark-ru.png', { mask: [versionValue(page)] })
+})
+
+test('adding an allowed address, refused, dark, Russian', async ({ page }) => {
+  await page.route('/api/settings/allowed-hosts', (route) => route.fulfill({ status: 422, json: { error: 'too-broad' } }))
+  await openSettings(page, { allowedHosts: ALLOWED_HOSTS })
+  await page.getByRole('button', { name: /Добавить адрес/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Добавить адрес' })
+  await sheet.getByLabel('Адрес').fill('.lan')
+  await sheet.getByRole('button', { name: 'Разрешить' }).click()
+  await expect(sheet.getByText(/В домене нужны хотя бы две части/)).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('settings-allowed-hosts-add-dark-ru.png', { mask: [versionValue(page)] })
+})
+
 test.describe('desktop', () => {
   test.use(DESKTOP)
+
+  test('allowed addresses beside Kinopeer’s own login, dark, Russian', async ({ page }) => {
+    await openSettings(page, { auth: { enabled: true, source: 'saved' }, allowedHosts: ALLOWED_HOSTS })
+    await expect(page.getByRole('region', { name: 'Разрешённые адреса' })).toBeVisible()
+    await expect(page).toHaveScreenshot('desktop-allowed-hosts-dark-ru.png', { mask: [versionValue(page)] })
+  })
 
   test('a new version, on the image on its own, dark, Russian', async ({ page }) => {
     await openSettings(page, { updates: { ...NEWER, install: 'docker' } })

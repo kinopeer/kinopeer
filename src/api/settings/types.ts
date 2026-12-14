@@ -96,7 +96,34 @@ export interface ServerSettings {
    * themselves, by an edge build, while the server can't read settings.json, nor by servers before 1.4.
    */
   updates?: UpdateStatus
+  /**
+   * The addresses Kinopeer answers at besides the ones it always does (#745). Not sent by servers
+   * before 1.5, nor in the WebUI build, which has no host check of its own.
+   */
+  allowedHosts?: AllowedHostsStatus
 }
+
+/**
+ * Settings' allowed addresses (#745): names (`kinopeer.example.com`) and domains with every name
+ * under them (`.tail1234.ts.net`) the server answers at besides IP addresses, `localhost`, `.local`
+ * names and the other ones it always answers at.
+ */
+export interface AllowedHostsStatus {
+  /** `*` in KINOPEER_ALLOWED_HOSTS: the server answers at every address, so nothing here applies. */
+  any: boolean
+  /** KINOPEER_ALLOWED_HOSTS's names and domains, which the app can't change. */
+  env: string[]
+  /** The ones saved from Settings, in the order they were added. */
+  saved: string[]
+  /**
+   * The names the server refused in the last day, newest first, with when (ms since the epoch), at
+   * most five; kept in memory, so a restart forgets them. A name allowed since isn't among them.
+   */
+  refused: { name: string; at: number }[]
+}
+
+/** Body of PATCH /api/settings/allowed-hosts: one entry to add, or one to remove. */
+export type AllowedHostsBody = { add: string } | { remove: string }
 
 /**
  * How an install Kinopeer tells about new versions updates: the image on its own, Docker Compose, or
@@ -319,6 +346,14 @@ export interface SettingsErrorBody {
     | 'env-update-check'
     /** The install ID's reset while the server can't read settings.json, which it would write over (#642). */
     | 'unreadable'
+    /** An allowed address (#745) that isn't one host name or domain. */
+    | 'invalid-host'
+    /** An allowed domain of one label (`.lan`), under which others can register names. */
+    | 'too-broad'
+    /** An allowed address Kinopeer always answers at: an IP address, a `.local` name, a name of one label. */
+    | 'always-allowed'
+    /** Removing the allowed address the page itself is open at, which would lock it out. */
+    | 'in-use'
   /** With `rate-limited`: how long until a Live Activity can start again. */
   retryAfterMs?: number
   /** With `unreachable` from qBittorrent's or Prowlarr's check: why it didn't answer, where the server could tell (#508). */

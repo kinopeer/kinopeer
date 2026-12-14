@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type {
   AddressStatus,
+  AllowedHostsBody,
+  AllowedHostsStatus,
   DownloadDefaults,
   DownloadDefaultsBody,
   FoundAddresses,
@@ -31,6 +33,7 @@ import { baseOf, parseAddress } from './address.ts'
 import { connectionFailure } from './connectionFailure.ts'
 import { atHost, isLoopback, type Container } from './container.ts'
 import { findService, type FindService, type FindSystem } from './find.ts'
+import { hostEntry, mergeAllowed, refusedHost, savedAllowed, savedHosts, type AllowedHosts, type RefusedHosts } from './hostCheck.ts'
 import { isJsonRequest, readJson, sendJson } from './json.ts'
 import { JsonFile } from './jsonFile.ts'
 import { checkProwlarrKey } from '../src/releases/prowlarrResults.ts'
@@ -78,6 +81,11 @@ import { updateStatus, type UpdatesConfig } from './updateCheck.ts'
  *   ServerSettings; refused (409 env-update-check) while KINOPEER_UPDATE_CHECK sets it, (409
  *   unreadable) while settings.json can't be read, and (404) where the server checks for no updates
  *   (`SettingsConfig.updates`)
+ * PATCH /api/settings/allowed-hosts { add } or { remove } → adds an entry to the addresses Kinopeer
+ *   answers at, or removes one, saved from Settings (#745), answers ServerSettings; refused (400
+ *   invalid-host) for what isn't one host name or domain, (422 too-broad) for a domain of one label,
+ *   (422 always-allowed) for a name the check answers at by default, (409 in-use) for a removal that
+ *   would refuse the request's own address, and (409 unreadable) while settings.json can't be read
  *
  * The Telegram bot that sends notifications (server/notifier.ts), set up in three steps:
  * PUT /api/settings/telegram { token } → checks the token with Telegram, saves it, answers ServerSettings
@@ -116,6 +124,11 @@ export interface StoredSettings {
   telemetryDismissed?: boolean
   /** The update check's switch saved from the app (#715); `KINOPEER_UPDATE_CHECK` wins. */
   updateCheck?: boolean
+  /**
+   * The addresses Kinopeer answers at saved from Settings (#745), beside KINOPEER_ALLOWED_HOSTS's:
+   * names and domains as `hostEntry` writes them, read again by `savedHosts`.
+   */
+  allowedHosts?: string[]
 }
 
 /** Notify!'s device and its token (a secret), and the language its Live Activities are written in. */
@@ -200,6 +213,19 @@ export class SettingsStore extends JsonFile<StoredSettings> {
     )
   }
 
+  /**
+   * Adds an entry to the allowed addresses, or removes one, leaving the others as they are, so two
+   * devices changing different ones keep both.
+   */
+  updateAllowedHosts(change: { add: string } | { remove: string }): Promise<StoredSettings> {
+    return this.change((current) => {
+      const saved = savedHosts(current.allowedHosts)
+      const next = 'add' in change ? [...new Set([...saved, change.add])] : saved.filter((entry) => entry !== change.remove)
+      // Nothing to write when the file already says it: an entry there, or one removed that wasn't.
+      return JSON.stringify(next) === JSON.stringify(current.allowedHosts) ? current : { ...current, allowedHosts: next }
+    })
+  }
+
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
   updateDownloads(changes: DownloadDefaultsBody): Promise<StoredSettings> {
     return this.change((current) => ({ ...current, downloads: { ...current.downloads, ...changes } }))
@@ -257,6 +283,11 @@ export interface SettingsConfig {
   envTelemetry?: TelemetryEnv
   /** The update check (server/updateCheck.ts), only where the server checks for updates; none by default. */
   updates?: UpdatesConfig
+  /**
+   * The host check's (#356, #745): KINOPEER_ALLOWED_HOSTS as read, and the names it refused lately;
+   * none for a server without the check (the tests'), which then shows no allowed addresses.
+   */
+  hosts?: { env: AllowedHosts; refused: RefusedHosts }
 }
 
 /** Whether the Telegram bot has a token and a chat, so it can send. */
@@ -427,6 +458,20 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed, stored.telemetryDismissed) }),
     // Not while settings.json can't be read either: a switch saved off would read as on, and the check doesn't run.
     ...(config.updates && !config.store.unreadable && { updates: updateStatus(stored.updateCheck, config.updates) }),
+    ...(config.hosts && { allowedHosts: allowedHostsStatus(stored, config.hosts) }),
+  }
+}
+
+/** The allowed addresses as Settings shows them (#745). */
+function allowedHostsStatus(stored: StoredSettings, hosts: NonNullable<SettingsConfig['hosts']>): AllowedHostsStatus {
+  const saved = savedHosts(stored.allowedHosts)
+  const allowed = mergeAllowed(hosts.env, savedAllowed(saved))
+  return {
+    any: hosts.env.any,
+    env: [...hosts.env.names, ...hosts.env.domains],
+    saved,
+    // A name allowed since it was refused, from Settings or another device, isn't offered again.
+    refused: hosts.refused.list().filter((refused) => refusedHost({ host: refused.name }, allowed) !== undefined),
   }
 }
 
@@ -876,6 +921,31 @@ async function keepTelemetryMark(config: SettingsConfig, response: ServerRespons
   await save(config, response, keep())
 }
 
+/**
+ * Adds an entry to the allowed addresses or removes one (#745). The route is behind the host check,
+ * so only a page at an address already allowed reaches it, and behind Kinopeer's own login when it's
+ * on; a rebound page gets the check's 403 before it.
+ */
+async function changeAllowedHosts(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
+  if (!config.hosts) return fail(response, 404, 'not-found')
+  const body = await jsonBody<AllowedHostsBody & { add: unknown; remove: unknown }>(request, response)
+  if (!body) return
+  const keys = Object.keys(body)
+  const value = keys.length === 1 && (keys[0] === 'add' || keys[0] === 'remove') ? body[keys[0]] : undefined
+  if (typeof value !== 'string') return fail(response, 400, 'bad-request')
+  const read = hostEntry(value)
+  if ('refusal' in read) return fail(response, read.refusal === 'invalid-host' ? 400 : 422, read.refusal)
+  // A write would replace a settings.json the server couldn't read, and what was in it with it.
+  const stored = await config.store.load()
+  if (config.store.unreadable) return fail(response, 409, 'unreadable')
+  if ('remove' in body) {
+    // The page would get the check's 403 from its next request on, Settings included.
+    const left = mergeAllowed(config.hosts.env, savedAllowed(savedHosts(stored.allowedHosts).filter((entry) => entry !== read.entry)))
+    if (refusedHost(request.headers, left) !== undefined) return fail(response, 409, 'in-use')
+  }
+  await save(config, response, config.store.updateAllowedHosts('add' in body ? { add: read.entry } : { remove: read.entry }))
+}
+
 type Handler = (config: SettingsConfig, request: IncomingMessage, response: ServerResponse) => Promise<void>
 
 /**
@@ -911,6 +981,7 @@ const ROUTES: Record<string, Handler> = {
   [`PUT ${PREFIX}/telemetry/noticed`]: noticeTelemetry,
   [`PUT ${PREFIX}/telemetry/dismissed`]: dismissTelemetry,
   [`PATCH ${PREFIX}/updates`]: saveUpdateCheck,
+  [`PATCH ${PREFIX}/allowed-hosts`]: changeAllowedHosts,
   [`PUT ${PREFIX}/telegram`]: saveTelegramToken,
   [`DELETE ${PREFIX}/telegram`]: forgetTelegram,
   [`GET ${PREFIX}/telegram/chat`]: findTelegramChat,

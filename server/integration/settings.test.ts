@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SettingsError, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey, saveUpdateCheck } from '../../src/api/settings/client.ts'
+import { SettingsError, changeAllowedHosts, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey, saveUpdateCheck } from '../../src/api/settings/client.ts'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { resetTelemetry } from '../../src/api/settings/telemetryState.ts'
 import { getProwlarrStatus } from '../../src/api/prowlarr/client.ts'
@@ -26,6 +26,7 @@ describe('settings client through /api/settings', () => {
       notifications: false,
       telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
       updates: { check: { on: true, source: null }, install: 'docker', available: null },
+      allowedHosts: { any: false, env: [], saved: [], refused: [] },
     })
     expect(await responses[0].text()).not.toMatch(/good-key|pass word/)
   })
@@ -110,6 +111,14 @@ describe('settings client through /api/settings', () => {
     await stopKinopeer()
     await startKinopeer({ env: { KINOPEER_UPDATE_CHECK: 'off' } })
     await expect(saveUpdateCheck(true)).rejects.toMatchObject({ status: 409, code: 'env-update-check' })
+  })
+
+  it('adds and removes an allowed address, and names the refusal of one it can’t take (#745)', async () => {
+    const { stores } = await startKinopeer()
+    await expect(changeAllowedHosts({ add: 'machine.tail1234.ts.net' })).resolves.toMatchObject({ allowedHosts: { saved: ['machine.tail1234.ts.net'] } })
+    expect(stores.settings.current.allowedHosts).toEqual(['machine.tail1234.ts.net'])
+    await expect(changeAllowedHosts({ add: '.lan' })).rejects.toMatchObject({ status: 422, code: 'too-broad' })
+    await expect(changeAllowedHosts({ remove: 'machine.tail1234.ts.net' })).resolves.toMatchObject({ allowedHosts: { saved: [] } })
   })
 
   it('turns a telemetry switch off, refusing one the environment sets (#641)', async () => {

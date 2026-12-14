@@ -1,5 +1,21 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { allowedHosts, allowedHostsWarning, hostCheck, hostName, isAllowedHost, isPrivateHost, refusal, refusedHost } from './hostCheck.ts'
+import {
+  REFUSED_KEEP_MS,
+  RefusedHosts,
+  allowedHosts,
+  allowedHostsWarning,
+  hostCheck,
+  hostEntry,
+  hostName,
+  isAllowedHost,
+  isPrivateHost,
+  mergeAllowed,
+  refusal,
+  refusalLanguage,
+  refusedHost,
+  savedAllowed,
+  savedHosts,
+} from './hostCheck.ts'
 import { closeServers, getWithHost, serve } from './test/fakes.ts'
 
 afterEach(closeServers)
@@ -185,8 +201,44 @@ describe('hostCheck', () => {
     expect(response.headers['content-type']).toBe('text/plain; charset=utf-8')
     expect(response.headers['cache-control']).toBe('no-store')
     expect(response.body).toBe(refusal('kinopeer.example.com'))
-    expect(response.body).toContain("Kinopeer doesn't answer at kinopeer.example.com.")
+    expect(response.body).toContain("Kinopeer doesn't open at kinopeer.example.com.")
+    expect(response.body).toContain('Settings → Allowed addresses and allow kinopeer.example.com')
     expect(response.body).toContain('KINOPEER_ALLOWED_HOSTS=kinopeer.example.com')
+  })
+
+  it('says it in the language the browser asks for, and says it varies by it', async () => {
+    const app = await serve(hostCheck(DEFAULTS))
+
+    const response = await getWithHost(app, '/', { host: 'kinopeer.example.com', 'accept-language': 'ru-RU,ru;q=0.9,en;q=0.8' })
+
+    expect(response.status).toBe(403)
+    expect(response.headers.vary).toBe('Accept-Language')
+    expect(response.body).toBe(refusal('kinopeer.example.com', 'ru'))
+    expect(response.body).toContain('Kinopeer не открывается по адресу kinopeer.example.com.')
+    expect(response.body).toContain('Настройки → Разрешённые адреса')
+  })
+
+  it('reads the allowed hosts on every request, so one saved meanwhile answers at once', async () => {
+    let allowed = DEFAULTS
+    const app = await serve(hostCheck(() => allowed))
+
+    expect((await getWithHost(app, '/', { host: 'machine.tail1234.ts.net' })).status).toBe(403)
+    allowed = allowedHosts('.tail1234.ts.net').allowed
+    expect((await getWithHost(app, '/', { host: 'machine.tail1234.ts.net' })).body).toBe('fallback')
+  })
+
+  it('remembers the names it refused, newest first, and not the ones it let through', async () => {
+    const refused = new RefusedHosts(() => 1000)
+    const app = await serve(hostCheck(DEFAULTS, refused))
+
+    await getWithHost(app, '/', { host: 'machine.tail1234.ts.net:8797' })
+    await getWithHost(app, '/', { host: 'umbrel.local' })
+    await getWithHost(app, '/', { host: 'umbrel.local', 'x-forwarded-host': 'Kino.Example.com' })
+
+    expect(refused.list()).toEqual([
+      { name: 'kino.example.com', at: 1000 },
+      { name: 'machine.tail1234.ts.net', at: 1000 },
+    ])
   })
 })
 
@@ -209,5 +261,111 @@ describe('refusal', () => {
 
     expect(text).toContain("Kinopeer doesn't answer a request without a host name it can read.")
     expect(text).toContain('KINOPEER_ALLOWED_HOSTS=kinopeer.example.com')
+    // Settings can't allow a name it can't read.
+    expect(text).not.toContain('Settings')
+  })
+})
+
+describe('refusalLanguage', () => {
+  it.each([
+    [undefined, 'en'],
+    ['', 'en'],
+    ['ru', 'ru'],
+    ['ru-RU,ru;q=0.9,en-US;q=0.8', 'ru'],
+    ['en-US,ru;q=0.9', 'en'],
+    // The first of the server's languages asked for, past one it has no texts in.
+    ['de-DE, ru;q=0.5', 'ru'],
+    // By the weights, not the order.
+    ['en;q=0.5, ru;q=0.8', 'ru'],
+    // A language with q=0 isn't asked for.
+    ['ru;q=0, de', 'en'],
+    ['*', 'en'],
+  ])('reads %j as %s', (header, language) => {
+    expect(refusalLanguage(header)).toBe(language)
+  })
+})
+
+describe('hostEntry', () => {
+  it('reads a name as the check does: lowercase, ASCII, without its port or trailing dot', () => {
+    expect(hostEntry('Kinopeer.Example.com:8443')).toEqual({ entry: 'kinopeer.example.com' })
+    expect(hostEntry('  machine.tail1234.ts.net.  ')).toEqual({ entry: 'machine.tail1234.ts.net' })
+    expect(hostEntry('кинопир.example')).toEqual({ entry: 'xn--h1aaenfgi.example' })
+  })
+
+  it('reads a domain with its leading dot, written either way', () => {
+    expect(hostEntry('.tail1234.ts.net')).toEqual({ entry: '.tail1234.ts.net' })
+    expect(hostEntry('*.Tail1234.ts.net')).toEqual({ entry: '.tail1234.ts.net' })
+  })
+
+  it.each(['', '   ', '*', 'a.example b.example', 'a.example,b.example', 'http://kino.example/x', 'user@kino.example', '*kino.example', 42, null, undefined, ['kino.example']])(
+    'refuses %j, which isn’t one host name or domain',
+    (value) => {
+      expect(hostEntry(value)).toEqual({ refusal: 'invalid-host' })
+    },
+  )
+
+  it('refuses a domain of one label, under which anyone may register a name', () => {
+    expect(hostEntry('.lan')).toEqual({ refusal: 'too-broad' })
+    expect(hostEntry('*.com')).toEqual({ refusal: 'too-broad' })
+  })
+
+  it.each(['192.168.1.5', '[::1]', 'nas', 'localhost', 'umbrel.local', '.local', '.home.arpa', 'kinopeer.internal'])('says %s is allowed already', (value) => {
+    expect(hostEntry(value)).toEqual({ refusal: 'always-allowed' })
+  })
+})
+
+describe('savedHosts', () => {
+  it('reads each entry again, leaving out what Settings wouldn’t take, every host above all, and repeats', () => {
+    expect(savedHosts(['kino.example.com', '*', '.lan', 'nas', 'Kino.Example.com', 42, '.tail1234.ts.net'])).toEqual(['kino.example.com', '.tail1234.ts.net'])
+  })
+
+  it('reads nothing from what isn’t a list', () => {
+    expect(savedHosts(undefined)).toEqual([])
+    expect(savedHosts('*')).toEqual([])
+    expect(savedHosts({ 0: 'kino.example.com' })).toEqual([])
+  })
+})
+
+describe('savedAllowed and mergeAllowed', () => {
+  it('lets in the saved names and domains beside the environment’s, and any host when the environment says so', () => {
+    const allowed = mergeAllowed(allowedHosts('kino.example.com').allowed, savedAllowed(['.tail1234.ts.net', '*']))
+
+    expect(allowed).toEqual({ any: false, names: ['kino.example.com'], domains: ['.tail1234.ts.net'] })
+    expect(isAllowedHost('machine.tail1234.ts.net', allowed)).toBe(true)
+    expect(isAllowedHost('other.example.com', allowed)).toBe(false)
+    expect(mergeAllowed(allowedHosts('*').allowed, DEFAULTS).any).toBe(true)
+    expect(mergeAllowed(DEFAULTS, allowedHosts('*').allowed).any).toBe(true)
+  })
+})
+
+describe('RefusedHosts', () => {
+  it('keeps each name once, newest first, the last five at most', () => {
+    let now = 0
+    const refused = new RefusedHosts(() => now)
+    for (const name of ['a.example', 'b.example', 'c.example', 'd.example', 'e.example', 'f.example', 'b.example']) {
+      now += 1
+      refused.record(name)
+    }
+
+    expect(refused.list().map(({ name }) => name)).toEqual(['b.example', 'f.example', 'e.example', 'd.example', 'c.example'])
+    expect(refused.list()[0]).toEqual({ name: 'b.example', at: 7 })
+  })
+
+  it('forgets a name a day after it was refused', () => {
+    let now = 0
+    const refused = new RefusedHosts(() => now)
+    refused.record('kino.example.com')
+
+    now = REFUSED_KEEP_MS
+    expect(refused.list()).toEqual([{ name: 'kino.example.com', at: 0 }])
+    now = REFUSED_KEEP_MS + 1
+    expect(refused.list()).toEqual([])
+  })
+
+  it('keeps only names Settings could allow', () => {
+    const refused = new RefusedHosts(() => 0)
+    for (const name of ['', '.lan', 'nas', 'kino.example.com']) refused.record(name)
+
+    expect(refused.list()).toEqual([{ name: 'kino.example.com', at: 0 }])
   })
 })

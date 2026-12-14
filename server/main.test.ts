@@ -9,9 +9,10 @@ import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, in
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
 import { SettingsStore } from './settings.ts'
-import { TELEGRAM_TOKEN, closeServer, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost } from './test/fakes.ts'
+import { TELEGRAM_TOKEN, closeServer, closeServers, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, getWithHost, sendWithHost } from './test/fakes.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
+import type { ServerSettings } from '../src/api/settings/types.ts'
 
 // The update check's start is mainUpdateCheck.test.ts's, where it's mocked too, so no test here asks GitHub.
 vi.mock('./updateCheck.ts', async (actual) => ({
@@ -61,6 +62,7 @@ describe('createApp', () => {
       notifications: false,
       telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
       updates: { check: { on: true, source: null }, install: 'docker', available: null },
+      allowedHosts: { any: false, env: [], saved: [], refused: [] },
     })
     expect(await (await fetch(`${app}/api/matches`)).json()).toEqual({})
   })
@@ -138,6 +140,57 @@ describe('createApp', () => {
       const base = `http://127.0.0.1:${(allowing.address() as AddressInfo).port}`
       expect((await getWithHost(base, '/healthz', { host: 'kinopeer.example.com' })).body).toBe('ok')
       expect((await getWithHost(base, '/healthz', { host: 'rebound.example' })).status).toBe(403)
+    } finally {
+      await closeServer(allowing)
+    }
+  })
+
+  it('answers at an address allowed from Settings at once, after offering it there once refused (#745)', async () => {
+    const data = join(root, 'allowed-hosts')
+    const allowing = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(data)))
+    await new Promise<void>((resolve) => allowing.listen(0, '127.0.0.1', resolve))
+    try {
+      const base = `http://127.0.0.1:${(allowing.address() as AddressInfo).port}`
+      expect((await getWithHost(base, '/healthz', { host: 'machine.tail1234.ts.net' })).status).toBe(403)
+      const settings = (await (await fetch(`${base}/api/settings`)).json()) as ServerSettings
+      expect(settings.allowedHosts?.refused).toEqual([{ name: 'machine.tail1234.ts.net', at: expect.any(Number) }])
+
+      const added = await sendWithHost(base, '/api/settings/allowed-hosts', { host: '192.168.1.5:8797' }, 'PATCH', { add: 'machine.tail1234.ts.net' })
+      expect(added.status).toBe(200)
+      expect((JSON.parse(added.body) as ServerSettings).allowedHosts).toMatchObject({ saved: ['machine.tail1234.ts.net'], refused: [] })
+      expect((await getWithHost(base, '/healthz', { host: 'machine.tail1234.ts.net' })).body).toBe('ok')
+    } finally {
+      await closeServer(allowing)
+    }
+  })
+
+  it('lets in no address saved from Settings while settings.json can’t be read', async () => {
+    const data = join(root, 'allowed-hosts-unreadable')
+    await mkdir(data, { recursive: true })
+    await writeFile(join(data, 'settings.json'), '{ "allowedHosts": ["kino.example.com"], }')
+    const stores = dataStores(data)
+    await loadStores(stores)
+    const allowing = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, stores))
+    await new Promise<void>((resolve) => allowing.listen(0, '127.0.0.1', resolve))
+    try {
+      const base = `http://127.0.0.1:${(allowing.address() as AddressInfo).port}`
+      expect((await getWithHost(base, '/healthz', { host: 'kino.example.com' })).status).toBe(403)
+    } finally {
+      await closeServer(allowing)
+    }
+  })
+
+  it('answers at an address saved from Settings as soon as settings.json is read at startup', async () => {
+    const data = join(root, 'allowed-hosts-saved')
+    await mkdir(data, { recursive: true })
+    await writeFile(join(data, 'settings.json'), '{ "allowedHosts": [".tail1234.ts.net"] }')
+    const stores = dataStores(data)
+    await loadStores(stores)
+    const allowing = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, stores))
+    await new Promise<void>((resolve) => allowing.listen(0, '127.0.0.1', resolve))
+    try {
+      const base = `http://127.0.0.1:${(allowing.address() as AddressInfo).port}`
+      expect((await getWithHost(base, '/healthz', { host: 'machine.tail1234.ts.net' })).body).toBe('ok')
     } finally {
       await closeServer(allowing)
     }

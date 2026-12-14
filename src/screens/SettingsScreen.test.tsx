@@ -569,6 +569,50 @@ describe('SettingsScreen', () => {
     expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(1)
   })
 
+  describe('the allowed addresses (#745)', () => {
+    const HOSTS: serverSettings.AllowedHostsStatus = { any: false, env: [], saved: ['.tail1234.ts.net'], refused: [] }
+    const section = () => screen.queryByRole('region', { name: 'Allowed addresses' })
+
+    it('shows them from the page’s answer, before it’s asked again', () => {
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, allowedHosts: HOSTS })
+      renderScreen()
+      expect(within(section()!).getByText('.tail1234.ts.net')).toBeInTheDocument()
+    })
+
+    it('shows the section from the first render with the page’s answer gone stale, while it asks again', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, allowedHosts: HOSTS })
+      vi.setSystemTime(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS + 1)
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(new Promise(() => {}))
+      renderScreen()
+      expect(section()).toBeInTheDocument()
+      await waitFor(() => expect(serverSettings.getServerSettings).toHaveBeenCalled())
+    })
+
+    it('leaves the section out where the server lets every address in, as Umbrel’s package does', () => {
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, allowedHosts: { ...HOSTS, any: true } })
+      renderScreen()
+      expect(screen.getByRole('region', { name: 'Privacy' })).toBeInTheDocument()
+      expect(section()).not.toBeInTheDocument()
+    })
+
+    it('leaves it out for a server without them', async () => {
+      renderScreen()
+      await waitFor(() => expect(serverSettings.getServerSettings).toHaveBeenCalled())
+      expect(section()).not.toBeInTheDocument()
+    })
+
+    it('leaves it out in the WebUI build, which has no server of its own', () => {
+      vi.stubGlobal('__WEBUI__', true)
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, allowedHosts: HOSTS })
+      renderScreen()
+      expect(section()).not.toBeInTheDocument()
+    })
+  })
+
   describe('the update check (#715)', () => {
     const about = () => within(screen.getByRole('region', { name: 'About' }))
     const privacy = () => within(screen.getByRole('region', { name: 'Privacy' }))

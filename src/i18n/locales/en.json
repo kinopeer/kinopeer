@@ -830,5 +830,28 @@
     "check": "Check for new versions",
     "checkInfo": "What checking for new versions sends",
     "checkHint": "Once a day Kinopeer’s server asks GitHub for the latest release, to tell you when a new version is out. GitHub sees your server’s IP address and nothing else of yours."
+  },
+  "allowedHosts": {
+    "title": "Allowed addresses",
+    "add": "Add address",
+    "addHint": "A Tailscale name or a proxy’s domain",
+    "hint": "Kinopeer always opens at your server’s IP address, localhost and .local names. One starting with a dot, like .example.com, allows every name under it.",
+    "fromEnv": "Set on the Kinopeer server",
+    "remove": "Remove {{entry}}",
+    "removed": "Address removed",
+    "allow": "Allow",
+    "allowName": "Allow {{name}}",
+    "allowed": "Address allowed",
+    "refusedLabel": "Addresses Kinopeer didn’t open at",
+    "refusedAt": "Didn’t open {{when}}",
+    "refusedHint": "Kinopeer didn’t open at these addresses lately. Allow only one you opened it at yourself.",
+    "field": "Address",
+    "fieldHelp": "Such as machine.tail1234.ts.net, or .tail1234.ts.net for every name under it",
+    "invalid": "That isn’t an address. Type a name without http:// or a path.",
+    "tooBroad": "A domain needs two parts or more, such as .home.example.",
+    "alwaysAllowed": "Kinopeer always opens at this address.",
+    "inUse": "Kinopeer is open at this address. Open it at your server’s IP address to remove it.",
+    "unreadable": "Kinopeer can’t read its settings file.",
+    "failed": "Couldn’t save the change. Try again."
   }
 }

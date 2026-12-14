@@ -215,6 +215,11 @@
   padding: 0 var(--space-3);
 }
 
+/* An allowed address (#745): a long Tailscale name breaks anywhere rather than widen the row. */
+.allowed-hosts-name {
+  overflow-wrap: anywhere;
+}
+
 /* A value About doesn't know yet: the service is being checked or doesn't answer. */
 .settings-row-unknown {
   color: var(--disabled);
@@ -237,8 +242,8 @@
 
 /*
  * Desktop: connections across the top, then two columns, download defaults on the left and
- * Appearance on the right, with Sign-in under it when Kinopeer's own login is on and Privacy (the
- * telemetry switches) under those, stacked one gap apart, then About across
+ * Appearance on the right, with Sign-in under it when Kinopeer's own login is on, Allowed addresses
+ * when the server has them, and Privacy (the telemetry switches) under those, stacked one gap apart, then About across
  * both, its two cards side by side and TMDB's notice under them. The visual order follows the DOM
  * order the phone keeps.
  */
@@ -291,8 +296,35 @@
     grid-template-rows: auto auto auto auto 1fr auto;
   }
 
+  .settings:has(> .settings-addresses) {
+    grid-template-areas:
+      'title title'
+      'connections connections'
+      'defaults appearance'
+      'defaults addresses'
+      'defaults privacy'
+      'about about';
+    grid-template-rows: auto auto auto auto 1fr auto;
+  }
+
+  .settings:has(> .settings-sign-in):has(> .settings-addresses) {
+    grid-template-areas:
+      'title title'
+      'connections connections'
+      'defaults appearance'
+      'defaults sign-in'
+      'defaults addresses'
+      'defaults privacy'
+      'about about';
+    grid-template-rows: auto auto auto auto auto 1fr auto;
+  }
+
   .settings-sign-in {
     grid-area: sign-in;
+  }
+
+  .settings-addresses {
+    grid-area: addresses;
   }
 
   .settings-privacy {

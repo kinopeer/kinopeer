@@ -20,7 +20,7 @@
     "testsLeftOut": ["/checks.test.ts", "/unraid/xml-files.test.ts", "/architecture.test.ts"]
   },
   "budgets": {
-    "size": { "js": 256100, "css": 17100, "rest": 193600 },
+    "size": { "js": 269400, "css": 17100, "rest": 193600 },
     "layoutShiftCeiling": 0.1,
     "screenshotThreshold": 0.02,
     "layoutShift": {
@@ -153,6 +153,7 @@
         "change-password-dark-ru": {},
         "data-sent-dark-ru": {},
         "data-sent-usage-off-dark-ru": {},
+        "desktop-allowed-hosts-dark-ru": {},
         "desktop-change-password-dark-ru": {},
         "desktop-dark-ru": {},
         "desktop-data-sent-dark-ru": {},
@@ -171,6 +172,8 @@
         "qbittorrent-address-dark-ru": {},
         "rail-dark-ru": {},
         "rail-update-dark-ru": {},
+        "settings-allowed-hosts-add-dark-ru": {},
+        "settings-allowed-hosts-dark-ru": {},
         "settings-dark-ru": {},
         "settings-error-dark-ru": {},
         "settings-live-activity-dark-ru": {},

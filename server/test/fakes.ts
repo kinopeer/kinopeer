@@ -66,16 +66,22 @@ export async function serveTmdbProxy(tmdbApiBase: string, key: string, { overLim
 
 /** GETs `path` from `base` with `headers`, Host among them, which `fetch` won't let a caller set. */
 export function getWithHost(base: string, path: string, headers: OutgoingHttpHeaders) {
+  return sendWithHost(base, path, headers)
+}
+
+/** As `getWithHost`, with another method and a JSON body. */
+export function sendWithHost(base: string, path: string, headers: OutgoingHttpHeaders, method = 'GET', json?: unknown) {
   const { hostname, port } = new URL(base)
+  const body = json === undefined ? undefined : JSON.stringify(json)
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
-    httpRequest({ hostname, port, path, headers }, (response) => {
-      let body = ''
+    httpRequest({ hostname, port, path, method, headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers } }, (response) => {
+      let text = ''
       response.setEncoding('utf8')
-      response.on('data', (chunk: string) => (body += chunk))
-      response.on('end', () => resolve({ status: response.statusCode!, headers: response.headers, body }))
+      response.on('data', (chunk: string) => (text += chunk))
+      response.on('end', () => resolve({ status: response.statusCode!, headers: response.headers, body: text }))
     })
       .on('error', reject)
-      .end()
+      .end(body)
   })
 }
 

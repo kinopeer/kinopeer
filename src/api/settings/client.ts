@@ -1,4 +1,5 @@
 import type {
+  AllowedHostsBody,
   DownloadDefaultsBody,
   FoundAddresses,
   LiveActivityBody,
@@ -189,6 +190,16 @@ export function forgetProwlarrKey(): Promise<ServerSettings> {
  */
 export function saveQbittorrentLogin(username: string, password: string, url?: string): Promise<ServerSettings> {
   return send<QbittorrentLoginBody>('PUT', 'qbittorrent', { username, password, url })
+}
+
+/**
+ * Adds an address Kinopeer's server answers at, or removes one, the others staying as they are
+ * (#745). Rejects with a SettingsError: code 'invalid-host', 'too-broad' or 'always-allowed' for an
+ * entry it can't take, 'in-use' for removing the one the page is open at, and 'unreadable' while
+ * the server can't read settings.json.
+ */
+export function changeAllowedHosts(change: AllowedHostsBody): Promise<ServerSettings> {
+  return send<AllowedHostsBody>('PATCH', 'allowed-hosts', change)
 }
 
 /** Saves some of the download defaults on the server; the others stay as they are. */
