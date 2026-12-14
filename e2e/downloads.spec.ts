@@ -75,6 +75,47 @@ test.describe('downloads, phone, with motion', () => {
     expect(Math.abs((await top()) - back)).toBeLessThan(1)
   })
 
+  test.describe('with a touch screen', () => {
+    test.use({ hasTouch: true })
+
+    // A frame stepped back again where the slide forward ends, before the swiped sheet has closed, is
+    // only seen frame by frame in a browser (#769).
+    test('the menu comes forward without stepping back again as the sheet over it is swiped off', async ({ page }) => {
+      const { menu } = await openOverMenu(page, 'Лимиты скорости')
+      const limits = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      const box = (await limits.getByRole('heading', { name: 'Лимиты скорости' }).boundingBox())!
+      // Its top every frame from now until the swiped sheet has closed and nothing on the menu moves.
+      const tops = menu.evaluate(async (element) => {
+        const front = document.querySelectorAll('dialog')
+        const seen: number[] = []
+        const moving = () => element.getAnimations().length > 0 || [...front].some((dialog) => dialog !== element && dialog.open)
+        for (let frame = 0; frame < 600 && (seen.length < 10 || moving()); frame++) {
+          seen.push(element.getBoundingClientRect().top)
+          await new Promise(requestAnimationFrame)
+        }
+        return seen
+      })
+      const cdp = await page.context().newCDPSession(page)
+      const x = 195
+      const from = box.y + box.height / 2
+      const to = page.viewportSize()!.height - 10
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
+      for (let step = 1; step <= 10; step++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + ((to - from) * step) / 10 }] })
+      }
+      // Stopped before it lifts, as in releases.spec.ts's swipe: far enough closes it, slowly.
+      await page.waitForTimeout(300)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: to }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      const seen = await tops
+      await expect(limits).toBeHidden()
+      // Stepped back it stands higher, so coming forward it only goes down, to where it rests.
+      const backwards = seen.slice(1).filter((top, index) => top < seen[index] - 0.5)
+      expect(backwards).toEqual([])
+      expect(seen.at(-1)).toBeGreaterThan(seen[0])
+    })
+  })
+
   test('the menu slides off from where it stood back as a delete closes both', async ({ page }) => {
     const { menu, top } = await openOverMenu(page, 'Удалить')
     const back = await top()

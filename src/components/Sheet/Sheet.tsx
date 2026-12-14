@@ -117,6 +117,11 @@ export function Sheet({
       remove()
     }
   }, [open, id])
+  // Sent off by a swipe, before its owner closes it: leaving, in its place, so the one under it is in
+  // front for the end of its slide forward, and back over it if the owner keeps this one open (#769).
+  // A closed one isn't in the stack, which then marks nothing.
+  const sentOff = drag.sentOff
+  useLayoutEffect(() => modalStack.leaving(id, sentOff), [sentOff, id])
   const behind = useSyncExternalStore(modalStack.subscribe, () => modalStack.behind(id))
   // In front again: what the one in front left on it while it followed goes. Behind again, as one
   // opens over it before its slide forward was through: that slide goes, and it steps back.

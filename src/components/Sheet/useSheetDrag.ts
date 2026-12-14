@@ -73,6 +73,13 @@ export interface SheetDrag {
   endsDrag: () => boolean
   /** Whether a swipe slid it off the screen already, on its way to closing. */
   slidOut: () => boolean
+  /**
+   * A swipe sent it off the screen and it's on its way to closing, as a sheet its owner closes is:
+   * leaving in the stack meanwhile, so the one under it is in front as it comes forward. Back to
+   * false as it's put back: as it opens again, or for an owner that keeps it open. A closed sheet
+   * isn't in the stack, so it opens unmarked whatever this says until then.
+   */
+  sentOff: boolean
 }
 
 /**
@@ -110,6 +117,7 @@ export function useSheetDrag(
   // The sheet under the last drag, stepped back again should this one stay open after all.
   const followed = useRef<HTMLElement | null>(null)
   const [closeAsked, setCloseAsked] = useState(0)
+  const [sentOff, setSentOff] = useState(false)
   // The slide ends a transition after the pointer-up: the parent's callback by then, not that render's.
   const close = useRef(onClose)
   useLayoutEffect(() => {
@@ -124,6 +132,7 @@ export function useSheetDrag(
     exitFade.current = null
     if (followed.current) stepBack(followed.current)
     followed.current = null
+    setSentOff(false)
     dialog.style.transform = ''
     dialog.style.transition = ''
     dialog.style.opacity = ''
@@ -168,6 +177,7 @@ export function useSheetDrag(
     exit.current = animation
     exitFade.current = fadeBackdrop(dialog, animation)
     if (next) comeForward(next, animation)
+    setSentOff(true)
     // Closed another way meanwhile (Escape, the backdrop) or opened again: not this slide's to close.
     animation.finished.then(() => {
       if (exit.current !== animation || !dialog.open) return
@@ -421,6 +431,7 @@ export function useSheetDrag(
       return was
     },
     slidOut: () => exit.current !== null,
+    sentOff,
   }
 }
 
