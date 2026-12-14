@@ -9,6 +9,7 @@ import { getSettings, resetSettings } from '../settings/settings'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { mainData, torrent } from '../test/fixtures'
 import { qbittorrentDown, renderWithRouter, saying } from '../test/render'
+import { stubSlide } from '../test/slide'
 import { MainDataProvider } from '../torrents/MainDataProvider'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import * as serverMatches from '../torrents/serverMatches'
@@ -276,6 +277,17 @@ describe('Free up space', () => {
       await deleteOne('Movie.2024.2160p-GRPA')
       await waitFor(() => expect(freed()).toStrictEqual([{ from: 'files' }]))
     })
+  })
+
+  it('slides down as it closes, over the add sheet until it is out (#771)', async () => {
+    const { slid, finish } = stubSlide()
+    renderSheet()
+    const sheet = await openFreeUp()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(slid(sheet)).toBe(true)
+    expect(sheet).toBeInTheDocument()
+    await finish()
+    expect(screen.queryByRole('dialog', { name: 'Free up space' })).not.toBeInTheDocument()
   })
 
   it('opens from the file picker too, and goes back to it', async () => {

@@ -19,6 +19,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { torrent } from '../test/fixtures'
 import { ROUTER_OPTIONS } from '../lib/routerOptions'
 import { Opened, opened, qbittorrentDown, saying } from '../test/render'
+import { stubSlide } from '../test/slide'
 import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/prowlarr', async (importOriginal) => ({
@@ -158,6 +159,18 @@ beforeEach(() => {
 })
 
 describe('AddReleaseSheet', () => {
+  it('slides the file picker down as it closes, over the add sheet until it is out (#771)', async () => {
+    const { slid, finish } = stubSlide()
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
+    const picker = screen.getByRole('dialog', { name: 'Select files' })
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    expect(slid(picker)).toBe(true)
+    expect(picker).toBeInTheDocument()
+    await finish()
+    expect(screen.queryByRole('dialog', { name: 'Select files' })).not.toBeInTheDocument()
+  })
+
   it('picks files by season and adds the release to its category with the title tag', async () => {
     const { onAdded } = renderSheet()
     const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
