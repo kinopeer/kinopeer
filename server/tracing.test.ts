@@ -1,3 +1,4 @@
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
 import { CLOSED_ADDRESS, closeServers, listen, silentService } from './test/fakes.ts'
@@ -54,6 +55,18 @@ async function timedOut(): Promise<unknown> {
   const limit = AbortSignal.timeout(0)
   await new Promise((resolve) => limit.addEventListener('abort', resolve, { once: true }))
   return limit.reason
+}
+
+/**
+ * A call to `url` whose limit runs out with `reason` as it's made, so before its connection is open,
+ * whatever the machine's speed: undici has published the call's `undici:request:create` by the time
+ * `fetch` returns (Node 22 and 24), and its connect needs the event loop.
+ */
+function ranOutBeforeConnect(url: string, reason: unknown): Promise<Response> {
+  const limit = new AbortController()
+  const call = fetch(url, { signal: limit.signal })
+  limit.abort(reason)
+  return call
 }
 
 /**
@@ -129,6 +142,39 @@ describe('requestTracing', () => {
       { status: 'unavailable', tags: { link: 'prowlarr', failure: 'refused' } },
     ])
     expect(traced[0].spans[0]).not.toHaveProperty('data')
+  })
+
+  it('names a call whose limit ran out before its connection opened a timeout, though the answer went at once', async () => {
+    const { qbittorrent } = await upstreams()
+    const reason = await timedOut()
+    // The route answers 502 as the call rejects, as Prowlarr's `failing` check does against a host
+    // that drops the connect, before undici publishes anything for the call.
+    const { get, traced } = await kinopeer([() => ranOutBeforeConnect(`${qbittorrent}/api/v2/app/version`, reason)], { links: () => ({ qbittorrent: [qbittorrent] }) })
+    const { reported } = await get('/qbt/api/v2/app/version')
+    await reported
+    expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([{ status: 'deadline_exceeded', tags: { link: 'qbittorrent', failure: 'timeout' } }])
+  })
+
+  it('keeps a call whose limit ran out before its connection opened a timeout once undici publishes its own AbortError for it', async () => {
+    const { qbittorrent } = await upstreams()
+    const reason = await timedOut()
+    // Undici publishes its `AbortError` once the connection to the fake qBittorrent opens.
+    const published = new Promise<void>((resolve) => {
+      const once = () => (unsubscribe('undici:request:error', once), resolve())
+      subscribe('undici:request:error', once)
+    })
+    const { get, traced } = await kinopeer(
+      [
+        async () => {
+          await ranOutBeforeConnect(`${qbittorrent}/api/v2/app/version`, reason).catch(() => {})
+          await published
+        },
+      ],
+      { links: () => ({ qbittorrent: [qbittorrent] }) },
+    )
+    const { reported } = await get('/qbt/api/v2/app/version')
+    await reported
+    expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([{ status: 'deadline_exceeded', tags: { link: 'qbittorrent', failure: 'timeout' } }])
   })
 
   it('names a call by its path under its link’s address, the longest that matches, so a reverse proxy’s path isn’t sent', async () => {
