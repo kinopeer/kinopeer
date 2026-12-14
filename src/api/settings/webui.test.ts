@@ -452,7 +452,7 @@ describe('the settings in qBittorrent', () => {
   it("gives up the key's check when TMDB doesn't answer in time", async () => {
     vi.useFakeTimers()
     fetchMock.mockImplementationOnce(
-      (_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))),
+      (_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))),
     )
     const error = saveTmdbKey('own-key').catch((caught: unknown) => caught)
     await vi.advanceTimersByTimeAsync(KEY_CHECK_TIMEOUT_MS)
@@ -494,7 +494,7 @@ describe('the settings in qBittorrent', () => {
   it("gives up the Prowlarr key's check when Prowlarr doesn't answer in time", async () => {
     vi.useFakeTimers()
     fetchMock.mockImplementationOnce(
-      (_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))),
+      (_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))),
     )
     const error = saveWebuiProwlarr('prowlarr-key', 'http://192.168.1.20:9696').catch((caught: unknown) => caught)
     await vi.advanceTimersByTimeAsync(PROWLARR_CHECK_TIMEOUT_MS - 1)
@@ -610,7 +610,7 @@ describe('Find for Prowlarr in the WebUI build (#560)', () => {
     vi.useFakeTimers()
     fetchMock.mockImplementation(async (url, init) => {
       if (new URL(String(url)).host === 'prowlarr:9696') return new Response(null, { status: 401 })
-      return new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+      return new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))
     })
     const found = findWebuiProwlarr()
     await vi.advanceTimersByTimeAsync(FIND_TIMEOUT_MS - 1)

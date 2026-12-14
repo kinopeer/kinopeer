@@ -9,6 +9,7 @@ import { TorrentRequestsProvider } from './TorrentRequestsProvider'
 import { OFFLINE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from './pollIntervals'
 import { resetOneOffTorrents } from './oneOffTorrents'
 import * as serverMatches from './serverMatches'
+import { timeoutReason } from '../logic/withTimeout'
 import { POLL_TIMEOUT_MS, createMainDataStore, useFreeSpace, useLastTorrents, useMainData } from './useMainData'
 import { useTorrentRequests } from './useTorrentRequests'
 import { traceTorrentList } from '../telemetry/tracing'
@@ -202,6 +203,20 @@ describe('useMainData', () => {
     await act(() => vi.advanceTimersByTimeAsync(OFFLINE_POLL_INTERVAL_MS))
     expect(getMainData).toHaveBeenCalledTimes(3)
     expect(result.current.offline).toBe(false)
+  })
+
+  it('gives up a poll that hangs with a TimeoutError, so its call reads as a timeout, and one dropped as an abort', async () => {
+    getMainData.mockImplementationOnce(hang).mockImplementationOnce(hang).mockResolvedValue({ rid: 1 })
+    renderHook(() => useMainData(vi.fn()))
+    await act(() => vi.advanceTimersByTimeAsync(POLL_TIMEOUT_MS))
+    const [[, timedOut]] = getMainData.mock.calls
+    expect(timedOut?.reason).toMatchObject({ name: 'TimeoutError', message: timeoutReason().message })
+
+    await act(() => vi.advanceTimersByTimeAsync(OFFLINE_POLL_INTERVAL_MS))
+    expect(getMainData).toHaveBeenCalledTimes(2)
+    act(() => setHidden(true))
+    const [, [, dropped]] = getMainData.mock.calls
+    expect(dropped?.reason).toMatchObject({ name: 'AbortError' })
   })
 
   it('gives up a poll that hangs when the device comes back online and polls again at once', async () => {

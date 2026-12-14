@@ -54,12 +54,13 @@ describe('logIn', () => {
     await expect(logIn('admin', 'secret')).rejects.toBeInstanceOf(TypeError)
   })
 
-  // What a real fetch rejects with, and errors its body with, once the request's signal aborts.
-  const aborted = () => new DOMException('Aborted', 'AbortError')
+  // What fetch rejects with, and errors its body with, once the request's signal aborts, as the Fetch
+  // standard says: its reason. Chromium errors a body read with an `AbortError` instead.
+  const aborted = (init: RequestInit | undefined) => init!.signal!.reason as unknown
   const onAbort = (init: RequestInit | undefined, then: () => void) => init!.signal!.addEventListener('abort', then)
 
   it.each<[string, typeof fetch]>([
-    ['no answer', (_url, init) => new Promise((_resolve, reject) => onAbort(init, () => reject(aborted())))],
+    ['no answer', (_url, init) => new Promise((_resolve, reject) => onAbort(init, () => reject(aborted(init))))],
     [
       'an answer whose body stops coming',
       async (_url, init) =>
@@ -67,7 +68,7 @@ describe('logIn', () => {
           new ReadableStream<Uint8Array>({
             start(controller) {
               controller.enqueue(new TextEncoder().encode('O'))
-              onAbort(init, () => controller.error(aborted()))
+              onAbort(init, () => controller.error(aborted(init)))
             },
           }),
         ),
@@ -84,7 +85,7 @@ describe('logIn', () => {
       expect(settled).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
       const error = await login
-      expect(error).toBeInstanceOf(DOMException)
+      expect(error).toMatchObject({ name: 'TimeoutError' })
       expect(error).not.toBeInstanceOf(QbittorrentError)
     } finally {
       vi.useRealTimers()
@@ -160,7 +161,7 @@ describe('clientdata', () => {
       await vi.advanceTimersByTimeAsync(CLIENT_DATA_TIMEOUT_MS - 1)
       expect(settled).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      expect(await request).toMatchObject({ name: 'AbortError' })
+      expect(await request).toMatchObject({ name: 'TimeoutError' })
     } finally {
       vi.useRealTimers()
     }
@@ -191,7 +192,7 @@ describe('turnOffAlternativeWebui', () => {
       await vi.advanceTimersByTimeAsync(PREFERENCES_TIMEOUT_MS - 1)
       expect(settled).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      expect(await request).toMatchObject({ name: 'AbortError' })
+      expect(await request).toMatchObject({ name: 'TimeoutError' })
     } finally {
       vi.useRealTimers()
     }

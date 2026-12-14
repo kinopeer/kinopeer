@@ -86,7 +86,8 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
         entry.waiting -= 1
         // The last one waiting for a request on its way cancels it, and the key forgets it.
         if (entry.waiting === 0 && !entry.held && entry.settledAt === undefined) {
-          entry.controller.abort()
+          // With the last one's reason, so a request given up for time reads as a timeout (#754).
+          entry.controller.abort(signal.reason)
           if (entries.get(key) === entry) entries.delete(key)
         }
       }

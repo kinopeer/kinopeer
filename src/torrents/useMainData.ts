@@ -8,6 +8,7 @@ import { EMPTY_SYNC_STATE, applyMainData, type SyncState } from './sync'
 import { withExpected, type Expected, type TorrentRequests } from './torrentRequests'
 import { TorrentRequestsContext } from './useTorrentRequests'
 import { traceTorrentList } from '../telemetry/tracing'
+import { timeoutReason } from '../logic/withTimeout'
 
 /**
  * A poll that hasn't been answered in this long is given up and counts as a failure, so the screens
@@ -120,7 +121,8 @@ export function createMainDataStore(): MainDataStore {
     clearTimeout(timer)
     update({})
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), POLL_TIMEOUT_MS)
+    // A timeout, so tracing reads it as one, not as a drop (#754).
+    const timeout = setTimeout(() => controller.abort(timeoutReason()), POLL_TIMEOUT_MS)
     let dropped = false
     dropInFlight = () => {
       dropped = true

@@ -112,6 +112,7 @@ describe('loadShownHeartbeat in the WebUI build', () => {
     controller.abort()
     await expect(loading).rejects.toHaveProperty('name', 'AbortError')
     expect(listSignal?.aborted).toBe(true)
+    expect(listSignal?.reason).toBe(controller.signal.reason)
     expect(readWebuiHeartbeatFacts).not.toHaveBeenCalled()
   })
 
@@ -141,6 +142,8 @@ describe('loadShownHeartbeat in the WebUI build', () => {
     await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
     await loading
     expect(listSignal?.aborted).toBe(true)
+    // The facts' limit's own reason, so the call reads as a timeout rather than a cancel.
+    expect(listSignal?.reason).toMatchObject({ name: 'TimeoutError' })
     expect(readWebuiHeartbeatFacts).toHaveBeenCalledWith('5.1.2', undefined)
   })
 })

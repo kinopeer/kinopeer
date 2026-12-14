@@ -40,13 +40,13 @@ export async function loadShownHeartbeat(options: ShownHeartbeatOptions = {}, si
 }
 
 /**
- * Aborts as soon as either does. `AbortSignal.any` would do it, but browsers the app supports
- * (Safari before 17.4) don't have it.
+ * Aborts as soon as either does, with its reason (the facts' time limit's a `TimeoutError`, #754).
+ * `AbortSignal.any` would do it, but browsers the app supports (Safari before 17.4) don't have it.
  */
 function either(first: AbortSignal, second: AbortSignal | undefined): AbortSignal {
   if (!second) return first
   const controller = new AbortController()
-  const abort = () => controller.abort()
+  const abort = () => controller.abort(first.aborted ? first.reason : second.reason)
   if (first.aborted || second.aborted) abort()
   first.addEventListener('abort', abort, { once: true })
   second.addEventListener('abort', abort, { once: true })

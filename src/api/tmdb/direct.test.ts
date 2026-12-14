@@ -45,13 +45,13 @@ describe('checkTmdbKey', () => {
     vi.useFakeTimers()
     let settled = false
     fetchMock.mockImplementationOnce(
-      (_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))),
+      (_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))),
     )
     const check = checkTmdbKey('own-key').finally(() => (settled = true))
     check.catch(() => {})
     await vi.advanceTimersByTimeAsync(KEY_CHECK_TIMEOUT_MS - 1)
     expect(settled).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
-    await expect(check).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(check).rejects.toMatchObject({ name: 'TimeoutError' })
   })
 })

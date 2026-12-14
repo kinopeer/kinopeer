@@ -137,6 +137,17 @@ describe('createSharedRequests', () => {
     await expect(joined).resolves.toBe('new')
   })
 
+  it('cancels a request with the reason its last caller gave up with, a time limit’s included', async () => {
+    const { shared } = setup()
+    const { load, signals } = deferred<string>()
+    const controller = new AbortController()
+    const leaving = shared.get('k', load, { freshFor: 60, signal: controller.signal })
+    const reason = new DOMException('late', 'TimeoutError')
+    controller.abort(reason)
+    await expect(leaving).rejects.toBe(reason)
+    expect(signals[0].reason).toBe(reason)
+  })
+
   it('goes on with a request while anyone waits for it, and cancels it when the last one gives up', async () => {
     const { shared } = setup()
     const { load, signals, resolve } = deferred<string>()
@@ -148,9 +159,11 @@ describe('createSharedRequests', () => {
     one.abort()
     await expect(first).rejects.toBe(one.signal.reason)
     expect(signals[0].aborted).toBe(false)
-    two.abort()
+    two.abort(new DOMException('late', 'TimeoutError'))
     await expect(second).rejects.toBe(two.signal.reason)
     expect(signals[0].aborted).toBe(true)
+    // The last one's reason, whatever the first one left with.
+    expect(signals[0].reason).toBe(two.signal.reason)
 
     // Forgotten: the next caller asks again, and an answer to the cancelled one isn't kept.
     resolve('late')

@@ -7,6 +7,7 @@ import { QbittorrentError, unreachable } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { saying } from '../test/render'
+import { timeoutReason } from '../logic/withTimeout'
 import { WebuiConnectScreen } from './WebuiConnectScreen'
 import { PRIVACY_URL } from '../lib/links'
 
@@ -134,8 +135,8 @@ describe('WebuiConnectScreen', () => {
   it('says qBittorrent didn’t answer when nothing did or the login’s time ran out, and that it refused otherwise', async () => {
     logIn
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      // The login's time limit aborts it.
-      .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+      // The login's time limit aborts it, with its reason, as fetch rejects.
+      .mockRejectedValueOnce(timeoutReason())
       .mockRejectedValueOnce(new QbittorrentError('qBittorrent responded 500', 500))
     render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
     await fillAndSubmit()
