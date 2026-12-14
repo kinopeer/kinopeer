@@ -159,9 +159,11 @@ describe('createSharedRequests', () => {
     one.abort()
     await expect(first).rejects.toBe(one.signal.reason)
     expect(signals[0].aborted).toBe(false)
-    two.abort()
+    two.abort(new DOMException('late', 'TimeoutError'))
     await expect(second).rejects.toBe(two.signal.reason)
     expect(signals[0].aborted).toBe(true)
+    // The last one's reason, whatever the first one left with.
+    expect(signals[0].reason).toBe(two.signal.reason)
 
     // Forgotten: the next caller asks again, and an answer to the cancelled one isn't kept.
     resolve('late')

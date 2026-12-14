@@ -105,8 +105,8 @@ export async function factOf<T>(read: (signal: AbortSignal) => Promise<T | undef
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => {
-      // A `TimeoutError`, as `AbortSignal.timeout` gives, so tracing reads the read as given up for time (#754).
-      controller.abort(new DOMException('The fact took too long to read', 'TimeoutError'))
+      // `AbortSignal.timeout`'s `TimeoutError` and message, so tracing reads the read as given up for time (#754).
+      controller.abort(new DOMException('signal timed out', 'TimeoutError'))
       resolve(undefined)
     }, ms)
     // Node's timers keep the process alive unless unref'd; a browser's timer has no `unref`.
