@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
 import { CLOSED_ADDRESS, closeServers, listen, silentService } from './test/fakes.ts'
 import { tmdbMiddleware } from './tmdb.ts'
@@ -182,17 +182,18 @@ describe('requestTracing', () => {
     const tracing = requestTracing({ reporter: { trace: async (request) => (traced.push(request), sent(), true) }, links: () => ({ tmdb: [`${tmdb.base}/3`] }) })
     const bridge = tmdbMiddleware({ apiKey: 'abc123', apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
     const base = await listen((request, response) => tracing(request, response, () => bridge(request, response, () => response.end())))
+    // A first fetch before the fake clock: undici starts its own tick with the global `setTimeout` on a
+    // worker's first fetch, which the fake clock would hold for the rest of the file.
+    await (await fetch(base)).arrayBuffer()
     // The bridge's limit runs out only once the call has reached TMDB, so the connection is open then,
-    // whatever the machine's speed (#746: one that runs out before goes without its span).
+    // whatever the machine's speed (#746: one that runs out before goes without its span, #751).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const answered = fetch(`${base}/tmdb/movie/771`, { headers: { 'sentry-trace': SAMPLED } })
-      await tmdb.received
-      vi.advanceTimersByTime(50)
-      await (await answered).arrayBuffer()
-    } finally {
-      vi.useRealTimers()
-    }
+    onTestFinished(() => void vi.useRealTimers())
+    const answered = fetch(`${base}/tmdb/movie/771`, { headers: { 'sentry-trace': SAMPLED } })
+    await tmdb.received
+    vi.advanceTimersByTime(50)
+    await (await answered).arrayBuffer()
+    vi.useRealTimers()
     await reported
     expect(traced[0]).toMatchObject({ status: 'deadline_exceeded', spans: [{ description: 'GET /movie/:id', status: 'deadline_exceeded', tags: { link: 'tmdb', failure: 'timeout' } }] })
   })
