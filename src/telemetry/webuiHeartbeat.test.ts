@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { statusDirect } from '../api/prowlarr/direct'
 import { loadClientData, storeClientData } from '../api/qbittorrent/webui'
 import { getServerSettings, type ServerSettings } from '../api/settings'
-import { HEARTBEAT_CHECK_MS } from '../logic/heartbeat'
+import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS } from '../logic/heartbeat'
+import { sharedRequests } from '../logic/sharedRequests'
 import { captureUsage, usageAllowed } from './usage'
-import { HEARTBEAT_STAMP_KEY, startWebuiHeartbeat } from './webuiHeartbeat'
+import { HEARTBEAT_STAMP_KEY, readWebuiHeartbeatFacts, startWebuiHeartbeat } from './webuiHeartbeat'
 
 vi.mock('./usage', () => ({ captureUsage: vi.fn(), usageAllowed: vi.fn() }))
 vi.mock('../api/qbittorrent/webui', async (original) => ({ ...(await original()), loadClientData: vi.fn(), storeClientData: vi.fn() }))
@@ -326,5 +327,30 @@ describe('startWebuiHeartbeat', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(storeClientData).not.toHaveBeenCalled()
     expect(captureUsage).not.toHaveBeenCalled()
+  })
+})
+
+describe('readWebuiHeartbeatFacts', () => {
+  it("gives up the settings' shared request to qBittorrent with the fact it leaves out for time (#760)", async () => {
+    sharedRequests.clear()
+    onTestFinished(() => sharedRequests.clear())
+    const signals: AbortSignal[] = []
+    vi.mocked(getServerSettings).mockImplementation((signal) => {
+      if (signal) signals.push(signal)
+      return new Promise(() => {})
+    })
+    const facts = readWebuiHeartbeatFacts('5.2.0', 42)
+    await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS - 1)
+    expect(signals).toHaveLength(1)
+    expect(signals[0]?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await facts).settings).toBeUndefined()
+    // The heartbeat was its last waiter, so the request stops, read as given up for time…
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[0]?.reason).toMatchObject({ name: 'TimeoutError' })
+    // …and the key forgets it: the next read asks qBittorrent anew.
+    void readWebuiHeartbeatFacts('5.2.0', 42)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getServerSettings).toHaveBeenCalledTimes(2)
   })
 })
