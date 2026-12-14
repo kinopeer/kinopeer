@@ -32,17 +32,25 @@ async function upstreams() {
 }
 
 /**
- * A signal that aborts as `abandoned` does, with no reason (an `AbortError`), once the call to `/slow`
- * has reached the fake qBittorrent: the call is open then, whatever the machine's speed.
+ * A signal that aborts once the call to `/slow` has reached the fake qBittorrent, so the call is open
+ * then, whatever the machine's speed: as `abandoned` does, with no reason (an `AbortError`), or with
+ * the `reason` given.
  */
-function abortOnArrival(): AbortSignal {
+function abortOnArrival(reason?: unknown): AbortSignal {
   const controller = new AbortController()
   slowArrived = () => {
     slowArrived = () => {}
-    controller.abort()
+    controller.abort(reason)
   }
   return controller.signal
 }
+
+/**
+ * What `AbortSignal.timeout` aborts with as its time runs out. Not the timer itself: one that runs out
+ * before the connection is open (a machine under load) makes undici publish an `AbortError` in place of
+ * its reason, which the span reads as cancelled (#746).
+ */
+const timedOut = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')
 
 /**
  * Kinopeer's server with request tracing first, whose route calls `calls` in turn, and the requests
@@ -106,7 +114,7 @@ describe('requestTracing', () => {
     const { qbittorrent } = await upstreams()
     // A port nothing listens on, which refuses the connection.
     const prowlarr = CLOSED_ADDRESS
-    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: AbortSignal.timeout(50) }), () => fetch(`${prowlarr}/api/v1/search`)], {
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: abortOnArrival(timedOut()) }), () => fetch(`${prowlarr}/api/v1/search`)], {
       links: () => ({ qbittorrent: [qbittorrent], prowlarr: [prowlarr] }),
     })
     const { reported } = await get('/qbt/slow')
