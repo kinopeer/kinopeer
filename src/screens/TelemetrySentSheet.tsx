@@ -59,8 +59,8 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
   )
 
   return (
-    // Focus on Close, not on Reset install ID, the first control: a stray Enter or Space doesn't reset it.
     <SheetPresence>
+      {/* Focus on Close, not on Reset install ID, the first control: a stray Enter or Space doesn't reset it. */}
       <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg" focusClose>
         <div className="telemetry-sent">
           {/* Not while the server can't read settings.json: no ID is known then, and a reset would write over the file. */}

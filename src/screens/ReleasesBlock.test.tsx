@@ -126,6 +126,48 @@ describe('ReleasesBody', () => {
     expect(search.retry).toHaveBeenCalledOnce()
   })
 
+  it('lets the setup sheet slide out on a phone once the key is saved, as the search starts again (#766)', async () => {
+    let finish = () => {}
+    const slide = { finished: new Promise<void>((resolve) => (finish = resolve)), cancel: vi.fn() }
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => slide, configurable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    })
+    vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }))
+    vi.mocked(settings.saveProwlarrKey).mockResolvedValue(serverSettings({ source: 'env' }, { key: true }))
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up Prowlarr' }))
+    const sheet = screen.getByRole('dialog', { name: 'Prowlarr key' })
+    await userEvent.type(within(sheet).getByLabelText('Prowlarr API key'), 'abc123')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    // The search asked again leaves the setup state while the sheet is still on its way down.
+    rerender(
+      <ReleasesBody releases={releases({ status: 'loading', rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>,
+    )
+    expect(sheet).toBeInTheDocument()
+    expect(sheet).toHaveAttribute('open')
+    finish()
+    await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument())
+  })
+
+  it('closes the setup sheet when the search leaves the setup state by itself, and doesn’t bring it back with it', async () => {
+    vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }))
+    const body = (status: Releases['status']) => (
+      <ReleasesBody releases={releases({ status, rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>
+    )
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up Prowlarr' }))
+    rerender(body('loading'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    rerender(body('rejected'))
+    expect(await screen.findByRole('button', { name: 'Change Prowlarr key' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it.each([true, false])('asks only for the key where the server has Prowlarr’s address, Kinopeer’s own login on: %s', async (login) => {
     vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }, { login }))
     renderBody(releases({ status: 'setup', rows: [], visible: [] }))
