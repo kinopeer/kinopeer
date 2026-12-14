@@ -258,7 +258,7 @@ describe('Free up space', () => {
       await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     }
 
-    it('counts each delete qBittorrent took, with where the step was opened from, and not one it refused', async () => {
+    it('counts each delete qBittorrent took, with where Free up space was opened from, and not one it refused', async () => {
       renderSheet()
       await openFreeUp()
       await deleteOne('Movie.2024.2160p-GRPA')
@@ -269,7 +269,7 @@ describe('Free up space', () => {
       expect(freed()).toStrictEqual([{ from: 'warning' }])
     })
 
-    it("says the step was opened from the file picker", async () => {
+    it('says Free up space was opened from the file picker', async () => {
       renderSheet()
       await userEvent.click(await within(addSheet()).findByRole('button', { name: /Files: all \(3\)/ }))
       await userEvent.click(await within(screen.getByRole('dialog', { name: 'Select files' })).findByRole('button', { name: 'Free up space' }))

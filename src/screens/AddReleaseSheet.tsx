@@ -264,7 +264,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       subtitle={release.title}
       onFreed={(bytes) => {
         setFreed((held) => withFreed(held, reported, bytes))
-        // Counted in usage statistics: where the step was opened from, never what was deleted.
+        // Counted in usage statistics: where Free up space was opened from, never what was deleted.
         captureUsage('space_freed', { from: FREED_FROM[freeFrom] })
       }}
       onClose={() => setFreeOpen(false)}

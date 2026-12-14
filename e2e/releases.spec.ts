@@ -205,7 +205,8 @@ test.describe('releases, phone', () => {
     await openReleases(page, { freeSpace: 48 * GB })
     await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
     await page.getByRole('button', { name: /Файлы: все \(14\)/ }).click()
-    await expect(page.getByRole('button', { name: 'Освободить место' })).toBeVisible()
+    // The picker's own, over the add sheet, which has one in its warning too.
+    await expect(page.getByRole('dialog', { name: 'Выбор файлов' }).getByRole('button', { name: 'Освободить место' })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('add-files-low-space-dark-ru.png')
   })
@@ -332,7 +333,8 @@ test.describe('releases, desktop', () => {
     await findReleases(page, { freeSpace: 48 * GB })
     await page.getByRole('table').getByRole('button', { name: 'Добавить' }).first().click()
     await page.getByRole('button', { name: /Файлы: все \(14\)/ }).click()
-    await expect(page.getByRole('button', { name: 'Освободить место' })).toBeVisible()
+    // The picker's own, over the add sheet, which has one in its warning too.
+    await expect(page.getByRole('dialog', { name: 'Выбор файлов' }).getByRole('button', { name: 'Освободить место' })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('desktop-add-files-low-space-dark-ru.png')
   })
