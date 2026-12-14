@@ -1,6 +1,6 @@
 import { act, cleanup, createEvent, fireEvent, render as renderInto, screen, within, type RenderOptions } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
+import { createRef, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
@@ -10,6 +10,7 @@ import { SheetPresence } from './SheetPresence'
 import { Dialog } from '../Dialog'
 import { stretch, STRETCH_MAX } from './sheetDrag'
 import { stubShowModal } from '../../test/showModal'
+import { modalStack } from './sheetStack'
 
 /** Every sheet renders inside a presence (#766), which never closes here unless a test's own does. */
 const render = (ui: ReactNode, options?: RenderOptions) => renderInto(ui, { wrapper: SheetPresence, ...options })
@@ -1317,6 +1318,49 @@ describe('Sheet', () => {
       await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())
       rerender(stack(false, { onClose }))
       expect(menu()).not.toHaveClass('is-behind')
+    })
+
+    it('puts a sheet swiped off and closed back over the one under it before it opens again (#769)', async () => {
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+        configurable: true,
+        value: function (this: HTMLElement, keyframes: Keyframe[]) {
+          // The swipe's slide off is through at once; nothing else ends.
+          const slide = keyframes[1]?.transform === 'translateY(100%)'
+          return { ...slideStub(), finished: slide ? Promise.resolve() : new Promise<void>(() => {}) }
+        },
+      })
+      // Whether the menu is behind the sheet as that one is shown again: the stack as showModal runs.
+      const menuBehind: boolean[] = []
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+        configurable: true,
+        value: function (this: HTMLDialogElement) {
+          this.setAttribute('open', '')
+          if (this.textContent?.includes('Limits')) menuBehind.push(modalStack.behind(modalStack.getSnapshot()[0]))
+        },
+      })
+      onTestFinished(() => Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal'))
+      function Owner() {
+        const [front, setFront] = useState(true)
+        return (
+          <>
+            {stack(front, { onClose: () => setFront(false) })}
+            <button type="button" onClick={() => setFront(true)}>
+              Limits again
+            </button>
+          </>
+        )
+      }
+      render(<Owner />)
+      Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
+      const content = screen.getByText('Limits')
+      touch('touchStart', content, 100, 0)
+      touch('touchMove', content, 200, 500)
+      touch('touchMove', content, 300, 1000)
+      touch('touchEnd', content, 300, 1000)
+      await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Speed limits' })).toBeNull())
+      fireEvent.click(screen.getByRole('button', { name: 'Limits again', hidden: true }))
+      expect(menuBehind).toEqual([true, true])
+      expect(menu()).toHaveClass('is-behind')
     })
 
     it('lets go of what the drag left on it as the front one is swiped off, since it’s in front from then (#769)', () => {
