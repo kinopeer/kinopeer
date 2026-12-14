@@ -31,13 +31,16 @@ describe('the sheet under the one in front', () => {
   })
 
   it('steps back by the stylesheet’s transition when the drag springs back, dropping a slide forward', () => {
-    const { element, animations } = animated()
+    const { element, animate, animations } = animated()
+    // Another animation of the element, not the slide forward, stays.
+    animate()
     comeForward(element, slide())
     followDrag(element, 0.5)
     stepBack(element)
     expect(element.style.getPropertyValue('--behind')).toBe('')
     expect(element.style.transition).toBe('')
-    expect(animations[0].cancel).toHaveBeenCalledOnce()
+    expect(animations[0].cancel).not.toHaveBeenCalled()
+    expect(animations[1].cancel).toHaveBeenCalledOnce()
   })
 
   it('comes forward from where it is, as long and on the same curve as the slide out', () => {

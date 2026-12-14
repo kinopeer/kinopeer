@@ -1,6 +1,6 @@
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createRef, useLayoutEffect, type ReactNode } from 'react'
+import { createRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
@@ -746,6 +746,38 @@ describe('Sheet', () => {
         expect(screen.getByText('Options')).toBeInTheDocument()
       })
 
+      it('keeps its content when something else it opens with changes while it’s open', () => {
+        const sheet = (focus: RefObject<HTMLElement | null>) => (
+          <Sheet open onClose={vi.fn()} title="Add release" initialFocus={focus}>
+            <p>Options</p>
+          </Sheet>
+        )
+        const { rerender } = render(sheet(createRef()))
+        rerender(sheet(createRef()))
+        expect(screen.getByText('Options')).toBeInTheDocument()
+      })
+
+      it('closes the dialog through the browser’s own close once it has slid off', async () => {
+        const { finish } = stubAnimate()
+        const close = vi.fn(function (this: HTMLDialogElement) {
+          this.removeAttribute('open')
+        })
+        Object.defineProperty(HTMLDialogElement.prototype, 'close', { value: close, configurable: true })
+        onTestFinished(() => {
+          Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
+        })
+        const sheet = (open: boolean) => (
+          <Sheet open={open} onClose={vi.fn()} title="Add release">
+            <p>Options</p>
+          </Sheet>
+        )
+        const { rerender } = render(sheet(true))
+        rerender(sheet(false))
+        expect(close).not.toHaveBeenCalled()
+        finish()
+        await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+      })
+
       it('lets its content go when the browser closed the dialog before its owner did', () => {
         const { animate } = stubAnimate()
         const sheet = (open: boolean) => (
@@ -1001,6 +1033,104 @@ describe('Sheet', () => {
       expect(menu()).toHaveClass('is-behind')
     })
 
+    it('isn’t stepped back by a confirmation that isn’t open', () => {
+      render(
+        <>
+          <Sheet open onClose={vi.fn()} title="Dune">
+            <p>Menu</p>
+          </Sheet>
+          <Dialog open={false} onClose={vi.fn()} title="Delete torrent?" actions={<button type="button">Delete</button>} />
+        </>,
+      )
+      expect(menu()).not.toHaveClass('is-behind')
+    })
+
+    it('comes forward along the front one’s slide off after a swipe, and steps back again when the parent keeps that one open', async () => {
+      let finish = () => {}
+      // Only the front one's slide off the screen finishes when the test says so.
+      const animate = vi.fn(function (this: HTMLElement, keyframes: Keyframe[]) {
+        const slide = keyframes[1]?.transform === 'translateY(100%)'
+        return {
+          finished: new Promise<void>((resolve) => slide && (finish = resolve)),
+          cancel: vi.fn(),
+          id: '',
+          effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) },
+        }
+      })
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      render(stack(true))
+      Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
+      const content = screen.getByText('Limits')
+      fingerDown(content, 100, 0)
+      fingerDown(content, 200, 500)
+      fingerDown(content, 300, 1000)
+      fingerUp(content, 300, 1000)
+      expect(animate.mock.contexts).toContain(menu())
+      // The parent keeps it open: it comes back into view, and the menu steps back behind it.
+      finish()
+      await vi.waitFor(() => expect(limits().style.getPropertyValue('--sheet-shown')).toBe(''))
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
+      expect(menu()).toHaveClass('is-behind')
+    })
+
+    it('doesn’t bring forward the one under when both close together, as a done action closes them', () => {
+      const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
+        return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
+      })
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      const both = (open: boolean) => (
+        <>
+          <Sheet open={open} onClose={vi.fn()} title="Dune">
+            <p>Menu</p>
+          </Sheet>
+          <Sheet open={open} onClose={vi.fn()} title="Speed limits">
+            <p>Limits</p>
+          </Sheet>
+        </>
+      )
+      const { rerender } = render(both(true))
+      rerender(both(false))
+      // Both slide off; neither comes forward to none.
+      expect(animate.mock.calls.filter(([keyframes]) => keyframes[1]?.transform === 'translateY(100%)')).toHaveLength(2)
+      expect(animate.mock.calls.filter(([keyframes]) => keyframes[1]?.transform === 'none')).toHaveLength(0)
+    })
+
+    it('doesn’t bring forward the one under when both close together, whichever is first on the page', () => {
+      const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
+        return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
+      })
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      // The sheet in front comes first in the page, so it leaves the stack while the menu is still in it.
+      const both = (menuOpen: boolean, limitsOpen: boolean) => (
+        <>
+          <Sheet open={limitsOpen} onClose={vi.fn()} title="Speed limits">
+            <p>Limits</p>
+          </Sheet>
+          <Sheet open={menuOpen} onClose={vi.fn()} title="Dune">
+            <p>Menu</p>
+          </Sheet>
+        </>
+      )
+      const { rerender } = render(both(true, false))
+      rerender(both(true, true))
+      expect(menu()).toHaveClass('is-behind')
+      rerender(both(false, false))
+      expect(animate.mock.calls.filter(([keyframes]) => keyframes[1]?.transform === 'none')).toHaveLength(0)
+    })
+
+    it('lets the one under go back when the window turns wide enough for desktop mid-swipe', () => {
+      const toDesktop = stubDesktop(false)
+      render(stack(true))
+      Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
+      const content = screen.getByText('Limits')
+      fingerDown(content, 100, 0)
+      fingerDown(content, 160, 100)
+      expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
+      act(() => toDesktop(true))
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
+      expect(menu().style.transition).toBe('')
+    })
+
     it('comes forward along the front one’s slide out, from where it is', () => {
       const animate = vi.fn(function (this: HTMLElement) {
         return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
@@ -1056,6 +1186,8 @@ describe('Sheet', () => {
       touch('touchStart', content(), 100)
       expect(touch('touchMove', content(), 160, 100)).toBe(false)
       expect(dialog().style.transform).toBe('translateY(60px)')
+      // With no height measured, its backdrop has no share to fade by.
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('')
       expect(touch('touchMove', content(), 200, 200)).toBe(false)
       expect(dialog().style.transform).toBe('translateY(100px)')
     })
@@ -1101,6 +1233,11 @@ describe('Sheet', () => {
       // A dialog 1000px tall with 400px of room above the sheet: 30% of the 600px sheet is 180px.
       Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
       Object.defineProperty(space(), 'offsetHeight', { value: 400, configurable: true })
+      // Its backdrop fades by the share of those 600px dragged off, from the first move.
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100)
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('0.9')
+      touch('touchCancel', content(), 160, 100)
       swipe(content(), 100, 300)
       expect(onClose).toHaveBeenCalledOnce()
     })
@@ -1225,6 +1362,35 @@ describe('Sheet', () => {
       touch('touchEnd', content(), 600, 150)
       expect(dialog().style.transform).toBe('')
       expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('pulls once the sheet and the scroller in it are scrolled to their ends, the page behind scrollable or not', () => {
+      render(
+        <Sheet open onClose={vi.fn()} title="Episodes">
+          <div data-testid="list">
+            <p>Episode 1</p>
+          </div>
+        </Sheet>,
+      )
+      // A pixel short of the end counts as the end, as a fractional scroll leaves it.
+      const atEnd = (element: HTMLElement) => {
+        Object.defineProperty(element, 'scrollHeight', { value: 1000, configurable: true })
+        Object.defineProperty(element, 'clientHeight', { value: 40, configurable: true })
+        element.scrollTop = 959
+      }
+      atEnd(dialog())
+      atEnd(screen.getByTestId('list'))
+      Object.defineProperty(document.body, 'scrollHeight', { value: 5000, configurable: true })
+      onTestFinished(() => {
+        Reflect.deleteProperty(document.body, 'scrollHeight')
+      })
+      expect(swipe(screen.getByText('Episode 1'), 300, 100)).toBe(false)
+    })
+
+    it("leaves a swipe up as far sideways as up to the browser's scroll", () => {
+      renderSheet()
+      expect(swipe(content(), 300, 200, 'touchEnd', 200)).toBe(true)
+      expect(dialog().style.transform).toBe('')
     })
 
     it("leaves a swipe up to the browser's scroll while the sheet, or a scroller in it, has more to scroll", () => {
@@ -1421,12 +1587,15 @@ describe('Sheet', () => {
     it('springs back a swipe under way as the window turns wide enough for desktop', () => {
       const toDesktop = stubDesktop(false)
       renderSheet()
+      Object.defineProperty(dialog(), 'offsetHeight', { value: 500, configurable: true })
       touch('touchStart', content(), 100)
       touch('touchMove', content(), 200, 100)
       expect(dialog().style.transform).toBe('translateY(100px)')
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('0.8')
       act(() => toDesktop(true))
       expect(dialog().style.transform).toBe('')
       expect(dialog().style.transition).toBe('')
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('')
     })
 
     it('neither scrolls nor drags from the dimmed page beside a sheet narrower than the screen', () => {

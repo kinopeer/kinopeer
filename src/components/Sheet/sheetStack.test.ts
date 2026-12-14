@@ -24,6 +24,7 @@ describe('createModalStack', () => {
     stack.add('menu', menu)
     const remove = stack.add('limits', limits)
     remove()
+    expect(stack.getSnapshot()).toEqual(['menu'])
     expect(stack.behind('menu')).toBe(false)
     expect(stack.has(limits)).toBe(false)
     expect(stack.has(menu)).toBe(true)
@@ -33,6 +34,9 @@ describe('createModalStack', () => {
     const stack = createModalStack()
     expect(stack.behind('gone')).toBe(false)
     expect(stack.under('gone')).toBeNull()
+    stack.add('menu', element())
+    stack.add('limits', element())
+    expect(stack.behind('gone')).toBe(false)
   })
 
   it('puts a modal added again on top, once', () => {

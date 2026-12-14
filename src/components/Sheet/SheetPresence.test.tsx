@@ -27,6 +27,13 @@ describe('SheetPresence', () => {
     expect(screen.queryByText(/Speed limits/)).not.toBeInTheDocument()
   })
 
+  it('drops content with no sheet in it at once, also after content that had one', () => {
+    const { rerender } = render(owner(<FakeSheet name="Speed limits" />))
+    rerender(owner(<p>Menu</p>))
+    rerender(owner(null))
+    expect(screen.queryByText('Menu')).not.toBeInTheDocument()
+  })
+
   it('drops content with no sheet in it at once', () => {
     const { rerender } = render(owner(<p>Menu</p>))
     rerender(owner(false))

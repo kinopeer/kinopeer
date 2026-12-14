@@ -59,11 +59,11 @@ function Providers({ children }: { children: ReactNode }) {
   )
 }
 
-function renderScreens({ onDeleted = vi.fn(), onDone = vi.fn(), downloads = true } = {}) {
+function renderScreens({ onDeleted = vi.fn(), onDone = vi.fn(), onSelectionDone = vi.fn(), downloads = true } = {}) {
   const screens = (shown: boolean) => (
     <>
       {shown && <Screen name="Downloads" targets={[DUNE]} onDeleted={onDeleted} onDone={onDone} />}
-      <Screen name="Selection" targets={[DUNE, ALIEN]} />
+      <Screen name="Selection" targets={[DUNE, ALIEN]} onDone={onSelectionDone} />
       <Expected />
     </>
   )
@@ -72,7 +72,7 @@ function renderScreens({ onDeleted = vi.fn(), onDone = vi.fn(), downloads = true
     await userEvent.click(screen.getByRole('button', { name: `Delete in ${name}` }))
     return within(screen.getByRole('region', { name })).getByRole('alertdialog')
   }
-  return { open, onDeleted, onDone, leaveDownloads: () => view.rerender(screens(false)) }
+  return { open, onDeleted, onDone, onSelectionDone, leaveDownloads: () => view.rerender(screens(false)) }
 }
 
 const confirmIn = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
@@ -105,6 +105,16 @@ describe('useDeleteTorrents', () => {
     await confirmIn(await open('Downloads'))
     expect(await findToastOnPage('Torrent deleted')).toBeInTheDocument()
     expect(onDone).toHaveBeenCalledOnce()
+  })
+
+  it('keeps what it was opened over while a torrent it shows is left, a delete from elsewhere having taken only one', async () => {
+    deleteTorrents.mockResolvedValue()
+    const { open, onSelectionDone } = renderScreens()
+    const selection = await open('Selection')
+    await confirmIn(await open('Downloads'))
+    expect(await screen.findByRole('status', { name: saying('Torrent deleted') })).toBeInTheDocument()
+    expect(within(selection).getByText(/Alien/)).toBeInTheDocument()
+    expect(onSelectionDone).not.toHaveBeenCalled()
   })
 
   it('closes nothing more when cancelled before the delete went through', async () => {
