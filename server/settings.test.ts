@@ -1301,13 +1301,22 @@ describe('settingsMiddleware: Telegram', () => {
     expect(store.current.telegram).toEqual(connected)
   })
 
-  it.each([
-    ['PUT', ''],
-    ['PUT', '/chat'],
-    ['POST', '/test'],
-  ])('answers 400 to %s %s with a body that isn’t JSON', async (method, path) => {
+  // `false`, `0` and `""` are JSON that isn't an object, which once went unanswered (#748), and
+  // `null` is read as no fields.
+  it.each(
+    [
+      ['PUT', ''],
+      ['PUT', '/chat'],
+      ['POST', '/test'],
+    ].flatMap(([method, path]) => ['{', 'false', '0', '""', 'null'].map((body) => [method, path, body])),
+  )('answers 400 to %s %s with the body %s', async (method, path, body) => {
     const { app, store } = await setUp(connected)
-    const response = await fetch(`${app}/api/settings/telegram${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: '{' })
+    const response = await fetch(`${app}/api/settings/telegram${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(2000),
+    })
     expect([response.status, await response.json()]).toEqual([400, { error: 'bad-request' }])
     expect(store.current.telegram).toEqual(connected)
   })
@@ -1385,7 +1394,7 @@ describe('settingsMiddleware: Live Activity', () => {
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     const status = async () => ((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).liveActivity
-    return { notify, store, send, status, liveActivities }
+    return { app, notify, store, send, status, liveActivities }
   }
   const saved: StoredLiveActivity = { device: NOTIFY_DEVICE, token: NOTIFY_TOKEN, language: 'ru' }
   const body = { device: ` ${NOTIFY_DEVICE} `, token: ` ${NOTIFY_TOKEN} `, language: 'en' }
@@ -1433,6 +1442,26 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(notify.seen).toEqual([])
   })
 
+  // `false`, `0` and `""` are JSON that isn't an object, which once went unanswered (#748); `1`,
+  // `true` and `[]` once started a test, reading no language in them.
+  it.each(
+    [
+      ['PUT', ''],
+      ['POST', '/test'],
+    ].flatMap(([method, path]) => ['{', 'false', '0', '""', '1', 'true', '[]'].map((body) => [method, path, body])),
+  )('answers 400 to %s %s with the body %s, asking Notify! nothing', async (method, path, body) => {
+    const { app, store, notify } = await setUp(saved)
+    const response = await fetch(`${app}/api/settings/live-activity${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(2000),
+    })
+    expect([response.status, await response.json()]).toEqual([400, { error: 'bad-request' }])
+    expect(notify.seen).toEqual([])
+    expect(store.current.liveActivity).toEqual(saved)
+  })
+
   it('gives up checking the device with Notify! when the browser gives up on saving it', async () => {
     const silent = await silentService()
     const app = await serve(settingsMiddleware({ store: new SettingsStore(dir), notifyApp: { base: silent.base } }))
@@ -1472,9 +1501,9 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(liveActivities.liftWait).toHaveBeenCalledTimes(1)
   })
 
-  it('writes the test in the saved device’s language when none is asked', async () => {
+  it.each([{}, null])('writes the test in the saved device’s language when none is asked, with the body %j', async (body) => {
     const { send, notify } = await setUp(saved)
-    expect((await send('POST', '/test', {})).status).toBe(200)
+    expect((await send('POST', '/test', body)).status).toBe(200)
     expect(notify.seen[0].body.body).toBe('Live Activity включены. Здесь будет виден ход загрузки, для которой включено «Уведомить о завершении».')
   })
 
@@ -1975,7 +2004,7 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
     [{ add: 'kino.example.com', more: true }, 400, 'bad-request'],
     [['kino.example.com'], 400, 'bad-request'],
     ['{"add":', 400, 'bad-request'],
-    // JSON that isn't an object, which `jsonBody` hands on as it is.
+    // JSON that isn't an object (#748).
     ['false', 400, 'bad-request'],
     ['0', 400, 'bad-request'],
     ['""', 400, 'bad-request'],
