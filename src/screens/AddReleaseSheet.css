@@ -243,17 +243,36 @@
   gap: var(--space-3);
 }
 
+/* The count and its status; the status goes under the count only when the two don't fit on a line (#762). */
 .fp-summary {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 
+/* At least its own width, so it moves its neighbour to the next line before it breaks itself; growing pushes the status to the end. */
 .fp-count {
-  flex: 1;
+  flex: auto;
   font-weight: 600;
   color: var(--text);
+}
+
+/* The picker's summary beside Free up space. Its lines don't break, so the summary is never narrower than its longer line
+   (a flex item's automatic minimum width): where the two don't fit, the button goes to a line of its own. */
+.fp-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.fp-summary-row > .fp-summary {
+  flex: 1;
+}
+
+.fp-summary-row > .fp-summary > * {
+  white-space: nowrap;
 }
 
 /* Desktop modal: buttons at their own width on the right, as in a dialog. */

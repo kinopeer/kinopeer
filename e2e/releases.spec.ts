@@ -200,6 +200,16 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('add-low-space-dark-ru.png')
   })
 
+  // The picker's footer with all three in its row: the count, Not enough space and Free up space (#762).
+  test('picking files of a release larger than the free space', async ({ page }) => {
+    await openReleases(page, { freeSpace: 48 * GB })
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    await page.getByRole('button', { name: /Файлы: все \(14\)/ }).click()
+    await expect(page.getByRole('button', { name: 'Освободить место' })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-files-low-space-dark-ru.png')
+  })
+
   test('freeing up space for a release', async ({ page }) => {
     await freeUpSpace(page, async () => {
       await openReleases(page, TO_FREE_UP)
@@ -316,6 +326,15 @@ test.describe('releases, desktop', () => {
       await page.getByRole('table').getByRole('button', { name: 'Добавить' }).first().click()
     })
     await expect(page).toHaveScreenshot('desktop-add-free-up-dark-ru.png')
+  })
+
+  test('picking files of a release larger than the free space', async ({ page }) => {
+    await findReleases(page, { freeSpace: 48 * GB })
+    await page.getByRole('table').getByRole('button', { name: 'Добавить' }).first().click()
+    await page.getByRole('button', { name: /Файлы: все \(14\)/ }).click()
+    await expect(page.getByRole('button', { name: 'Освободить место' })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('desktop-add-files-low-space-dark-ru.png')
   })
 
   // While the search runs: the filter bar there from the start, its filters as skeletons, the sort working.
