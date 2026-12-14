@@ -1442,12 +1442,13 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(notify.seen).toEqual([])
   })
 
-  // `false`, `0` and `""` are JSON that isn't an object, which once went unanswered (#748).
+  // `false`, `0` and `""` are JSON that isn't an object, which once went unanswered (#748); `1`,
+  // `true` and `[]` once started a test, reading no language in them.
   it.each(
     [
       ['PUT', ''],
       ['POST', '/test'],
-    ].flatMap(([method, path]) => ['{', 'false', '0', '""'].map((body) => [method, path, body])),
+    ].flatMap(([method, path]) => ['{', 'false', '0', '""', '1', 'true', '[]'].map((body) => [method, path, body])),
   )('answers 400 to %s %s with the body %s, asking Notify! nothing', async (method, path, body) => {
     const { app, store, notify } = await setUp(saved)
     const response = await fetch(`${app}/api/settings/live-activity${path}`, {
@@ -1500,9 +1501,9 @@ describe('settingsMiddleware: Live Activity', () => {
     expect(liveActivities.liftWait).toHaveBeenCalledTimes(1)
   })
 
-  it('writes the test in the saved device’s language when none is asked', async () => {
+  it.each([{}, null])('writes the test in the saved device’s language when none is asked, with the body %j', async (body) => {
     const { send, notify } = await setUp(saved)
-    expect((await send('POST', '/test', {})).status).toBe(200)
+    expect((await send('POST', '/test', body)).status).toBe(200)
     expect(notify.seen[0].body.body).toBe('Live Activity включены. Здесь будет виден ход загрузки, для которой включено «Уведомить о завершении».')
   })
 

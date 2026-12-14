@@ -610,12 +610,12 @@ const botId = (token: string) => token.split(':', 1)[0]
 
 /**
  * A route's JSON body, `null` read as `{}`, or undefined once it has answered 400 for a body it
- * can't read: one that isn't JSON, or JSON that isn't an object (`false`, `0`, `""`, #748).
+ * can't read: one that isn't JSON, or JSON that isn't an object (`false`, `0`, `""`, #748, or an array).
  */
 async function jsonBody<T>(request: IncomingMessage, response: ServerResponse): Promise<Partial<T> | undefined> {
   const body = await readJson(request, MAX_BODY_BYTES).catch(() => undefined)
   if (body === null) return {}
-  if (typeof body === 'object') return body as Partial<T>
+  if (typeof body === 'object' && !Array.isArray(body)) return body as Partial<T>
   fail(response, 400, 'bad-request')
   return undefined
 }
