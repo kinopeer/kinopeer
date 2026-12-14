@@ -188,6 +188,8 @@ describe('AllowedHostsSettings', () => {
     await userEvent.click(list().getByRole('button', { name: /Add address/ }))
     const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
     expect(sheet.getByLabelText('Address')).toHaveValue('kino.example.com')
+    // What's on its way can't be edited.
+    expect(sheet.getByLabelText('Address')).toHaveAttribute('readonly')
     const button = sheet.getByRole('button', { name: 'Allow' })
     expect(button).toHaveAttribute('aria-busy', 'true')
     await userEvent.click(button)
