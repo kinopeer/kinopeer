@@ -12,7 +12,7 @@ import { FilterChip } from '../components/FilterChip'
 import { Icon } from '../components/Icon'
 import { Input } from '../components/Input'
 import { Poster } from '../components/Poster'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { Toggle } from '../components/Toggle'
 import { overPage } from '../lib/background'
 import { useFormatters } from '../lib/format'
@@ -121,16 +121,13 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
 
   const meta = prepared.data?.meta
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set())
-  const [view, setStep] = useState<'options' | 'files' | 'free'>('options')
-  // Once it has gone to a step, the options come back as one: in place, not up from below.
-  const [stepped, setStepped] = useState(false)
-  const setView = (next: 'options' | 'files' | 'free') => {
-    setStepped(true)
-    setStep(next)
-  }
-  // Where Free up space goes back to: the sheet or the file picker it was opened from.
+  // Select files and Free up space open over this sheet, which stays behind them (Free up space over
+  // the file picker too, when it's opened from there), and closing one comes back to the one under it.
+  const [filesOpen, setFilesOpen] = useState(false)
+  const [freeOpen, setFreeOpen] = useState(false)
+  // Where Free up space was opened from last, for usage statistics: the sheet or the file picker.
   const [freeFrom, setFreeFrom] = useState<'options' | 'files'>()
-  // The file picker's open folders, so it opens again as it was left, after Free up space too.
+  // The file picker's open folders, so it opens again as it was left.
   const [pickerFolders, setPickerFolders] = useState<ReadonlySet<string>>()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [chosenCategory, setChosenCategory] = useState<string>()
@@ -254,12 +251,12 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
 
   const freeUp = (from: 'options' | 'files') => {
     setFreeFrom(from)
-    setView('free')
+    setFreeOpen(true)
   }
-  // Once opened, rendered with every view, so a delete sent from it that settles after Back still counts.
-  const freeUpStep = freeFrom && (
+  // Once opened, rendered while this sheet is, so a delete sent from it that settles after it closed still counts.
+  const freeUpSheet = freeFrom && (
     <FreeUpSpace
-      open={view === 'free'}
+      open={freeOpen}
       size={selectedSize}
       free={free}
       estimate={estimate}
@@ -270,31 +267,9 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
         // Counted in usage statistics: where the step was opened from, never what was deleted.
         captureUsage('space_freed', { from: FREED_FROM[freeFrom] })
       }}
-      onBack={() => setView(freeFrom)}
+      onClose={() => setFreeOpen(false)}
     />
   )
-
-  // The step after the view, in the same place whichever shows, so it isn't mounted again.
-  if (view === 'free') return <>{null}{freeUpStep}</>
-  if (view === 'files' && meta) {
-    return (
-      <>
-        <FilePicker
-          meta={meta}
-          skipped={skipped}
-          onChange={setSkipped}
-          free={free}
-          estimate={estimate}
-          subtitle={release.title}
-          openFolders={pickerFolders}
-          onOpenFolders={setPickerFolders}
-          onFreeUp={() => freeUp('files')}
-          onDone={() => setView('options')}
-        />
-        {freeUpStep}
-      </>
-    )
-  }
 
   const namesHint = !namesPlan
     ? t('names.addNoFiles')
@@ -317,7 +292,6 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
     <Sheet
       open
       onClose={onClose}
-      step={stepped}
       title={t('add.title')}
       footer={
         <div className="add-foot">
@@ -383,7 +357,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
         )}
         {added && !addedUnnamed && <Banner tone="info" icon="check-circle" title={t('add.alreadyAdded')} />}
         {offered && meta && fileCount > 1 && (
-          <button type="button" className="ks-row-btn add-files" onClick={() => setView('files')}>
+          <button type="button" className="ks-row-btn add-files" onClick={() => setFilesOpen(true)}>
             <Icon name="folder" className="c2" />
             <span className="add-files-text">
               <span className="add-files-label">
@@ -485,7 +459,23 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
         )}
       </div>
     </Sheet>
-    {freeUpStep}
+    <SheetPresence>
+      {filesOpen && meta && (
+        <FilePicker
+          meta={meta}
+          skipped={skipped}
+          onChange={setSkipped}
+          free={free}
+          estimate={estimate}
+          subtitle={release.title}
+          openFolders={pickerFolders}
+          onOpenFolders={setPickerFolders}
+          onFreeUp={() => freeUp('files')}
+          onDone={() => setFilesOpen(false)}
+        />
+      )}
+    </SheetPresence>
+    {freeUpSheet}
     </>
   )
 }

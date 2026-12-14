@@ -96,19 +96,20 @@ function renderSheet() {
 }
 
 const addSheet = () => screen.getByRole('dialog', { name: 'Add to downloads' })
-const step = () => screen.getByRole('dialog', { name: 'Free up space' })
+const freeUp = () => screen.getByRole('dialog', { name: 'Free up space' })
 const names = (list: HTMLElement) => within(list).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))
 
 /** Has the poll ask qBittorrent now rather than at its next turn, as it does when the device comes back online. */
 const pollNow = () => act(async () => void window.dispatchEvent(new Event('online')))
 
 /** Opens Free up space from the add sheet's warning. */
-async function openStep() {
+async function openFreeUp() {
   const warning = await within(addSheet()).findByRole('status', { name: saying(/^Not enough free space/) })
   await userEvent.click(within(warning).getByRole('button', { name: 'Free up space' }))
-  // A step in place of the sheet, not over it.
-  expect(screen.queryByRole('dialog', { name: 'Add to downloads' })).not.toBeInTheDocument()
-  return step()
+  // Over the add sheet, which steps back behind it; no Back of its own, its close comes back.
+  expect(addSheet()).toHaveClass('is-behind')
+  expect(within(freeUp()).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+  return freeUp()
 }
 
 beforeEach(() => {
@@ -141,7 +142,7 @@ afterEach(() => {
 describe('Free up space', () => {
   it('lists the torrents on the default save path’s disk by what they have on it, the rest apart', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     const [counted, elsewhere] = within(sheet).getAllByRole('list')
     expect(names(counted)).toEqual(['Movie.2024.2160p-GRPA', 'Show.S01.1080p-GRPB', 'Show.S02E01.720p-GRPC'])
     const rows = within(counted).getAllByRole('listitem')
@@ -159,7 +160,7 @@ describe('Free up space', () => {
 
   it('counts only the torrents on the default save path’s disk toward the space needed', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Archive.1999.1080p-GRPD' }))
     expect(within(sheet).getByText(/^Selected 0\sB of 10\.0\sGB needed$/)).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Show.S01.1080p-GRPB' }))
@@ -173,7 +174,7 @@ describe('Free up space', () => {
 
   it('remembers its own sort, apart from Downloads’', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('radio', { name: 'Date' }))
     // The orders themselves (oldest first, an unknown date last, the ratio) are `freeUpSpace.test.ts`'s; this checks the sheet's wiring: the pick and the direction reach the list and are kept under their own keys.
     expect(names(within(sheet).getAllByRole('list')[0])).toEqual(['Show.S01.1080p-GRPB', 'Movie.2024.2160p-GRPA', 'Show.S02E01.720p-GRPC'])
@@ -184,7 +185,7 @@ describe('Free up space', () => {
 
   it('deletes with the files, then shows the free space with what was freed as an estimate until qBittorrent measures again', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Movie.2024.2160p-GRPA' }))
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Archive.1999.1080p-GRPD' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Delete' }))
@@ -197,10 +198,10 @@ describe('Free up space', () => {
     expect(deleteTorrents).toHaveBeenCalledWith(['movie', 'archive'], true)
 
     // qBittorrent still reports 40 GB: the archive may be on another disk, so only the movie's 30 GB count.
-    expect(await within(step()).findByText(/^≈ 70\.0\sGB free$/)).toBeInTheDocument()
-    expect(within(step()).getByText('Enough space for this download')).toBeInTheDocument()
-    expect(names(within(step()).getAllByRole('list')[0])).toEqual(['Show.S01.1080p-GRPB', 'Show.S02E01.720p-GRPC'])
-    await userEvent.click(within(step()).getByRole('button', { name: 'Back' }))
+    expect(await within(freeUp()).findByText(/^≈ 70\.0\sGB free$/)).toBeInTheDocument()
+    expect(within(freeUp()).getByText('Enough space for this download')).toBeInTheDocument()
+    expect(names(within(freeUp()).getAllByRole('list')[0])).toEqual(['Show.S01.1080p-GRPB', 'Show.S02E01.720p-GRPC'])
+    await userEvent.click(within(freeUp()).getByRole('button', { name: 'Close' }))
 
     const back = addSheet()
     expect(within(back).queryByText('Not enough free space')).not.toBeInTheDocument()
@@ -210,15 +211,15 @@ describe('Free up space', () => {
   // `freeUpSpace.test.ts` owns the rule (the held figure against a new one); this is the sheet following it through the poll, in the warning and on the Files button.
   it('shows qBittorrent’s own figure once it reports another', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Show.S02E01.720p-GRPC' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Delete' }))
     // Named as the list names it.
     expect(screen.getByRole('alertdialog')).toHaveTextContent('“Show.S02E01.720p-GRPC” will be removed from qBittorrent.')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-    expect(await within(step()).findByText(/^≈ 44\.0\sGB free$/)).toBeInTheDocument()
+    expect(await within(freeUp()).findByText(/^≈ 44\.0\sGB free$/)).toBeInTheDocument()
     // Still short: the warning says so with the estimate.
-    await userEvent.click(within(step()).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(freeUp()).getByRole('button', { name: 'Close' }))
     expect(
       await within(addSheet()).findByRole('status', { name: saying(/^Not enough free space ?≈ 44\.0\sGB free on qBittorrent’s disk, 6\.00\sGB short/) }),
     ).toBeInTheDocument()
@@ -232,17 +233,17 @@ describe('Free up space', () => {
     await waitFor(() => expect(within(addSheet()).getByRole('button', { name: /Files: all \(3\)/ })).toHaveTextContent(/· 40\.0\sGB free/))
   })
 
-  it('counts a delete that qBittorrent answers after Back', async () => {
+  it('counts a delete that qBittorrent answers after it closed', async () => {
     let answer = () => {}
     deleteTorrents.mockReturnValue(new Promise((resolve) => (answer = () => resolve())))
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Movie.2024.2160p-GRPA' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Delete' }))
     const confirm = screen.getByRole('alertdialog')
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
-    await userEvent.click(within(step()).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(freeUp()).getByRole('button', { name: 'Close' }))
 
     await act(async () => answer())
     expect(await within(addSheet()).findByRole('button', { name: /Files: all \(3\)/ })).toHaveTextContent(/≈ 70\.0\sGB free/)
@@ -252,14 +253,14 @@ describe('Free up space', () => {
   describe('in usage statistics', () => {
     const freed = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'space_freed').map(([, properties]) => properties)
     const deleteOne = async (name: string) => {
-      await userEvent.click(within(step()).getByRole('checkbox', { name }))
-      await userEvent.click(within(step()).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(freeUp()).getByRole('checkbox', { name }))
+      await userEvent.click(within(freeUp()).getByRole('button', { name: 'Delete' }))
       await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     }
 
     it('counts each delete qBittorrent took, with where the step was opened from, and not one it refused', async () => {
       renderSheet()
-      await openStep()
+      await openFreeUp()
       await deleteOne('Movie.2024.2160p-GRPA')
       await waitFor(() => expect(freed()).toStrictEqual([{ from: 'warning' }]))
       deleteTorrents.mockRejectedValueOnce(new qbt.QbittorrentError('refused', 500))
@@ -285,8 +286,13 @@ describe('Free up space', () => {
     expect(season()).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(season())
     await userEvent.click(await within(picker).findByRole('button', { name: 'Free up space' }))
-    await userEvent.click(within(step()).getByRole('button', { name: 'Back' }))
-    expect(screen.getByRole('dialog', { name: 'Select files' })).toBeInTheDocument()
+    // Over the picker, which is over the add sheet: both stay behind it.
+    expect(picker).toHaveClass('is-behind')
+    expect(addSheet()).toHaveClass('is-behind')
+    await userEvent.click(within(freeUp()).getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('dialog', { name: 'Select files' })).toBe(picker)
+    expect(picker).not.toHaveClass('is-behind')
+    expect(addSheet()).toHaveClass('is-behind')
     // Its folders as they were left.
     expect(season()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByRole('dialog', { name: 'Free up space' })).not.toBeInTheDocument()
@@ -297,12 +303,12 @@ describe('Free up space', () => {
 
   it('offers no delete while qBittorrent doesn’t answer, and says so', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Movie.2024.2160p-GRPA' }))
     getMainData.mockRejectedValue(qbittorrentDown())
     await pollNow()
-    await waitFor(() => expect(within(step()).getByRole('button', { name: 'Delete' })).toBeDisabled())
-    expect(within(step()).getByRole('alert', { name: saying(/^Couldn’t reach qBittorrent/) })).toBeInTheDocument()
+    await waitFor(() => expect(within(freeUp()).getByRole('button', { name: 'Delete' })).toBeDisabled())
+    expect(within(freeUp()).getByRole('alert', { name: saying(/^Couldn’t reach qBittorrent/) })).toBeInTheDocument()
   })
 
   it('lists every torrent as maybe elsewhere, counting none, while qBittorrent’s default folder isn’t known', async () => {
@@ -310,7 +316,7 @@ describe('Free up space', () => {
     const locations = await qbt.getSaveLocations()
     vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...locations, defaultPath: '' })
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     const elsewhere = within(sheet).getByRole('region', { name: 'May be on another disk' })
     expect(within(elsewhere).getByText('qBittorrent’s default folder isn’t known, so none of them count.')).toBeInTheDocument()
     expect(within(elsewhere).queryByText('Outside qBittorrent’s default folder, so not counted.')).not.toBeInTheDocument()
@@ -329,18 +335,18 @@ describe('Free up space', () => {
     let answer = () => {}
     vi.mocked(qbt.getSaveLocations).mockReturnValue(new Promise((resolve) => (answer = () => resolve(locations))))
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     expect(within(sheet).getByText('qBittorrent’s default folder isn’t known, so none of them count.')).toBeInTheDocument()
     await act(async () => answer())
-    const elsewhere = within(step()).getByRole('region', { name: 'May be on another disk' })
+    const elsewhere = within(freeUp()).getByRole('region', { name: 'May be on another disk' })
     expect(within(elsewhere).getByText('Outside qBittorrent’s default folder, so not counted.')).toBeInTheDocument()
     expect(within(elsewhere).queryByText('qBittorrent’s default folder isn’t known, so none of them count.')).not.toBeInTheDocument()
-    expect(names(within(step()).getAllByRole('list')[0])).toEqual(['Movie.2024.2160p-GRPA', 'Show.S01.1080p-GRPB', 'Show.S02E01.720p-GRPC'])
+    expect(names(within(freeUp()).getAllByRole('list')[0])).toEqual(['Movie.2024.2160p-GRPA', 'Show.S01.1080p-GRPB', 'Show.S02E01.720p-GRPC'])
   })
 
   it('counts the whole download while qBittorrent can’t tell the free space', async () => {
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     // qBittorrent reports 0 or less when it can't tell.
     getMainData.mockResolvedValue({ rid: 2, server_state: { free_space_on_disk: 0 } })
     await pollNow()
@@ -351,7 +357,7 @@ describe('Free up space', () => {
   it('lists torrents that are all elsewhere, without saying there are none', async () => {
     getMainData.mockResolvedValue(mainData([ARCHIVE], { free_space_on_disk: FREE }))
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     expect(names(within(sheet).getByRole('list'))).toEqual(['Archive.1999.1080p-GRPD'])
     expect(within(sheet).queryByText('No downloads yet')).not.toBeInTheDocument()
   })
@@ -359,7 +365,7 @@ describe('Free up space', () => {
   it('says when qBittorrent has no torrents', async () => {
     getMainData.mockResolvedValue(mainData([], { free_space_on_disk: FREE }))
     renderSheet()
-    const sheet = await openStep()
+    const sheet = await openFreeUp()
     expect(within(sheet).getByText('No downloads yet')).toBeInTheDocument()
     expect(within(sheet).queryByRole('list')).not.toBeInTheDocument()
   })
@@ -369,11 +375,11 @@ namesTheFailedLink('Free up space, when the poll stops answering', {
   service: 'qbittorrent',
   show: async (error) => {
     renderSheet()
-    await openStep()
+    await openFreeUp()
     getMainData.mockRejectedValue(error)
     await pollNow()
-    await within(step()).findByRole('alert')
-    return step()
+    await within(freeUp()).findByRole('alert')
+    return freeUp()
   },
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
 })

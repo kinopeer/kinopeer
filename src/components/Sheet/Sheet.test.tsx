@@ -860,38 +860,6 @@ describe('Sheet', () => {
         expect(screen.getByText('Options')).toBeInTheDocument()
       })
 
-      it('goes at once without a slide as a step of a flow, which changes in place', () => {
-        const { animate } = stubAnimate()
-        const step = (open: boolean) => (
-          <Sheet open={open} onClose={vi.fn()} title="Select files" step>
-            <p>Files</p>
-          </Sheet>
-        )
-        const { rerender } = render(step(true))
-        const sheet = dialog()
-        // Sheet.css brings a step in in place, as the step before goes, rather than up from below.
-        expect(sheet).toHaveClass('ks-sheet-step')
-        rerender(step(false))
-        expect(animate).not.toHaveBeenCalled()
-        expect(sheet).not.toHaveAttribute('open')
-      })
-
-      it('slides off as a step when its whole flow closes, its owner taking it away', () => {
-        const { animate } = stubAnimate()
-        const owner = (shown: boolean) => (
-          <SheetPresence>
-            {shown && (
-              <Sheet open onClose={vi.fn()} title="Add to downloads" step>
-                <p>Options</p>
-              </Sheet>
-            )}
-          </SheetPresence>
-        )
-        const { rerender } = render(owner(true))
-        rerender(owner(false))
-        expect(animate).toHaveBeenCalledWith([expect.anything(), { transform: 'translateY(100%)' }], expect.anything())
-      })
-
       it('lets its presence go at once when its owner stops rendering it while it’s closed already', () => {
         stubAnimate()
         const owner = (shown: boolean) => (

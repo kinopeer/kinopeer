@@ -31,13 +31,6 @@ export interface SheetProps {
    */
   size?: 'md' | 'lg'
   /**
-   * A step of a flow kept in one sheet, as the add sheet's Select files: on a phone it comes in in
-   * place as the step before goes, rather than up from below, and closed while its flow goes on
-   * (`open` false) it goes without sliding down. Taken away with its whole flow (its presence closing),
-   * it slides down as any sheet does.
-   */
-  step?: boolean
-  /**
    * Focus the close button as it opens, rather than the first control: for a sheet whose first control
    * is an action that shouldn't run on a stray Enter or Space, such as a reset, and that has no field.
    */
@@ -71,7 +64,6 @@ export function Sheet({
   focusClose = false,
   initialFocus,
   className,
-  step = false,
   children,
 }: SheetProps) {
   const { t } = useTranslation()
@@ -186,11 +178,9 @@ export function Sheet({
       // stack puts the class back if it's opened again.
       const from = getComputedStyle(dialog).transform
       dialog.classList.remove('is-behind')
-      // A step its flow closed while going on goes in place; one closing with its flow slides off.
-      const inPlace = step && !leaving
-      const animation = !isDesktop && !inPlace && !slidOut() ? slide(dialog, from) : null
+      const animation = !isDesktop && !slidOut() ? slide(dialog, from) : null
       if (!animation) return finish()
-      // The sheet under it, unless that one is closing too (a step done closes the whole stack).
+      // The sheet under it, unless that one is closing too (a done action closes the whole stack).
       const next = under.current
       if (next && modalStack.has(next)) comeForward(next, animation)
       const fade = fadeBackdrop(dialog, animation)
@@ -217,14 +207,14 @@ export function Sheet({
       // the effect's own, not a value React could derive while rendering.
       closed()
     }
-  }, [open, focusClose, initialFocus, isDesktop, step, leaving, forced])
+  }, [open, focusClose, initialFocus, isDesktop, forced])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
   return (
     <dialog
       ref={ref}
-      className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', behind && 'is-behind', step && 'ks-sheet-step', className)}
+      className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', behind && 'is-behind', className)}
       aria-labelledby={titleId}
       onClose={(event) => {
         // The browser closed it while it's open, as a back gesture may without a cancel: its owner closes it.

@@ -169,6 +169,8 @@ describe('AddReleaseSheet', () => {
 
     await userEvent.click(await within(sheet).findByRole('button', { name: /Files: all \(3\)/ }))
     const picker = screen.getByRole('dialog', { name: 'Select files' })
+    // Over the add sheet, which steps back behind it.
+    expect(sheet).toHaveClass('is-behind')
     await userEvent.click(within(picker).getByRole('checkbox', { name: 'Season 1' }))
     await userEvent.click(within(picker).getByRole('button', { name: /Season 2/ }))
     await userEvent.click(within(picker).getByRole('checkbox', { name: 'e02.mkv' }))
@@ -176,11 +178,10 @@ describe('AddReleaseSheet', () => {
 
     const back = screen.getByRole('dialog', { name: 'Add to downloads' })
     expect(within(back).getByRole('button', { name: /Files: 1 of 3/ })).toBeInTheDocument()
-    // Opened, it comes up as a sheet does; its steps change in place (Sheet's `step`), as it comes
-    // back to the options too.
-    expect(sheet).not.toHaveClass('ks-sheet-step')
-    expect(picker).toHaveClass('ks-sheet-step')
-    expect(back).toHaveClass('ks-sheet-step')
+    // The same sheet, come forward again as the picker went.
+    expect(back).toBe(sheet)
+    expect(back).not.toHaveClass('is-behind')
+    expect(screen.queryByRole('dialog', { name: 'Select files' })).not.toBeInTheDocument()
     await userEvent.click(within(back).getByRole('button', { name: /^Download · 20\.0\sGB$/ }))
 
     expect(addRelease).toHaveBeenCalledWith(
@@ -470,8 +471,8 @@ describe('AddReleaseSheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
     const picker = screen.getByRole('dialog', { name: 'Select files' })
     await userEvent.click(within(picker).getByRole('button', { name: 'Deselect all' }))
-    // Done waits for a file, but Back leaves with none.
-    await userEvent.click(within(picker).getByRole('button', { name: 'Back' }))
+    // Done waits for a file, but closing it leaves with none.
+    await userEvent.click(within(picker).getByRole('button', { name: 'Close' }))
     expect(within(screen.getByRole('dialog', { name: 'Add to downloads' })).getByRole('button', { name: /^Download/ })).toBeDisabled()
   })
 
