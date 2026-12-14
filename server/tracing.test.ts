@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
 import { CLOSED_ADDRESS, closeServers, listen, silentService } from './test/fakes.ts'
@@ -222,6 +224,22 @@ describe('requestTracing', () => {
     await (await get('/qbt/api/v2/app/version')).reported
     expect(results).toEqual(['{}', reason])
     expect(results[1]).toBe(reason)
+  })
+
+  it('leaves a traced call’s rejection no caller handles raised as unhandled, as fetch’s own is', async () => {
+    // In a Node of its own, since Vitest fails a run on an unhandled rejection; the call to a port
+    // that refuses it is made in a traced request, and its rejection is left alone.
+    const script = `
+      import { createServer } from 'node:http'
+      import { requestTracing } from ${JSON.stringify(new URL('./tracing.ts', import.meta.url).href)}
+      process.on('unhandledRejection', (reason) => (console.log('unhandled:', reason.message), process.exit(0)))
+      const tracing = requestTracing({ reporter: { trace: async () => true }, links: () => ({ qbittorrent: ['${CLOSED_ADDRESS}'] }) })
+      const server = createServer((request, response) => tracing(request, response, () => (void fetch('${CLOSED_ADDRESS}/api/v2/app/version'), response.end())))
+      server.listen(0, '127.0.0.1', () => fetch('http://127.0.0.1:' + server.address().port, { headers: { 'sentry-trace': '${SAMPLED}' } }))
+      setTimeout(() => (console.log('handled'), process.exit(1)), 2000)
+    `
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script]).catch((error: { stdout: string }) => error)
+    expect(stdout.trim()).toBe('unhandled: fetch failed')
   })
 
   it('hands a call outside a traced request fetch’s own promise', () => {
