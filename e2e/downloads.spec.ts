@@ -508,6 +508,11 @@ test.describe('downloads, phone with a touch screen', () => {
     await page.waitForFunction(() => document.body.getAnimations().length === 0)
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
+    // A cancel comes back to the More menu it was opened from (#759), which Escape closes in turn.
+    const menu = page.getByRole('dialog', { name: /./ })
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(end)
   })
 
