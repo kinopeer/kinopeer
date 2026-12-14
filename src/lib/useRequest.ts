@@ -21,7 +21,8 @@ export interface RequestOptions {
   /**
    * What the key settled to goes when the key changes, so a key it comes back to (from `null`, a
    * state left and entered again) shows only an answer kept for it or nothing, never its own answer or
-   * failure from before. Without it that one shows while the key loads again (Search's browse rows).
+   * failure from before. Without it the key's first run's answer or failure shows while it loads again
+   * (Search's browse rows); a retry's doesn't, since the retries count from 0 again with the key.
    */
   forgetOnLeave?: boolean
 }

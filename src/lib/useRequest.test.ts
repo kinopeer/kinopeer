@@ -100,7 +100,10 @@ describe('useRequest', () => {
     expect(result.current.data).toBe('new rows')
   })
 
-  it('forgets what its key settled to once the key goes with forgetOnLeave, so coming back shows neither its answer nor its error', async () => {
+  it.each([
+    { first: 'resolves', settled: { data: 'before' } },
+    { first: 'rejects', settled: { error: expect.any(Error) } },
+  ] as const)('forgets what its key settled to once the key goes with forgetOnLeave: a first run that $first shows nothing on coming back', async ({ first, settled }) => {
     const loads: Load[] = []
     const { result, rerender } = renderHook(({ key }: { key: string | null }) =>
       useRequest(
@@ -113,8 +116,8 @@ describe('useRequest', () => {
       ),
       { initialProps: { key: 'a' as string | null } },
     )
-    await act(async () => loads[0].reject(new Error('down')))
-    expect(result.current.error).toBeInstanceOf(Error)
+    await act(async () => (first === 'resolves' ? loads[0].resolve('before') : loads[0].reject(new Error('down'))))
+    expect(result.current).toMatchObject(settled)
 
     rerender({ key: null })
     rerender({ key: 'a' })
