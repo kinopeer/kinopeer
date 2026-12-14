@@ -37,7 +37,8 @@ describe('AllowedHostsSettings', () => {
     expect(within(fromEnv).getByText('Set on the Kinopeer server')).toBeInTheDocument()
     expect(within(fromEnv).queryByRole('button')).not.toBeInTheDocument()
     expect(list().getByRole('button', { name: 'Remove .tail1234.ts.net' })).toBeInTheDocument()
-    expect(list().getByRole('button', { name: /Add address/ })).toBeInTheDocument()
+    expect(list().getByRole('button', { name: /Add address/ })).toHaveTextContent('A Tailscale name or a proxy’s domain')
+    expect(screen.getByText(/An address starting with a dot allows every name under it/)).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Addresses Kinopeer didn’t open at' })).not.toBeInTheDocument()
   })
 
@@ -135,6 +136,7 @@ describe('AllowedHostsSettings', () => {
     const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
     const field = sheet.getByLabelText('Address')
     expect(field).toHaveAttribute('spellcheck', 'false')
+    expect(field).toHaveAccessibleDescription(/Such as machine\.tail1234\.ts\.net, or \.tail1234\.ts\.net for every name under it/)
     await userEvent.type(field, '.lan')
     const button = sheet.getByRole('button', { name: 'Allow' })
     await userEvent.click(button)
