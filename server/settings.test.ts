@@ -2003,7 +2003,7 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
 
     // Another saved entry, while one left lets the page in.
     expect((await remove('kino.example.com', { host: 'machine.tail1234.ts.net' })).status).toBe(200)
-    await store.updateAllowedHosts({ add: 'kino.example.com' })
+    await store.updateAllowedHosts({ add: 'kino.example.com' }, () => true)
     expect((await remove('kino.example.com', { host: 'kino.example.com' })).status).toBe(200)
     expect((await remove('.tail1234.ts.net', { host: '192.168.1.5:8797' })).status).toBe(200)
     expect(store.current.allowedHosts).toEqual([])
@@ -2019,6 +2019,16 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
 
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
     expect(store.current.allowedHosts).toHaveLength(1)
+  })
+
+  it('says when the write fails, and logs it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = new SettingsStore(dir)
+    vi.spyOn(store, 'change').mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))
+    const app = await kinopeer(store, { hosts: hosts() })
+    const response = await patchHosts(app, { add: 'kino.example.com' })
+    expect([response.status, await response.json()]).toEqual([500, { error: 'storage' }])
+    expect(warn).toHaveBeenCalledWith('[kinopeer] could not write settings.json; is the data directory writable?')
   })
 
   it('writes nothing for a removal of an entry that isn’t there, with none saved', async () => {

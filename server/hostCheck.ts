@@ -238,13 +238,13 @@ export function hostCheck(allowed: AllowedHosts | (() => AllowedHosts), refused?
 }
 
 /**
- * Whether the browser says the request opens a page in a tab (`Sec-Fetch-*`, which a page can't
- * set): the name a person opened Kinopeer at. A rebound page's own requests (fetch, images, frames)
+ * Whether the browser says the request opens a page in a tab (`Sec-Fetch-Dest: document`, which
+ * only a tab's navigation has and a page can't set): the name a person opened Kinopeer at. A rebound page's own requests (fetch, images, frames)
  * aren't, so they don't put the attacker's name in Settings' list; a browser that sends neither
  * header puts nothing there.
  */
 function openedAsPage(headers: IncomingHttpHeaders): boolean {
-  return headers['sec-fetch-mode'] === 'navigate' && headers['sec-fetch-dest'] === 'document'
+  return headers['sec-fetch-dest'] === 'document'
 }
 
 const TEXTS: Record<NotifyLanguage, typeof en> = { en, ru }

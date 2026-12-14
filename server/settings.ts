@@ -219,7 +219,7 @@ export class SettingsStore extends JsonFile<StoredSettings> {
    * from the file as it is when the change is written, so a change sent at the same time counts;
    * then nothing is written and the answer is undefined.
    */
-  async updateAllowedHosts(change: { add: string } | { remove: string }, keeps: (next: string[]) => boolean = () => true): Promise<StoredSettings | undefined> {
+  async updateAllowedHosts(change: { add: string } | { remove: string }, keeps: (next: string[]) => boolean): Promise<StoredSettings | undefined> {
     let kept = true
     const stored = await this.change((current) => {
       const saved = savedHosts(current.allowedHosts)
