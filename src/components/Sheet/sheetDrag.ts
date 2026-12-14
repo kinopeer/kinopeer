@@ -24,3 +24,20 @@ export function shouldClose({ distance, speed, idle, height }: LetGo): boolean {
   // Held still before letting go: no move came to say the flick had stopped.
   return idle <= FLICK_WINDOW && distance >= FLICK_DISTANCE && speed >= CLOSE_SPEED
 }
+
+/** How stiff the give past the sheet's top is: the share of a short pull it follows. */
+export const STRETCH = 0.55
+/**
+ * Px the sheet gives at most, however far the finger goes: it meets its limit there. No more than
+ * the part of it below the screen (`--sheet-below` in Sheet.css), which it shows.
+ */
+export const STRETCH_MAX = 40
+
+/**
+ * Px a sheet gives for a pull of `pull` px up past where it can go, as native sheets do: about half
+ * of a short pull, less and less after, never `STRETCH_MAX` (#759).
+ */
+export function stretch(pull: number): number {
+  if (pull <= 0) return 0
+  return (1 - 1 / ((pull * STRETCH) / STRETCH_MAX + 1)) * STRETCH_MAX
+}

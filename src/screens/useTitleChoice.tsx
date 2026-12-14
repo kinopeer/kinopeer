@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Torrent } from '../api/qbittorrent'
 import { isStoreFull } from '../api/qbittorrent/webui'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { useTmdbLanguage } from '../settings/settings'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
@@ -18,7 +19,7 @@ interface TitleChoice {
 
 export interface ChangeTitle {
   /** Opens the title search for a torrent in `torrents`. */
-  open: (hash: string) => void
+  open: (hash: string, onDone?: () => void) => void
   /** The sheet, for the screen to render. */
   element: ReactNode
 }
@@ -62,5 +63,5 @@ export function useChangeTitle({ torrents, matchOf }: {
       onClose={close}
     />
   )
-  return { open, element }
+  return { open, element: <SheetPresence>{element}</SheetPresence> }
 }

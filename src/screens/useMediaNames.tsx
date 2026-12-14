@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { renameFiles, type Torrent } from '../api/qbittorrent'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { useSettings } from '../settings/settings'
 import { captureUsage } from '../telemetry/usage'
@@ -12,7 +13,7 @@ import { useTorrentSheet } from './useTorrentSheet'
 
 export interface MediaNames {
   /** Opens "Name for a media server" for a torrent in `torrents` matched to a movie or a series. */
-  open: (hash: string) => void
+  open: (hash: string, onDone?: () => void) => void
   /** The sheet, for the screen to render. */
   element: ReactNode
 }
@@ -74,5 +75,5 @@ export function useMediaNames({ torrents, listed = torrents, offline, matchOf }:
   }
   const match = torrent && matchOf(torrent)
   const element = torrent && match && sheet(torrent, match)
-  return { open, element }
+  return { open, element: <SheetPresence>{element}</SheetPresence> }
 }

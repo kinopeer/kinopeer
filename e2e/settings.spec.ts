@@ -113,18 +113,35 @@ async function openDataSent(page: Page, options: AppOptions = {}) {
   return sheet
 }
 
+/**
+ * The sheet alone, so the mask stays inside it (the page's own events carry the app's version, so a
+ * release would change them), and only its part on the screen: a phone sheet goes on below it (#759).
+ */
+async function sheetInView(page: Page, sheet: Awaited<ReturnType<typeof openDataSent>>) {
+  const box = (await sheet.boundingBox())!
+  const height = Math.min(box.y + box.height, page.viewportSize()!.height) - box.y
+  return { clip: { ...box, height }, mask: [sheet.getByRole('region', { name: 'События использования' })] }
+}
+
 test('the data sent, dark, Russian', async ({ page }) => {
   const sheet = await openDataSent(page)
-  // The sheet alone, so the mask stays inside it: the page's own events carry the app's version, so a
-  // release would change them.
-  await expect(sheet).toHaveScreenshot('data-sent-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
+  await expect(page).toHaveScreenshot('data-sent-dark-ru.png', await sheetInView(page, sheet))
+})
+
+// Focus and find in page scroll to what's above the sheet's part below the screen (#759).
+test('the data sent scrolled to its end on a phone shows the end on the screen', async ({ page }) => {
+  const sheet = await openDataSent(page)
+  const end = sheet.getByRole('region', { name: 'Отчёт об ошибке' })
+  await end.evaluate((section) => section.scrollIntoView({ block: 'end' }))
+  const box = (await end.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
 })
 
 // The install ID over the line saying usage statistics don't go, which error reports carry too (#685).
 test('the data sent with usage statistics off, dark, Russian', async ({ page }) => {
   const sheet = await openDataSent(page, { usageOff: true })
   await expect(sheet.getByText('Сейчас статистика не отправляется — ни сводка за день, ни события использования не уходят.')).toBeVisible()
-  await expect(sheet).toHaveScreenshot('data-sent-usage-off-dark-ru.png', { mask: [sheet.getByRole('region', { name: 'События использования' })] })
+  await expect(page).toHaveScreenshot('data-sent-usage-off-dark-ru.png', await sheetInView(page, sheet))
 })
 
 // The build's own reports, started as the page loads, scrub the example: the page's route, the build, a call's

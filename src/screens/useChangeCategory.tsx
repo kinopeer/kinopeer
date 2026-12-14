@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setCategory, type Torrent } from '../api/qbittorrent'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { withCategory, type CategoryChange } from '../torrents/categoryChange'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
@@ -11,7 +12,7 @@ import { useTorrentSheet } from './useTorrentSheet'
 
 export interface ChangeCategory {
   /** Opens the Category sheet for a torrent in `torrents`. */
-  open: (hash: string) => void
+  open: (hash: string, onDone?: () => void) => void
   /** Whether a category is being sent for the torrent, from anywhere. */
   busy: (hash: string) => boolean
   /** The sheet, for the screen to render. */
@@ -60,5 +61,5 @@ export function useChangeCategory({ torrents, offline }: {
       onClose={close}
     />
   )
-  return { open, busy: (hash) => pending(hash) !== undefined, element }
+  return { open, busy: (hash) => pending(hash) !== undefined, element: <SheetPresence>{element}</SheetPresence> }
 }

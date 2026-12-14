@@ -203,13 +203,19 @@ function bringIntoView(field: HTMLElement, view: Window) {
  */
 function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: number; bottom: number } {
   const box = scroller.getBoundingClientRect()
-  let { top, bottom } = box
+  // A phone sheet's dialog goes on below the screen (`--sheet-below`), which shows nothing there:
+  // the box ends where what's visible does, and the footer is pinned at that end.
+  const visible = view.visualViewport ? view.visualViewport.offsetTop + view.visualViewport.height : view.innerHeight
+  let top = box.top
+  let bottom = Math.min(box.bottom, visible)
+  const end = bottom
   for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       if (sibling === node || view.getComputedStyle(sibling).position !== 'sticky') continue
       const pinned = sibling.getBoundingClientRect()
       if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
-      else if (pinned.bottom >= box.bottom) bottom = Math.min(bottom, pinned.top)
+      // Within a pixel: the visual viewport's height can be fractional.
+      else if (pinned.bottom >= end - 1) bottom = Math.min(bottom, pinned.top)
     }
   }
   return { top, bottom }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setSpeedLimits, type Torrent } from '../api/qbittorrent'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { SpeedLimitsSheet, type SpeedLimitsChange } from './SpeedLimitsSheet'
@@ -8,7 +9,7 @@ import { useTorrentSheet } from './useTorrentSheet'
 
 export interface SpeedLimits {
   /** Opens "Speed limits" for a torrent in `torrents`. */
-  open: (hash: string) => void
+  open: (hash: string, onDone?: () => void) => void
   /** The sheet, for the screen to render. */
   element: ReactNode
 }
@@ -55,5 +56,5 @@ export function useSpeedLimits({ torrents, offline, refresh, titleOf }: {
       onClose={close}
     />
   )
-  return { open, element }
+  return { open, element: <SheetPresence>{element}</SheetPresence> }
 }

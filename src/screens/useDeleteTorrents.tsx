@@ -14,8 +14,11 @@ import { findTorrent, refTo, type TorrentRef } from './useTorrentOverlay'
 const gone = () => undefined
 
 export interface DeleteTorrents {
-  /** Opens the confirmation for torrents among `torrents`: a row's, or the selection. */
-  open: (targets: readonly Torrent[]) => void
+  /**
+   * Opens the confirmation for torrents among `torrents`: a row's, or the selection. `onDone` runs
+   * once the delete of those it shows went through, so the More menu under it closes too.
+   */
+  open: (targets: readonly Torrent[], onDone?: () => void) => void
   /** The confirmation, for the screen to render. */
   element: ReactNode
 }
@@ -42,6 +45,8 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
   const toast = useToast()
   const [confirming, setConfirming] = useState<TorrentRef[] | null>(null)
   const [failure, setFailure] = useState<{ error: unknown }>()
+  // Set by open, dropped with the confirmation: a delete that goes through after a cancel closes nothing more.
+  const done = useRef<(() => void) | undefined>(undefined)
   // Without those that went away or were replaced since; none left, the confirmation is forgotten, so
   // it doesn't open again if the same torrent is back. Not before the screen's first answer.
   const shown = (confirming ?? []).flatMap((ref) => findTorrent(torrents, ref) ?? [])
@@ -56,10 +61,16 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
           torrents: shown,
           settled: (outcome, targets) => {
             if (!outcome.ok) return setFailure({ error: outcome.error })
+            const remaining = shown.filter((item) => !targets.some((target) => target.hash === item.hash))
             setConfirming((refs) => {
               const left = refs?.filter((ref) => !targets.some((item) => item.hash === ref.hash)) ?? []
               return left.length > 0 ? left : null
             })
+            if (remaining.length === 0) {
+              const then = done.current
+              done.current = undefined
+              then?.()
+            }
           },
         }
       : undefined,
@@ -102,7 +113,8 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
     deleted.current?.(targets.filter((target) => sent.includes(target.hash)))
   }
 
-  const open = (targets: readonly Torrent[]) => {
+  const open = (targets: readonly Torrent[], onDone?: () => void) => {
+    done.current = onDone
     setConfirming(targets.map(refTo))
     setFailure(undefined)
   }
@@ -115,7 +127,10 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
       failure={failure}
       withFiles={filesAlways}
       onConfirm={(withFiles) => void remove(shown, withFiles)}
-      onClose={() => setConfirming(null)}
+      onClose={() => {
+        done.current = undefined
+        setConfirming(null)
+      }}
     />
   )
   return { open, element }

@@ -12,6 +12,7 @@ import { Input } from '../components/Input'
 import { PosterCardSkeleton } from '../components/PosterCard'
 import { Segmented } from '../components/Segmented'
 import { SortDirectionButton } from '../components/SortDirectionButton'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { cx } from '../lib/cx'
 import { useFormatters } from '../lib/format'
@@ -199,6 +200,13 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   const actionsTorrent = actions.torrent
   const server = data?.server
   const free = freeSpace(server?.free_space_on_disk)
+
+  // On a phone the More menu stays under the sheet or confirmation it opens, comes back when that's
+  // cancelled and closes with it once it's done (#759). On desktop it's a menu, gone as it's picked.
+  const fromMenu = (open: (onDone?: () => void) => void) => {
+    if (isDesktop) actions.close()
+    open(isDesktop ? undefined : () => actions.close())
+  }
 
   const toggleSearch = () => {
     setSearchOpen((open) => !open)
@@ -572,39 +580,23 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
         onTypeChange={setType}
         onClose={() => setSortOpen(false)}
       />
-      {actionsTorrent && (
-        <TorrentActionsSheet
-          torrent={actionsTorrent}
-          match={matches[actionsTorrent.hash]}
-          offline={offline}
-          anchor={actionsAnchor}
-          onClose={() => actions.close()}
-          onDelete={() => {
-            actions.close()
-            remove.open([actionsTorrent])
-          }}
-          onMove={() => {
-            actions.close()
-            move.open(actionsTorrent.hash)
-          }}
-          onRecheck={() => {
-            actions.close()
-            recheck.open(actionsTorrent.hash)
-          }}
-          onSpeedLimits={() => {
-            actions.close()
-            limits.open(actionsTorrent.hash)
-          }}
-          onChangeTitle={() => {
-            actions.close()
-            retitle.open(actionsTorrent.hash)
-          }}
-          onMediaNames={() => {
-            actions.close()
-            names.open(actionsTorrent.hash)
-          }}
-        />
-      )}
+      <SheetPresence>
+        {actionsTorrent && (
+          <TorrentActionsSheet
+            torrent={actionsTorrent}
+            match={matches[actionsTorrent.hash]}
+            offline={offline}
+            anchor={actionsAnchor}
+            onClose={() => actions.close()}
+            onDelete={() => fromMenu((done) => remove.open([actionsTorrent], done))}
+            onMove={() => fromMenu((done) => move.open(actionsTorrent.hash, done))}
+            onRecheck={() => fromMenu((done) => recheck.open(actionsTorrent.hash, done))}
+            onSpeedLimits={() => fromMenu((done) => limits.open(actionsTorrent.hash, done))}
+            onChangeTitle={() => fromMenu((done) => retitle.open(actionsTorrent.hash, done))}
+            onMediaNames={() => fromMenu((done) => names.open(actionsTorrent.hash, done))}
+          />
+        )}
+      </SheetPresence>
       {move.element}
       {names.element}
       {retitle.element}

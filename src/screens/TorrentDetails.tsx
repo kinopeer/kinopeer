@@ -11,9 +11,11 @@ import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Poster } from '../components/Poster'
 import { ProgressBar } from '../components/ProgressBar'
+import { SheetPresence } from '../components/Sheet'
 import { StatusChip } from '../components/StatusChip'
 import { cx } from '../lib/cx'
 import { useFormatters } from '../lib/format'
+import { useIsDesktop } from '../lib/useIsDesktop'
 import { useRequest } from '../lib/useRequest'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { ownLimits } from '../torrents/speedLimits'
@@ -105,6 +107,12 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const closeMenu = () => {
     setMenuAnchor(null)
     menu.close()
+  }
+  // As in Downloads: on a phone the menu stays under what it opens until that's done (#759).
+  const isDesktop = useIsDesktop()
+  const fromMenu = (open: (onDone?: () => void) => void) => {
+    if (isDesktop) closeMenu()
+    open(isDesktop ? undefined : closeMenu)
   }
   const retitle = useChangeTitle({ torrents: own, matchOf: () => match })
 
@@ -353,41 +361,25 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
 
       {remove.element}
 
-      {menuOpen && (
-        <TorrentActionsSheet
-          torrent={torrent}
-          match={match}
-          offline={offline}
-          showDetails={false}
-          anchor={menuOpen}
-          onTitlePage={onTitlePage}
-          onClose={closeMenu}
-          onDelete={() => {
-            closeMenu()
-            remove.open([torrent])
-          }}
-          onMove={() => {
-            closeMenu()
-            move.open(torrent.hash)
-          }}
-          onRecheck={() => {
-            closeMenu()
-            recheck.open(hash)
-          }}
-          onSpeedLimits={() => {
-            closeMenu()
-            limits.open(torrent.hash)
-          }}
-          onChangeTitle={() => {
-            closeMenu()
-            retitle.open(hash)
-          }}
-          onMediaNames={() => {
-            closeMenu()
-            names.open(hash)
-          }}
-        />
-      )}
+      <SheetPresence>
+        {menuOpen && (
+          <TorrentActionsSheet
+            torrent={torrent}
+            match={match}
+            offline={offline}
+            showDetails={false}
+            anchor={menuOpen}
+            onTitlePage={onTitlePage}
+            onClose={closeMenu}
+            onDelete={() => fromMenu((done) => remove.open([torrent], done))}
+            onMove={() => fromMenu((done) => move.open(torrent.hash, done))}
+            onRecheck={() => fromMenu((done) => recheck.open(hash, done))}
+            onSpeedLimits={() => fromMenu((done) => limits.open(torrent.hash, done))}
+            onChangeTitle={() => fromMenu((done) => retitle.open(hash, done))}
+            onMediaNames={() => fromMenu((done) => names.open(hash, done))}
+          />
+        )}
+      </SheetPresence>
 
       {move.element}
       {names.element}

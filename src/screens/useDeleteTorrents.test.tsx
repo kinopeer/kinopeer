@@ -12,6 +12,7 @@ import * as serverMatches from '../torrents/serverMatches'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { useDeleteTorrents } from './useDeleteTorrents'
+import { held } from '../test/held'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -30,11 +31,11 @@ const TORRENTS = { dune: DUNE, alien: ALIEN }
 const FAILED = 'Couldn’t reach qBittorrent. Try again.'
 
 /** A screen with its own delete confirmation, for the torrents its button names. */
-function Screen({ name, targets, onDeleted }: { name: string; targets: Torrent[]; onDeleted?: () => void }) {
+function Screen({ name, targets, onDeleted, onDone }: { name: string; targets: Torrent[]; onDeleted?: () => void; onDone?: () => void }) {
   const remove = useDeleteTorrents({ torrents: TORRENTS, titleOf: (item) => item.name, onDeleted })
   return (
     <section aria-label={name}>
-      <button type="button" onClick={() => remove.open(targets)}>
+      <button type="button" onClick={() => remove.open(targets, onDone)}>
         Delete in {name}
       </button>
       {remove.element}
@@ -58,11 +59,11 @@ function Providers({ children }: { children: ReactNode }) {
   )
 }
 
-function renderScreens({ onDeleted = vi.fn(), downloads = true } = {}) {
+function renderScreens({ onDeleted = vi.fn(), onDone = vi.fn(), onSelectionDone = vi.fn(), downloads = true } = {}) {
   const screens = (shown: boolean) => (
     <>
-      {shown && <Screen name="Downloads" targets={[DUNE]} onDeleted={onDeleted} />}
-      <Screen name="Selection" targets={[DUNE, ALIEN]} />
+      {shown && <Screen name="Downloads" targets={[DUNE]} onDeleted={onDeleted} onDone={onDone} />}
+      <Screen name="Selection" targets={[DUNE, ALIEN]} onDone={onSelectionDone} />
       <Expected />
     </>
   )
@@ -71,7 +72,7 @@ function renderScreens({ onDeleted = vi.fn(), downloads = true } = {}) {
     await userEvent.click(screen.getByRole('button', { name: `Delete in ${name}` }))
     return within(screen.getByRole('region', { name })).getByRole('alertdialog')
   }
-  return { open, onDeleted, leaveDownloads: () => view.rerender(screens(false)) }
+  return { open, onDeleted, onDone, onSelectionDone, leaveDownloads: () => view.rerender(screens(false)) }
 }
 
 const confirmIn = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
@@ -96,6 +97,52 @@ describe('useDeleteTorrents', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(forgetMatches).toHaveBeenCalledWith(['dune', 'alien'])
     expect(screen.getByRole('status', { name: 'Gone' })).toHaveTextContent('dune,alien')
+  })
+
+  it('closes what it was opened over once the delete of what it shows went through (#759)', async () => {
+    deleteTorrents.mockResolvedValue()
+    const { open, onDone } = renderScreens()
+    await confirmIn(await open('Downloads'))
+    expect(await findToastOnPage('Torrent deleted')).toBeInTheDocument()
+    expect(onDone).toHaveBeenCalledOnce()
+  })
+
+  it('closes what it was opened over once the delete of all the torrents it shows went through', async () => {
+    deleteTorrents.mockResolvedValue()
+    const { open, onSelectionDone } = renderScreens()
+    await confirmIn(await open('Selection'))
+    await vi.waitFor(() => expect(onSelectionDone).toHaveBeenCalledOnce())
+  })
+
+  it('keeps what it was opened over while a torrent it shows is left, a delete from elsewhere having taken only one', async () => {
+    deleteTorrents.mockResolvedValue()
+    const { open, onSelectionDone } = renderScreens()
+    const selection = await open('Selection')
+    await confirmIn(await open('Downloads'))
+    expect(await screen.findByRole('status', { name: saying('Torrent deleted') })).toBeInTheDocument()
+    expect(within(selection).getByText(/Alien/)).toBeInTheDocument()
+    expect(onSelectionDone).not.toHaveBeenCalled()
+  })
+
+  it('closes nothing more when cancelled before the delete went through', async () => {
+    const answer = held()
+    deleteTorrents.mockReturnValue(answer.promise)
+    const { open, onDone } = renderScreens()
+    const dialog = await open('Downloads')
+    await confirmIn(dialog)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    answer.resolve()
+    expect(await findToastOnPage('Torrent deleted')).toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('keeps what it was opened over when the delete fails', async () => {
+    deleteTorrents.mockRejectedValue(qbittorrentDown())
+    const { open, onDone } = renderScreens()
+    const dialog = await open('Downloads')
+    await confirmIn(dialog)
+    expect(await within(dialog).findByText(FAILED)).toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled()
   })
 
   it('only says so, without telling the screen, once the screen that sent it is gone', async () => {

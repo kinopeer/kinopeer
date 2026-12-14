@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Torrent } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
@@ -46,6 +46,45 @@ describe('useTorrentSheet', () => {
     leave(view)
     await act(async () => pending.resolve())
     expect(await sent).toEqual({ ok: true, showing: false })
+  })
+
+  it('closes what it was opened over once its request goes through while it shows the torrent (#759)', async () => {
+    const { result } = renderSheet()
+    const done = vi.fn()
+    act(() => result.current.open('dune', done))
+    const request = held()
+    const sent = result.current.send(DUNE, 'a', () => request.promise)
+    await act(async () => request.resolve())
+    await sent
+    expect(done).toHaveBeenCalledOnce()
+    expect(result.current.torrent).toBeUndefined()
+  })
+
+  it.each<[string, (result: ReturnType<typeof renderSheet>['result']) => void]>([
+    ['closed before it went through', (result) => act(() => result.current.close())],
+    ['opened again without it', (result) => act(() => result.current.open('dune'))],
+  ])('closes nothing more once %s', async (_case, then) => {
+    const { result } = renderSheet()
+    const done = vi.fn()
+    act(() => result.current.open('dune', done))
+    const request = held()
+    const sent = result.current.send(DUNE, 'a', () => request.promise)
+    then(result)
+    await act(async () => request.resolve())
+    await sent
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('keeps what it was opened over when its request fails', async () => {
+    const { result } = renderSheet()
+    const done = vi.fn()
+    act(() => result.current.open('dune', done))
+    const request = held()
+    const sent = result.current.send(DUNE, 'a', () => request.promise)
+    await act(async () => request.reject('500'))
+    await sent
+    expect(done).not.toHaveBeenCalled()
+    expect(result.current.torrent).toBe(DUNE)
   })
 
   it('keeps a failed request for the sheet that shows its torrent, with what it sent, until a sheet opens or sends again', async () => {

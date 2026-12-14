@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setTorrentLocation, type Torrent } from '../api/qbittorrent'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { folderFailure } from './folderFailure'
@@ -9,7 +10,7 @@ import { useTorrentSheet } from './useTorrentSheet'
 
 export interface MoveTorrent {
   /** Opens "Move files" for a torrent in `torrents`. */
-  open: (hash: string) => void
+  open: (hash: string, onDone?: () => void) => void
   /** The sheet, for the screen to render. */
   element: ReactNode
 }
@@ -53,5 +54,5 @@ export function useMoveTorrent({ torrents, offline, refresh }: {
       onClose={close}
     />
   )
-  return { open, element }
+  return { open, element: <SheetPresence>{element}</SheetPresence> }
 }

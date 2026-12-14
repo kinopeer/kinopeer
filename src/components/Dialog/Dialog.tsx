@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from '../../lib/cx'
 import { holdPage } from '../../lib/holdPage'
+import { modalStack } from '../Sheet/sheetStack'
 import { Icon, type IconName } from '../Icon'
 import { useToastLayer } from '../Toast'
 import './Dialog.css'
@@ -25,10 +26,16 @@ export interface DialogProps {
 export function Dialog({ open, onClose, title, icon, tone, actions, className, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  // In the page's stack of modals, so a sheet it opened over steps back.
+  const id = useId()
+  useLayoutEffect(() => (open && ref.current ? modalStack.add(id, ref.current) : undefined), [open, id])
 
   // A layout effect, as in Sheet: the page is back before the next screen's layout effects.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
 
+  // Flipped by a close the browser forced: the effect below shows it again for an owner that keeps
+  // it open (busy), rather than leave a closed dialog in the stack holding the page.
+  const [forced, setForced] = useState(false)
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
@@ -40,7 +47,7 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
     }
-  }, [open])
+  }, [open, forced])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -50,6 +57,14 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
       role="alertdialog"
       className={cx('ks-dialog', tone && `ks-dialog-${tone}`, className)}
       aria-labelledby={titleId}
+      onClose={(event) => {
+        // The browser closed it while it's open, as a back gesture may without a cancel: its owner
+        // closes it, so it leaves the page's stack of modals too.
+        if (event.target === event.currentTarget && open && !event.currentTarget.open) {
+          onClose()
+          setForced((flip) => !flip)
+        }
+      }}
       onCancel={(event) => {
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one
         // would close this one too.

@@ -6,6 +6,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { FilterChip } from '../components/FilterChip'
+import { SheetPresence } from '../components/Sheet'
 import { formatList } from '../i18n/formatList'
 import { failureText } from '../lib/failureText'
 import { unreachableText } from '../lib/unreachable'
@@ -205,16 +206,19 @@ function SetAsideFilters({ releases }: { releases: Releases }) {
 export function AddingRelease({ releases, details }: { releases: Releases; details: TitleDetails | undefined }) {
   const navigate = useNavigate()
   const { adding } = releases
-  if (!adding || !details) return null
+  // Closed, it slides out on a phone before it goes.
+  if (!adding || !details) return <SheetPresence>{null}</SheetPresence>
   const name = details.type === 'movie' ? details.title : details.name
   return (
-    <AddReleaseSheet
-      key={adding.release.id}
-      release={adding.release}
-      info={adding.info}
-      title={{ type: details.type, id: details.id, name, year: toTitle(details, details.type).year, posterPath: details.poster_path }}
-      onClose={() => releases.setAdding(undefined)}
-      onAdded={() => navigate('/', { state: { added: name } })}
-    />
+    <SheetPresence>
+      <AddReleaseSheet
+        key={adding.release.id}
+        release={adding.release}
+        info={adding.info}
+        title={{ type: details.type, id: details.id, name, year: toTitle(details, details.type).year, posterPath: details.poster_path }}
+        onClose={() => releases.setAdding(undefined)}
+        onAdded={() => navigate('/', { state: { added: name } })}
+      />
+    </SheetPresence>
   )
 }

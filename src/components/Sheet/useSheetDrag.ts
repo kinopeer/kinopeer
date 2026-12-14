@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
-import { shouldClose } from './sheetDrag'
+import { comeForward, fadeBackdrop, followDrag, followShown, shownAgain, stepBack } from './sheetBehind'
+import { shouldClose, stretch } from './sheetDrag'
 
 /** What a pointer-down in the title row leaves alone: its controls keep their taps. */
 const CONTROLS = 'button, a, input, select, textarea, label, summary, [role]'
@@ -29,6 +30,14 @@ interface Drag {
   samples: { y: number; time: number }[]
   /** Moved past the slop: selection is off and any started selection is cleared. */
   moving: boolean
+  /** The sheet's own height as the drag began, which the one under it comes forward by. */
+  height: number
+  /** Whether it gives above where it rests: not while the keyboard is open. */
+  gives: boolean
+  /** The sheet under this one, which follows the drag. */
+  under: HTMLElement | null
+  /** A pull up from a sheet that can't go higher: it gives a little and springs back, never down. */
+  pull: boolean
 }
 type Handler = (event: PointerEvent<HTMLElement>) => void
 
@@ -62,6 +71,8 @@ export interface SheetDrag {
    * row in a click on it.
    */
   endsDrag: () => boolean
+  /** Whether a swipe slid it off the screen already, on its way to closing. */
+  slidOut: () => boolean
 }
 
 /**
@@ -81,17 +92,23 @@ export function useSheetDrag(
     onClose,
     enabled,
     space,
+    under = () => null,
   }: {
     open: boolean
     onClose: () => void
     enabled: boolean
     /** The room above a phone's sheet, inside the dialog, which scrolls away as the sheet rises. */
     space?: RefObject<HTMLElement | null>
+    /** The sheet under this one in the stack, which comes forward as this one is dragged down. */
+    under?: () => HTMLElement | null
   },
 ): SheetDrag {
   const drag = useRef<Drag | null>(null)
   const dragged = useRef(false)
   const exit = useRef<Animation | null>(null)
+  const exitFade = useRef<Animation | null>(null)
+  // The sheet under the last drag, stepped back again should this one stay open after all.
+  const followed = useRef<HTMLElement | null>(null)
   const [closeAsked, setCloseAsked] = useState(0)
   // The slide ends a transition after the pointer-up: the parent's callback by then, not that render's.
   const close = useRef(onClose)
@@ -103,9 +120,14 @@ export function useSheetDrag(
   const putBack = (dialog: HTMLDialogElement) => {
     exit.current?.cancel()
     exit.current = null
+    exitFade.current?.cancel()
+    exitFade.current = null
+    if (followed.current) stepBack(followed.current)
+    followed.current = null
     dialog.style.transform = ''
     dialog.style.transition = ''
     dialog.style.opacity = ''
+    shownAgain(dialog)
   }
 
   useEffect(() => {
@@ -119,7 +141,13 @@ export function useSheetDrag(
   }, [open, ref])
 
   // An unmounted sheet's slide must not close whatever opens next.
-  useEffect(() => () => exit.current?.cancel(), [])
+  useEffect(
+    () => () => {
+      exit.current?.cancel()
+      exitFade.current?.cancel()
+    },
+    [],
+  )
 
   // The render after `onClose`: a parent that closed the sheet has `open` false by now, as its update
   // and this one land together. One that kept it open (busy) gets it back instead of an invisible
@@ -130,7 +158,7 @@ export function useSheetDrag(
   }, [closeAsked, open, ref])
 
   /** Finishes the swipe off the screen, then closes; the open effect puts it back next time. */
-  const slideOut = (dialog: HTMLDialogElement) => {
+  const slideOut = (dialog: HTMLDialogElement, next: HTMLElement | null) => {
     dialog.style.transition = ''
     const animation = slide(dialog)
     if (!animation) {
@@ -138,6 +166,8 @@ export function useSheetDrag(
       return
     }
     exit.current = animation
+    exitFade.current = fadeBackdrop(dialog, animation)
+    if (next) comeForward(next, animation)
     // Closed another way meanwhile (Escape, the backdrop) or opened again: not this slide's to close.
     animation.finished.then(() => {
       if (exit.current !== animation || !dialog.open) return
@@ -151,10 +181,12 @@ export function useSheetDrag(
   }
 
   /** Starts a drag from where the sheet is now, also partway through the opening slide or a spring back. */
-  const begin = (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'>): Drag => {
-    // Read before the slide is finished below (computed styles are live).
+  const begin = (dialog: HTMLDialogElement, { pull = false, ...start }: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'> & { pull?: boolean }): Drag => {
+    // Read before the slide is finished below (computed styles are live), the sheet measured where it
+    // is then, as its box is.
     const { transform, opacity } = getComputedStyle(dialog)
     const offset = offsetOf(transform)
+    const height = sheetHeight(dialog, space?.current ?? null, offset)
     // The opening slide (a CSS animation) animates transform too and would hide the drag until it
     // ends, so the drag takes over from where it has got to. A spring back (a CSS transition) gives
     // way to the inline transform by itself.
@@ -171,7 +203,12 @@ export function useSheetDrag(
       y: start.downY,
       samples: [{ y: start.downY, time: start.time }],
       moving: false,
+      height,
+      gives: !keyboardOpen(dialog),
+      under: under(),
+      pull,
     }
+    followed.current = current.under
     drag.current = current
     dialog.style.transition = 'none'
     if (offset > 0) dialog.style.transform = `translateY(${offset}px)`
@@ -188,7 +225,15 @@ export function useSheetDrag(
     while (current.samples.length > 2 && time - current.samples[0].time > SPEED_WINDOW) current.samples.shift()
     current.y = y
     current.time = time
-    current.dialog.style.transform = `translateY(${Math.max(0, current.y - current.startY)}px)`
+    // Up past where it rests, it gives a little, as against a spring.
+    // Not while the keyboard is open, when nothing of the sheet goes on below the screen to show.
+    const moved = current.y - current.startY
+    const offset = moved >= 0 ? (current.pull ? 0 : moved) : current.gives ? -stretch(-moved) : 0
+    current.dialog.style.transform = `translateY(${offset}px)`
+    if (current.height > 0) {
+      followShown(current.dialog, 1 - offset / current.height)
+      if (current.under) followDrag(current.under, 1 - offset / current.height)
+    }
   }
 
   /** Ends the drag: `letGo` is a release (not a cancel), which may close the sheet. */
@@ -202,14 +247,17 @@ export function useSheetDrag(
       distance: current.y - current.startY,
       speed: speedOf(current.samples),
       idle: time - current.time,
-      height: sheetHeight(dialog, space?.current ?? null),
+      height: sheetHeight(dialog, space?.current ?? null, current.y - current.startY),
     }
     // A press that never moved is a tap, even on a sheet caught partway down its spring back.
-    if (letGo && current.moving && shouldClose(release)) {
-      slideOut(dialog)
+    // A pull up only springs back, however it ends.
+    if (letGo && current.moving && !current.pull && shouldClose(release)) {
+      slideOut(dialog, current.under)
       return
     }
-    // Back to the stylesheet's transition, which springs it back up.
+    // Back to the stylesheet's transition, which springs it back up, and the one under it back.
+    if (current.under) stepBack(current.under)
+    shownAgain(dialog)
     dialog.style.transition = ''
     dialog.style.transform = ''
     dialog.style.opacity = ''
@@ -303,7 +351,9 @@ export function useSheetDrag(
       const down = touch
       touch = null
       // A move that can't be cancelled is one the browser already scrolls with.
-      if (!event.cancelable || !swipes(down.target, dialog, dx, dy)) return
+      if (!event.cancelable) return
+      const pull = !swipes(down.target, dialog, dx, dy)
+      if (pull && !pulls(down.target, dialog, dx, dy)) return
       event.preventDefault()
       const started = swipeHandlers.current.begin(dialog, {
         id: down.id,
@@ -311,6 +361,7 @@ export function useSheetDrag(
         handle: null,
         downY: down.y,
         time: down.time,
+        pull,
       })
       swipeHandlers.current.follow(started, moved.clientY, event.timeStamp)
     }
@@ -333,6 +384,8 @@ export function useSheetDrag(
       // A drag under way when the window turns wide enough for desktop springs back, and the
       // modal's title stays selectable: its button's release then finds no drag to end.
       if (drag.current) {
+        if (drag.current.under) stepBack(drag.current.under)
+        shownAgain(dialog)
         drag.current.handle?.classList.remove('is-dragging')
         drag.current = null
         dialog.style.transition = ''
@@ -367,11 +420,12 @@ export function useSheetDrag(
       dragged.current = false
       return was
     },
+    slidOut: () => exit.current !== null,
   }
 }
 
 interface SwipeHandlers {
-  begin: (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'>) => Drag
+  begin: (dialog: HTMLDialogElement, start: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'> & { pull?: boolean }) => Drag
   follow: (current: Drag, y: number, time: number) => void
   finish: (current: Drag, letGo: boolean, time: number) => void
 }
@@ -391,18 +445,48 @@ export function swipes(target: Element, dialog: HTMLElement, dx: number, dy: num
   return dialog.scrollTop <= 0
 }
 
-/** The sheet's own height, without the room above it that's still in view. */
-function sheetHeight(dialog: HTMLElement, space: HTMLElement | null): number {
-  const room = space ? Math.max(0, space.offsetHeight - dialog.scrollTop) : 0
-  return dialog.offsetHeight - room
+/**
+ * Whether a finger that set off by (dx, dy) pulls the sheet up past where it can go: up more than
+ * sideways, not from a field, with the sheet and every scroller it's in scrolled to their end, so
+ * nothing would move otherwise, and the keyboard closed.
+ */
+export function pulls(target: Element, dialog: HTMLElement, dx: number, dy: number): boolean {
+  if (-dy <= Math.abs(dx)) return false
+  // Nothing of it goes on below the screen while the keyboard is open, so a pull would show the gap.
+  if (keyboardOpen(dialog)) return false
+  if (target.closest(FIELDS)) return false
+  for (let node: Element | null = target; node && node !== dialog; node = node.parentElement) {
+    if (node.scrollTop + node.clientHeight < node.scrollHeight - 1) return false
+  }
+  return dialog.scrollTop + dialog.clientHeight >= dialog.scrollHeight - 1
 }
 
-/** The slide off the screen, or null where there are no Web Animations or the browser refuses it. */
-function slide(dialog: HTMLDialogElement): Animation | null {
+/** Whether the on-screen keyboard is open (`--keyboard-open` from `trackKeyboardInset`). */
+function keyboardOpen(element: Element): boolean {
+  return element.ownerDocument.documentElement.style.getPropertyValue('--keyboard-open') !== ''
+}
+
+/**
+ * The sheet's own height in view: without the room above it, nor its part below the screen's bottom
+ * (`--sheet-below` in Sheet.css).
+ */
+function sheetHeight(dialog: HTMLElement, space: HTMLElement | null, moved: number): number {
+  const room = space ? Math.max(0, space.offsetHeight - dialog.scrollTop) : 0
+  // Its box moves with the drag's own transform, `moved` down from where it rests.
+  const below = Math.max(0, dialog.getBoundingClientRect().bottom - moved - window.innerHeight)
+  return dialog.offsetHeight - room - below
+}
+
+/**
+ * The slide off the screen, from where a drag left it or, closed another way, from where it is
+ * (stepped back behind another, or partway through opening), or null where there are no Web
+ * Animations or the browser refuses it.
+ */
+export function slide(dialog: HTMLDialogElement, from = dialog.style.transform): Animation | null {
   if (typeof dialog.animate !== 'function') return null
   const style = getComputedStyle(dialog)
   try {
-    return dialog.animate([{ transform: dialog.style.transform }, { transform: 'translateY(100%)' }], {
+    return dialog.animate([{ transform: from }, { transform: 'translateY(100%)' }], {
       // As long as the spring back: the sheet's own transition, which the browser reports in seconds
       // whatever unit the token uses, and which reduced motion cuts out: then it closes at once.
       duration: transformDuration(style),

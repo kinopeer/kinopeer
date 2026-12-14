@@ -33,7 +33,7 @@ function modalWithField() {
 
 /** A visual viewport: `height` is 410 for one with the keyboard open over the page, by default. */
 function stubViewport(size: { height?: number; scale?: number } = { height: 410 }) {
-  const viewport = Object.assign(new EventTarget(), size)
+  const viewport = Object.assign(new EventTarget(), { offsetTop: 0 }, size)
   vi.stubGlobal('visualViewport', viewport)
   return viewport
 }
@@ -326,6 +326,37 @@ describe('holdPage', () => {
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(270)
+  })
+
+  it('shows the field above a footer pinned at the screen’s bottom, the box going on below the screen', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(window.innerHeight - 68)
+    // A phone sheet goes on 200px below the screen, its footer pinned over the screen's last 50px.
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
+    const footer = document.createElement('div')
+    footer.style.position = 'sticky'
+    vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 50, 400, 50))
+    box.append(footer)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(30)
+  })
+
+  // A pixel short of where what's visible ends, as a fractional visual viewport can leave it.
+  it('counts a footer that ends within a pixel of what’s visible, as a fractional visual viewport leaves it', () => {
+    stubScreen()
+    stubViewport({ height: window.innerHeight })
+    hold()
+    const { box, field } = fieldInBody(window.innerHeight - 69)
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
+    const footer = document.createElement('div')
+    footer.style.position = 'sticky'
+    vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 51, 400, 50))
+    box.append(footer)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(30)
   })
 
   it('leaves the box alone for a field in a row it pins, as the title search in a phone sheet’s title row', () => {

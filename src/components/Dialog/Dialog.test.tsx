@@ -74,6 +74,34 @@ describe('Dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
+  it('asks its owner to close when the browser closes it itself, as a back gesture may without a cancel', () => {
+    const { onClose } = renderDialog()
+    const dialog = screen.getByRole('alertdialog')
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('opens again when the browser closed it and its owner keeps it open, as while it’s busy', () => {
+    render(<Dialog open onClose={() => {}} title="Delete torrent?" actions={null} />)
+    const dialog = screen.getByRole('alertdialog')
+    // Twice, as a second back gesture would.
+    for (const _ of [1, 2]) {
+      dialog.removeAttribute('open')
+      fireEvent(dialog, new Event('close'))
+      expect(dialog).toHaveAttribute('open')
+    }
+  })
+
+  it('asks nothing when it closes as its owner closed it', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<Dialog open onClose={onClose} title="Delete torrent?" actions={null} />)
+    const dialog = screen.getByRole('alertdialog')
+    rerender(<Dialog open={false} onClose={onClose} title="Delete torrent?" actions={null} />)
+    fireEvent(dialog, new Event('close'))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('stays open when a dialog inside it is cancelled', () => {
     const onClose = vi.fn()
     render(

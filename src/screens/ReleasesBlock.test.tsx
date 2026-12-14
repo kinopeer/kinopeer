@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as settings from '../api/settings'
 import { asServerSettings } from '../api/settings/webui'
 import type { ServerSettings } from '../api/settings'
@@ -8,9 +8,21 @@ import { ToastProvider } from '../components/Toast'
 import { DEFAULT_SORT, NO_FILTERS, NO_REMEMBERED_FILTERS } from '../releases/filterReleases'
 import { parseRelease } from '../releases/parseRelease'
 import { DUNE_RELEASES } from '../test/fixtures'
-import { ReleasesBody, ReleasesCount } from './ReleasesBlock'
+import { MemoryRouter } from 'react-router'
+import { Sheet } from '../components/Sheet'
+import type { TitleDetails } from '../releases/releaseQuery'
+import { AddingRelease, ReleasesBody, ReleasesCount } from './ReleasesBlock'
 import type { Releases } from './useReleases'
 import { findToastOnPage, saying } from '../test/render'
+
+// What's under test is that the add sheet slides out as it closes, not the sheet itself.
+vi.mock('./AddReleaseSheet', () => ({
+  AddReleaseSheet: ({ onClose }: { onClose: () => void }) => (
+    <Sheet open onClose={onClose} title="Add release">
+      <p>Options</p>
+    </Sheet>
+  ),
+}))
 
 vi.mock('../api/settings', async (importOriginal) => ({
   ...(await importOriginal<typeof settings>()),
@@ -405,5 +417,41 @@ describe('ReleasesCount', () => {
   it('says one indexer in the singular', () => {
     render(<ReleasesCount releases={releases({ failing: ['Indexer C'] })} />)
     expect(screen.getByRole('button', { name: '1 indexer didn’t answer' })).toBeInTheDocument()
+  })
+})
+
+const ARRIVAL = { type: 'movie', id: 329865, title: 'Arrival', release_date: '2016-11-11', poster_path: null } as unknown as TitleDetails
+
+describe('AddingRelease', () => {
+  it('lets the add sheet slide out on a phone once it’s closed, then takes it away', async () => {
+    let finish = () => {}
+    const slide = { finished: new Promise<void>((resolve) => (finish = resolve)), cancel: vi.fn() }
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => slide, configurable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    })
+    const adding = { release: DUNE_RELEASES[0], info: parseRelease(DUNE_RELEASES[0].title) }
+    const block = (shown: boolean) => (
+      <MemoryRouter>
+        <AddingRelease releases={releases({ adding: shown ? adding : undefined })} details={ARRIVAL} />
+      </MemoryRouter>
+    )
+    const { rerender } = render(block(true), { wrapper: ToastProvider })
+    rerender(block(false))
+    expect(screen.getByText('Options')).toBeInTheDocument()
+    finish()
+    await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument())
+  })
+
+  it('closes through the search’s adding, cleared', () => {
+    const search = releases({ adding: { release: DUNE_RELEASES[0], info: parseRelease(DUNE_RELEASES[0].title) } })
+    render(
+      <MemoryRouter>
+        <AddingRelease releases={search} details={ARRIVAL} />
+      </MemoryRouter>,
+      { wrapper: ToastProvider },
+    )
+    fireEvent(screen.getByRole('dialog', { name: 'Add release' }), new Event('cancel', { cancelable: true }))
+    expect(search.setAdding).toHaveBeenCalledWith(undefined)
   })
 })

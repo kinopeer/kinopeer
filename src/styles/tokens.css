@@ -54,6 +54,8 @@
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* Starts slowly and settles: what moves aside for something else, such as a sheet stepping back (#759). */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --d-fast: 120ms;
   --d-base: 200ms;
   --d-slow: 320ms;
@@ -127,6 +129,8 @@
   --hover: rgba(255, 255, 255, 0.06);
   --press: rgba(255, 255, 255, 0.11);
   --scrim: rgba(3, 5, 6, 0.64);
+  /* One phone sheet's: each sheet in a stack adds one, so what's further back is dimmer (#759). */
+  --scrim-layer: rgba(3, 5, 6, 0.3);
   --seg-on: #262c31;
   --hero-fade: linear-gradient(180deg, rgba(14, 17, 19, 0.2) 0%, rgba(14, 17, 19, 0.6) 52%, #0e1113 100%);
 
@@ -174,6 +178,7 @@
   --hover: rgba(18, 23, 26, 0.05);
   --press: rgba(18, 23, 26, 0.09);
   --scrim: rgba(18, 23, 26, 0.42);
+  --scrim-layer: rgba(18, 23, 26, 0.2);
   --seg-on: #ffffff;
   --hero-fade: linear-gradient(180deg, rgba(243, 245, 245, 0.15) 0%, rgba(243, 245, 245, 0.65) 52%, #f3f5f5 100%);
 

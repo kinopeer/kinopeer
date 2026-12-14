@@ -217,6 +217,19 @@ describe('DownloadsScreen on desktop', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('closes the menu as an item opens a sheet, and the sheet’s cancel closes only the sheet (#759)', async () => {
+    updateSettings({ downloadsDesktopView: 'list' })
+    renderScreen()
+    await tableRows()
+    await userEvent.click(screen.getByRole('button', { name: 'More actions: Alien.Romulus.2024.1080p' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Speed limits' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    const sheet = screen.getByRole('dialog', { name: 'Speed limits' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
   it('highlights Match title in a row’s menu for a torrent with none', async () => {
     updateSettings({ downloadsDesktopView: 'list' })
     renderScreen()

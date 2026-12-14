@@ -47,6 +47,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     toggleSpeedLimitsMode: vi.fn(),
     getTorrentFiles: vi.fn(),
     exportTorrent: vi.fn(),
+    renameFiles: vi.fn(),
   }
 })
 
@@ -397,6 +398,37 @@ describe('DownloadsScreen', () => {
     expect(await findToastOnPage('Torrent deleted')).toBeInTheDocument()
   })
 
+  it('comes back to the row menu from a sheet it opened that was cancelled (#759)', async () => {
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions: Andor.S02.1080p' }))
+    const menu = screen.getByRole('dialog', { name: 'Andor.S02.1080p' })
+    await userEvent.click(within(menu).getByRole('button', { name: 'Speed limits' }))
+    // `is-behind` steps the menu back in Sheet.css; no role or attribute shows that.
+    expect(menu).toHaveClass('is-behind')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Speed limits' })).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Speed limits' })).not.toBeInTheDocument())
+    expect(menu).not.toHaveClass('is-behind')
+    expect(menu).toBeInTheDocument()
+  })
+
+  it('keeps the row menu behind a delete’s confirmation, comes back to it on Cancel and closes it with the delete (#759)', async () => {
+    vi.mocked(api.deleteTorrents).mockResolvedValue()
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions: Andor.S02.1080p' }))
+    const menu = screen.getByRole('dialog', { name: 'Andor.S02.1080p' })
+    await userEvent.click(within(menu).getByRole('button', { name: 'Delete' }))
+    // `is-behind` steps the menu back in Sheet.css; no role or attribute shows that.
+    expect(menu).toHaveClass('is-behind')
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Delete torrent?' })).getByRole('button', { name: 'Cancel' }))
+    expect(menu).not.toHaveClass('is-behind')
+
+    await userEvent.click(within(menu).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Delete torrent?' })).getByRole('button', { name: 'Delete' }))
+    expect(await findToastOnPage('Torrent deleted')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
   it('moves a torrent’s files from the row menu and says where', async () => {
     vi.mocked(api.getSaveLocations).mockResolvedValue({ defaultPath: '/downloads', categories: [], categoryPaths: false, subcategories: false, relocateOnCategoryChange: true, downloadPath: false })
     vi.mocked(api.setTorrentLocation).mockResolvedValue()
@@ -623,6 +655,13 @@ describe('DownloadsScreen', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Name for a media server' }))
     const sheet = screen.getByRole('dialog', { name: 'Name for a media server' })
     expect(await within(sheet).findByText('Dune - Part Two (2024).mkv')).toBeInTheDocument()
+    // On a phone the menu stays open behind it, for a cancel to come back to (#759): `is-behind`
+    // steps it back in Sheet.css, and no role or attribute shows that.
+    expect(screen.getByRole('dialog', { name: 'Dune: Part Two' })).toHaveClass('is-behind')
+    // The rename done, the menu goes with the sheet.
+    vi.mocked(api.renameFiles).mockResolvedValue()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Rename' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Name for a media server' })).not.toBeInTheDocument())
     expect(screen.queryByRole('dialog', { name: 'Dune: Part Two' })).not.toBeInTheDocument()
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLOSE_DISTANCE, CLOSE_SHARE, FLICK_DISTANCE, FLICK_WINDOW, shouldClose } from './sheetDrag'
+import { CLOSE_DISTANCE, CLOSE_SHARE, FLICK_DISTANCE, FLICK_WINDOW, shouldClose, stretch, STRETCH, STRETCH_MAX } from './sheetDrag'
 
 const slow = { speed: 0.1, idle: 0, height: 0 }
 
@@ -32,5 +32,28 @@ describe('shouldClose', () => {
 
   it('never closes on a drag up', () => {
     expect(shouldClose({ distance: -200, speed: -2, idle: 0, height: 600 })).toBe(false)
+  })
+})
+
+describe('stretch', () => {
+  it('gives nothing for no pull', () => {
+    expect(stretch(0)).toBe(0)
+    expect(stretch(-10)).toBe(0)
+  })
+
+  it('follows a short pull by about its share, and less and less after', () => {
+    expect(stretch(1)).toBeCloseTo(STRETCH, 1)
+    // Each next 50px of pull gives more, but less than the 50px before.
+    const gives = [0, 50, 100, 150, 200].map(stretch)
+    const steps = gives.slice(1).map((give, index) => give - gives[index])
+    for (let index = 1; index < steps.length; index += 1) {
+      expect(steps[index]).toBeGreaterThan(0)
+      expect(steps[index]).toBeLessThan(steps[index - 1])
+    }
+  })
+
+  it('never reaches its limit, however far the finger goes', () => {
+    expect(stretch(1e6)).toBeLessThan(STRETCH_MAX)
+    expect(stretch(1e6)).toBeGreaterThan(STRETCH_MAX - 1)
   })
 })

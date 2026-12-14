@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 import { DESKTOP, DESKTOP_RAIL, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
@@ -30,6 +30,59 @@ async function openKeyboard(page: Page, { height, top = 0 }: { height: number; t
     style.setProperty('--keyboard-open', '1')
   }, area)
 }
+
+/**
+ * Waits for the dialog's slide forward (`forward`) or off the screen (`off`) to start, then holds
+ * every animation and transition on it at their first frame.
+ */
+async function holdFirstFrame(dialog: Locator, which: 'forward' | 'off') {
+  await dialog.evaluate(async (element, which) => {
+    const started = () =>
+      element.getAnimations().some((animation) =>
+        which === 'forward'
+          ? animation.id === 'ks-sheet-forward'
+          : (animation.effect as KeyframeEffect | null)?.getKeyframes().at(-1)?.transform === 'translateY(100%)',
+      )
+    for (let frame = 0; frame < 120 && !started(); frame++) await new Promise(requestAnimationFrame)
+    if (!started()) throw new Error(`no ${which} slide`)
+    for (const animation of element.getAnimations()) {
+      animation.pause()
+      animation.currentTime = 0
+    }
+  }, which)
+}
+
+/** Opens Dune's More menu and, over it, `item`, once the menu has stepped back. */
+async function openOverMenu(page: Page, item: string) {
+  await openDownloads(page, { downloadsView: 'grid' })
+  await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+  const menu = page.getByRole('dialog', { name: 'Дюна: Часть вторая' })
+  await menu.getByRole('button', { name: item, exact: true }).click()
+  await expect(menu).toHaveClass(/is-behind/)
+  await menu.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+  return { menu, top: async () => (await menu.boundingBox())!.y }
+}
+
+// The stepped-back menu moves from where it stands back, with no jump at the start (#759).
+test.describe('downloads, phone, with motion', () => {
+  test.use({ reducedMotion: 'no-preference' })
+
+  test('the menu comes forward from where it stood back as the sheet over it is cancelled', async ({ page }) => {
+    const { menu, top } = await openOverMenu(page, 'Лимиты скорости')
+    const back = await top()
+    await page.keyboard.press('Escape')
+    await holdFirstFrame(menu, 'forward')
+    expect(Math.abs((await top()) - back)).toBeLessThan(1)
+  })
+
+  test('the menu slides off from where it stood back as a delete closes both', async ({ page }) => {
+    const { menu, top } = await openOverMenu(page, 'Удалить')
+    const back = await top()
+    await page.getByRole('alertdialog', { name: 'Удалить торрент?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
+    await holdFirstFrame(menu, 'off')
+    expect(Math.abs((await top()) - back)).toBeLessThan(1)
+  })
+})
 
 test.describe('downloads, phone', () => {
   test('list, dark, Russian', async ({ page }) => {
@@ -508,6 +561,11 @@ test.describe('downloads, phone with a touch screen', () => {
     await page.waitForFunction(() => document.body.getAnimations().length === 0)
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
+    // A cancel comes back to the More menu it was opened from (#759), which Escape closes in turn.
+    const menu = page.getByRole('dialog', { name: /./ })
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(end)
   })
 
