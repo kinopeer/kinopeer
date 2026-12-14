@@ -182,6 +182,32 @@ describe('requestTracing', () => {
     expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([{ status: 'deadline_exceeded', tags: { link: 'qbittorrent', failure: 'timeout' } }])
   })
 
+  it('names a redirected call’s next request a timeout when the limit runs out before its connection opens', async () => {
+    const prowlarr = await listen((_, response) => response.end())
+    const qbittorrent = await listen((_, response) => {
+      response.writeHead(302, { location: `${prowlarr}/api/v1/search` })
+      response.end()
+    })
+    const reason = await timedOut()
+    // The limit runs out as the redirect's request is made, to another origin, so on a connection of its own.
+    const limit = new AbortController()
+    const made = (message: unknown) => {
+      if (!(message as { request: { origin?: string } }).request.origin?.startsWith(prowlarr)) return
+      unsubscribe('undici:request:create', made)
+      queueMicrotask(() => limit.abort(reason))
+    }
+    subscribe('undici:request:create', made)
+    onTestFinished(() => void unsubscribe('undici:request:create', made))
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/api/v2/app/version`, { signal: limit.signal })], {
+      links: () => ({ qbittorrent: [qbittorrent], prowlarr: [prowlarr] }),
+    })
+    await (await get('/qbt/api/v2/app/version')).reported
+    expect(traced[0].spans.map(({ status, tags }) => ({ status, tags }))).toEqual([
+      { status: 'ok', tags: { link: 'qbittorrent' } },
+      { status: 'deadline_exceeded', tags: { link: 'prowlarr', failure: 'timeout' } },
+    ])
+  })
+
   it('hands a traced request’s calls what fetch gave them: the same answer, or the very rejection', async () => {
     const { qbittorrent } = await upstreams()
     const reason = await timedOut()
