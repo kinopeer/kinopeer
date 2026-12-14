@@ -10,8 +10,11 @@ export type { Settled } from '../torrents/torrentRequests'
 export interface TorrentSheet<Payload> {
   /** The torrent the sheet shows, while it's open and its torrent is among the screen's. */
   torrent: Torrent | undefined
-  /** Opens the sheet for a torrent among the screen's. */
-  open: (hash: string) => void
+  /**
+   * Opens the sheet for a torrent among the screen's. `onDone` runs when its request goes through
+   * while it shows the torrent, so a sheet opened over another (the More menu) closes that one too.
+   */
+  open: (hash: string, onDone?: () => void) => void
   close: () => void
   /** What's being sent for a torrent, while it is, from any screen: a sheet for it shows it busy. */
   pending: (hash: string) => Payload | undefined
@@ -55,18 +58,22 @@ export function useTorrentSheet<Payload>(kind: RequestKind, torrents: Record<str
   // Kept only while a sheet shows the request's torrent, and cleared by open: always the shown torrent's.
   const [failed, setFailed] = useState<{ sent: Payload; error: unknown } | null>(null)
 
+  // Set by open, dropped by close: a request that goes through after a cancel closes nothing more.
+  const done = useRef<(() => void) | undefined>(undefined)
   const { open: openOverlay, close: closeOverlay } = overlay
   const open = useCallback(
-    (hash: string) => {
+    (hash: string, onDone?: () => void) => {
       const next = openOverlay(hash)
       if (!next) return
       shown.current = next
+      done.current = onDone
       setFailed(null)
     },
     [openOverlay],
   )
   const close = useCallback(() => {
     shown.current = undefined
+    done.current = undefined
     closeOverlay()
   }, [closeOverlay])
 
@@ -75,8 +82,11 @@ export function useTorrentSheet<Payload>(kind: RequestKind, torrents: Record<str
     const stop = requests.watch(kind, {
       shows: (target) => shown.current?.hash === target.hash && shown.current.added_on === target.added_on,
       settled: (outcome, sent) => {
-        if (outcome.ok) close()
-        else setFailed({ sent: sent as Payload, error: outcome.error })
+        if (outcome.ok) {
+          const then = done.current
+          close()
+          then?.()
+        } else setFailed({ sent: sent as Payload, error: outcome.error })
       },
     })
     return () => {

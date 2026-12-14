@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cx } from '../../lib/cx'
 import { holdPage } from '../../lib/holdPage'
+import { modalStack } from '../Sheet/sheetStack'
 import { Icon, type IconName } from '../Icon'
 import { useToastLayer } from '../Toast'
 import './Dialog.css'
@@ -25,6 +26,9 @@ export interface DialogProps {
 export function Dialog({ open, onClose, title, icon, tone, actions, className, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  // In the page's stack of modals, so a sheet it opened over steps back.
+  const id = useId()
+  useLayoutEffect(() => (open && ref.current ? modalStack.add(id, ref.current) : undefined), [open, id])
 
   // A layout effect, as in Sheet: the page is back before the next screen's layout effects.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cx } from '../../lib/cx'
 import { holdPage } from '../../lib/holdPage'
@@ -6,7 +6,10 @@ import { useIsDesktop } from '../../lib/useIsDesktop'
 import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
 import './Sheet.css'
-import { useSheetDrag } from './useSheetDrag'
+import { comeForward, fadeBackdrop, settle } from './sheetBehind'
+import { modalStack } from './sheetStack'
+import { useSheetPresence } from './sheetPresenceContext'
+import { slide, useSheetDrag } from './useSheetDrag'
 
 export interface SheetProps {
   open: boolean
@@ -49,7 +52,7 @@ export interface SheetProps {
  * mouse), and its close button is there only for screen readers.
  */
 export function Sheet({
-  open,
+  open: asked,
   onClose,
   title,
   subtitle,
@@ -71,7 +74,42 @@ export function Sheet({
   const titleId = useId()
   // On desktop it's a centered modal that nothing drags.
   const isDesktop = useIsDesktop()
-  const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop, space: spaceRef })
+  // Its owner stopped rendering it: it's closing, and the presence keeps it until it has slid out.
+  const presence = useSheetPresence()
+  const open = asked && !presence?.closing
+  // Its content stays while it slides out after `open` turned false.
+  const [shown, setShown] = useState(open)
+  if (open && !shown) setShown(true)
+  // In the page's stack of modals while open: a sheet opened over this one steps it back, and the
+  // one under this one follows its drag and its slide out.
+  const id = useId()
+  const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop, space: spaceRef, under: () => modalStack.under(id) })
+  // Read as it leaves the stack, which it does as it starts to close: the one its slide brings forward.
+  const under = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!open || !dialog) return
+    const remove = modalStack.add(id, dialog)
+    return () => {
+      under.current = modalStack.under(id)
+      remove()
+    }
+  }, [open, id])
+  const behind = useSyncExternalStore(modalStack.subscribe, () => modalStack.behind(id))
+  // In front again: what the one in front left on it while it followed goes.
+  useLayoutEffect(() => {
+    if (!behind && ref.current) settle(ref.current)
+  }, [behind])
+  const register = presence?.register
+  useLayoutEffect(() => register?.(), [register])
+  // Read when the effect below closes it, not what it reruns for: a rerun would drop the slide out.
+  const exited = presence?.exited
+  const closed = useEffectEvent(() => {
+    setShown(false)
+    exited?.()
+  })
+  const wasShown = useEffectEvent(() => shown)
+  const slidOut = useEffectEvent(() => drag.slidOut())
 
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
@@ -96,8 +134,41 @@ export function Sheet({
       // no key moved the focus there. Browsers without the option (before Chrome 145, Safari 18.4) ring it.
       initialFocus?.current?.focus({ focusVisible: false })
     } else if (!open && dialog.open) {
-      if (typeof dialog.close === 'function') dialog.close()
-      else dialog.removeAttribute('open')
+      const finish = () => {
+        if (typeof dialog.close === 'function') dialog.close()
+        else dialog.removeAttribute('open')
+        closed()
+      }
+      // On a phone it slides down as it goes, as after a swipe, unless a swipe slid it out already.
+      // Its content is inert meanwhile: it's closed for whatever a tap or a key would do.
+      const animation = !isDesktop && !slidOut() ? slide(dialog, getComputedStyle(dialog).transform) : null
+      if (!animation) return finish()
+      // The sheet under it, unless that one is closing too (a step done closes the whole stack).
+      const next = under.current
+      if (next && modalStack.has(next)) comeForward(next, animation)
+      const fade = fadeBackdrop(dialog, animation)
+      const inner = innerRef.current
+      if (inner) inner.inert = true
+      animation.finished.then(
+        () => {
+          finish()
+          animation.cancel()
+          fade?.cancel()
+          if (inner) inner.inert = false
+        },
+        () => {},
+      )
+      return () => {
+        // Opened again before it was out: it stays, back where it opens.
+        animation.cancel()
+        fade?.cancel()
+        if (inner) inner.inert = false
+      }
+    } else if (!open && wasShown()) {
+      // The browser closed the dialog itself (a forced close request) before its owner did: its
+      // content and the presence go too. The dialog's state is outside React, so this sync is
+      // the effect's own, not a value React could derive while rendering.
+      closed()
     }
   }, [open, focusClose, initialFocus, isDesktop])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
@@ -106,7 +177,7 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', className)}
+      className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', behind && 'is-behind', className)}
       aria-labelledby={titleId}
       onCancel={(event) => {
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one
@@ -131,8 +202,8 @@ export function Sheet({
         if (event.target === event.currentTarget || event.target === spaceRef.current) onClose()
       }}
     >
-      {open && <div ref={spaceRef} className="ks-sheet-space" aria-hidden="true" />}
-      {open && (
+      {shown && <div ref={spaceRef} className="ks-sheet-space" aria-hidden="true" />}
+      {shown && (
         <div ref={innerRef} className="ks-sheet-inner">
           <div className="ks-sheet-handle" {...drag.handle}>
             <div className={leading ? 'ks-sheet-head has-leading' : 'ks-sheet-head'}>
@@ -155,3 +226,4 @@ export function Sheet({
     </dialog>
   )
 }
+

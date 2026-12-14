@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from 'vitest'
+import { comeForward, fadeBackdrop, followDrag, followShown, settle, shownAgain, stepBack } from './sheetBehind'
+
+/** A slide out of 320 ms on the given curve, as `slide` in useSheetDrag.ts makes one. */
+const slide = (easing = 'cubic-bezier(0.4, 0, 1, 1)') =>
+  ({ effect: { getTiming: () => ({ duration: 320, easing }) } }) as unknown as Animation
+
+/** An element whose animations a test reads: each `animate` gives a stub it keeps. */
+const animated = () => {
+  const element = document.createElement('dialog')
+  const animations: Array<{ id: string; cancel: ReturnType<typeof vi.fn> }> = []
+  const animate = vi.fn(() => {
+    const animation = { id: '', cancel: vi.fn() }
+    animations.push(animation)
+    return animation
+  })
+  Object.assign(element, { animate, getAnimations: () => animations })
+  return { element, animate, animations }
+}
+
+describe('the sheet under the one in front', () => {
+  it('comes forward as far as the drag pulls the front one down, with no transition, within 0..1', () => {
+    const under = document.createElement('dialog')
+    followDrag(under, 0.4)
+    expect(under.style.getPropertyValue('--behind')).toBe('0.4')
+    expect(under.style.transition).toBe('none')
+    followDrag(under, 1.3)
+    expect(under.style.getPropertyValue('--behind')).toBe('1')
+    followDrag(under, -0.2)
+    expect(under.style.getPropertyValue('--behind')).toBe('0')
+  })
+
+  it('steps back by the stylesheet’s transition when the drag springs back, dropping a slide forward', () => {
+    const { element, animations } = animated()
+    comeForward(element, slide())
+    followDrag(element, 0.5)
+    stepBack(element)
+    expect(element.style.getPropertyValue('--behind')).toBe('')
+    expect(element.style.transition).toBe('')
+    expect(animations[0].cancel).toHaveBeenCalledOnce()
+  })
+
+  it('comes forward from where it is, as long and on the same curve as the slide out', () => {
+    const { element, animate, animations } = animated()
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: 'matrix(0.94, 0, 0, 0.94, 0, -16)' } as CSSStyleDeclaration)
+    comeForward(element, slide('ease-in'))
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'matrix(0.94, 0, 0, 0.94, 0, -16)' }, { transform: 'none' }],
+      { duration: 320, easing: 'ease-in', fill: 'forwards' },
+    )
+    expect(animations[0].id).toBe('ks-sheet-forward')
+  })
+
+  it('comes forward by the stylesheet alone where the browser has no animations or refuses one', () => {
+    const plain = document.createElement('dialog')
+    Object.assign(plain, { animate: undefined })
+    expect(() => comeForward(plain, slide())).not.toThrow()
+    const refusing = document.createElement('dialog')
+    Object.assign(refusing, { animate: () => { throw new TypeError('Invalid easing') } })
+    expect(() => comeForward(refusing, slide())).not.toThrow()
+  })
+
+  it('settles in front: what the drag or the slide left on it goes, other animations stay', () => {
+    const { element, animate, animations } = animated()
+    animate()
+    comeForward(element, slide())
+    followDrag(element, 0.2)
+    settle(element)
+    expect(element.style.getPropertyValue('--behind')).toBe('')
+    expect(element.style.transition).toBe('')
+    expect(animations[0].cancel).not.toHaveBeenCalled()
+    expect(animations[1].cancel).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the front sheet’s backdrop', () => {
+  it('fades as much as the sheet is dragged off, within 0..1, and is whole again once let go', () => {
+    const dialog = document.createElement('dialog')
+    followShown(dialog, 0.25)
+    expect(dialog.style.getPropertyValue('--sheet-shown')).toBe('0.25')
+    followShown(dialog, 2)
+    expect(dialog.style.getPropertyValue('--sheet-shown')).toBe('1')
+    shownAgain(dialog)
+    expect(dialog.style.getPropertyValue('--sheet-shown')).toBe('')
+  })
+
+  it('fades out from where it is with the slide, held at the end', () => {
+    const { element, animate } = animated()
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ opacity: '0.6' } as CSSStyleDeclaration)
+    expect(fadeBackdrop(element, slide('ease-in'))).not.toBeNull()
+    expect(animate).toHaveBeenCalledWith(
+      { opacity: ['0.6', '0'] },
+      { duration: 320, easing: 'ease-in', fill: 'forwards', pseudoElement: '::backdrop' },
+    )
+  })
+
+  it('goes as the dialog closes where the browser can’t animate a backdrop', () => {
+    const refusing = document.createElement('dialog')
+    Object.assign(refusing, { animate: () => { throw new TypeError('pseudoElement') } })
+    expect(fadeBackdrop(refusing, slide())).toBeNull()
+    const plain = document.createElement('dialog')
+    Object.assign(plain, { animate: undefined })
+    expect(fadeBackdrop(plain, slide())).toBeNull()
+  })
+})

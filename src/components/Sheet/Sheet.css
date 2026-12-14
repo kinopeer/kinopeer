@@ -32,7 +32,7 @@
      opening slide short; a drag in progress turns it off. It also follows the keyboard up and down
      instead of jumping when the browser reports its new size. */
   transition:
-    transform var(--d-base) var(--ease),
+    transform var(--sheet-move, var(--d-base)) var(--sheet-move-ease, var(--ease)),
     opacity var(--d-base) var(--ease),
     bottom var(--d-slow) var(--ease),
     max-height var(--d-slow) var(--ease),
@@ -143,6 +143,67 @@
   border-top: 1px solid var(--border);
   background: var(--raised);
   flex: none;
+}
+
+/* A phone's sheet with another opened over it steps back, a little smaller and higher under the
+   other's backdrop, and comes forward again as that one closes (#759): the sheet's own transition on
+   transform. With reduced motion it stays where it is. */
+@media not all and (min-width: 1024px) {
+  /* Slides up from below the screen whatever its height, so a short sheet doesn't pop in (#759). */
+  .ks-sheet[open] {
+    animation: ks-sheet-in var(--d-slow) var(--ease-sheet);
+  }
+
+  /* The sheet goes on below the screen's bottom, out of sight, so a pull up past its limit
+     (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
+     Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded. */
+  .ks-sheet {
+    --sheet-below: calc((1 - var(--keyboard-open)) * 0.25 * var(--visible-height)); /* about as far as iOS's bounce goes: #759 */
+    bottom: calc(var(--keyboard-inset) + var(--keyboard-gap) - var(--sheet-below));
+    max-height: calc(var(--sheet-max) + var(--sheet-below));
+  }
+
+  .ks-sheet-inner {
+    padding-bottom: calc(max(0px, calc(var(--safe-bottom) - var(--keyboard-inset))) + var(--sheet-below));
+  }
+
+  .ks-sheet-inner:has(> .ks-sheet-foot) {
+    padding-bottom: var(--sheet-below);
+  }
+
+  .ks-sheet-lg > .ks-sheet-inner {
+    min-height: calc(min(var(--sheet-rest), var(--sheet-max)) + var(--sheet-below));
+  }
+
+  /* Pinned at the screen's bottom, above the part below it. */
+  .ks-sheet-foot {
+    bottom: var(--sheet-below);
+  }
+
+  /* No shadow: the backdrop's layer sets it apart, and a shadow reaching above a sheet near the top
+     limit would be cut by the dialog's rounded top, a band of its own (#759). */
+  .ks-sheet-inner {
+    box-shadow: none;
+  }
+
+  /* A light layer of its own under each sheet: the page under two sheets is dimmer than the sheet
+     between them, as if seen through more air (#759). --sheet-shown fades it as a finger drags the
+     sheet off (sheetBehind.ts), where the browser lets the backdrop inherit it. */
+  .ks-sheet::backdrop {
+    background: var(--scrim-layer);
+    opacity: var(--sheet-shown, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* --behind: how far back, 1 unless the sheet in front is dragged down (sheetBehind.ts). */
+    /* Steps back as long as the sheet over it takes to come in, starting slowly, so it doesn't jump away. */
+    .ks-sheet.is-behind {
+      --sheet-move: var(--d-slow);
+      --sheet-move-ease: var(--ease-in-out);
+      transform: translateY(calc(var(--behind, 1) * -1 * var(--space-4))) scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
+      transform-origin: 50% 0;
+    }
+  }
 }
 
 /* Desktop: a centered modal instead of a bottom sheet, centered above the keyboard on a tablet. */
@@ -267,5 +328,11 @@
   .ks-sheet > .ks-toasts {
     top: auto;
     bottom: calc(var(--nav-bottom) + 12px);
+  }
+}
+
+@keyframes ks-sheet-in {
+  from {
+    transform: translateY(100%);
   }
 }

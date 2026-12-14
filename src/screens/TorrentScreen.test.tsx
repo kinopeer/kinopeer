@@ -427,7 +427,8 @@ describe('TorrentScreen', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Name for a media server' }))
     const sheet = screen.getByRole('dialog', { name: 'Name for a media server' })
     expect(await within(sheet).findByText('Dune - Part Two (2024).mkv')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'Dune: Part Two' })).not.toBeInTheDocument()
+    // On a phone the menu stays open behind it, for a cancel to come back to (#759).
+    expect(screen.getByRole('dialog', { name: 'Dune: Part Two' })).toHaveClass('is-behind')
   })
 
   it('names nothing while another torrent qBittorrent lists is in the folder naming would use, and says which', async () => {
@@ -731,6 +732,11 @@ describe('TorrentScreen title matching', () => {
       return screen.getByRole('dialog', { name: 'Title match' })
     }
     await userEvent.click(within(await openSearch()).getByRole('button', { name: 'Close' }))
+    // A cancel comes back to the menu on a phone (#759), which is closed in turn.
+    const menu = await screen.findByRole('dialog', { name: 'Dune.Part.Two.Fan.Edit' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Title match' })).not.toBeInTheDocument())
+    expect(menu).not.toHaveClass('is-behind')
+    await userEvent.click(within(menu).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(matchesApi.saveMatches).not.toHaveBeenCalled()
     expect(dotted()).toHaveAccessibleDescription(UNMATCHED)

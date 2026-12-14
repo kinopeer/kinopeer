@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { recheckTorrents, type Torrent } from '../api/qbittorrent'
+import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { withChecking } from '../torrents/status'
@@ -11,7 +12,7 @@ import { useTorrentSheet } from './useTorrentSheet'
 
 export interface Recheck {
   /** Opens the confirmation for a torrent in `torrents`. */
-  open: (hash: string) => void
+  open: (hash: string, onDone?: () => void) => void
   /** The confirmation, for the screen to render. */
   element: ReactNode
 }
@@ -51,5 +52,5 @@ export function useRecheck({ torrents, titleOf }: {
       onClose={close}
     />
   )
-  return { open, element }
+  return { open, element: <SheetPresence>{element}</SheetPresence> }
 }
