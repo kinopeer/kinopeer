@@ -46,11 +46,15 @@ function abortOnArrival(reason?: unknown): AbortSignal {
 }
 
 /**
- * What `AbortSignal.timeout` aborts with as its time runs out. Not the timer itself: one that runs out
- * before the connection is open (a machine under load) makes undici publish an `AbortError` in place of
- * its reason, which the span reads as cancelled (#746).
+ * What `AbortSignal.timeout` aborts with as its time runs out, taken from one that ran out. Not the
+ * timer on the call itself: one that runs out before the connection is open (a machine under load)
+ * makes undici publish an `AbortError` in place of its reason, which the span reads as cancelled (#746).
  */
-const timedOut = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+async function timedOut(): Promise<unknown> {
+  const limit = AbortSignal.timeout(0)
+  await new Promise((resolve) => limit.addEventListener('abort', resolve, { once: true }))
+  return limit.reason
+}
 
 /**
  * Kinopeer's server with request tracing first, whose route calls `calls` in turn, and the requests
@@ -114,7 +118,8 @@ describe('requestTracing', () => {
     const { qbittorrent } = await upstreams()
     // A port nothing listens on, which refuses the connection.
     const prowlarr = CLOSED_ADDRESS
-    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: abortOnArrival(timedOut()) }), () => fetch(`${prowlarr}/api/v1/search`)], {
+    const reason = await timedOut()
+    const { get, traced } = await kinopeer([() => fetch(`${qbittorrent}/slow`, { signal: abortOnArrival(reason) }), () => fetch(`${prowlarr}/api/v1/search`)], {
       links: () => ({ qbittorrent: [qbittorrent], prowlarr: [prowlarr] }),
     })
     const { reported } = await get('/qbt/slow')
@@ -177,7 +182,17 @@ describe('requestTracing', () => {
     const tracing = requestTracing({ reporter: { trace: async (request) => (traced.push(request), sent(), true) }, links: () => ({ tmdb: [`${tmdb.base}/3`] }) })
     const bridge = tmdbMiddleware({ apiKey: 'abc123', apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
     const base = await listen((request, response) => tracing(request, response, () => bridge(request, response, () => response.end())))
-    await (await fetch(`${base}/tmdb/movie/771`, { headers: { 'sentry-trace': SAMPLED } })).arrayBuffer()
+    // The bridge's limit runs out only once the call has reached TMDB, so the connection is open then,
+    // whatever the machine's speed (#746: one that runs out before goes without its span).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const answered = fetch(`${base}/tmdb/movie/771`, { headers: { 'sentry-trace': SAMPLED } })
+      await tmdb.received
+      vi.advanceTimersByTime(50)
+      await (await answered).arrayBuffer()
+    } finally {
+      vi.useRealTimers()
+    }
     await reported
     expect(traced[0]).toMatchObject({ status: 'deadline_exceeded', spans: [{ description: 'GET /movie/:id', status: 'deadline_exceeded', tags: { link: 'tmdb', failure: 'timeout' } }] })
   })
