@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 
 import { SERVER_SETTINGS_KEY, type AllowedHostsStatus, type ServerSettings } from '../api/settings'
 import { sharedRequests } from '../logic/sharedRequests'
 import { SERVER_SETTINGS } from '../test/fixtures'
+import { held } from '../test/held'
 import { findToastOnPage, renderWithRouter } from '../test/render'
 import { AllowedHostsSettings } from './AllowedHostsSettings'
 
@@ -95,6 +96,60 @@ describe('AllowedHostsSettings', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('shows an Allow on its way on its own button, which a second tap doesn’t send again, and frees the rows once it settles', async () => {
+    const request = held<Response>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    renderWithRouter(<AllowedHostsSettings hosts={{ ...NONE, saved: ['kino.example.com'], refused: [{ name: 'machine.tail1234.ts.net', at: Date.now() }, { name: 'other.example.com', at: Date.now() }] }} />)
+    const allow = refused().getByRole('button', { name: 'Allow machine.tail1234.ts.net' })
+
+    await userEvent.click(allow)
+    await userEvent.click(allow)
+
+    expect(allow).toHaveAttribute('aria-busy', 'true')
+    expect(allow).toBeEnabled()
+    expect(refused().getByRole('button', { name: 'Allow other.example.com' })).not.toHaveAttribute('aria-busy')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    request.resolve(answer({ ...NONE, saved: ['machine.tail1234.ts.net'] }))
+    expect(await findToastOnPage('Address allowed')).toBeInTheDocument()
+    expect(allow).not.toHaveAttribute('aria-busy')
+    expect(refused().getByRole('button', { name: 'Allow other.example.com' })).toBeEnabled()
+    expect(list().getByRole('button', { name: 'Remove kino.example.com' })).toBeEnabled()
+  })
+
+  it('closes the sheet with its close button, sending nothing', async () => {
+    renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
+
+    await userEvent.click(list().getByRole('button', { name: /Add address/ }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add address' })).getByRole('button', { name: 'Close' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Add address' })).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('takes the address as typed, with no spelling help, sending it once while on its way, and lets it be sent again after a refusal', async () => {
+    const second = held<Response>()
+    fetchMock.mockReturnValueOnce(Promise.resolve(Response.json({ error: 'too-broad' }, { status: 422 }))).mockReturnValueOnce(second.promise)
+    renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
+
+    await userEvent.click(list().getByRole('button', { name: /Add address/ }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
+    const field = sheet.getByLabelText('Address')
+    expect(field).toHaveAttribute('spellcheck', 'false')
+    await userEvent.type(field, '.lan')
+    const button = sheet.getByRole('button', { name: 'Allow' })
+    await userEvent.click(button)
+    expect(await sheet.findByText('Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.')).toBeInTheDocument()
+    expect(button).not.toHaveAttribute('aria-busy')
+
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(sheet.queryByText('Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.')).not.toBeInTheDocument()
+    await userEvent.click(button)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    second.resolve(answer(NONE))
+    expect(await findToastOnPage('Address allowed')).toBeInTheDocument()
+  })
+
   it('adds an address typed in its sheet, which closes once the server takes it', async () => {
     fetchMock.mockResolvedValueOnce(answer({ ...NONE, saved: ['.tail1234.ts.net'] }))
     renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
@@ -111,9 +166,9 @@ describe('AllowedHostsSettings', () => {
 
   it.each([
     [{ error: 'invalid-host' }, 400, 'That isn’t an address. Type a name without http:// or a path.'],
-    [{ error: 'too-broad' }, 422, 'A domain needs two parts or more, such as .home.example.'],
+    [{ error: 'too-broad' }, 422, 'Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.'],
     [{ error: 'always-allowed' }, 422, 'Kinopeer always opens at this address.'],
-    [{ error: 'unreadable' }, 409, 'Kinopeer can’t read its settings file.'],
+    [{ error: 'unreadable' }, 409, 'Kinopeer can’t read its settings file. Check settings.json in its data folder.'],
     [{ error: 'storage' }, 500, 'The Kinopeer server couldn’t save the change. Check that its data folder is writable.'],
     [{ error: 'not-found' }, 404, 'Couldn’t save the change. Try again.'],
   ])('says under the field why the server refused %j, until the address is changed', async (body, status, text) => {

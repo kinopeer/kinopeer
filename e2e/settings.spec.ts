@@ -273,7 +273,7 @@ test('adding an allowed address, refused, dark, Russian', async ({ page }) => {
   const sheet = page.getByRole('dialog', { name: 'Добавить адрес' })
   await sheet.getByLabel('Адрес').fill('.lan')
   await sheet.getByRole('button', { name: 'Разрешить' }).click()
-  await expect(sheet.getByText(/В домене нужны хотя бы две части/)).toBeVisible()
+  await expect(sheet.getByText(/Имя в таком коротком домене/)).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('settings-allowed-hosts-add-dark-ru.png', { mask: [versionValue(page)] })
 })

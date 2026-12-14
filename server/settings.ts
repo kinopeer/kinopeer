@@ -215,15 +215,21 @@ export class SettingsStore extends JsonFile<StoredSettings> {
 
   /**
    * Adds an entry to the allowed addresses, or removes one, leaving the others as they are, so two
-   * devices changing different ones keep both.
+   * devices changing different ones keep both. `keeps` may refuse the entries it would leave, read
+   * from the file as it is when the change is written, so a change sent at the same time counts;
+   * then nothing is written and the answer is undefined.
    */
-  updateAllowedHosts(change: { add: string } | { remove: string }): Promise<StoredSettings> {
-    return this.change((current) => {
+  async updateAllowedHosts(change: { add: string } | { remove: string }, keeps: (next: string[]) => boolean = () => true): Promise<StoredSettings | undefined> {
+    let kept = true
+    const stored = await this.change((current) => {
       const saved = savedHosts(current.allowedHosts)
       const next = 'add' in change ? [...new Set([...saved, change.add])] : saved.filter((entry) => entry !== change.remove)
-      // Nothing to write when the file already says it: an entry there, or one removed that wasn't.
-      return JSON.stringify(next) === JSON.stringify(current.allowedHosts) ? current : { ...current, allowedHosts: next }
+      // Nothing to write when the entries stay as they are: one there already, or one removed that wasn't.
+      if (JSON.stringify(next) === JSON.stringify(saved)) return current
+      kept = keeps(next)
+      return kept ? { ...current, allowedHosts: next } : current
     })
+    return kept ? stored : undefined
   }
 
   /** Merges in only the download defaults given, so two devices changing different ones keep both. */
@@ -458,7 +464,8 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed, stored.telemetryDismissed) }),
     // Not while settings.json can't be read either: a switch saved off would read as on, and the check doesn't run.
     ...(config.updates && !config.store.unreadable && { updates: updateStatus(stored.updateCheck, config.updates) }),
-    ...(config.hosts && { allowedHosts: allowedHostsStatus(stored, config.hosts) }),
+    // Not while settings.json can't be read: the saved ones would read as none, and no change can be saved.
+    ...(config.hosts && !config.store.unreadable && { allowedHosts: allowedHostsStatus(stored, config.hosts) }),
   }
 }
 
@@ -936,14 +943,20 @@ async function changeAllowedHosts(config: SettingsConfig, request: IncomingMessa
   const read = hostEntry(value)
   if ('refusal' in read) return fail(response, read.refusal === 'invalid-host' ? 400 : 422, read.refusal)
   // A write would replace a settings.json the server couldn't read, and what was in it with it.
-  const stored = await config.store.load()
+  await config.store.load()
   if (config.store.unreadable) return fail(response, 409, 'unreadable')
-  if ('remove' in body) {
-    // The page would get the check's 403 from its next request on, Settings included.
-    const left = mergeAllowed(config.hosts.env, savedAllowed(savedHosts(stored.allowedHosts).filter((entry) => entry !== read.entry)))
-    if (refusedHost(request.headers, left) !== undefined) return fail(response, 409, 'in-use')
+  const { env } = config.hosts
+  // A removal that would give the page the check's 403 from its next request on, Settings included.
+  const keeps = (next: string[]) => refusedHost(request.headers, mergeAllowed(env, savedAllowed(next))) === undefined
+  let stored: StoredSettings | undefined
+  try {
+    stored = await config.store.updateAllowedHosts('add' in body ? { add: read.entry } : { remove: read.entry }, keeps)
+  } catch {
+    console.warn('[kinopeer] could not write settings.json; is the data directory writable?')
+    return fail(response, 500, 'storage')
   }
-  await save(config, response, config.store.updateAllowedHosts('add' in body ? { add: read.entry } : { remove: read.entry }))
+  if (!stored) return fail(response, 409, 'in-use')
+  sendJson(response, 200, await snapshot(stored, config))
 }
 
 type Handler = (config: SettingsConfig, request: IncomingMessage, response: ServerResponse) => Promise<void>

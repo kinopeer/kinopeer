@@ -835,7 +835,7 @@
     "title": "Allowed addresses",
     "add": "Add address",
     "addHint": "A Tailscale name or a proxy’s domain",
-    "hint": "Kinopeer always opens at your server’s IP address, localhost and .local names. One starting with a dot, like .example.com, allows every name under it.",
+    "hint": "Kinopeer always opens at your server’s IP address, localhost and .local names. An address starting with a dot allows every name under it, so allow only a domain that’s yours alone.",
     "fromEnv": "Set on the Kinopeer server",
     "remove": "Remove {{entry}}",
     "removed": "Address removed",
@@ -848,10 +848,10 @@
     "field": "Address",
     "fieldHelp": "Such as machine.tail1234.ts.net, or .tail1234.ts.net for every name under it",
     "invalid": "That isn’t an address. Type a name without http:// or a path.",
-    "tooBroad": "A domain needs two parts or more, such as .home.example.",
+    "tooBroad": "Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.",
     "alwaysAllowed": "Kinopeer always opens at this address.",
     "inUse": "Kinopeer is open at this address. Open it at your server’s IP address to remove it.",
-    "unreadable": "Kinopeer can’t read its settings file.",
+    "unreadable": "Kinopeer can’t read its settings file. Check settings.json in its data folder.",
     "failed": "Couldn’t save the change. Try again."
   }
 }

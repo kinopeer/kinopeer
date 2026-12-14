@@ -231,14 +231,31 @@ describe('hostCheck', () => {
     const refused = new RefusedHosts(() => 1000)
     const app = await serve(hostCheck(DEFAULTS, refused))
 
-    await getWithHost(app, '/', { host: 'machine.tail1234.ts.net:8797' })
-    await getWithHost(app, '/', { host: 'umbrel.local' })
-    await getWithHost(app, '/', { host: 'umbrel.local', 'x-forwarded-host': 'Kino.Example.com' })
+    await getWithHost(app, '/', { host: 'machine.tail1234.ts.net:8797', ...OPENED })
+    await getWithHost(app, '/', { host: 'umbrel.local', ...OPENED })
+    await getWithHost(app, '/', { host: 'umbrel.local', 'x-forwarded-host': 'Kino.Example.com', ...OPENED })
 
     expect(refused.list()).toEqual([
       { name: 'kino.example.com', at: 1000 },
       { name: 'machine.tail1234.ts.net', at: 1000 },
     ])
+  })
+
+  // A rebound page's own requests (fetch, an image, a frame) would put the attacker's name at the top
+  // of Settings' list, one tap from being allowed; the browser sets these headers, not the page.
+  it.each([
+    ['a request a page sent', { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }],
+    ['a frame', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' }],
+    ['an image', { 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' }],
+    ['a request that doesn’t say what it is', {}],
+  ])('remembers only a name opened as a page, not %s', async (_case, headers) => {
+    const refused = new RefusedHosts(() => 1000)
+    const app = await serve(hostCheck(DEFAULTS, refused))
+
+    const response = await getWithHost(app, '/', { host: 'rebound.example', ...headers })
+
+    expect(response.status).toBe(403)
+    expect(refused.list()).toEqual([])
   })
 })
 
@@ -264,7 +281,16 @@ describe('refusal', () => {
     // Settings can't allow a name it can't read.
     expect(text).not.toContain('Settings')
   })
+
+  it('names a host with $ in it as it is, which a replacement pattern would mangle', () => {
+    const text = refusal("a$&b$'c.example.com")
+    expect(text).toContain("Kinopeer doesn't open at a$&b$'c.example.com.")
+    expect(text).toContain("KINOPEER_ALLOWED_HOSTS=a$&b$'c.example.com")
+  })
 })
+
+/** What a browser sends with a page opened in its address bar, or by a link. */
+const OPENED = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
 describe('refusalLanguage', () => {
   it.each([
@@ -277,6 +303,15 @@ describe('refusalLanguage', () => {
     ['de-DE, ru;q=0.5', 'ru'],
     // By the weights, not the order.
     ['en;q=0.5, ru;q=0.8', 'ru'],
+    // Of the same weight, the first in the header.
+    ['ru;q=0.5, en;q=0.5', 'ru'],
+    ['en, ru', 'en'],
+    // A weight with spaces around it, before or after another parameter.
+    ['ru; q=0.1, en;q=0.5', 'en'],
+    ['ru;q=0.1 ;x=1, en;q=0.5', 'en'],
+    // A parameter that isn't the weight, or one that doesn't read as a number, leaves it at 1.
+    ['ru;aq=0.1, en;q=0.5', 'ru'],
+    ['ru;q=0.1x, en;q=0.5', 'ru'],
     // A language with q=0 isn't asked for.
     ['ru;q=0, de', 'en'],
     ['*', 'en'],
@@ -304,12 +339,14 @@ describe('hostEntry', () => {
     },
   )
 
-  it('refuses a domain of one label, under which anyone may register a name', () => {
-    expect(hostEntry('.lan')).toEqual({ refusal: 'too-broad' })
-    expect(hostEntry('*.com')).toEqual({ refusal: 'too-broad' })
-  })
+  it.each(['.lan', '*.com', '.duckdns.org', '.ts.net', '.github.io', '.co.uk', '.example.com'])(
+    'refuses %s, a domain of fewer than three labels, under which anyone may get a name',
+    (value) => {
+      expect(hostEntry(value)).toEqual({ refusal: 'too-broad' })
+    },
+  )
 
-  it.each(['192.168.1.5', '[::1]', 'nas', 'localhost', 'umbrel.local', '.local', '.home.arpa', 'kinopeer.internal'])('says %s is allowed already', (value) => {
+  it.each(['192.168.1.5', '[::1]', 'nas', 'localhost', 'umbrel.local', '.local', '.home.arpa', '.lan.home.arpa', 'kinopeer.internal'])('says %s is allowed already', (value) => {
     expect(hostEntry(value)).toEqual({ refusal: 'always-allowed' })
   })
 })
@@ -351,7 +388,14 @@ describe('RefusedHosts', () => {
     expect(refused.list()[0]).toEqual({ name: 'b.example', at: 7 })
   })
 
+  it('moves a name refused again to the top, listing it once', () => {
+    const refused = new RefusedHosts(() => 0)
+    for (const name of ['a.example', 'b.example', 'a.example']) refused.record(name)
+    expect(refused.list().map(({ name }) => name)).toEqual(['a.example', 'b.example'])
+  })
+
   it('forgets a name a day after it was refused', () => {
+    expect(REFUSED_KEEP_MS).toBe(86_400_000)
     let now = 0
     const refused = new RefusedHosts(() => now)
     refused.record('kino.example.com')

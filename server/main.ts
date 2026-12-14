@@ -266,10 +266,10 @@ export function kinopeerServer(
     }),
   }
   // KINOPEER_ALLOWED_HOSTS with the addresses saved from Settings (#745), read on every request; a
-  // settings.json not read yet, or one that can't be, adds none.
+  // settings.json not read yet, or one that can't be, adds none, since `current` is empty then.
   const envHosts = allowedHosts(env.KINOPEER_ALLOWED_HOSTS).allowed
   const refusedHosts = new RefusedHosts()
-  const hostsAllowed = () => (store.loaded && !store.unreadable ? mergeAllowed(envHosts, savedAllowed(store.current.allowedHosts)) : envHosts)
+  const hostsAllowed = () => mergeAllowed(envHosts, savedAllowed(store.current.allowedHosts))
   const settings: SettingsConfig = {
     store,
     hosts: { env: envHosts, refused: refusedHosts },

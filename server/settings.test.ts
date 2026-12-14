@@ -1942,7 +1942,10 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
     const added = await patchHosts(app, { add: '*.Tail1234.ts.net' })
     expect(added.status).toBe(200)
     expect(((await added.json()) as ServerSettings).allowedHosts?.saved).toEqual(['kino.example.com', '.tail1234.ts.net'])
+    // One there already writes nothing.
+    const before = store.current
     await patchHosts(app, { add: '.tail1234.ts.net' })
+    expect(store.current).toBe(before)
     expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ tmdbApiKey: 'kept', allowedHosts: ['kino.example.com', '.tail1234.ts.net'] })
   })
 
@@ -1998,9 +2001,40 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
     expect(behindProxy.status).toBe(409)
     expect(store.current.allowedHosts).toEqual(['.tail1234.ts.net', 'kino.example.com'])
 
+    // Another saved entry, while one left lets the page in.
+    expect((await remove('kino.example.com', { host: 'machine.tail1234.ts.net' })).status).toBe(200)
+    await store.updateAllowedHosts({ add: 'kino.example.com' })
     expect((await remove('kino.example.com', { host: 'kino.example.com' })).status).toBe(200)
     expect((await remove('.tail1234.ts.net', { host: '192.168.1.5:8797' })).status).toBe(200)
     expect(store.current.allowedHosts).toEqual([])
+  })
+
+  it('removes one of two entries sent at once from the same page and refuses the other, which would lock the page out', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ allowedHosts: ['machine.tail1234.ts.net', '.tail1234.ts.net'] })
+    const app = await kinopeer(store, { hosts: hosts() })
+    const remove = (entry: string) => sendWithHost(app, '/api/settings/allowed-hosts', { host: 'machine.tail1234.ts.net' }, 'PATCH', { remove: entry })
+
+    const answers = await Promise.all([remove('machine.tail1234.ts.net'), remove('.tail1234.ts.net')])
+
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect(store.current.allowedHosts).toHaveLength(1)
+  })
+
+  it('writes nothing for a removal of an entry that isn’t there, with none saved', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ tmdbApiKey: 'kept' })
+    const app = await kinopeer(store, { hosts: hosts() })
+    const before = store.current
+    expect((await patchHosts(app, { remove: 'other.example.com' })).status).toBe(200)
+    expect(store.current).toBe(before)
+  })
+
+  it('says nothing of them while settings.json can’t be read, so Settings offers no change that would fail', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "allowedHosts": [], }')
+    const app = await kinopeer(new SettingsStore(dir), { hosts: hosts() })
+    expect(await read(app)).toBeUndefined()
   })
 
   it('refuses a change while settings.json can’t be read, which the write would replace', async () => {

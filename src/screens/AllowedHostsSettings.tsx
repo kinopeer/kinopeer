@@ -18,7 +18,7 @@ type ChangeFailure = 'invalid' | 'tooBroad' | 'alwaysAllowed' | 'inUse' | 'unrea
 
 function changeFailure(error: unknown): ChangeFailure {
   const code = error instanceof SettingsError ? error.code : undefined
-  if (code === 'invalid-host' || code === 'bad-request') return 'invalid'
+  if (code === 'invalid-host') return 'invalid'
   if (code === 'too-broad') return 'tooBroad'
   if (code === 'always-allowed') return 'alwaysAllowed'
   if (code === 'in-use') return 'inUse'

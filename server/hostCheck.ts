@@ -134,8 +134,8 @@ export function mergeAllowed(a: AllowedHosts, b: AllowedHosts): AllowedHosts {
 
 /**
  * Why Settings can't take an entry (#745): it isn't one host name or domain (`*` included, which
- * only the environment may set), it's a domain of one label (`.lan`), or the check answers it
- * already by default.
+ * only the environment may set), it's a domain of fewer than three labels (`.lan`, `.duckdns.org`,
+ * `.ts.net`), or the check answers it already by default.
  */
 export type HostEntryRefusal = 'invalid-host' | 'too-broad' | 'always-allowed'
 
@@ -155,7 +155,12 @@ export function hostEntry(value: unknown): { entry: string } | { refusal: HostEn
   const domain = allowed.domains[0]
   const entry = domain ?? allowed.names[0]
   // The names under `.local` or `.internal` are allowed already, and a name of its own may be one.
-  return isPrivateHost(domain ? `kinopeer${domain}` : entry) ? { refusal: 'always-allowed' } : { entry }
+  if (isPrivateHost(domain ? `kinopeer${domain}` : entry)) return { refusal: 'always-allowed' }
+  // Under a domain of two labels anyone may get a name: a dynamic DNS's, a hosting's, Tailscale's
+  // own `.ts.net`, a country's `.co.uk`. The variable takes one, for a domain of the owner's own;
+  // Settings, a tap from a refused name, doesn't. A shared domain of three labels gets through.
+  if (domain && domain.split('.').length < 4) return { refusal: 'too-broad' }
+  return { entry }
 }
 
 /**
@@ -223,13 +228,23 @@ export function hostCheck(allowed: AllowedHosts | (() => AllowedHosts), refused?
     if (host === undefined) return next()
     // A host it can't read can't go into the variable either: the text for no host says what to set.
     const name = hostName(host) ?? ''
-    refused?.record(name)
+    if (openedAsPage(request.headers)) refused?.record(name)
     response.statusCode = 403
     response.setHeader('Content-Type', 'text/plain; charset=utf-8')
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('Vary', 'Accept-Language')
     response.end(refusal(name, refusalLanguage(request.headers['accept-language'])))
   }
+}
+
+/**
+ * Whether the browser says the request opens a page in a tab (`Sec-Fetch-*`, which a page can't
+ * set): the name a person opened Kinopeer at. A rebound page's own requests (fetch, images, frames)
+ * aren't, so they don't put the attacker's name in Settings' list; a browser that sends neither
+ * header puts nothing there.
+ */
+function openedAsPage(headers: IncomingHttpHeaders): boolean {
+  return headers['sec-fetch-mode'] === 'navigate' && headers['sec-fetch-dest'] === 'document'
 }
 
 const TEXTS: Record<NotifyLanguage, typeof en> = { en, ru }
@@ -241,13 +256,14 @@ const TEXTS: Record<NotifyLanguage, typeof en> = { en, ru }
 export function refusalLanguage(header: string | undefined): NotifyLanguage {
   const asked = (header ?? '')
     .split(',')
-    .map((part, index) => {
-      const [tag = '', ...params] = part.trim().split(';')
+    .map((part) => {
+      const [tag = '', ...params] = part.split(';')
       const q = params.map((param) => /^\s*q=([\d.]+)\s*$/.exec(param)?.[1]).find(Boolean)
-      return { language: tag.trim().toLowerCase().split('-')[0], q: q === undefined ? 1 : Number(q), index }
+      return { language: tag.trim().toLowerCase().split('-')[0], q: q === undefined ? 1 : Number(q) }
     })
     .filter(({ q }) => q > 0)
-    .sort((a, b) => b.q - a.q || a.index - b.index)
+    // A stable sort, so tags of the same weight keep the header's order.
+    .sort((a, b) => b.q - a.q)
   const found = asked.find(({ language }) => language === 'en' || language === 'ru')
   return found?.language === 'ru' ? 'ru' : 'en'
 }
@@ -258,7 +274,8 @@ export function refusalLanguage(header: string | undefined): NotifyLanguage {
  */
 export function refusal(name: string, language: NotifyLanguage = 'en'): string {
   const texts = TEXTS[language]
-  const fill = (text: string) => text.replaceAll('{{name}}', name || 'kinopeer.example.com')
+  // A function, so a `$&` in the name isn't read as a replacement pattern.
+  const fill = (text: string) => text.replaceAll('{{name}}', () => name || 'kinopeer.example.com')
   return [
     name ? fill(texts.hostRefused) : texts.hostRefusedNoName,
     '',

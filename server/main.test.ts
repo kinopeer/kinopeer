@@ -151,7 +151,7 @@ describe('createApp', () => {
     await new Promise<void>((resolve) => allowing.listen(0, '127.0.0.1', resolve))
     try {
       const base = `http://127.0.0.1:${(allowing.address() as AddressInfo).port}`
-      expect((await getWithHost(base, '/healthz', { host: 'machine.tail1234.ts.net' })).status).toBe(403)
+      expect((await getWithHost(base, '/healthz', { host: 'machine.tail1234.ts.net', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })).status).toBe(403)
       const settings = (await (await fetch(`${base}/api/settings`)).json()) as ServerSettings
       expect(settings.allowedHosts?.refused).toEqual([{ name: 'machine.tail1234.ts.net', at: expect.any(Number) }])
 
