@@ -107,6 +107,13 @@ describe('useDeleteTorrents', () => {
     expect(onDone).toHaveBeenCalledOnce()
   })
 
+  it('closes what it was opened over once the delete of all the torrents it shows went through', async () => {
+    deleteTorrents.mockResolvedValue()
+    const { open, onSelectionDone } = renderScreens()
+    await confirmIn(await open('Selection'))
+    await vi.waitFor(() => expect(onSelectionDone).toHaveBeenCalledOnce())
+  })
+
   it('keeps what it was opened over while a torrent it shows is left, a delete from elsewhere having taken only one', async () => {
     deleteTorrents.mockResolvedValue()
     const { open, onSelectionDone } = renderScreens()
