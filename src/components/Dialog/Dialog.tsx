@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from '../../lib/cx'
 import { holdPage } from '../../lib/holdPage'
-import { modalStack, showAgain } from '../Sheet/sheetStack'
+import { modalStack } from '../Sheet/sheetStack'
 import { Icon, type IconName } from '../Icon'
 import { useToastLayer } from '../Toast'
 import './Dialog.css'
@@ -33,6 +33,9 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
   // A layout effect, as in Sheet: the page is back before the next screen's layout effects.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
 
+  // Flipped by a close the browser forced: the effect below shows it again for an owner that keeps
+  // it open (busy), rather than leave a closed dialog in the stack holding the page.
+  const [forced, setForced] = useState(false)
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
@@ -44,14 +47,7 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
     }
-  }, [open])
-  // The render after a close the browser forced: an owner that keeps it open (busy) gets it back,
-  // rather than a closed dialog still in the stack and holding the page.
-  const [forced, setForced] = useState(0)
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    if (forced && open && dialog && !dialog.open) showAgain(dialog)
-  }, [forced, open])
+  }, [open, forced])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -66,7 +62,7 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
         // closes it, so it leaves the page's stack of modals too.
         if (event.target === event.currentTarget && open && !event.currentTarget.open) {
           onClose()
-          setForced((count) => count + 1)
+          setForced((flip) => !flip)
         }
       }}
       onCancel={(event) => {

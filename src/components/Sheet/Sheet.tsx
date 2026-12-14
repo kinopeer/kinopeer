@@ -7,7 +7,7 @@ import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
 import './Sheet.css'
 import { comeForward, fadeBackdrop, settle, stepBack } from './sheetBehind'
-import { modalStack, showAgain } from './sheetStack'
+import { modalStack } from './sheetStack'
 import { useSheetPresence } from './sheetPresenceContext'
 import { slide, useSheetDrag } from './useSheetDrag'
 
@@ -139,6 +139,10 @@ export function Sheet({
   }, [leaving, exited])
   const slidOut = useEffectEvent(() => drag.slidOut())
 
+  // Flipped by a close the browser forced: the effect below shows it again for an owner that keeps
+  // it open (busy), rather than leave a closed dialog in the stack holding the page.
+  const [forced, setForced] = useState(false)
+
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
@@ -205,14 +209,7 @@ export function Sheet({
       // the effect's own, not a value React could derive while rendering.
       closed()
     }
-  }, [open, focusClose, initialFocus, isDesktop, step, leaving])
-  // The render after a close the browser forced: an owner that keeps it open (busy) gets it back,
-  // rather than a closed dialog still in the stack and holding the page.
-  const [forced, setForced] = useState(0)
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    if (forced && open && dialog && !dialog.open) showAgain(dialog)
-  }, [forced, open])
+  }, [open, focusClose, initialFocus, isDesktop, step, leaving, forced])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -225,7 +222,7 @@ export function Sheet({
         // The browser closed it while it's open, as a back gesture may without a cancel: its owner closes it.
         if (event.target === event.currentTarget && open && !event.currentTarget.open) {
           onClose()
-          setForced((count) => count + 1)
+          setForced((flip) => !flip)
         }
       }}
       onCancel={(event) => {
