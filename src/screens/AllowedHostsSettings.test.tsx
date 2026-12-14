@@ -1,11 +1,11 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import { SERVER_SETTINGS_KEY, type AllowedHostsStatus, type ServerSettings } from '../api/settings'
 import { sharedRequests } from '../logic/sharedRequests'
 import { SERVER_SETTINGS } from '../test/fixtures'
 import { held } from '../test/held'
-import { findToastOnPage, renderWithRouter } from '../test/render'
+import { findToastOnPage, renderWithRouter, saying } from '../test/render'
 import { AllowedHostsSettings } from './AllowedHostsSettings'
 
 let fetchMock: Mock<typeof fetch>
@@ -164,14 +164,14 @@ describe('AllowedHostsSettings', () => {
   const closeSheet = () => userEvent.click(within(screen.getByRole('dialog', { name: 'Add address' })).getByRole('button', { name: 'Close' }))
 
   it.each([
-    ['a refusal', Response.json({ error: 'too-broad' }, { status: 422 }), 'Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.'],
-    ['a success', answer({ ...NONE, saved: ['kino.example.com'] }), 'Address allowed'],
-  ])('says %s that lands after the sheet closed in a toast', async (_case, response, text) => {
+    ['a refusal', '.lan', Response.json({ error: 'too-broad' }, { status: 422 }), 'Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.'],
+    ['a success', 'kino.example.com', answer({ ...NONE, saved: ['kino.example.com'] }), 'Address allowed'],
+  ])('says %s that lands after the sheet closed in a toast', async (_case, entry, response, text) => {
     const request = held<Response>()
     fetchMock.mockReturnValueOnce(request.promise)
     renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
 
-    await sendFromSheet('.lan')
+    await sendFromSheet(entry)
     await closeSheet()
     request.resolve(response)
 
@@ -211,8 +211,12 @@ describe('AllowedHostsSettings', () => {
     const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
     request.resolve(Response.json({ error: 'too-broad' }, { status: 422 }))
 
-    expect(await sheet.findByText(/Anyone can get a name under a domain this short/)).toBeInTheDocument()
-    expect(sheet.getByLabelText('Address')).toHaveValue('.lan')
+    // Under its field, and not in a toast, which the sheet would show too.
+    const field = sheet.getByLabelText('Address')
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    expect(field).toHaveAccessibleDescription(/Anyone can get a name under a domain this short/)
+    expect(field).toHaveValue('.lan')
+    expect(screen.queryByRole('status', { name: saying(/Anyone can get a name/) })).not.toBeInTheDocument()
   })
 
   it('adds an address typed in its sheet, which closes once the server takes it', async () => {
