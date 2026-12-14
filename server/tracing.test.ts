@@ -3,6 +3,8 @@ import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { TracedTransaction } from '../src/logic/tracing.ts'
+import { FLARESOLVERR_TIMEOUT_MS } from '../src/releases/prowlarrResults.ts'
+import { readProwlarrStatus } from './prowlarr.ts'
 import { CLOSED_ADDRESS, closeServers, listen, silentService } from './test/fakes.ts'
 import { tmdbMiddleware } from './tmdb.ts'
 import { requestTracing, type TracingDeps } from './tracing.ts'
@@ -350,6 +352,39 @@ describe('requestTracing', () => {
     vi.useRealTimers()
     await reported
     expect(traced[0]).toMatchObject({ status: 'deadline_exceeded', spans: [{ description: 'GET /movie/:id', status: 'deadline_exceeded', tags: { link: 'tmdb', failure: 'timeout' } }] })
+  })
+
+  it('names the FlareSolverr lists Prowlarr’s status gave up for time timeouts', async () => {
+    // A fake Prowlarr that answers its status and its indexers, but never the two lists the
+    // FlareSolverr facts read, and says when both have reached it.
+    let listsArrived = 0
+    let bothArrived: () => void = () => {}
+    const bothReached = new Promise<void>((resolve) => (bothArrived = resolve))
+    const prowlarr = await listen((request, response) => {
+      if (request.url === '/api/v1/indexerproxy' || request.url === '/api/v1/indexerstatus') return void (++listsArrived === 2 && bothArrived())
+      response.setHeader('content-type', 'application/json')
+      response.end(request.url === '/api/v1/system/status' ? '{"version":"1.30.2"}' : '[]')
+    })
+    // The route stands in for `GET /api/telemetry/heartbeat`, whose read of the heartbeat's facts is the
+    // one traced request that asks these lists (`serverHeartbeat().shown()`, server/usage.ts).
+    const { get, traced } = await kinopeer([() => readProwlarrStatus(prowlarr, 'key', new AbortController().signal, { flaresolverr: true })], { links: () => ({ prowlarr: [prowlarr] }) })
+    // A first fetch before the fake clock, as in the TMDB test above.
+    await (await fetch(prowlarr)).arrayBuffer()
+    // The lists' limit runs out only once both calls have reached Prowlarr, so their connections are open then.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const answered = get('/api/settings/prowlarr')
+    await bothReached
+    vi.advanceTimersByTime(FLARESOLVERR_TIMEOUT_MS)
+    const { reported } = await answered
+    vi.useRealTimers()
+    await reported
+    expect(traced[0].spans.map(({ description, status, tags }) => ({ description, status, tags }))).toEqual([
+      { description: 'GET /api/v1/system/status', status: 'ok', tags: { link: 'prowlarr' } },
+      { description: 'GET /api/v1/indexer', status: 'ok', tags: { link: 'prowlarr' } },
+      { description: 'GET /api/v1/indexerproxy', status: 'deadline_exceeded', tags: { link: 'prowlarr', failure: 'timeout' } },
+      { description: 'GET /api/v1/indexerstatus', status: 'deadline_exceeded', tags: { link: 'prowlarr', failure: 'timeout' } },
+    ])
   })
 
   it('names a call the server gave up cancelled', async () => {

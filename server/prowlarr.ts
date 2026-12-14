@@ -148,9 +148,10 @@ export async function readProwlarrStatus(
   const list = (await indexers.json()) as ProwlarrIndexer[]
   const status = { version: version ?? '', indexers: enabledIndexers(list) }
   if (!options.flaresolverr) return status
-  // A timer rather than AbortSignal.timeout, so the tests' fake clock runs it.
+  // A timer rather than AbortSignal.timeout, so the tests' fake clock runs it, with the reason
+  // `AbortSignal.timeout` gives, which request tracing reads as a timeout rather than as cancelled.
   const timed = new AbortController()
-  const timer = setTimeout(() => timed.abort(), FLARESOLVERR_TIMEOUT_MS)
+  const timer = setTimeout(() => timed.abort(new DOMException('Prowlarr didn’t answer in time', 'TimeoutError')), FLARESOLVERR_TIMEOUT_MS)
   /** A list from Prowlarr, or undefined for anything else, a request given up on included. */
   const optionalList = (path: string): Promise<unknown[] | undefined> =>
     fetch(`${base}${path}`, { headers, signal: AbortSignal.any([signal, timed.signal]) })
