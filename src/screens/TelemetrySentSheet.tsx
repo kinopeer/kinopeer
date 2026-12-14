@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { forgetInstallId } from '../api/settings'
 import { followTelemetryConsent, followTelemetryStatus, telemetryConsent, telemetryStatus } from '../api/settings/telemetryState'
 import { Banner } from '../components/Banner'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { useFormatters } from '../lib/format'
 import { useRequest } from '../lib/useRequest'
 import { exampleErrorReport } from '../telemetry/errorReports'
@@ -59,68 +59,70 @@ export function TelemetrySentSheet({ open, onClose, unreadable = false }: Teleme
   )
 
   return (
-    // Focus on Close, not on Reset install ID, the first control: a stray Enter or Space doesn't reset it.
-    <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg" focusClose>
-      <div className="telemetry-sent">
-        {/* Not while the server can't read settings.json: no ID is known then, and a reset would write over the file. */}
-        {!unreadable && (
-          <SentSection title={t('telemetrySent.installId')} hint={t('telemetrySent.installIdHint')}>
-            <ul className="ks-card settings-rows">
-              <ActionRow
-                icon="refresh"
-                label={t('telemetry.installId')}
-                hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
-                // As the switches: until the settings say them, a reset may meet a server that can't read them.
-                disabled={status === undefined}
-                onClick={() => void forgetInstallId().catch(notSaved)}
-              />
-            </ul>
-          </SentSection>
-        )}
-        {!sending && (
-          <Banner tone="info">
-            {t('telemetrySent.usageOff')}
-          </Banner>
-        )}
-        <SentSection title={t('telemetrySent.heartbeat')} hint={t('telemetrySent.heartbeatHint')}>
-          {heartbeat.error ? (
-            <Banner tone="error" actionLabel={t('common.retry')} onAction={heartbeat.retry}>
-              {t('telemetrySent.heartbeatFailed')}
+    <SheetPresence>
+      {/* Focus on Close, not on Reset install ID, the first control: a stray Enter or Space doesn't reset it. */}
+      <Sheet open={open} onClose={onClose} title={t('telemetrySent.title')} subtitle={t('telemetrySent.subtitle')} size="lg" focusClose>
+        <div className="telemetry-sent">
+          {/* Not while the server can't read settings.json: no ID is known then, and a reset would write over the file. */}
+          {!unreadable && (
+            <SentSection title={t('telemetrySent.installId')} hint={t('telemetrySent.installIdHint')}>
+              <ul className="ks-card settings-rows">
+                <ActionRow
+                  icon="refresh"
+                  label={t('telemetry.installId')}
+                  hint={t('telemetry.installIdHint', { id: status?.installId ?? '—' })}
+                  // As the switches: until the settings say them, a reset may meet a server that can't read them.
+                  disabled={status === undefined}
+                  onClick={() => void forgetInstallId().catch(notSaved)}
+                />
+              </ul>
+            </SentSection>
+          )}
+          {!sending && (
+            <Banner tone="info">
+              {t('telemetrySent.usageOff')}
             </Banner>
-          ) : heartbeat.loading ? (
-            <span className="ks-spin telemetry-sent-loading" role="status" aria-label={t('telemetrySent.loading')} />
-          ) : heartbeat.data ? (
-            <SentEvent shown={heartbeat.data} notSent={t('telemetrySent.wouldGo')} />
-          ) : (
-            <p className="t-body c2">{t('telemetrySent.nothingSent')}</p>
           )}
-        </SentSection>
-        <SentSection title={t('telemetrySent.events')} hint={t('telemetrySent.eventsHint')}>
-          {opened.usage.events.length === 0 ? (
-            <p className="t-body c2">{t('telemetrySent.noEvents')}</p>
-          ) : (
-            <ol className="telemetry-sent-list">
-              {/* A snapshot that never reorders, so the place keys it. */}
-              {opened.usage.events.map((shown, index) => (
-                <li key={index}>
-                  <SentEvent shown={shown} notSent={t('telemetrySent.waiting')} />
-                </li>
-              ))}
-            </ol>
-          )}
-        </SentSection>
-        <SentSection title={t('telemetrySent.errorReport')} hint={t('telemetrySent.errorReportHint')}>
-          {example ? (
-            <>
-              {consent?.errors !== true && <Banner tone="info">{t('telemetrySent.errorsOff')}</Banner>}
-              <SentEvent shown={{ event: example }} notSent={t('telemetrySent.example')} />
-            </>
-          ) : (
-            <p className="t-body c2">{t('telemetrySent.noErrorReports')}</p>
-          )}
-        </SentSection>
-      </div>
-    </Sheet>
+          <SentSection title={t('telemetrySent.heartbeat')} hint={t('telemetrySent.heartbeatHint')}>
+            {heartbeat.error ? (
+              <Banner tone="error" actionLabel={t('common.retry')} onAction={heartbeat.retry}>
+                {t('telemetrySent.heartbeatFailed')}
+              </Banner>
+            ) : heartbeat.loading ? (
+              <span className="ks-spin telemetry-sent-loading" role="status" aria-label={t('telemetrySent.loading')} />
+            ) : heartbeat.data ? (
+              <SentEvent shown={heartbeat.data} notSent={t('telemetrySent.wouldGo')} />
+            ) : (
+              <p className="t-body c2">{t('telemetrySent.nothingSent')}</p>
+            )}
+          </SentSection>
+          <SentSection title={t('telemetrySent.events')} hint={t('telemetrySent.eventsHint')}>
+            {opened.usage.events.length === 0 ? (
+              <p className="t-body c2">{t('telemetrySent.noEvents')}</p>
+            ) : (
+              <ol className="telemetry-sent-list">
+                {/* A snapshot that never reorders, so the place keys it. */}
+                {opened.usage.events.map((shown, index) => (
+                  <li key={index}>
+                    <SentEvent shown={shown} notSent={t('telemetrySent.waiting')} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </SentSection>
+          <SentSection title={t('telemetrySent.errorReport')} hint={t('telemetrySent.errorReportHint')}>
+            {example ? (
+              <>
+                {consent?.errors !== true && <Banner tone="info">{t('telemetrySent.errorsOff')}</Banner>}
+                <SentEvent shown={{ event: example }} notSent={t('telemetrySent.example')} />
+              </>
+            ) : (
+              <p className="t-body c2">{t('telemetrySent.noErrorReports')}</p>
+            )}
+          </SentSection>
+        </div>
+      </Sheet>
+    </SheetPresence>
   )
 }
 

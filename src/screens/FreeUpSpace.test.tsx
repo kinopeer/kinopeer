@@ -15,6 +15,7 @@ import * as serverMatches from '../torrents/serverMatches'
 import * as torrentFile from '../torrents/torrentFile'
 import { captureUsage } from '../telemetry/usage'
 import { AddReleaseSheet } from './AddReleaseSheet'
+import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/prowlarr', async (importOriginal) => ({
   ...(await importOriginal<typeof prowlarr>()),
@@ -80,13 +81,15 @@ function renderSheet() {
   return renderWithRouter(
     <MainDataProvider onUnauthorized={vi.fn()}>
       <TorrentRequestsProvider>
-        <AddReleaseSheet
-          release={RELEASE}
-          info={parseRelease(RELEASE.title)}
-          title={{ type: 'tv', id: 1396, name: 'Breaking Bad', posterPath: null }}
-          onClose={vi.fn()}
-          onAdded={vi.fn()}
-        />
+        <SheetPresence>
+          <AddReleaseSheet
+            release={RELEASE}
+            info={parseRelease(RELEASE.title)}
+            title={{ type: 'tv', id: 1396, name: 'Breaking Bad', posterPath: null }}
+            onClose={vi.fn()}
+            onAdded={vi.fn()}
+          />
+        </SheetPresence>
       </TorrentRequestsProvider>
     </MainDataProvider>,
   )

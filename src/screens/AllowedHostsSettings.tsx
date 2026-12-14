@@ -6,7 +6,7 @@ import { SettingsError, changeAllowedHosts, type AllowedHostsBody, type AllowedH
 import { Button } from '../components/Button'
 import { IconButton } from '../components/IconButton'
 import { Input } from '../components/Input'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { useFormatters } from '../lib/format'
 import { unreachableText } from '../lib/unreachable'
@@ -116,14 +116,16 @@ export function AllowedHostsSettings({ hosts }: { hosts: AllowedHostsStatus }) {
         <ActionRow icon="plus" label={t('allowedHosts.add')} hint={t('allowedHosts.addHint')} onClick={() => setAdding(true)} />
       </ul>
       <p className="t-cap c3 settings-hint">{t('allowedHosts.hint')}</p>
-      <Sheet open={adding} onClose={() => setAdding(false)} title={t('allowedHosts.add')}>
-        <AllowedHostForm
-          onAdded={() => {
-            setAdding(false)
-            toast.show(t('allowedHosts.allowed'), { icon: 'check' })
-          }}
-        />
-      </Sheet>
+      <SheetPresence>
+        <Sheet open={adding} onClose={() => setAdding(false)} title={t('allowedHosts.add')}>
+          <AllowedHostForm
+            onAdded={() => {
+              setAdding(false)
+              toast.show(t('allowedHosts.allowed'), { icon: 'check' })
+            }}
+          />
+        </Sheet>
+      </SheetPresence>
     </>
   )
 }

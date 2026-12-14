@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '../components/Button'
 import { Icon, type IconName } from '../components/Icon'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import type { ManualInstall } from '../pwa/install'
 import './Install.css'
 
@@ -26,31 +26,33 @@ export function InstallSheet({ platform, onClose }: InstallSheetProps) {
   // Keeps the text while the sheet closes.
   const steps = platform ?? 'ios'
   return (
-    <Sheet
-      open={platform !== null}
-      onClose={onClose}
-      title={t(`install.${steps}.title`)}
-      subtitle={t(`install.${steps}.subtitle`)}
-      leading={<img className="install-icon install-sheet-icon" src="/icons/icon-192.png" alt="" width={48} height={48} />}
-      footer={
-        <Button block onClick={onClose}>
-          {t('install.gotIt')}
-        </Button>
-      }
-    >
-      <ol className="install-steps">
-        {STEPS.map(({ key, icon }, index) => (
-          <li key={key}>
-            <span className="t-cap install-step-n ks-num" aria-hidden="true">
-              {index + 1}
-            </span>
-            <span className="t-body install-step-text">{t(`install.${steps}.${key}`)}</span>
-            <span className="install-step-icon">
-              <Icon name={icon} strokeWidth={key === 'confirm' ? 2.4 : undefined} />
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Sheet>
+    <SheetPresence>
+      <Sheet
+        open={platform !== null}
+        onClose={onClose}
+        title={t(`install.${steps}.title`)}
+        subtitle={t(`install.${steps}.subtitle`)}
+        leading={<img className="install-icon install-sheet-icon" src="/icons/icon-192.png" alt="" width={48} height={48} />}
+        footer={
+          <Button block onClick={onClose}>
+            {t('install.gotIt')}
+          </Button>
+        }
+      >
+        <ol className="install-steps">
+          {STEPS.map(({ key, icon }, index) => (
+            <li key={key}>
+              <span className="t-cap install-step-n ks-num" aria-hidden="true">
+                {index + 1}
+              </span>
+              <span className="t-body install-step-text">{t(`install.${steps}.${key}`)}</span>
+              <span className="install-step-icon">
+                <Icon name={icon} strokeWidth={key === 'confirm' ? 2.4 : undefined} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Sheet>
+    </SheetPresence>
   )
 }

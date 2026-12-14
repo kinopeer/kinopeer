@@ -19,7 +19,7 @@ import { Button } from '../components/Button'
 import { Icon, type IconName } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Segmented } from '../components/Segmented'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { Toggle } from '../components/Toggle'
 import { LANGUAGES, type LanguagePreference } from '../i18n'
@@ -647,139 +647,151 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
       {/* The build reads first, so the server's leaves the dialog out. */}
       {__WEBUI__ && switchingInterface && <QbittorrentInterfaceDialog onClose={() => setSwitchingInterface(false)} />}
       <FoldersSheet open={editingFolders} onClose={() => setEditingFolders(false)} />
-      <Sheet open={editingKey} onClose={() => setEditingKey(false)} title={t('tmdbKey.sheetTitle')}>
-        <TmdbKeyForm
-          forget={
-            server?.tmdb.source === 'saved' && server.tmdb.fallback
-              ? {
-                  to: server.tmdb.fallback,
-                  onForgotten: (changed) => {
-                    setEditingKey(false)
-                    toast.show(t(changed.tmdb.source === 'shared' ? 'tmdbKey.forgottenToShared' : 'tmdbKey.forgottenToServer'))
-                    setTmdbKeyVersion((n) => n + 1)
-                  },
+      <SheetPresence>
+        <Sheet open={editingKey} onClose={() => setEditingKey(false)} title={t('tmdbKey.sheetTitle')}>
+          <TmdbKeyForm
+            forget={
+              server?.tmdb.source === 'saved' && server.tmdb.fallback
+                ? {
+                    to: server.tmdb.fallback,
+                    onForgotten: (changed) => {
+                      setEditingKey(false)
+                      toast.show(t(changed.tmdb.source === 'shared' ? 'tmdbKey.forgottenToShared' : 'tmdbKey.forgottenToServer'))
+                      setTmdbKeyVersion((n) => n + 1)
+                    },
+                  }
+                : undefined
+            }
+            onSaved={() => {
+              setEditingKey(false)
+              toast.show(t('tmdbKey.saved'))
+              setTmdbKeyVersion((n) => n + 1)
+            }}
+          />
+        </Sheet>
+      </SheetPresence>
+      <SheetPresence>
+        <Sheet open={editingTelegram} onClose={() => setEditingTelegram(false)} title={t('telegram.sheetTitle')}>
+          {telegram && (
+            <TelegramForm
+              telegram={telegram}
+              onChanged={(_, saved) => {
+                if (saved === 'token') setTelegramVersion((n) => n + 1)
+                // A chat or a test that went through shows Telegram answers, which a failed check said it didn't.
+                else if (telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
+              }}
+              onRefused={(refused) => {
+                const latest = latestServer()
+                // Always there: the sheet is open only with Telegram's status, which every answer since has too.
+                if (latest?.telegram) {
+                  const changed = { ...latest, telegram: { ...latest.telegram, refused } }
+                  // The refusal's 422 carries no settings, so the page's shared answer learns it here.
+                  keepServer(changed)
                 }
-              : undefined
-          }
-          onSaved={() => {
-            setEditingKey(false)
-            toast.show(t('tmdbKey.saved'))
-            setTmdbKeyVersion((n) => n + 1)
-          }}
-        />
-      </Sheet>
-      <Sheet open={editingTelegram} onClose={() => setEditingTelegram(false)} title={t('telegram.sheetTitle')}>
-        {telegram && (
-          <TelegramForm
-            telegram={telegram}
-            onChanged={(_, saved) => {
-              if (saved === 'token') setTelegramVersion((n) => n + 1)
-              // A chat or a test that went through shows Telegram answers, which a failed check said it didn't.
-              else if (telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
+                // The card names a refused token through its own check, which may have passed before. A refused chat
+                // shows Telegram answers (the server asked it which part it refused), which a failed check said it didn't.
+                if (refused === 'token' || telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
+              }}
+              onTurnedOff={() => {
+                setEditingTelegram(false)
+                toast.show(t('telegram.turnedOff'))
+              }}
+            />
+          )}
+        </Sheet>
+      </SheetPresence>
+      <SheetPresence>
+        <Sheet open={editingLiveActivity} onClose={() => setEditingLiveActivity(false)} title={t('liveActivity.sheetTitle')}>
+          {liveActivity && (
+            <LiveActivityForm
+              liveActivity={liveActivity}
+              onRefused={(refused, device) => {
+                const latest = latestServer()
+                // Only for the device tested: another saved meanwhile (from another browser, say) wasn't refused.
+                if (latest?.liveActivity && latest.liveActivity.device === device) {
+                  // The refusal's 422 carries no settings, so the page's shared answer learns it here.
+                  keepServer({ ...latest, liveActivity: { ...latest.liveActivity, refused } })
+                }
+              }}
+              onTurnedOff={() => {
+                setEditingLiveActivity(false)
+                toast.show(t('liveActivity.turnedOff'))
+              }}
+            />
+          )}
+        </Sheet>
+      </SheetPresence>
+      <SheetPresence>
+        <Sheet open={changingPassword} onClose={() => setChangingPassword(false)} title={t('settings.changePassword')}>
+          <ChangePasswordForm
+            onChanged={() => {
+              setChangingPassword(false)
+              toast.show(t('settings.passwordChanged'), { icon: 'check' })
             }}
-            onRefused={(refused) => {
-              const latest = latestServer()
-              // Always there: the sheet is open only with Telegram's status, which every answer since has too.
-              if (latest?.telegram) {
-                const changed = { ...latest, telegram: { ...latest.telegram, refused } }
-                // The refusal's 422 carries no settings, so the page's shared answer learns it here.
-                keepServer(changed)
-              }
-              // The card names a refused token through its own check, which may have passed before. A refused chat
-              // shows Telegram answers (the server asked it which part it refused), which a failed check said it didn't.
-              if (refused === 'token' || telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
+            onLoginOff={loginTurnedOff}
+          />
+        </Sheet>
+      </SheetPresence>
+      <SheetPresence>
+        <Sheet
+          open={editingQbittorrent}
+          onClose={() => setEditingQbittorrent(false)}
+          title={t('settings.qbittorrentSheetTitle')}
+        >
+          <QbittorrentLoginForm
+            className="key-form"
+            askAddress
+            initialAddress={savedUrl(server?.qbittorrent.address)}
+            addressFromApp
+            onSubmit={signIn}
+            onSaved={() => {
+              setEditingQbittorrent(false)
+              toast.show(t('settings.qbittorrentSaved'))
+              // The row and the categories come from the qBittorrent at the new address.
+              qbittorrent.retry()
+              setCategoriesLoad((n) => n + 1)
             }}
-            onTurnedOff={() => {
-              setEditingTelegram(false)
-              toast.show(t('telegram.turnedOff'))
+            onEnvAddress={() => {
+              // The environment's address wins now: the row offers no change once the settings say so,
+              // and its check runs at that address.
+              setEditingQbittorrent(false)
+              toast.show(t('connect.envAddress'))
+              serverLoad.retry()
+              qbittorrent.retry()
             }}
           />
-        )}
-      </Sheet>
-      <Sheet open={editingLiveActivity} onClose={() => setEditingLiveActivity(false)} title={t('liveActivity.sheetTitle')}>
-        {liveActivity && (
-          <LiveActivityForm
-            liveActivity={liveActivity}
-            onRefused={(refused, device) => {
-              const latest = latestServer()
-              // Only for the device tested: another saved meanwhile (from another browser, say) wasn't refused.
-              if (latest?.liveActivity && latest.liveActivity.device === device) {
-                // The refusal's 422 carries no settings, so the page's shared answer learns it here.
-                keepServer({ ...latest, liveActivity: { ...latest.liveActivity, refused } })
-              }
+        </Sheet>
+      </SheetPresence>
+      <SheetPresence>
+        <Sheet
+          open={editingProwlarrKey}
+          onClose={() => setEditingProwlarrKey(false)}
+          title={t('prowlarrKey.sheetTitle', { context: prowlarrFromApp ? 'address' : undefined })}
+        >
+          <ProwlarrKeyForm
+            canForget={server?.prowlarr.source === 'saved' && server.prowlarr.serverKey}
+            askAddress={prowlarrFromApp}
+            initialAddress={savedUrl(server?.prowlarr.address)}
+            addressFromApp={server?.prowlarr.address.source === 'saved'}
+            onSaved={() => {
+              setEditingProwlarrKey(false)
+              toast.show(t('prowlarrKey.saved', { context: prowlarrFromApp ? 'address' : undefined }))
+              setProwlarrKeyVersion((n) => n + 1)
             }}
-            onTurnedOff={() => {
-              setEditingLiveActivity(false)
-              toast.show(t('liveActivity.turnedOff'))
+            onForgotten={() => {
+              setEditingProwlarrKey(false)
+              toast.show(t('prowlarrKey.forgotten'))
+              setProwlarrKeyVersion((n) => n + 1)
+            }}
+            // The sheet keeps saying why; the settings asked again stop asking for an address, and
+            // the row's check runs at the environment's.
+            onEnvAddress={() => {
+              serverLoad.retry()
+              setProwlarrKeyVersion((n) => n + 1)
             }}
           />
-        )}
-      </Sheet>
-      <Sheet open={changingPassword} onClose={() => setChangingPassword(false)} title={t('settings.changePassword')}>
-        <ChangePasswordForm
-          onChanged={() => {
-            setChangingPassword(false)
-            toast.show(t('settings.passwordChanged'), { icon: 'check' })
-          }}
-          onLoginOff={loginTurnedOff}
-        />
-      </Sheet>
-      <Sheet
-        open={editingQbittorrent}
-        onClose={() => setEditingQbittorrent(false)}
-        title={t('settings.qbittorrentSheetTitle')}
-      >
-        <QbittorrentLoginForm
-          className="key-form"
-          askAddress
-          initialAddress={savedUrl(server?.qbittorrent.address)}
-          addressFromApp
-          onSubmit={signIn}
-          onSaved={() => {
-            setEditingQbittorrent(false)
-            toast.show(t('settings.qbittorrentSaved'))
-            // The row and the categories come from the qBittorrent at the new address.
-            qbittorrent.retry()
-            setCategoriesLoad((n) => n + 1)
-          }}
-          onEnvAddress={() => {
-            // The environment's address wins now: the row offers no change once the settings say so,
-            // and its check runs at that address.
-            setEditingQbittorrent(false)
-            toast.show(t('connect.envAddress'))
-            serverLoad.retry()
-            qbittorrent.retry()
-          }}
-        />
-      </Sheet>
-      <Sheet
-        open={editingProwlarrKey}
-        onClose={() => setEditingProwlarrKey(false)}
-        title={t('prowlarrKey.sheetTitle', { context: prowlarrFromApp ? 'address' : undefined })}
-      >
-        <ProwlarrKeyForm
-          canForget={server?.prowlarr.source === 'saved' && server.prowlarr.serverKey}
-          askAddress={prowlarrFromApp}
-          initialAddress={savedUrl(server?.prowlarr.address)}
-          addressFromApp={server?.prowlarr.address.source === 'saved'}
-          onSaved={() => {
-            setEditingProwlarrKey(false)
-            toast.show(t('prowlarrKey.saved', { context: prowlarrFromApp ? 'address' : undefined }))
-            setProwlarrKeyVersion((n) => n + 1)
-          }}
-          onForgotten={() => {
-            setEditingProwlarrKey(false)
-            toast.show(t('prowlarrKey.forgotten'))
-            setProwlarrKeyVersion((n) => n + 1)
-          }}
-          // The sheet keeps saying why; the settings asked again stop asking for an address, and
-          // the row's check runs at the environment's.
-          onEnvAddress={() => {
-            serverLoad.retry()
-            setProwlarrKeyVersion((n) => n + 1)
-          }}
-        />
-      </Sheet>
+        </Sheet>
+      </SheetPresence>
     </main>
   )
 }

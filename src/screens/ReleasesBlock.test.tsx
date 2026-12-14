@@ -126,6 +126,49 @@ describe('ReleasesBody', () => {
     expect(search.retry).toHaveBeenCalledOnce()
   })
 
+  it('lets the setup sheet slide out on a phone once the key is saved, as the search starts again (#766)', async () => {
+    let finish = () => {}
+    const slide = { finished: new Promise<void>((resolve) => (finish = resolve)), cancel: vi.fn() }
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => slide, configurable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    })
+    vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }))
+    vi.mocked(settings.saveProwlarrKey).mockResolvedValue(serverSettings({ source: 'env' }, { key: true }))
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up Prowlarr' }))
+    const sheet = screen.getByRole('dialog', { name: 'Prowlarr key' })
+    await userEvent.type(within(sheet).getByLabelText('Prowlarr API key'), 'abc123')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    // The search asked again leaves the setup state while the sheet is still on its way down.
+    rerender(
+      <ReleasesBody releases={releases({ status: 'loading', rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>,
+    )
+    expect(sheet).toBeInTheDocument()
+    expect(sheet).toHaveAttribute('open')
+    finish()
+    await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument())
+  })
+
+  it('closes the setup sheet when the search leaves the setup state by itself, and doesn’t bring it back with it', async () => {
+    vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }))
+    const body = (status: Releases['status']) => (
+      <ReleasesBody releases={releases({ status, rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>
+    )
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up Prowlarr' }))
+    expect(screen.getByRole('dialog', { name: 'Prowlarr key' })).toBeInTheDocument()
+    rerender(body('loading'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    rerender(body('rejected'))
+    expect(await screen.findByRole('button', { name: 'Change Prowlarr key' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it.each([true, false])('asks only for the key where the server has Prowlarr’s address, Kinopeer’s own login on: %s', async (login) => {
     vi.mocked(settings.getServerSettings).mockResolvedValue(serverSettings({ source: 'env' }, { login }))
     renderBody(releases({ status: 'setup', rows: [], visible: [] }))
@@ -234,6 +277,56 @@ describe('ReleasesBody', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Set up Prowlarr' }))
     expect(within(screen.getByRole('dialog', { name: 'Prowlarr connection' })).getByLabelText('Prowlarr address')).toBeInTheDocument()
+  })
+
+  it('offers nothing from an earlier visit to the setup state when it comes back, until the settings answer again (#768)', async () => {
+    const body = (status: Releases['status']) => (
+      <ReleasesBody releases={releases({ status, rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>
+    )
+    vi.mocked(settings.getServerSettings).mockRejectedValueOnce(new Error('down'))
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    rerender(body('loading'))
+
+    let answer: (settings: ServerSettings) => void = () => {}
+    vi.mocked(settings.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    rerender(body('rejected'))
+    expect(screen.getByRole('heading', { name: 'Prowlarr didn’t accept the API key' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Change Prowlarr/ })).not.toBeInTheDocument()
+
+    answer(serverSettings({ source: null }))
+    expect(await screen.findByRole('button', { name: 'Change Prowlarr address and key' })).toBeInTheDocument()
+  })
+
+  it('offers nothing from before a stale answer when the setup state comes back past its freshness, until the settings answer again', async () => {
+    const body = (status: Releases['status']) => (
+      <ReleasesBody releases={releases({ status, rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>
+    )
+    // Without Kinopeer's own login and with no address, only the server sets Prowlarr up.
+    vi.mocked(settings.getServerSettings).mockResolvedValueOnce(serverSettings({ source: null }, { login: false }))
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    expect(await screen.findByText(/can only be set on the server: PROWLARR_URL/)).toBeInTheDocument()
+    rerender(body('loading'))
+
+    // Only the clock is faked: the waits below run on real timers.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    vi.setSystemTime(Date.now() + settings.SERVER_SETTINGS_FRESH_MS + 1)
+    let answer: (settings: ServerSettings) => void = () => {}
+    vi.mocked(settings.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    rerender(body('rejected'))
+    expect(screen.getByRole('heading', { name: 'Prowlarr didn’t accept the API key' })).toBeInTheDocument()
+    expect(screen.queryByText(/can only be set on the server: PROWLARR_URL/)).not.toBeInTheDocument()
+
+    answer(serverSettings({ source: 'env' }))
+    expect(await screen.findByRole('button', { name: 'Change Prowlarr key' })).toBeInTheDocument()
   })
 
   it('says when Prowlarr can’t be reached and searches again on Try again', async () => {

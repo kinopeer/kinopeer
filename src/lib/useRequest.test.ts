@@ -81,6 +81,51 @@ describe('useRequest', () => {
     expect(result.current).toMatchObject({ data: 'whole', loading: false })
   })
 
+  it('keeps showing what its key settled to while it loads again after the key went and came back', async () => {
+    const loads: Load[] = []
+    const { result, rerender } = renderHook(({ key }: { key: string | null }) =>
+      useRequest(key, () => {
+        loads.push(load())
+        return loads[loads.length - 1].promise
+      }),
+      { initialProps: { key: 'a' as string | null } },
+    )
+    await act(async () => loads[0].resolve('rows'))
+    rerender({ key: null })
+    rerender({ key: 'a' })
+    // Search's browse rows stay put while they load again as its field is cleared.
+    expect(result.current).toMatchObject({ data: 'rows', loading: false })
+    expect(loads).toHaveLength(2)
+    await act(async () => loads[1].resolve('new rows'))
+    expect(result.current.data).toBe('new rows')
+  })
+
+  it.each([
+    { first: 'resolves', settled: { data: 'before' } },
+    { first: 'rejects', settled: { error: expect.any(Error) } },
+  ] as const)('forgets what its key settled to once the key goes with forgetOnLeave: a first run that $first shows nothing on coming back', async ({ first, settled }) => {
+    const loads: Load[] = []
+    const { result, rerender } = renderHook(({ key }: { key: string | null }) =>
+      useRequest(
+        key,
+        () => {
+          loads.push(load())
+          return loads[loads.length - 1].promise
+        },
+        { forgetOnLeave: true },
+      ),
+      { initialProps: { key: 'a' as string | null } },
+    )
+    await act(async () => (first === 'resolves' ? loads[0].resolve('before') : loads[0].reject(new Error('down'))))
+    expect(result.current).toMatchObject(settled)
+
+    rerender({ key: null })
+    rerender({ key: 'a' })
+    expect(result.current).toMatchObject({ data: undefined, error: undefined, loading: true })
+    await act(async () => loads[1].resolve('up'))
+    expect(result.current).toMatchObject({ data: 'up', error: undefined, loading: false })
+  })
+
   it('skips a null key', () => {
     const load = vi.fn()
     const { result } = renderHook(() => useRequest(null, load))

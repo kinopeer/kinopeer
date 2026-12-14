@@ -84,6 +84,9 @@ export function Sheet({
   const isDesktop = useIsDesktop()
   // Its owner stopped rendering it: it's closing, and the presence keeps it until it has slid out.
   const presence = useSheetPresence()
+  // Without one, an owner that stops rendering it takes it away at once, with no slide (#766): caught
+  // in development and the tests, where every sheet renders, rather than left to a look on a phone.
+  if (!presence && import.meta.env.DEV) throw new Error('A Sheet renders inside a SheetPresence, outside the condition that shows it (#766)')
   const open = asked && !presence?.closing
   // Its content stays while it slides out after `open` turned false, as it was when it closed: what
   // its owner renders into it meanwhile (a list that goes with its request) doesn't show.

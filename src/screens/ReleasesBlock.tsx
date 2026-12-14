@@ -12,7 +12,8 @@ import { failureText } from '../lib/failureText'
 import { unreachableText } from '../lib/unreachable'
 import type { TitleDetails } from '../releases/releaseQuery'
 import { AddReleaseSheet } from './AddReleaseSheet'
-import { ProwlarrSetupState } from './ProwlarrSetupState'
+import { ProwlarrSetupSheet, ProwlarrSetupState } from './ProwlarrSetupState'
+import { useProwlarrSetup, type ProwlarrSetup } from './useProwlarrSetup'
 import { StoreUnreadState } from './StoreUnreadState'
 import { UnreachableState } from './UnreachableState'
 import type { Releases } from './useReleases'
@@ -36,12 +37,23 @@ export interface ReleasesBodyProps {
  * count's line says which indexers didn't answer (`ReleasesCount`); with none, a banner does: under
  * the empty state when nothing was found, above it when the filters let nothing through.
  */
-export function ReleasesBody({ releases, skeleton, children, countInList = false }: ReleasesBodyProps) {
+export function ReleasesBody(props: ReleasesBodyProps) {
+  const { releases } = props
+  const setup = useProwlarrSetup(releases.status === 'setup' || releases.status === 'rejected')
+  return (
+    <>
+      <ReleasesState {...props} setup={setup} />
+      <ProwlarrSetupSheet setup={setup} onSaved={releases.retry} />
+    </>
+  )
+}
+
+function ReleasesState({ releases, skeleton, children, countInList = false, setup }: ReleasesBodyProps & { setup: ProwlarrSetup }) {
   const { t } = useTranslation()
   switch (releases.status) {
     case 'setup':
     case 'rejected':
-      return <ProwlarrSetupState rejected={releases.status === 'rejected'} onSaved={releases.retry} />
+      return <ProwlarrSetupState setup={setup} rejected={releases.status === 'rejected'} />
     case 'error':
       if (__WEBUI__ && releases.unread) return <StoreUnreadState onRetry={releases.retry} retryIcon="refresh" />
       if (unreachableText(releases.unreachable)) return <UnreachableState unreachable={releases.unreachable} onRetry={releases.retry} texts="connect" retryIcon="refresh" />
