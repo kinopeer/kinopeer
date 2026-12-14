@@ -357,6 +357,26 @@ describe('readHeartbeatFacts', () => {
     expect(proxyCall?.[1]?.signal?.aborted).toBe(true)
   })
 
+  it("gives up Prowlarr's requests with the fact, however long its address and key took to read (#757)", async () => {
+    const fetch = prowlarrAnswers(200, {
+      '/api/v1/system/status': (init) => new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+    })
+    const facts = readHeartbeatFacts({
+      installMethod: 'compose',
+      settings: async () => SETTINGS,
+      qbittorrent,
+      // config.xml read slowly.
+      prowlarr: () => new Promise((resolve) => setTimeout(resolve, 60, { base: 'http://prowlarr.test', apiKey: 'k' })),
+      timeoutMs: 100,
+    })
+    await vi.advanceTimersByTimeAsync(99)
+    const statusCall = fetch.mock.calls.find(([url]) => String(url).endsWith('/api/v1/system/status'))
+    expect(statusCall?.[1]?.signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(facts).resolves.toMatchObject({ prowlarr: undefined })
+    expect(statusCall?.[1]?.signal?.reason?.name).toBe('TimeoutError')
+  })
+
   it('asks for the proxies and statuses only once the key is taken', async () => {
     const fetch = prowlarrAnswers()
     await readHeartbeatFacts({ installMethod: 'compose', settings: async () => SETTINGS, qbittorrent, prowlarr: async () => ({ base: 'http://prowlarr.test', apiKey: 'wrong' }) })

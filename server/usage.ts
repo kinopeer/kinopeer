@@ -185,14 +185,15 @@ export interface HeartbeatSources {
 export async function readHeartbeatFacts(sources: HeartbeatSources): Promise<HeartbeatFacts> {
   const ms = sources.timeoutMs ?? FACT_TIMEOUT_MS
   const [settings, qbittorrentVersionNow, torrents, prowlarr] = await Promise.all([
-    // Read from settings.json and config.xml, local files: no request to give up.
+    // Read from local files (settings.json, Prowlarr's config.xml): no request to give up.
     factOf(sources.settings, ms),
     factOf((signal) => qbittorrentVersion(sources.qbittorrent, signal), ms),
     factOf((signal) => torrentCount(sources.qbittorrent, signal), ms),
-    factOf(async () => {
+    factOf(async (signal) => {
       const target = await sources.prowlarr()
       if (!target) return undefined
-      const status = await readProwlarrStatus(target.base, target.apiKey, AbortSignal.timeout(ms), { flaresolverr: true })
+      // The fact's own signal: a limit started here would run past it by the time the key took.
+      const status = await readProwlarrStatus(target.base, target.apiKey, signal, { flaresolverr: true })
       return typeof status === 'string' ? undefined : status
     }, ms),
   ])
