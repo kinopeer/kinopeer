@@ -54,6 +54,11 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
       role="alertdialog"
       className={cx('ks-dialog', tone && `ks-dialog-${tone}`, className)}
       aria-labelledby={titleId}
+      onClose={(event) => {
+        // The browser closed it while it's open, as a back gesture may without a cancel: its owner
+        // closes it, so it leaves the page's stack of modals too.
+        if (event.target === event.currentTarget && open && !event.currentTarget.open) onClose()
+      }}
       onCancel={(event) => {
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one
         // would close this one too.

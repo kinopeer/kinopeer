@@ -57,7 +57,6 @@
   /* Starts slowly and settles: what moves aside for something else, such as a sheet stepping back (#759). */
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   /* Comes in fast and settles long, as native sheets slide up (#759). */
-  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --d-fast: 120ms;
   --d-base: 200ms;
   --d-slow: 320ms;

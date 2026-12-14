@@ -31,6 +31,11 @@ export interface SheetProps {
    */
   size?: 'md' | 'lg'
   /**
+   * A step of a flow kept in one sheet, as the add sheet's Select files: on a phone it comes in in
+   * place as the step before goes, and goes without sliding down, rather than as a sheet of its own.
+   */
+  step?: boolean
+  /**
    * Focus the close button as it opens, rather than the first control: for a sheet whose first control
    * is an action that shouldn't run on a stray Enter or Space, such as a reset, and that has no field.
    */
@@ -51,9 +56,6 @@ export interface SheetProps {
  * as it scrolls, a swipe down anywhere on it at that height closes it (its top also drags with a
  * mouse), and its close button is there only for screen readers.
  */
-/** What it shows, kept as it was while it slides out. */
-const CONTENT = ['title', 'subtitle', 'leading', 'action', 'toolbar', 'footer', 'children'] as const
-
 export function Sheet({
   open: asked,
   onClose,
@@ -67,6 +69,7 @@ export function Sheet({
   focusClose = false,
   initialFocus,
   className,
+  step = false,
   children,
 }: SheetProps) {
   const { t } = useTranslation()
@@ -85,9 +88,15 @@ export function Sheet({
   const [shown, setShown] = useState(open)
   if (open && !shown) setShown(true)
   const content = { title, subtitle, leading, action, toolbar, footer, children }
-  const [kept, setKept] = useState(content)
-  if (open && CONTENT.some((key) => kept[key] !== content[key])) setKept(content)
-  const view = open ? content : kept
+  // What it showed last while open, taken as it closes, so an open sheet sets no state as it renders.
+  const last = useRef(content)
+  useLayoutEffect(() => {
+    if (open) last.current = content
+  })
+  const [kept, setKept] = useState<typeof content | null>(null)
+  if (open && kept) setKept(null)
+  if (!open && shown && !kept) setKept(last.current)
+  const view = open ? content : (kept ?? content)
   // In the page's stack of modals while open: a sheet opened over this one steps it back, and the
   // one under this one follows its drag and its slide out.
   const id = useId()
@@ -121,6 +130,11 @@ export function Sheet({
     exited?.()
   })
   const wasShown = useEffectEvent(() => shown)
+  // Closed already as its owner stops rendering it: nothing slides out, so it's out at once.
+  const leaving = presence?.closing ?? false
+  useEffect(() => {
+    if (leaving && !wasShown()) exited?.()
+  }, [leaving, exited])
   const slidOut = useEffectEvent(() => drag.slidOut())
 
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
@@ -153,7 +167,12 @@ export function Sheet({
       }
       // On a phone it slides down as it goes, as after a swipe, unless a swipe slid it out already.
       // Its content is inert meanwhile: it's closed for whatever a tap or a key would do.
-      const animation = !isDesktop && !slidOut() ? slide(dialog, getComputedStyle(dialog).transform) : null
+      // Stepped back still, as a done action closes the one in front with it: it slides from where it is
+      // but for as long as that one, not the step back's longer time (`is-behind` in Sheet.css). The
+      // stack puts the class back if it's opened again.
+      const from = getComputedStyle(dialog).transform
+      dialog.classList.remove('is-behind')
+      const animation = !isDesktop && !step && !slidOut() ? slide(dialog, from) : null
       if (!animation) return finish()
       // The sheet under it, unless that one is closing too (a step done closes the whole stack).
       const next = under.current
@@ -171,7 +190,7 @@ export function Sheet({
         () => {},
       )
       return () => {
-        // Opened again before it was out: it stays, back where it opens.
+        // Opened again before it was out: it stays, back where it opens (and behind, by the stack).
         animation.cancel()
         fade?.cancel()
         if (inner) inner.inert = false
@@ -182,14 +201,14 @@ export function Sheet({
       // the effect's own, not a value React could derive while rendering.
       closed()
     }
-  }, [open, focusClose, initialFocus, isDesktop])
+  }, [open, focusClose, initialFocus, isDesktop, step])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
   return (
     <dialog
       ref={ref}
-      className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', behind && 'is-behind', className)}
+      className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', behind && 'is-behind', step && 'ks-sheet-step', className)}
       aria-labelledby={titleId}
       onClose={(event) => {
         // The browser closed it while it's open, as a back gesture may without a cancel: its owner closes it.

@@ -127,6 +127,7 @@ export function FreeUpSpace({
         title={t('freeUp.title')}
         subtitle={subtitle}
         size="lg"
+        step
         leading={<IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={onBack} />}
         footer={
           <div className="fp-foot">

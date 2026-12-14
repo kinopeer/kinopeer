@@ -32,6 +32,8 @@ interface Drag {
   moving: boolean
   /** The sheet's own height as the drag began, which the one under it comes forward by. */
   height: number
+  /** Whether it gives above where it rests: not while the keyboard is open. */
+  gives: boolean
   /** The sheet under this one, which follows the drag. */
   under: HTMLElement | null
   /** A pull up from a sheet that can't go higher: it gives a little and springs back, never down. */
@@ -180,9 +182,11 @@ export function useSheetDrag(
 
   /** Starts a drag from where the sheet is now, also partway through the opening slide or a spring back. */
   const begin = (dialog: HTMLDialogElement, { pull = false, ...start }: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'> & { pull?: boolean }): Drag => {
-    // Read before the slide is finished below (computed styles are live).
+    // Read before the slide is finished below (computed styles are live), the sheet measured where it
+    // is then, as its box is.
     const { transform, opacity } = getComputedStyle(dialog)
     const offset = offsetOf(transform)
+    const height = sheetHeight(dialog, space?.current ?? null, offset)
     // The opening slide (a CSS animation) animates transform too and would hide the drag until it
     // ends, so the drag takes over from where it has got to. A spring back (a CSS transition) gives
     // way to the inline transform by itself.
@@ -199,7 +203,8 @@ export function useSheetDrag(
       y: start.downY,
       samples: [{ y: start.downY, time: start.time }],
       moving: false,
-      height: sheetHeight(dialog, space?.current ?? null, offset),
+      height,
+      gives: !keyboardOpen(dialog),
       under: under(),
       pull,
     }
@@ -221,8 +226,9 @@ export function useSheetDrag(
     current.y = y
     current.time = time
     // Up past where it rests, it gives a little, as against a spring.
+    // Not while the keyboard is open, when nothing of the sheet goes on below the screen to show.
     const moved = current.y - current.startY
-    const offset = moved >= 0 ? (current.pull ? 0 : moved) : -stretch(-moved)
+    const offset = moved >= 0 ? (current.pull ? 0 : moved) : current.gives ? -stretch(-moved) : 0
     current.dialog.style.transform = `translateY(${offset}px)`
     if (current.height > 0) {
       followShown(current.dialog, 1 - offset / current.height)
@@ -447,12 +453,17 @@ export function swipes(target: Element, dialog: HTMLElement, dx: number, dy: num
 export function pulls(target: Element, dialog: HTMLElement, dx: number, dy: number): boolean {
   if (-dy <= Math.abs(dx)) return false
   // Nothing of it goes on below the screen while the keyboard is open, so a pull would show the gap.
-  if (dialog.ownerDocument.documentElement.style.getPropertyValue('--keyboard-open')) return false
+  if (keyboardOpen(dialog)) return false
   if (target.closest(FIELDS)) return false
   for (let node: Element | null = target; node && node !== dialog; node = node.parentElement) {
     if (node.scrollTop + node.clientHeight < node.scrollHeight - 1) return false
   }
   return dialog.scrollTop + dialog.clientHeight >= dialog.scrollHeight - 1
+}
+
+/** Whether the on-screen keyboard is open (`--keyboard-open` from `trackKeyboardInset`). */
+function keyboardOpen(element: Element): boolean {
+  return element.ownerDocument.documentElement.style.getPropertyValue('--keyboard-open') !== ''
 }
 
 /**

@@ -74,6 +74,23 @@ describe('Dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
+  it('asks its owner to close when the browser closes it itself, as a back gesture may without a cancel', () => {
+    const { onClose } = renderDialog()
+    const dialog = screen.getByRole('alertdialog')
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('asks nothing when it closes as its owner closed it', () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<Dialog open onClose={onClose} title="Delete torrent?" actions={null} />)
+    const dialog = screen.getByRole('alertdialog')
+    rerender(<Dialog open={false} onClose={onClose} title="Delete torrent?" actions={null} />)
+    fireEvent(dialog, new Event('close'))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('stays open when a dialog inside it is cancelled', () => {
     const onClose = vi.fn()
     render(

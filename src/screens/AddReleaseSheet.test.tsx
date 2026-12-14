@@ -171,6 +171,11 @@ describe('AddReleaseSheet', () => {
 
     const back = screen.getByRole('dialog', { name: 'Add to downloads' })
     expect(within(back).getByRole('button', { name: /Files: 1 of 3/ })).toBeInTheDocument()
+    // Opened, it comes up as a sheet does; its steps change in place (Sheet's `step`), as it comes
+    // back to the options too.
+    expect(sheet).not.toHaveClass('ks-sheet-step')
+    expect(picker).toHaveClass('ks-sheet-step')
+    expect(back).toHaveClass('ks-sheet-step')
     await userEvent.click(within(back).getByRole('button', { name: /^Download · 20\.0\sGB$/ }))
 
     expect(addRelease).toHaveBeenCalledWith(

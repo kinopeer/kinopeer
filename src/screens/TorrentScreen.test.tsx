@@ -36,6 +36,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     getTorrentTrackers: vi.fn(),
     getTorrentFiles: vi.fn(),
     exportTorrent: vi.fn(),
+    renameFiles: vi.fn(),
     setFilePriority: vi.fn(),
     startTorrents: vi.fn(),
     stopTorrents: vi.fn(),
@@ -427,8 +428,14 @@ describe('TorrentScreen', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Name for a media server' }))
     const sheet = screen.getByRole('dialog', { name: 'Name for a media server' })
     expect(await within(sheet).findByText('Dune - Part Two (2024).mkv')).toBeInTheDocument()
-    // On a phone the menu stays open behind it, for a cancel to come back to (#759).
+    // On a phone the menu stays open behind it, for a cancel to come back to (#759): `is-behind`
+    // steps it back in Sheet.css, and no role or attribute shows that.
     expect(screen.getByRole('dialog', { name: 'Dune: Part Two' })).toHaveClass('is-behind')
+    // The rename done, the menu goes with the sheet.
+    vi.mocked(api.renameFiles).mockResolvedValue()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Rename' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Name for a media server' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog', { name: 'Dune: Part Two' })).not.toBeInTheDocument()
   })
 
   it('names nothing while another torrent qBittorrent lists is in the folder naming would use, and says which', async () => {
@@ -735,6 +742,7 @@ describe('TorrentScreen title matching', () => {
     // A cancel comes back to the menu on a phone (#759), which is closed in turn.
     const menu = await screen.findByRole('dialog', { name: 'Dune.Part.Two.Fan.Edit' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Title match' })).not.toBeInTheDocument())
+    // In front again: `is-behind` steps a sheet back in Sheet.css, and no role or attribute shows that.
     expect(menu).not.toHaveClass('is-behind')
     await userEvent.click(within(menu).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

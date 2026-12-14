@@ -121,7 +121,13 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
 
   const meta = prepared.data?.meta
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set())
-  const [view, setView] = useState<'options' | 'files' | 'free'>('options')
+  const [view, setStep] = useState<'options' | 'files' | 'free'>('options')
+  // Once it has gone to a step, the options come back as one: in place, not up from below.
+  const [stepped, setStepped] = useState(false)
+  const setView = (next: 'options' | 'files' | 'free') => {
+    setStepped(true)
+    setStep(next)
+  }
   // Where Free up space goes back to: the sheet or the file picker it was opened from.
   const [freeFrom, setFreeFrom] = useState<'options' | 'files'>()
   // The file picker's open folders, so it opens again as it was left, after Free up space too.
@@ -311,6 +317,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
     <Sheet
       open
       onClose={onClose}
+      step={stepped}
       title={t('add.title')}
       footer={
         <div className="add-foot">

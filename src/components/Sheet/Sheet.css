@@ -151,13 +151,21 @@
 @media not all and (min-width: 1024px) {
   /* Slides up from below the screen whatever its height, so a short sheet doesn't pop in (#759). */
   .ks-sheet[open] {
-    animation: ks-sheet-in var(--d-slow) var(--ease-sheet);
+    animation: ks-sheet-in var(--d-slow) var(--ease);
+  }
+
+  /* A step of a flow in one sheet (the add sheet's) changes in place, as it did before #759. */
+  .ks-sheet-step[open] {
+    animation: ks-up var(--d-slow) var(--ease);
   }
 
   /* The sheet goes on below the screen's bottom, out of sight, so a pull up past its limit
      (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
      Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded. */
+  /* Focus and find in page bring what they scroll to above the part below the screen. A footer pinned
+     over the end still covers it, as before #759: holdPage brings a field above it. */
   .ks-sheet {
+    scroll-padding-bottom: var(--sheet-below);
     --sheet-below: calc((1 - var(--keyboard-open)) * 0.25 * var(--visible-height)); /* about as far as iOS's bounce goes: #759 */
     bottom: calc(var(--keyboard-inset) + var(--keyboard-gap) - var(--sheet-below));
     max-height: calc(var(--sheet-max) + var(--sheet-below));

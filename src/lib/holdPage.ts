@@ -214,7 +214,8 @@ function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: nu
       if (sibling === node || view.getComputedStyle(sibling).position !== 'sticky') continue
       const pinned = sibling.getBoundingClientRect()
       if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
-      else if (pinned.bottom >= end) bottom = Math.min(bottom, pinned.top)
+      // Within a pixel: the visual viewport's height can be fractional.
+      else if (pinned.bottom >= end - 1) bottom = Math.min(bottom, pinned.top)
     }
   }
   return { top, bottom }

@@ -121,6 +121,7 @@ export function FilePicker({ meta, skipped, onChange, free: reported, estimate, 
       title={t('add.selectFiles')}
       subtitle={subtitle}
       size="lg"
+      step
       leading={<IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={onDone} />}
       footer={
         <div className="fp-foot">

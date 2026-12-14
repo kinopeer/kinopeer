@@ -13,15 +13,21 @@ export function SheetPresence({ children }: { children: ReactNode }) {
   const closing = !present && kept !== null
 
   const sheets = useRef(0)
+  const out = useRef(0)
   const register = useCallback(() => {
     sheets.current += 1
     return () => {
       sheets.current -= 1
     }
   }, [])
-  const exited = useCallback(() => setKept(null), [])
+  // Gone once every sheet inside has said it's out.
+  const exited = useCallback(() => {
+    out.current += 1
+    if (out.current >= sheets.current) setKept(null)
+  }, [])
   // Nothing inside slides out: gone before the browser paints it again.
   useLayoutEffect(() => {
+    out.current = 0
     if (closing && sheets.current === 0) setKept(null)
   }, [closing])
 

@@ -343,6 +343,22 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(30)
   })
 
+  it('counts a footer that ends within a pixel of what’s visible, as a fractional visual viewport leaves it', () => {
+    stubScreen()
+    // What's visible ends half a pixel short of the layout viewport, with no keyboard open.
+    Object.assign(stubViewport({ height: window.innerHeight }), { offsetTop: -0.5 })
+    hold()
+    const { box, field } = fieldInBody(window.innerHeight - 69)
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
+    const footer = document.createElement('div')
+    footer.style.position = 'sticky'
+    vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 51, 400, 50))
+    box.append(footer)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(30)
+  })
+
   it('leaves the box alone for a field in a row it pins, as the title search in a phone sheet’s title row', () => {
     stubScreen()
     hold()

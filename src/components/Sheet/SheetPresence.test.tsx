@@ -6,11 +6,13 @@ import { useLayoutEffect, type ReactNode } from 'react'
 
 /** Stands in for a Sheet: registers while mounted and shows whether it's closing. */
 let exit: (() => void) | undefined
+const exits: Record<string, (() => void) | undefined> = {}
 function FakeSheet({ name }: { name: string }) {
   const presence = useSheetPresence()
   useLayoutEffect(() => presence?.register(), [presence])
   useLayoutEffect(() => {
     exit = presence?.exited
+    exits[name] = presence?.exited
   })
   return <p>{presence?.closing ? `${name} closing` : name}</p>
 }
@@ -25,6 +27,22 @@ describe('SheetPresence', () => {
     expect(screen.getByText('Speed limits closing')).toBeInTheDocument()
     act(() => exit?.())
     expect(screen.queryByText(/Speed limits/)).not.toBeInTheDocument()
+  })
+
+  it('keeps two sheets until both say they have slid out', () => {
+    const { rerender } = render(
+      owner(
+        <>
+          <FakeSheet name="Dune" />
+          <FakeSheet name="Speed limits" />
+        </>,
+      ),
+    )
+    rerender(owner(null))
+    act(() => exits['Speed limits']?.())
+    expect(screen.getByText('Dune closing')).toBeInTheDocument()
+    act(() => exits.Dune?.())
+    expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
   })
 
   it('drops content with no sheet in it at once, also after content that had one', () => {

@@ -420,6 +420,8 @@ describe('ReleasesCount', () => {
   })
 })
 
+const ARRIVAL = { type: 'movie', id: 329865, title: 'Arrival', release_date: '2016-11-11', poster_path: null } as unknown as TitleDetails
+
 describe('AddingRelease', () => {
   it('lets the add sheet slide out on a phone once it’s closed, then takes it away', async () => {
     let finish = () => {}
@@ -428,11 +430,10 @@ describe('AddingRelease', () => {
     onTestFinished(() => {
       Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
     })
-    const details = { type: 'movie', id: 329865, title: 'Arrival', release_date: '2016-11-11', poster_path: null } as unknown as TitleDetails
     const adding = { release: DUNE_RELEASES[0], info: parseRelease(DUNE_RELEASES[0].title) }
     const block = (shown: boolean) => (
       <MemoryRouter>
-        <AddingRelease releases={releases({ adding: shown ? adding : undefined })} details={details} />
+        <AddingRelease releases={releases({ adding: shown ? adding : undefined })} details={ARRIVAL} />
       </MemoryRouter>
     )
     const { rerender } = render(block(true), { wrapper: ToastProvider })
@@ -444,10 +445,9 @@ describe('AddingRelease', () => {
 
   it('closes through the search’s adding, cleared', () => {
     const search = releases({ adding: { release: DUNE_RELEASES[0], info: parseRelease(DUNE_RELEASES[0].title) } })
-    const details = { type: 'movie', id: 329865, title: 'Arrival', release_date: '2016-11-11', poster_path: null } as unknown as TitleDetails
     render(
       <MemoryRouter>
-        <AddingRelease releases={search} details={details} />
+        <AddingRelease releases={search} details={ARRIVAL} />
       </MemoryRouter>,
       { wrapper: ToastProvider },
     )

@@ -21,6 +21,34 @@ const renderSheet = (props: Partial<Parameters<typeof Sheet>[0]> = {}) => {
   return onClose
 }
 
+/** A slide off the screen (`slide`) that never ends, of the given length. */
+function slideStub(duration = 320) {
+  return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration, easing: 'ease-in' }) } }
+}
+
+
+/** A finger's touch event, its time 1 s into the page plus `timeStamp`. */
+type TouchType = 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel'
+/** A touch event of one finger at (x, y); false when its default was prevented. */
+const touch = (
+  type: TouchType,
+  target: Element,
+  clientY: number,
+  timeStamp = 0,
+  init: { x?: number; id?: number; fingers?: number; cancelable?: boolean } = {},
+) => {
+  const point = { identifier: init.id ?? 1, clientX: init.x ?? 100, clientY, target }
+  const lifted = type === 'touchEnd' || type === 'touchCancel'
+  const others = Array.from({ length: (init.fingers ?? 1) - 1 }, (_, index) => ({ ...point, identifier: 10 + index }))
+  const event = createEvent[type](target, {
+    touches: lifted ? others : [point, ...others],
+    changedTouches: [point],
+    cancelable: init.cancelable ?? true,
+  })
+  Object.defineProperty(event, 'timeStamp', { value: 1000 + timeStamp })
+  return fireEvent(target, event)
+}
+
 describe('Sheet', () => {
   it('is a dialog named by its title, with the content and the footer', () => {
     renderSheet()
@@ -802,6 +830,41 @@ describe('Sheet', () => {
         expect(screen.getByText('Options')).toBeInTheDocument()
       })
 
+      it('goes at once without a slide as a step of a flow, which changes in place', () => {
+        const { animate } = stubAnimate()
+        const step = (open: boolean) => (
+          <Sheet open={open} onClose={vi.fn()} title="Select files" step>
+            <p>Files</p>
+          </Sheet>
+        )
+        const { rerender } = render(step(true))
+        const sheet = dialog()
+        // Sheet.css brings a step in in place, as the step before goes, rather than up from below.
+        expect(sheet).toHaveClass('ks-sheet-step')
+        rerender(step(false))
+        expect(animate).not.toHaveBeenCalled()
+        expect(sheet).not.toHaveAttribute('open')
+      })
+
+      it('lets its presence go at once when its owner stops rendering it while it’s closed already', () => {
+        stubAnimate()
+        const owner = (shown: boolean) => (
+          <SheetPresence>
+            {shown && (
+              <>
+                <p>Menu label</p>
+                <Sheet open={false} onClose={vi.fn()} title="Add release">
+                  <p>Options</p>
+                </Sheet>
+              </>
+            )}
+          </SheetPresence>
+        )
+        const { rerender } = render(owner(true))
+        rerender(owner(false))
+        expect(screen.queryByText('Menu label')).not.toBeInTheDocument()
+      })
+
       it('keeps its content when something else it opens with changes while it’s open', () => {
         const sheet = (focus: RefObject<HTMLElement | null>) => (
           <Sheet open onClose={vi.fn()} title="Add release" initialFocus={focus}>
@@ -1058,19 +1121,6 @@ describe('Sheet', () => {
         </Sheet>
       </>
     )
-    const fingerDown = (target: Element, clientY: number, timeStamp: number) => {
-      const point = { identifier: 1, clientX: 100, clientY, target }
-      const type = timeStamp === 0 ? 'touchStart' : 'touchMove'
-      const event = createEvent[type](target, { touches: [point], changedTouches: [point], cancelable: true })
-      Object.defineProperty(event, 'timeStamp', { value: 1000 + timeStamp })
-      fireEvent(target, event)
-    }
-    const fingerUp = (target: Element, clientY: number, timeStamp: number) => {
-      const point = { identifier: 1, clientX: 100, clientY, target }
-      const event = createEvent.touchEnd(target, { touches: [], changedTouches: [point], cancelable: true })
-      Object.defineProperty(event, 'timeStamp', { value: 1000 + timeStamp })
-      fireEvent(target, event)
-    }
 
     afterEach(() => Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate'))
 
@@ -1100,13 +1150,13 @@ describe('Sheet', () => {
       render(stack(true))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
       const content = screen.getByText('Limits')
-      fingerDown(content, 100, 0)
-      fingerDown(content, 160, 100)
+      touch('touchStart', content, 100, 0)
+      touch('touchMove', content, 160, 100)
       expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
       expect(menu().style.transition).toBe('none')
       // The front one's backdrop fades by as much as it's left in view.
       expect(limits().style.getPropertyValue('--sheet-shown')).toBe('0.9')
-      fingerUp(content, 160, 1000)
+      touch('touchEnd', content, 160, 1000)
       expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menu().style.transition).toBe('')
       expect(limits().style.getPropertyValue('--sheet-shown')).toBe('')
@@ -1170,10 +1220,10 @@ describe('Sheet', () => {
       render(stack(true))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
       const content = screen.getByText('Limits')
-      fingerDown(content, 100, 0)
-      fingerDown(content, 200, 500)
-      fingerDown(content, 300, 1000)
-      fingerUp(content, 300, 1000)
+      touch('touchStart', content, 100, 0)
+      touch('touchMove', content, 200, 500)
+      touch('touchMove', content, 300, 1000)
+      touch('touchEnd', content, 300, 1000)
       expect(animate.mock.contexts).toContain(menu())
       // The parent keeps it open: it comes back into view, and the menu steps back behind it.
       finish()
@@ -1185,24 +1235,78 @@ describe('Sheet', () => {
     it('lets go of what the drag left on it once the front one has slid off and closed', () => {
       Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
         configurable: true,
-        value: () => ({ finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }),
+        value: () => slideStub(),
       })
       const { rerender } = render(stack(true))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
       const content = screen.getByText('Limits')
-      fingerDown(content, 100, 0)
-      fingerDown(content, 200, 500)
-      fingerDown(content, 300, 1000)
-      fingerUp(content, 300, 1000)
+      touch('touchStart', content, 100, 0)
+      touch('touchMove', content, 200, 500)
+      touch('touchMove', content, 300, 1000)
+      touch('touchEnd', content, 300, 1000)
       expect(menu().style.transition).toBe('none')
       rerender(stack(false))
       expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menu().style.transition).toBe('')
     })
 
+    it('slides off for as long as a sheet in front does when it closes with the one in front, stepped back as it is', () => {
+      const durations = new Map<Element, number | undefined>()
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+        configurable: true,
+        value(this: HTMLDialogElement, keyframes: Keyframe[], options?: KeyframeAnimationOptions) {
+          if (keyframes[1]?.transform === 'translateY(100%)') durations.set(this, options?.duration as number | undefined)
+          return slideStub(200)
+        },
+      })
+      const style = document.createElement('style')
+      // Stepped back, its transform takes the longer time of the step back (Sheet.css).
+      style.textContent = '.ks-sheet { transition-duration: 0.2s; } .ks-sheet.is-behind { transition-duration: 0.32s; }'
+      document.head.append(style)
+      onTestFinished(() => style.remove())
+      const both = (open: boolean) => (
+        <>
+          <Sheet open={open} onClose={vi.fn()} title="Dune">
+            <p>Menu</p>
+          </Sheet>
+          <Sheet open={open} onClose={vi.fn()} title="Speed limits">
+            <p>Limits</p>
+          </Sheet>
+        </>
+      )
+      const { rerender } = render(both(true))
+      const front = limits()
+      const back = menu()
+      rerender(both(false))
+      expect(durations.get(front)).toBe(200)
+      expect(durations.get(back)).toBe(200)
+    })
+
+    it('stays stepped back when both are opened again before they’re out', () => {
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+        configurable: true,
+        value: () => slideStub(200),
+      })
+      const both = (open: boolean) => (
+        <>
+          <Sheet open={open} onClose={vi.fn()} title="Dune">
+            <p>Menu</p>
+          </Sheet>
+          <Sheet open={open} onClose={vi.fn()} title="Speed limits">
+            <p>Limits</p>
+          </Sheet>
+        </>
+      )
+      const { rerender } = render(both(true))
+      const back = menu()
+      rerender(both(false))
+      rerender(both(true))
+      expect(back).toHaveClass('is-behind')
+    })
+
     it('doesn’t bring forward the one under when both close together, as a done action closes them', () => {
       const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
-        return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
+        return slideStub()
       })
       Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
       const both = (open: boolean) => (
@@ -1224,7 +1328,7 @@ describe('Sheet', () => {
 
     it('doesn’t bring forward the one under when both close together, whichever is first on the page', () => {
       const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
-        return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
+        return slideStub()
       })
       Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
       // The sheet in front comes first in the page, so it leaves the stack while the menu is still in it.
@@ -1250,8 +1354,8 @@ describe('Sheet', () => {
       render(stack(true))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
       const content = screen.getByText('Limits')
-      fingerDown(content, 100, 0)
-      fingerDown(content, 160, 100)
+      touch('touchStart', content, 100, 0)
+      touch('touchMove', content, 160, 100)
       expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
       act(() => toDesktop(true))
       expect(menu().style.getPropertyValue('--behind')).toBe('')
@@ -1260,7 +1364,7 @@ describe('Sheet', () => {
 
     it('comes forward along the front one’s slide out, from where it is', () => {
       const animate = vi.fn(function (this: HTMLElement) {
-        return { finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
+        return slideStub()
       })
       Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
       const { rerender } = render(stack(true))
@@ -1279,26 +1383,6 @@ describe('Sheet', () => {
     const content = () => screen.getByText('Options')
     const space = () => dialog().querySelector('.ks-sheet-space') as HTMLElement
 
-    type TouchType = 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel'
-    /** A touch event of one finger at (x, y); false when its default was prevented. */
-    const touch = (
-      type: TouchType,
-      target: Element,
-      clientY: number,
-      timeStamp = 0,
-      init: { x?: number; id?: number; fingers?: number; cancelable?: boolean } = {},
-    ) => {
-      const point = { identifier: init.id ?? 1, clientX: init.x ?? 100, clientY, target }
-      const lifted = type === 'touchEnd' || type === 'touchCancel'
-      const others = Array.from({ length: (init.fingers ?? 1) - 1 }, (_, index) => ({ ...point, identifier: 10 + index }))
-      const event = createEvent[type](target, {
-        touches: lifted ? others : [point, ...others],
-        changedTouches: [point],
-        cancelable: init.cancelable ?? true,
-      })
-      Object.defineProperty(event, 'timeStamp', { value: 1000 + timeStamp })
-      return fireEvent(target, event)
-    }
     /** Down, two moves and up over a second: too slow for a flick, so only the distance closes it. */
     const swipe = (target: Element, from: number, to: number, end: TouchType = 'touchEnd', x = 100) => {
       touch('touchStart', target, from, 0, { x: 100 })
@@ -1386,12 +1470,60 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledOnce()
     })
 
+    it('measures a drag that starts partway through its opening slide where the sheet is then', () => {
+      renderSheet()
+      goesOnBelow()
+      // 100px short of where it opens, by the opening slide (a CSS animation), which the drag finishes.
+      let opening = 100
+      class FakeCssAnimation {
+        playState = 'running'
+        finish() {
+          opening = 0
+        }
+      }
+      vi.stubGlobal('CSSAnimation', FakeCssAnimation)
+      vi.stubGlobal(
+        'DOMMatrixReadOnly',
+        class {
+          m42: number
+          constructor(transform: string) {
+            this.m42 = Number(/, (-?[\d.]+)\)$/.exec(transform)?.[1] ?? 0)
+          }
+        },
+      )
+      Object.defineProperty(dialog(), 'getAnimations', { value: () => [new FakeCssAnimation()], configurable: true })
+      vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({ transform: `matrix(1, 0, 0, 1, 0, ${opening})`, opacity: '1' }) as CSSStyleDeclaration)
+      vi.mocked(dialog().getBoundingClientRect).mockImplementation(() => {
+        const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(dialog().style.transform)?.[1] ?? opening)
+        return { bottom: window.innerHeight + 400 + moved } as DOMRect
+      })
+      Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
+      // 60px down from where it was: 0.9 of the 600px in view.
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100)
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe(String(1 - 160 / 600))
+    })
+
     it('measures its part below the screen without the drag’s own move', () => {
       const onClose = renderSheet()
       goesOnBelow()
       // 170px is short of the 180px that closes it.
       swipe(content(), 100, 270)
       expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('gives nothing above where it began to a swipe down that comes back up past it while the keyboard is open', () => {
+      renderSheet()
+      // Native sheets give there as against a spring; with the keyboard open nothing of the sheet is
+      // below the screen to show.
+      document.documentElement.style.setProperty('--keyboard-open', '1')
+      onTestFinished(() => {
+        document.documentElement.style.removeProperty('--keyboard-open')
+      })
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100)
+      touch('touchMove', content(), 40, 200)
+      expect(dialog().style.transform).toBe('translateY(0px)')
     })
 
     it('pulls up nothing while the keyboard is open, with nothing of it below the screen then', () => {
@@ -1517,7 +1649,10 @@ describe('Sheet', () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
-    it('pulls once the sheet and the scroller in it are scrolled to their ends, the page behind scrollable or not', () => {
+    it.each([
+      ['scrollable', 5000],
+      ['not scrollable', 0],
+    ])('pulls once the sheet and the scroller in it are scrolled to their ends, the page behind %s', (_, pageHeight) => {
       render(
         <Sheet open onClose={vi.fn()} title="Episodes">
           <div data-testid="list">
@@ -1533,7 +1668,7 @@ describe('Sheet', () => {
       }
       atEnd(dialog())
       atEnd(screen.getByTestId('list'))
-      Object.defineProperty(document.body, 'scrollHeight', { value: 5000, configurable: true })
+      Object.defineProperty(document.body, 'scrollHeight', { value: pageHeight, configurable: true })
       onTestFinished(() => {
         Reflect.deleteProperty(document.body, 'scrollHeight')
       })
