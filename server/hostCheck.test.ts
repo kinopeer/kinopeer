@@ -277,9 +277,10 @@ describe('refusal', () => {
     const text = refusal('')
 
     expect(text).toContain("Kinopeer doesn't answer a request without a host name it can read.")
-    expect(text).toContain('KINOPEER_ALLOWED_HOSTS=kinopeer.example.com')
-    // Settings can't allow a name it can't read.
+    expect(text).toContain('Add the name you opened Kinopeer at to the KINOPEER_ALLOWED_HOSTS environment variable (KINOPEER_ALLOWED_HOSTS=kinopeer.example.com)')
+    // Settings can't allow a name it can't read, so the variable isn't offered as another way.
     expect(text).not.toContain('Settings')
+    expect(text).not.toContain('Or add it')
   })
 
   it('names a host with $ in it as it is, which a replacement pattern would mangle', () => {

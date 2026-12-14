@@ -599,10 +599,17 @@ describe('SettingsScreen', () => {
       expect(section()).not.toBeInTheDocument()
     })
 
-    it('leaves it out for a server without them', async () => {
+    it('leaves it out once the server answers without them, as one that can’t read settings.json does, though the page’s answer had them', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      sharedRequests.set<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY, { ...SERVER_SETTINGS, allowedHosts: HOSTS })
+      vi.setSystemTime(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS + 1)
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SERVER_SETTINGS)
       renderScreen()
-      await waitFor(() => expect(serverSettings.getServerSettings).toHaveBeenCalled())
-      expect(section()).not.toBeInTheDocument()
+      expect(section()).toBeInTheDocument()
+      await waitFor(() => expect(section()).not.toBeInTheDocument())
     })
 
     it('leaves it out in the WebUI build, which has no server of its own', () => {

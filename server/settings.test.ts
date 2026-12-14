@@ -1975,6 +1975,10 @@ describe('settingsMiddleware: allowed addresses (#745)', () => {
     [{ add: 'kino.example.com', more: true }, 400, 'bad-request'],
     [['kino.example.com'], 400, 'bad-request'],
     ['{"add":', 400, 'bad-request'],
+    // JSON that isn't an object, which `jsonBody` hands on as it is.
+    ['false', 400, 'bad-request'],
+    ['0', 400, 'bad-request'],
+    ['""', 400, 'bad-request'],
   ])('refuses %j with %i %s, saving nothing', async (body, status, error) => {
     const store = new SettingsStore(dir)
     const app = await kinopeer(store, { hosts: hosts() })

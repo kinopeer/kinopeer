@@ -348,7 +348,7 @@ export interface SettingsErrorBody {
     | 'unreadable'
     /** An allowed address (#745) that isn't one host name or domain. */
     | 'invalid-host'
-    /** An allowed domain of one label (`.lan`), under which others can register names. */
+    /** An allowed domain of fewer than three labels (`.lan`, `.duckdns.org`), under which others can get names. */
     | 'too-broad'
     /** An allowed address Kinopeer always answers at: an IP address, a `.local` name, a name of one label. */
     | 'always-allowed'

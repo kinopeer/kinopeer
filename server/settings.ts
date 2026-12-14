@@ -83,7 +83,7 @@ import { updateStatus, type UpdatesConfig } from './updateCheck.ts'
  *   (`SettingsConfig.updates`)
  * PATCH /api/settings/allowed-hosts { add } or { remove } → adds an entry to the addresses Kinopeer
  *   answers at, or removes one, saved from Settings (#745), answers ServerSettings; refused (400
- *   invalid-host) for what isn't one host name or domain, (422 too-broad) for a domain of one label,
+ *   invalid-host) for what isn't one host name or domain, (422 too-broad) for a domain of fewer than three labels,
  *   (422 always-allowed) for a name the check answers at by default, (409 in-use) for a removal that
  *   would refuse the request's own address, and (409 unreadable) while settings.json can't be read
  *
@@ -936,7 +936,8 @@ async function keepTelemetryMark(config: SettingsConfig, response: ServerRespons
 async function changeAllowedHosts(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
   if (!config.hosts) return fail(response, 404, 'not-found')
   const body = await jsonBody<AllowedHostsBody & { add: unknown; remove: unknown }>(request, response)
-  if (!body) return
+  // Only a body that isn't JSON was answered already: `false` or `0` is refused below.
+  if (body === undefined) return
   const keys = Object.keys(body)
   const value = keys.length === 1 && (keys[0] === 'add' || keys[0] === 'remove') ? body[keys[0]] : undefined
   if (typeof value !== 'string') return fail(response, 400, 'bad-request')

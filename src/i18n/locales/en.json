@@ -851,7 +851,6 @@
     "tooBroad": "Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.",
     "alwaysAllowed": "Kinopeer always opens at this address.",
     "inUse": "Kinopeer is open at this address. Open it at your server’s IP address to remove it.",
-    "unreadable": "Kinopeer can’t read its settings file. Check settings.json in its data folder.",
-    "failed": "Couldn’t save the change. Try again."
+    "unreadable": "Kinopeer can’t read its settings file. Check settings.json in its data folder."
   }
 }

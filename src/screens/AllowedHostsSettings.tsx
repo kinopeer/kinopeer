@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast'
 import { useFormatters } from '../lib/format'
 import { unreachableText } from '../lib/unreachable'
 import { useNow } from '../lib/useNow'
+import { useSaves } from '../lib/useSaves'
 import { ActionRow } from './ActionRow'
 
 /** What a change of the allowed addresses failed with, as the translations name it. */
@@ -30,6 +31,8 @@ function changeFailure(error: unknown): ChangeFailure {
 function failureText(t: TFunction, failure: ChangeFailure): string {
   if (failure === 'storage') return t('keyForm.storage')
   if (failure === 'unreached') return t('common.qbtFailed', { context: 'kinopeer' })
+  // The meaning Settings' other saves word so (Telegram's, Live Activity's).
+  if (failure === 'failed') return t('telegram.failed')
   return t(`allowedHosts.${failure}`)
 }
 
@@ -125,25 +128,41 @@ export function AllowedHostsSettings({ hosts }: { hosts: AllowedHostsStatus }) {
   )
 }
 
-/** The field that adds an address, saying in place why the server didn't take it. */
+/** The adds sent from the sheet (`useSaves`): one at a time, whichever sheet sent it. */
+const ALLOWED_HOSTS_SAVES = 'allowed-hosts'
+const ADD = 'add'
+
+/**
+ * The field that adds an address, saying in place why the server didn't take it. The add outlives
+ * the sheet: one opened again shows it on its way and takes its outcome, and one that lands with no
+ * sheet open is a toast.
+ */
 function AllowedHostForm({ onAdded }: { onAdded: () => void }) {
   const { t } = useTranslation()
+  const toast = useToast()
   const [entry, setEntry] = useState('')
-  const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ChangeFailure | null>(null)
+
+  // Open, the sheet takes every add's outcome, with the address that add sent.
+  const saving = useSaves<string>(ALLOWED_HOSTS_SAVES, (outcome, sent) => {
+    if (outcome.ok) onAdded()
+    else {
+      setEntry(sent)
+      setFailure(changeFailure(outcome.error))
+    }
+    return true
+  })
+  const sending = saving.pending(ADD)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy) return
-    setBusy(true)
     setFailure(null)
-    try {
-      await changeAllowedHosts({ add: entry.trim() })
-      onAdded()
-    } catch (error) {
-      setFailure(changeFailure(error))
-      setBusy(false)
-    }
+    const add = entry.trim()
+    const settled = await saving.send(ADD, add, () => changeAllowedHosts({ add }))
+    // Closed meanwhile: a toast says how it went.
+    if (!settled || settled.taken) return
+    if (settled.ok) toast.show(t('allowedHosts.allowed'), { icon: 'check' })
+    else toast.show(failureText(t, changeFailure(settled.error)), { icon: 'alert' })
   }
 
   return (
@@ -158,7 +177,8 @@ function AllowedHostForm({ onAdded }: { onAdded: () => void }) {
         spellCheck={false}
         inputMode="url"
         required
-        value={entry}
+        readOnly={sending !== undefined}
+        value={sending ?? entry}
         onChange={(event) => {
           setEntry(event.target.value)
           setFailure(null)
@@ -167,7 +187,7 @@ function AllowedHostForm({ onAdded }: { onAdded: () => void }) {
         help={t('allowedHosts.fieldHelp')}
       />
       <div className="key-form-actions">
-        <Button type="submit" size="lg" block loading={busy}>
+        <Button type="submit" size="lg" block loading={sending !== undefined}>
           {t('allowedHosts.allow')}
         </Button>
       </div>

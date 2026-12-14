@@ -283,7 +283,8 @@ export function refusal(name: string, language: NotifyLanguage = 'en'): string {
     '',
     // A name it can't read can't be allowed from Settings either.
     ...(name ? [fill(texts.hostRefusedSettings), ''] : []),
-    fill(texts.hostRefusedEnv),
+    // Without the Settings line, the variable isn't an "or".
+    fill(name ? texts.hostRefusedEnv : texts.hostRefusedEnvNoName),
     '',
   ].join('\n')
 }

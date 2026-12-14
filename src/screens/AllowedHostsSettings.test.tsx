@@ -136,6 +136,7 @@ describe('AllowedHostsSettings', () => {
     const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
     const field = sheet.getByLabelText('Address')
     expect(field).toHaveAttribute('spellcheck', 'false')
+    expect(field).toHaveAttribute('autocorrect', 'off')
     expect(field).toHaveAccessibleDescription(/Such as machine\.tail1234\.ts\.net, or \.tail1234\.ts\.net for every name under it/)
     await userEvent.type(field, '.lan')
     const button = sheet.getByRole('button', { name: 'Allow' })
@@ -150,6 +151,66 @@ describe('AllowedHostsSettings', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     second.resolve(answer(NONE))
     expect(await findToastOnPage('Address allowed')).toBeInTheDocument()
+  })
+
+  /** Opens the add sheet, types `entry` and sends it, returning the sheet. */
+  const sendFromSheet = async (entry: string) => {
+    await userEvent.click(list().getByRole('button', { name: /Add address/ }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
+    await userEvent.type(sheet.getByLabelText('Address'), entry)
+    await userEvent.click(sheet.getByRole('button', { name: 'Allow' }))
+    return sheet
+  }
+  const closeSheet = () => userEvent.click(within(screen.getByRole('dialog', { name: 'Add address' })).getByRole('button', { name: 'Close' }))
+
+  it.each([
+    ['a refusal', Response.json({ error: 'too-broad' }, { status: 422 }), 'Anyone can get a name under a domain this short. Allow one name, such as kino.example.com, or a domain of three parts, such as .tail1234.ts.net.'],
+    ['a success', answer({ ...NONE, saved: ['kino.example.com'] }), 'Address allowed'],
+  ])('says %s that lands after the sheet closed in a toast', async (_case, response, text) => {
+    const request = held<Response>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
+
+    await sendFromSheet('.lan')
+    await closeSheet()
+    request.resolve(response)
+
+    expect(await findToastOnPage(text)).toBeInTheDocument()
+  })
+
+  it('shows an add on its way in the sheet opened again, sending nothing more, and closes it once the server takes it', async () => {
+    const request = held<Response>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
+
+    await sendFromSheet('kino.example.com')
+    await closeSheet()
+    await userEvent.click(list().getByRole('button', { name: /Add address/ }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
+    expect(sheet.getByLabelText('Address')).toHaveValue('kino.example.com')
+    const button = sheet.getByRole('button', { name: 'Allow' })
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(button)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    request.resolve(answer({ ...NONE, saved: ['kino.example.com'] }))
+    expect(await findToastOnPage('Address allowed')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Add address' })).not.toBeInTheDocument()
+  })
+
+  it('says a refusal in the sheet opened again, with the address it sent', async () => {
+    const request = held<Response>()
+    fetchMock.mockReturnValueOnce(request.promise)
+    renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
+
+    await sendFromSheet('.lan')
+    await closeSheet()
+    await userEvent.click(list().getByRole('button', { name: /Add address/ }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Add address' }))
+    request.resolve(Response.json({ error: 'too-broad' }, { status: 422 }))
+
+    expect(await sheet.findByText(/Anyone can get a name under a domain this short/)).toBeInTheDocument()
+    expect(sheet.getByLabelText('Address')).toHaveValue('.lan')
   })
 
   it('adds an address typed in its sheet, which closes once the server takes it', async () => {
@@ -172,7 +233,7 @@ describe('AllowedHostsSettings', () => {
     [{ error: 'always-allowed' }, 422, 'Kinopeer always opens at this address.'],
     [{ error: 'unreadable' }, 409, 'Kinopeer can’t read its settings file. Check settings.json in its data folder.'],
     [{ error: 'storage' }, 500, 'The Kinopeer server couldn’t save the change. Check that its data folder is writable.'],
-    [{ error: 'not-found' }, 404, 'Couldn’t save the change. Try again.'],
+    [{ error: 'not-found' }, 404, 'Couldn’t save. Try again.'],
   ])('says under the field why the server refused %j, until the address is changed', async (body, status, text) => {
     fetchMock.mockResolvedValueOnce(Response.json(body, { status }))
     renderWithRouter(<AllowedHostsSettings hosts={NONE} />)
