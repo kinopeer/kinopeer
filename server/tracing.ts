@@ -12,9 +12,9 @@ import type { ErrorReporter } from './errorReports.ts'
  * server made for it to qBittorrent, Prowlarr, TMDB or Kinopeer's TMDB proxy. The calls are seen
  * through the `diagnostics_channel` messages Node's `fetch` (undici) publishes and through the global
  * `fetch`, which it wraps, so no call site changes; the request each belongs to is carried by
- * `AsyncLocalStorage`. A span gets only what
- * `startSpan` and `endSpan` set: its link, method, the route template of its path under the link's
- * address, its times and status; a call to any other host gets none.
+ * `AsyncLocalStorage`. A span gets only what `startSpan` and `endSpan` set: its link, method, the
+ * route template of its path under the link's address, its times and status; a call to any other
+ * host gets none.
  */
 
 /** The links the server calls, by their addresses, which a call's span is named by. */

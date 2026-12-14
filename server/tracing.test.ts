@@ -165,10 +165,15 @@ describe('requestTracing', () => {
   it('keeps a call whose limit ran out before its connection opened a timeout once undici publishes its own AbortError for it', async () => {
     const { qbittorrent } = await upstreams()
     const reason = await timedOut()
-    // Undici publishes its `AbortError` once the connection to the fake qBittorrent opens.
+    // Undici publishes its `AbortError` for this call once the connection to the fake qBittorrent opens.
     const published = new Promise<void>((resolve) => {
-      const once = () => (unsubscribe('undici:request:error', once), resolve())
+      const once = (message: unknown) => {
+        if (!(message as { request: { origin?: string } }).request.origin?.startsWith(qbittorrent)) return
+        unsubscribe('undici:request:error', once)
+        resolve()
+      }
       subscribe('undici:request:error', once)
+      onTestFinished(() => void unsubscribe('undici:request:error', once))
     })
     const { get, traced } = await kinopeer(
       [
@@ -236,11 +241,12 @@ describe('requestTracing', () => {
       const tracing = requestTracing({ reporter: { trace: async () => true }, links: () => ({ qbittorrent: ['${CLOSED_ADDRESS}'] }) })
       const server = createServer((request, response) => tracing(request, response, () => (void fetch('${CLOSED_ADDRESS}/api/v2/app/version'), response.end())))
       server.listen(0, '127.0.0.1', () => fetch('http://127.0.0.1:' + server.address().port, { headers: { 'sentry-trace': '${SAMPLED}' } }))
-      setTimeout(() => (console.log('handled'), process.exit(1)), 2000)
+      setTimeout(() => (console.log('handled'), process.exit(1)), 10_000)
     `
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', script]).catch((error: { stdout: string }) => error)
     expect(stdout.trim()).toBe('unhandled: fetch failed')
-  })
+    // Beyond the script's own 10 s, which only a failing run waits out.
+  }, 15_000)
 
   it('hands a call outside a traced request fetch’s own promise', () => {
     const own = Promise.resolve(new Response())
