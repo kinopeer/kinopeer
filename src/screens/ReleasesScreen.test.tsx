@@ -297,6 +297,37 @@ describe('ReleasesScreen', () => {
     expect(screen.getByRole('button', { name: 'Remove filter Indexer D' })).toBeInTheDocument()
   })
 
+  it('offers no indexer filter when every result comes from one indexer', async () => {
+    searchReleases.mockResolvedValue(DUNE_RELEASES.map((found) => ({ ...found, indexer: 'Indexer A' })))
+    renderAt('/title/movie/693134/releases')
+    await userEvent.click(await screen.findByRole('button', { name: 'Filters' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Filters' }))
+    expect(sheet.getByRole('group', { name: 'Resolution' })).toBeInTheDocument()
+    expect(sheet.queryByRole('group', { name: 'Indexer' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the filters’ Reset off until one is picked, then takes them all off', async () => {
+    renderAt('/title/movie/693134/releases')
+    await userEvent.click(await screen.findByRole('button', { name: 'Filters' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Filters' }))
+    expect(sheet.getByRole('button', { name: 'Reset' })).toBeDisabled()
+    await userEvent.click(within(sheet.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: counted('2160p') }))
+    expect(sheet.getByRole('button', { name: 'Show 1' })).toBeInTheDocument()
+    await userEvent.click(sheet.getByRole('button', { name: 'Reset' }))
+    expect(sheet.getByRole('button', { name: 'Show 3' })).toBeInTheDocument()
+    expect(sheet.getByRole('button', { name: 'Reset' })).toBeDisabled()
+  })
+
+  it('closes the filters from the sheet’s close button, keeping what was picked', async () => {
+    renderAt('/title/movie/693134/releases')
+    await userEvent.click(await screen.findByRole('button', { name: 'Filters' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filters' })
+    await userEvent.click(within(within(sheet).getByRole('group', { name: 'Resolution' })).getByRole('button', { name: counted('2160p') }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('1 of 3 releases')).toBeInTheDocument()
+  })
+
   // The counting rules are `filterReleases.test.ts`'s and the `dim` class `FilterChip.test.tsx`'s; this checks which counts and which `dim` the sheet gives each group's chips.
   it('shows how many releases each value would leave, a value that would leave none dimmed (#583)', async () => {
     renderAt('/title/movie/693134/releases')

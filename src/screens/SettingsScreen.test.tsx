@@ -540,6 +540,52 @@ describe('SettingsScreen', () => {
     expect(within(screen.getByRole('dialog', { name: 'Prowlarr key' })).queryByRole('button', { name: 'Use the server’s key' })).not.toBeInTheDocument()
   })
 
+  // Each change bumps its check's key; the same change twice in a row bumps it twice, so a counter that only
+  // left 0 once (a key that changed for the first change alone) can't pass.
+  it('checks TMDB again after each change of its key, two saves in a row after a forget too', async () => {
+    const saved = { tmdb: { configured: true, source: 'saved', fallback: 'shared' }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
+    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'shared', fallback: 'shared' } }))
+    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps(saved))
+    renderScreen()
+    expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
+    vi.mocked(tmdb.checkTmdb).mockClear()
+
+    await userEvent.click(within(connection('TMDB')).getByRole('button', { name: 'Change TMDB key' }))
+    await userEvent.click(await within(screen.getByRole('dialog', { name: 'TMDB key' })).findByRole('button', { name: 'Use Kinopeer’s key' }))
+    await waitFor(() => expect(tmdb.checkTmdb).toHaveBeenCalledTimes(1))
+    const save = async (row: string, checks: number) => {
+      await userEvent.click(await within(connection('TMDB')).findByRole('button', { name: row }))
+      const sheet = screen.getByRole('dialog', { name: 'TMDB key' })
+      await userEvent.type(within(sheet).getByLabelText('API key or read access token'), 'abc123')
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(tmdb.checkTmdb).toHaveBeenCalledTimes(checks))
+    }
+    await save('Use your own TMDB key', 2)
+    await save('Change TMDB key', 3)
+  })
+
+  it('checks Prowlarr again after each change of its key, two saves in a row after a forget too', async () => {
+    const saved = { tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'saved', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
+    vi.mocked(serverSettings.forgetProwlarrKey).mockImplementation(keeps({ ...saved, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } } }))
+    vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps(saved))
+    renderScreen()
+    expect(await within(connection('Prowlarr')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
+    vi.mocked(prowlarr.getProwlarrStatus).mockClear()
+
+    await userEvent.click(within(connection('Prowlarr')).getByRole('button', { name: 'Change Prowlarr key' }))
+    await userEvent.click(await within(screen.getByRole('dialog', { name: 'Prowlarr key' })).findByRole('button', { name: 'Use the server’s key' }))
+    await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(1))
+    for (const checks of [2, 3]) {
+      await userEvent.click(await within(connection('Prowlarr')).findByRole('button', { name: 'Change Prowlarr key' }))
+      const sheet = screen.getByRole('dialog', { name: 'Prowlarr key' })
+      await userEvent.type(within(sheet).getByLabelText('Prowlarr API key'), 'abc123')
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(checks))
+    }
+  })
+
   it("doesn't offer the server's Prowlarr key when the server has none", async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue({
       tmdb: { configured: true, source: 'saved', fallback: null },
@@ -1259,6 +1305,33 @@ describe('SettingsScreen', () => {
       await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(3))
     })
 
+    it('checks Prowlarr again after each save of its key once the environment’s address won, two in a row too', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
+      vi.mocked(serverSettings.saveProwlarrKey)
+        .mockImplementation(keeps(fromApp({ source: 'env' })))
+        .mockRejectedValueOnce(new serverSettings.SettingsError(409, 'env-address'))
+      renderScreen()
+      await userEvent.click(await within(connection('Prowlarr')).findByRole('button', { name: changeProwlarr }))
+      await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(1))
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp({ source: 'env' }))
+      const sheet = screen.getByRole('dialog', { name: prowlarrSheet })
+      await userEvent.type(within(sheet).getByLabelText('Prowlarr API key'), 'abc123')
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(2))
+
+      // The sheet stays, asking for the key alone now; each save from it checks again.
+      const keySheet = await screen.findByRole('dialog', { name: 'Prowlarr key' })
+      await userEvent.clear(within(keySheet).getByLabelText('Prowlarr API key'))
+      await userEvent.type(within(keySheet).getByLabelText('Prowlarr API key'), 'def456')
+      await userEvent.click(within(keySheet).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(3))
+      await userEvent.click(await within(connection('Prowlarr')).findByRole('button', { name: 'Change Prowlarr key' }))
+      const again = screen.getByRole('dialog', { name: 'Prowlarr key' })
+      await userEvent.type(within(again).getByLabelText('Prowlarr API key'), 'ghi789')
+      await userEvent.click(within(again).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(prowlarr.getProwlarrStatus).toHaveBeenCalledTimes(4))
+    })
+
     it('asks for Prowlarr’s address where the server has none, onboarding’s step having been skipped', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp({ source: null }))
       renderScreen()
@@ -1552,6 +1625,26 @@ describe('SettingsScreen: Telegram', () => {
     sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, meanwhile)
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'chat-rejected')))
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual({ ...meanwhile, telegram: { ...CONNECTED, refused: 'chat' } })
+  })
+
+  it('leaves a refusal to the settings’ next answer when they’re being asked for again as Telegram refuses a test, and checks the token again', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
+    const test = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.testTelegram).mockReturnValue(test.promise)
+    renderScreen()
+    await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
+    await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
+    expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(1)
+    // The page's settings asked for again (Settings opened again after a minute, say): none kept meanwhile.
+    const asked = held<serverSettings.ServerSettings>()
+    sharedRequests.clear()
+    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
+    await act(async () => test.reject(new serverSettings.SettingsError(422, 'token-rejected')))
+    // The card names a refused token through its own check, asked again.
+    await waitFor(() => expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(2))
+    await act(async () => asked.resolve(settings({ ...CONNECTED, refused: 'token' })))
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(settings({ ...CONNECTED, refused: 'token' }))
   })
 
   it('keeps the chat Telegram refused a test message for in the page’s settings, so Settings opened again within the minute warns of it', async () => {

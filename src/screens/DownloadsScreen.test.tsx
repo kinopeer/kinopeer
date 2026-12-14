@@ -269,6 +269,9 @@ describe('DownloadsScreen', () => {
     const sheet = within(screen.getByRole('dialog', { name: 'Sort & filter' }))
     expect(sheet.getByRole('radio', { name: 'Priority', checked: true })).toBeInTheDocument()
     expect(sheet.getByRole('radio', { name: 'Priority' })).toHaveAccessibleDescription('Queue order')
+    // The hint is Priority's alone: shown once, and describing no other option.
+    expect(sheet.getAllByText('Queue order')).toHaveLength(1)
+    expect(sheet.getByRole('radio', { name: 'Name' })).not.toHaveAccessibleDescription()
     const sorts = within(sheet.getByRole('group', { name: 'Sort' })).getAllByRole('radio')
     expect(sorts.map((radio) => radio.getAttribute('value'))).toEqual([
       'priority',
