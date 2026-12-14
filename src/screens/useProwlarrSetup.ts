@@ -27,5 +27,8 @@ export function useProwlarrSetup(active: boolean): ProwlarrSetup {
   // flip to the key alone and back.
   const [lastSettings, setLastSettings] = useState<ServerSettings>()
   if (server.data && server.data !== lastSettings) setLastSettings(server.data)
+  // Only within one visit to the state: coming back, an answer from before (a save may have changed
+  // it since) isn't shown in place of the settings asked again.
+  if (!active && lastSettings) setLastSettings(undefined)
   return { open, setOpen, settings: server.data ?? lastSettings, failed: server.error !== undefined, retry: server.retry }
 }

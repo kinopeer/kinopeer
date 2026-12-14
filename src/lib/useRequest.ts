@@ -39,10 +39,14 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
   // Retries count per key, from 0 again when the key changes, so a key's first run takes a shared
   // answer and a retry renews it.
   const [retries, setRetries] = useState({ key, count: 0 })
-  // Set while rendering, so React renders again at once with the count reset and nothing of this render is used.
-  if (retries.key !== key) setRetries({ key, count: 0 })
-  const attempt = retries.count
   const [settled, setSettled] = useState<Settled<T> | null>(null)
+  // Set while rendering, so React renders again at once with the count reset and nothing of this render is used.
+  // What the key settled to goes with it: back on the key, an answer or a failure from before isn't its own run's (#768).
+  if (retries.key !== key) {
+    setRetries({ key, count: 0 })
+    setSettled(null)
+  }
+  const attempt = retries.count
 
   useEffect(() => {
     loadRef.current = load

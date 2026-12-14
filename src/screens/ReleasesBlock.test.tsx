@@ -161,6 +161,7 @@ describe('ReleasesBody', () => {
     )
     const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
     await userEvent.click(await screen.findByRole('button', { name: 'Set up Prowlarr' }))
+    expect(screen.getByRole('dialog', { name: 'Prowlarr key' })).toBeInTheDocument()
     rerender(body('loading'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     rerender(body('rejected'))
@@ -276,6 +277,51 @@ describe('ReleasesBody', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Set up Prowlarr' }))
     expect(within(screen.getByRole('dialog', { name: 'Prowlarr connection' })).getByLabelText('Prowlarr address')).toBeInTheDocument()
+  })
+
+  it('offers nothing from an earlier visit to the setup state when it comes back, until the settings answer again (#768)', async () => {
+    const body = (status: Releases['status']) => (
+      <ReleasesBody releases={releases({ status, rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>
+    )
+    vi.mocked(settings.getServerSettings).mockRejectedValueOnce(new Error('down'))
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    rerender(body('loading'))
+
+    let answer: (settings: ServerSettings) => void = () => {}
+    vi.mocked(settings.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    rerender(body('rejected'))
+    expect(screen.getByRole('heading', { name: 'Prowlarr didn’t accept the API key' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Change Prowlarr/ })).not.toBeInTheDocument()
+
+    answer(serverSettings({ source: null }))
+    expect(await screen.findByRole('button', { name: 'Change Prowlarr address and key' })).toBeInTheDocument()
+  })
+
+  it('offers nothing from before a stale answer when the setup state comes back past its freshness, until the settings answer again', async () => {
+    const body = (status: Releases['status']) => (
+      <ReleasesBody releases={releases({ status, rows: [], visible: [] })} skeleton={<p>Skeleton</p>}>
+        <p>The list</p>
+      </ReleasesBody>
+    )
+    // Without Kinopeer's own login and with no address, only the server sets Prowlarr up.
+    vi.mocked(settings.getServerSettings).mockResolvedValueOnce(serverSettings({ source: null }, { login: false }))
+    const { rerender } = renderBody(releases({ status: 'setup', rows: [], visible: [] }))
+    expect(await screen.findByText(/can only be set on the server: PROWLARR_URL/)).toBeInTheDocument()
+    rerender(body('loading'))
+
+    const later = Date.now() + 120_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    let answer: (settings: ServerSettings) => void = () => {}
+    vi.mocked(settings.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    rerender(body('rejected'))
+    expect(screen.queryByText(/can only be set on the server: PROWLARR_URL/)).not.toBeInTheDocument()
+
+    answer(serverSettings({ source: 'env' }))
+    expect(await screen.findByRole('button', { name: 'Change Prowlarr key' })).toBeInTheDocument()
   })
 
   it('says when Prowlarr can’t be reached and searches again on Try again', async () => {

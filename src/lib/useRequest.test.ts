@@ -81,6 +81,25 @@ describe('useRequest', () => {
     expect(result.current).toMatchObject({ data: 'whole', loading: false })
   })
 
+  it('forgets what its key settled to once the key goes, so coming back shows neither its answer nor its error', async () => {
+    const loads: Load[] = []
+    const { result, rerender } = renderHook(({ key }: { key: string | null }) =>
+      useRequest(key, () => {
+        loads.push(load())
+        return loads[loads.length - 1].promise
+      }),
+      { initialProps: { key: 'a' as string | null } },
+    )
+    await act(async () => loads[0].reject(new Error('down')))
+    expect(result.current.error).toBeInstanceOf(Error)
+
+    rerender({ key: null })
+    rerender({ key: 'a' })
+    expect(result.current).toMatchObject({ data: undefined, error: undefined, loading: true })
+    await act(async () => loads[1].resolve('up'))
+    expect(result.current).toMatchObject({ data: 'up', error: undefined, loading: false })
+  })
+
   it('skips a null key', () => {
     const load = vi.fn()
     const { result } = renderHook(() => useRequest(null, load))
