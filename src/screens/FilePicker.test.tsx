@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TorrentMeta } from '../torrents/torrentFile'
 import { FilePicker } from './FilePicker'
+import { SheetPresence } from '../components/Sheet'
 
 const META: TorrentMeta = {
   infoHash: 'abc123',
@@ -23,7 +24,11 @@ function Harness({ free, onDone = vi.fn() }: { free?: number; onDone?: () => voi
 }
 
 function renderPicker(props: { free?: number; onDone?: () => void } = {}) {
-  render(<Harness {...props} />)
+  render(
+    <SheetPresence>
+      <Harness {...props} />
+    </SheetPresence>,
+  )
   return within(screen.getByRole('dialog', { name: 'Select files' }))
 }
 

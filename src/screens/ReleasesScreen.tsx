@@ -9,7 +9,7 @@ import { FilterChip } from '../components/FilterChip'
 import { Icon } from '../components/Icon'
 import { IconButton, IconLink } from '../components/IconButton'
 import { Segmented } from '../components/Segmented'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { SortDirectionButton } from '../components/SortDirectionButton'
 import { overPage } from '../lib/background'
 import { isDeepLink } from '../lib/deepLink'
@@ -148,85 +148,87 @@ export function ReleasesScreen() {
         {body}
       </section>
 
-      <Sheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title={t('releases.filters')}
-        action={
-          <Button variant="ghost" size="sm" disabled={!active.length} onClick={releases.clearFilters}>
-            {t('releases.reset')}
-          </Button>
-        }
-        footer={
-          <Button size="lg" block onClick={() => setSheetOpen(false)}>
-            {t('releases.show', { count: visible.length })}
-          </Button>
-        }
-      >
-        <div className="rel-filters">
-          <OptionGroup
-            label={t('releases.resolution')}
-            options={[...new Set([...present.resolution, ...filters.resolution])]}
-            selected={filters.resolution}
-            count={(value) => counts.resolution[value] ?? 0}
-            show={optionLabel(resolutionLabel)}
-            onToggle={(value) => updateFilters({ resolution: toggle(filters.resolution, value) })}
-          />
-          <OptionGroup
-            label={t('releases.audio')}
-            options={[...new Set([...present.audio, ...filters.audio])]}
-            selected={filters.audio}
-            count={(value) => counts.audio[value] ?? 0}
-            show={optionLabel(audioLabel)}
-            onToggle={(value) => updateFilters({ audio: toggle(filters.audio, value) })}
-          />
-          <OptionGroup
-            label={t('releases.source')}
-            options={[...new Set([...present.source, ...filters.source])]}
-            selected={filters.source}
-            count={(value) => counts.source[value] ?? 0}
-            show={optionLabel(sourceLabel)}
-            onToggle={(value) => updateFilters({ source: toggle(filters.source, value) })}
-          />
-          <div className="rel-group" role="group" aria-label={t('releases.minSeeds')}>
-            <span className="ks-label">{t('releases.minSeeds')}</span>
-            <div className="rel-options">
-              {MIN_SEEDS.map((value) => (
-                <FilterChip
-                  key={value}
-                  selected={filters.minSeeds === value}
-                  count={counts.minSeeds[value] ?? 0}
-                  dim={!counts.minSeeds[value]}
-                  onClick={() => updateFilters({ minSeeds: value })}
-                >
-                  {value ? `${value}+` : t('releases.any')}
-                </FilterChip>
-              ))}
-            </div>
-          </div>
-          {present.indexer.length > 1 && (
+      <SheetPresence>
+        <Sheet
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          title={t('releases.filters')}
+          action={
+            <Button variant="ghost" size="sm" disabled={!active.length} onClick={releases.clearFilters}>
+              {t('releases.reset')}
+            </Button>
+          }
+          footer={
+            <Button size="lg" block onClick={() => setSheetOpen(false)}>
+              {t('releases.show', { count: visible.length })}
+            </Button>
+          }
+        >
+          <div className="rel-filters">
             <OptionGroup
-              label={t('releases.indexer')}
-              options={present.indexer}
-              selected={filters.indexer}
-              count={(value) => counts.indexer[value] ?? 0}
-              onToggle={(value) => updateFilters({ indexer: toggle(filters.indexer, value) })}
+              label={t('releases.resolution')}
+              options={[...new Set([...present.resolution, ...filters.resolution])]}
+              selected={filters.resolution}
+              count={(value) => counts.resolution[value] ?? 0}
+              show={optionLabel(resolutionLabel)}
+              onToggle={(value) => updateFilters({ resolution: toggle(filters.resolution, value) })}
             />
-          )}
-          <div className="rel-group">
-            <span className="ks-label">{t('common.sort')}</span>
-            <div className="rel-sort">
-              <Segmented
-                label={t('common.sort')}
-                options={SORT_KEYS.map((key) => ({ value: key, label: t(SORT_LABEL[key]) }))}
-                value={sort.key}
-                onChange={releases.pickSort}
+            <OptionGroup
+              label={t('releases.audio')}
+              options={[...new Set([...present.audio, ...filters.audio])]}
+              selected={filters.audio}
+              count={(value) => counts.audio[value] ?? 0}
+              show={optionLabel(audioLabel)}
+              onToggle={(value) => updateFilters({ audio: toggle(filters.audio, value) })}
+            />
+            <OptionGroup
+              label={t('releases.source')}
+              options={[...new Set([...present.source, ...filters.source])]}
+              selected={filters.source}
+              count={(value) => counts.source[value] ?? 0}
+              show={optionLabel(sourceLabel)}
+              onToggle={(value) => updateFilters({ source: toggle(filters.source, value) })}
+            />
+            <div className="rel-group" role="group" aria-label={t('releases.minSeeds')}>
+              <span className="ks-label">{t('releases.minSeeds')}</span>
+              <div className="rel-options">
+                {MIN_SEEDS.map((value) => (
+                  <FilterChip
+                    key={value}
+                    selected={filters.minSeeds === value}
+                    count={counts.minSeeds[value] ?? 0}
+                    dim={!counts.minSeeds[value]}
+                    onClick={() => updateFilters({ minSeeds: value })}
+                  >
+                    {value ? `${value}+` : t('releases.any')}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
+            {present.indexer.length > 1 && (
+              <OptionGroup
+                label={t('releases.indexer')}
+                options={present.indexer}
+                selected={filters.indexer}
+                count={(value) => counts.indexer[value] ?? 0}
+                onToggle={(value) => updateFilters({ indexer: toggle(filters.indexer, value) })}
               />
-              <SortDirectionButton descending={sort.descending} onReverse={releases.reverseSort} />
+            )}
+            <div className="rel-group">
+              <span className="ks-label">{t('common.sort')}</span>
+              <div className="rel-sort">
+                <Segmented
+                  label={t('common.sort')}
+                  options={SORT_KEYS.map((key) => ({ value: key, label: t(SORT_LABEL[key]) }))}
+                  value={sort.key}
+                  onChange={releases.pickSort}
+                />
+                <SortDirectionButton descending={sort.descending} onReverse={releases.reverseSort} />
+              </div>
             </div>
           </div>
-        </div>
-      </Sheet>
+        </Sheet>
+      </SheetPresence>
 
       <AddingRelease releases={releases} details={details.data} />
     </main>

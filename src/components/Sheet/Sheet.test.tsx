@@ -1,4 +1,4 @@
-import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render as renderInto, screen, within, type RenderOptions } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -10,6 +10,9 @@ import { SheetPresence } from './SheetPresence'
 import { Dialog } from '../Dialog'
 import { stretch, STRETCH_MAX } from './sheetDrag'
 import { stubShowModal } from '../../test/showModal'
+
+/** Every sheet renders inside a presence (#766), which never closes here unless a test's own does. */
+const render = (ui: ReactNode, options?: RenderOptions) => renderInto(ui, { wrapper: SheetPresence, ...options })
 
 const renderSheet = (props: Partial<Parameters<typeof Sheet>[0]> = {}) => {
   const onClose = vi.fn()
@@ -50,6 +53,18 @@ const touch = (
 }
 
 describe('Sheet', () => {
+  it('refuses to render outside a SheetPresence, where its owner taking it away would cut its slide (#766)', () => {
+    // React reports the error too; only the throw is the test's.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() =>
+      renderInto(
+        <Sheet open onClose={vi.fn()} title="Speed limits">
+          <p>Limits</p>
+        </Sheet>,
+      ),
+    ).toThrow('A Sheet renders inside a SheetPresence')
+  })
+
   it('is a dialog named by its title, with the content and the footer', () => {
     renderSheet()
     const dialog = screen.getByRole('dialog', { name: 'Add release' })

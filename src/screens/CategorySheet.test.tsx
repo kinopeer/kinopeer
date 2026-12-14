@@ -7,6 +7,7 @@ import { ToastProvider } from '../components/Toast'
 import { torrent } from '../test/fixtures'
 import { qbittorrentDown, saying } from '../test/render'
 import { CategorySheet } from './CategorySheet'
+import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -31,7 +32,9 @@ const AUTO = torrent('dune', { name: 'Dune.Part.Two', category: 'Movies', save_p
 function renderSheet(fields: Partial<Torrent> = {}, props: { offline?: boolean; pending?: string; failure?: { error: unknown } } = {}) {
   const onSave = vi.fn()
   render(
-    <CategorySheet torrent={{ ...AUTO, ...fields }} offline={false} onSave={onSave} onClose={vi.fn()} {...props} />,
+    <SheetPresence>
+      <CategorySheet torrent={{ ...AUTO, ...fields }} offline={false} onSave={onSave} onClose={vi.fn()} {...props} />
+    </SheetPresence>,
     { wrapper: ToastProvider },
   )
   return { sheet: screen.getByRole('dialog', { name: 'Category' }), onSave }

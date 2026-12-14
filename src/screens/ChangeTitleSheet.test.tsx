@@ -6,6 +6,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { searchPage, title } from '../test/fixtures'
 import { ChangeTitleSheet, type ChangeTitleSheetProps } from './ChangeTitleSheet'
 import { renderWithRouter, saying } from '../test/render'
+import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/tmdb', async (importOriginal) => ({
   ...(await importOriginal<typeof tmdb>()),
@@ -23,7 +24,11 @@ const SERIES_MATCH = { type: 'tv' as const, id: 94605, title: 'Мастер и �
 function renderSheet(current: ChangeTitleSheetProps['current'] = null, props: Partial<ChangeTitleSheetProps> = {}) {
   const handlers = { onPick: vi.fn(), onClose: vi.fn() }
   // In a router: its TMDB failure's Enter key goes to Settings.
-  renderWithRouter(<ChangeTitleSheet torrent={TORRENT} current={current} failed={false} {...handlers} {...props} />)
+  renderWithRouter(
+    <SheetPresence>
+      <ChangeTitleSheet torrent={TORRENT} current={current} failed={false} {...handlers} {...props} />
+    </SheetPresence>,
+  )
   return handlers
 }
 

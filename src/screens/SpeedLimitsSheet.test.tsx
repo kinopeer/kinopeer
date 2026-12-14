@@ -6,12 +6,15 @@ import i18n from '../i18n'
 import { torrent } from '../test/fixtures'
 import { qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { SpeedLimitsSheet, type SpeedLimitsChange, type SpeedLimitsSheetProps } from './SpeedLimitsSheet'
+import { SheetPresence } from '../components/Sheet'
 
 describe('SpeedLimitsSheet', () => {
   function renderSheet(fields = {}, props: Partial<SpeedLimitsSheetProps> = {}) {
     const handlers = { onClose: vi.fn(), onSave: vi.fn() }
     renderWithRouter(
-      <SpeedLimitsSheet torrent={torrent('h1', fields)} title="Inception" offline={false} {...handlers} {...props} />,
+      <SheetPresence>
+        <SpeedLimitsSheet torrent={torrent('h1', fields)} title="Inception" offline={false} {...handlers} {...props} />
+      </SheetPresence>,
     )
     return handlers
   }
@@ -180,7 +183,11 @@ describe('SpeedLimitsSheet', () => {
           <SpeedLimitsSheet torrent={torrent('h1', { dl_limit: 2_500_000 })} title="Inception" offline={false} failure={failure} onSave={save} onClose={vi.fn()} />
         )
       }
-      renderWithRouter(<Failing />)
+      renderWithRouter(
+        <SheetPresence>
+          <Failing />
+        </SheetPresence>,
+      )
       await userEvent.click(screen.getByRole('button', { name: 'Remove limits' }))
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(onSave).toHaveBeenNthCalledWith(2, { download: 0, upload: 0 })

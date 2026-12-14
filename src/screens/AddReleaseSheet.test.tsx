@@ -19,6 +19,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { torrent } from '../test/fixtures'
 import { ROUTER_OPTIONS } from '../lib/routerOptions'
 import { Opened, opened, qbittorrentDown, saying } from '../test/render'
+import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/prowlarr', async (importOriginal) => ({
   ...(await importOriginal<typeof prowlarr>()),
@@ -109,7 +110,11 @@ function renderSheet(release = RELEASE, store?: MainDataStore, title: AddRelease
       <Routes>
         <Route
           path={RELEASES_PAGE}
-          element={<AddReleaseSheet release={release} info={parseRelease(release.title)} title={shown} onClose={onClose} onAdded={onAdded} />}
+          element={
+            <SheetPresence>
+              <AddReleaseSheet release={release} info={parseRelease(release.title)} title={shown} onClose={onClose} onAdded={onAdded} />
+            </SheetPresence>
+          }
         />
         <Route path="/torrent/:hash" element={<Opened />} />
       </Routes>

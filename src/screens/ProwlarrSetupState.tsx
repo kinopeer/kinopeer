@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, getServerSettings, type ServerSettings } from '../api/settings'
 import { EmptyState } from '../components/EmptyState'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { useRequest } from '../lib/useRequest'
 import { ProwlarrKeyForm } from './ProwlarrKeyForm'
@@ -57,20 +57,22 @@ export function ProwlarrSetupState({ rejected, onSaved }: ProwlarrSetupStateProp
       >
         {known && (serverOnly ? t('prowlarrKey.authOff') : rejected ? t('releases.rejectedBody') : t('releases.setupBody', { context }))}
       </EmptyState>
-      <Sheet open={open} onClose={() => setOpen(false)} title={t('prowlarrKey.sheetTitle', { context })}>
-        <ProwlarrKeyForm
-          askAddress={askAddress}
-          initialAddress={address?.source === 'saved' ? address.url : undefined}
-          addressFromApp={address?.source === 'saved'}
-          onSaved={() => {
-            setOpen(false)
-            toast.show(t('prowlarrKey.saved', { context }))
-            onSaved()
-          }}
-          // The form says the environment's address wins now; the settings asked again stop asking for one.
-          onEnvAddress={server.retry}
-        />
-      </Sheet>
+      <SheetPresence>
+        <Sheet open={open} onClose={() => setOpen(false)} title={t('prowlarrKey.sheetTitle', { context })}>
+          <ProwlarrKeyForm
+            askAddress={askAddress}
+            initialAddress={address?.source === 'saved' ? address.url : undefined}
+            addressFromApp={address?.source === 'saved'}
+            onSaved={() => {
+              setOpen(false)
+              toast.show(t('prowlarrKey.saved', { context }))
+              onSaved()
+            }}
+            // The form says the environment's address wins now; the settings asked again stop asking for one.
+            onEnvAddress={server.retry}
+          />
+        </Sheet>
+      </SheetPresence>
     </>
   )
 }

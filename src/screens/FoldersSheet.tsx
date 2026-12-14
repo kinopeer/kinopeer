@@ -5,7 +5,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { unreachableText } from '../lib/unreachable'
 import { useRequest } from '../lib/useRequest'
@@ -127,44 +127,46 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
   const data = folders.data
   const key = editing ? keyOf(editing.category) : LIST
   return (
-    <Sheet
-      open={open}
-      onClose={close}
-      title={editing ? (editing.category?.name ?? t('folders.default')) : t('move.known')}
-      leading={editing && <IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={back} />}
-    >
-      {editing && data ? (
-        <FolderForm
-          folders={data}
-          category={editing.category}
-          sending={saving.pending(key)}
-          failure={failure}
-          onSave={(folder) => void save(editing.category, folder)}
-        />
-      ) : (
-        <div className="folders-body">
-          {folders.error !== undefined && (
-            <Banner tone="error" actionLabel={t('common.retry')} onAction={folders.retry}>
-              {t(unreachableText(unreachable(folders.error)) === 'kinopeer' ? 'common.qbtFailed_kinopeer' : 'folders.loadFailed')}
-            </Banner>
-          )}
-          {folders.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('folders.loading')} />}
-          {data && (
-            <ul className="folders-list">
-              <FolderRow label={t('folders.default')} folder={data.defaultPath} onClick={() => show({})} />
-              {data.categories.map((category) => (
-                <FolderRow
-                  key={category.name}
-                  label={category.name}
-                  folder={categoryFolder(category.name, data)}
-                  onClick={() => show({ category })}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </Sheet>
+    <SheetPresence>
+      <Sheet
+        open={open}
+        onClose={close}
+        title={editing ? (editing.category?.name ?? t('folders.default')) : t('move.known')}
+        leading={editing && <IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={back} />}
+      >
+        {editing && data ? (
+          <FolderForm
+            folders={data}
+            category={editing.category}
+            sending={saving.pending(key)}
+            failure={failure}
+            onSave={(folder) => void save(editing.category, folder)}
+          />
+        ) : (
+          <div className="folders-body">
+            {folders.error !== undefined && (
+              <Banner tone="error" actionLabel={t('common.retry')} onAction={folders.retry}>
+                {t(unreachableText(unreachable(folders.error)) === 'kinopeer' ? 'common.qbtFailed_kinopeer' : 'folders.loadFailed')}
+              </Banner>
+            )}
+            {folders.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('folders.loading')} />}
+            {data && (
+              <ul className="folders-list">
+                <FolderRow label={t('folders.default')} folder={data.defaultPath} onClick={() => show({})} />
+                {data.categories.map((category) => (
+                  <FolderRow
+                    key={category.name}
+                    label={category.name}
+                    folder={categoryFolder(category.name, data)}
+                    onClick={() => show({ category })}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Sheet>
+    </SheetPresence>
   )
 }
 

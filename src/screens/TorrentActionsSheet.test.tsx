@@ -14,6 +14,7 @@ import { TorrentActionsSheet, type TorrentActionsSheetProps } from './TorrentAct
 import { usePauseResume } from './usePauseResume'
 import { useReannounce } from './useReannounce'
 import { useTorrentRequests } from '../torrents/useTorrentRequests'
+import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -75,7 +76,9 @@ function renderActions(props: Partial<TorrentActionsSheetProps> = {}) {
   const { unmount } = renderWithRouter(
     <TorrentRequestsProvider>
       <Elsewhere torrent={props.torrent} />
-      <TorrentActionsSheet torrent={TORRENT} match={MATCH} offline={false} anchor={anchor} {...handlers} {...props} />
+      <SheetPresence>
+        <TorrentActionsSheet torrent={TORRENT} match={MATCH} offline={false} anchor={anchor} {...handlers} {...props} />
+      </SheetPresence>
     </TorrentRequestsProvider>,
   )
   return { ...handlers, unmount }

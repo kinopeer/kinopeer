@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '../components/Icon'
 import { Menu, MenuItemRadio } from '../components/Menu'
 import { Segmented } from '../components/Segmented'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { DOWNLOAD_SORTS, type DownloadSort } from '../torrents/sort'
 import { TYPE_FILTERS, type TypeFilter } from '../torrents/titleLookup'
 
@@ -23,50 +23,52 @@ export function SortSheet({ open, value, onChange, type, onTypeChange, onClose }
   const hintId = useId()
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={t('downloads.sortFilter')}
-    >
-      <div className="sort-sheet">
-        <div className="ks-field">
-          <span className="ks-label">{t('common.type')}</span>
-          <Segmented
-            label={t('common.type')}
-            options={TYPE_FILTERS.map((key) => ({
-              value: key,
-              label: key === 'all' ? t('common.all') : t(`types.${key}`),
-            }))}
-            value={type}
-            onChange={onTypeChange}
-          />
+    <SheetPresence>
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={t('downloads.sortFilter')}
+      >
+        <div className="sort-sheet">
+          <div className="ks-field">
+            <span className="ks-label">{t('common.type')}</span>
+            <Segmented
+              label={t('common.type')}
+              options={TYPE_FILTERS.map((key) => ({
+                value: key,
+                label: key === 'all' ? t('common.all') : t(`types.${key}`),
+              }))}
+              value={type}
+              onChange={onTypeChange}
+            />
+          </div>
+          <fieldset className="sort-options">
+            <legend className="ks-label">{t('common.sort')}</legend>
+            {DOWNLOAD_SORTS.map((sort) => (
+              <label key={sort} className="ks-row-btn sort-option">
+                <input
+                  type="radio"
+                  className="sr-only"
+                  name={name}
+                  value={sort}
+                  checked={value === sort}
+                  onChange={() => onChange(sort)}
+                  aria-describedby={sort === 'priority' ? hintId : undefined}
+                />
+                <span className="sort-option-label">{t(`fields.${sort}`)}</span>
+                {sort === 'priority' && (
+                  // A description rather than part of the name, so the option reads as "Priority".
+                  <span id={hintId} className="t-cap c3" aria-hidden="true">
+                    {t('downloads.sortPriorityHint')}
+                  </span>
+                )}
+                {value === sort && <Icon name="check" strokeWidth={2.4} className="ca" />}
+              </label>
+            ))}
+          </fieldset>
         </div>
-        <fieldset className="sort-options">
-          <legend className="ks-label">{t('common.sort')}</legend>
-          {DOWNLOAD_SORTS.map((sort) => (
-            <label key={sort} className="ks-row-btn sort-option">
-              <input
-                type="radio"
-                className="sr-only"
-                name={name}
-                value={sort}
-                checked={value === sort}
-                onChange={() => onChange(sort)}
-                aria-describedby={sort === 'priority' ? hintId : undefined}
-              />
-              <span className="sort-option-label">{t(`fields.${sort}`)}</span>
-              {sort === 'priority' && (
-                // A description rather than part of the name, so the option reads as "Priority".
-                <span id={hintId} className="t-cap c3" aria-hidden="true">
-                  {t('downloads.sortPriorityHint')}
-                </span>
-              )}
-              {value === sort && <Icon name="check" strokeWidth={2.4} className="ca" />}
-            </label>
-          ))}
-        </fieldset>
-      </div>
-    </Sheet>
+      </Sheet>
+    </SheetPresence>
   )
 }
 
