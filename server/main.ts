@@ -5,7 +5,7 @@ import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, type ContainerSystem } from './container.ts'
 import { serverVersion, startErrorReports, type ErrorReporter } from './errorReports.ts'
-import { allowedHosts, allowedHostsWarning, hostCheck } from './hostCheck.ts'
+import { RefusedHosts, allowedHosts, allowedHostsWarning, hostCheck, mergeAllowed, savedAllowed } from './hostCheck.ts'
 import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
 import { finishedTitle } from './finishedTitle.ts'
 import { liveActivityChannel } from './liveActivityChannel.ts'
@@ -265,8 +265,14 @@ export function kinopeerServer(
       allowed: () => store.loaded && !store.unreadable && updateCheckSwitch(store.current.updateCheck, envUpdateCheck).on,
     }),
   }
+  // KINOPEER_ALLOWED_HOSTS with the addresses saved from Settings (#745), read on every request; a
+  // settings.json not read yet, or one that can't be, adds none, since `current` is empty then.
+  const envHosts = allowedHosts(env.KINOPEER_ALLOWED_HOSTS).allowed
+  const refusedHosts = new RefusedHosts()
+  const hostsAllowed = () => mergeAllowed(envHosts, savedAllowed(store.current.allowedHosts))
   const settings: SettingsConfig = {
     store,
+    hosts: { env: envHosts, refused: refusedHosts },
     auth: auth.status,
     envTmdbApiKey: env.TMDB_API_KEY,
     tmdbProxy: proxy,
@@ -306,7 +312,7 @@ export function kinopeerServer(
       // First, so every answer has them, a 404 included.
       securityHeaders,
       // Before every route, the health check included: a page rebound to Kinopeer's address gets nothing.
-      hostCheck(allowedHosts(env.KINOPEER_ALLOWED_HOSTS).allowed),
+      hostCheck(hostsAllowed, refusedHosts),
       health,
       // Not behind the login, so the sign-in screen's errors are reported too: it passes only to
       // Kinopeer's own Sentry and PostHog projects, which anyone can send to directly.

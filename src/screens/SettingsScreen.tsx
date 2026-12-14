@@ -47,6 +47,7 @@ import { QbittorrentInterfaceDialog } from './QbittorrentInterfaceDialog'
 import { QbittorrentLoginForm } from './QbittorrentLoginForm'
 import { TelegramForm } from './TelegramForm'
 import { ActionRow } from './ActionRow'
+import { AllowedHostsSettings } from './AllowedHostsSettings'
 import { TelemetrySettings } from './TelemetrySettings'
 import { UpdateCheckSetting } from './UpdateCheckSetting'
 import { UpdateNotice } from './UpdateNotice'
@@ -248,6 +249,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // the page's answer is asked again.
   const [keptUpdates] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates)
   const updates = server ? server.updates : keptUpdates
+  // As the update check's: a server that has the allowed addresses keeps having them, so the
+  // section is there from the first render. Not where every address is let in (Umbrel's package),
+  // where there's nothing to allow, nor in the WebUI build, which has no server of its own.
+  const [keptHosts] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.allowedHosts)
+  const allowedHosts = __WEBUI__ ? undefined : server ? server.allowedHosts : keptHosts
   // Set when the server answers that its login is off, which it was turned since that answer.
   const [loginOff, setLoginOff] = useState(false)
   // The WebUI build has no Kinopeer server, so nothing here that needs one: its login, an address
@@ -574,6 +580,12 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             />
           </ul>
           {auth.source === 'env' && <p className="t-cap c3 settings-hint">{t('settings.passwordFromEnv')}</p>}
+        </Section>
+      )}
+
+      {allowedHosts && !allowedHosts.any && (
+        <Section id="settings-addresses" title={t('allowedHosts.title')}>
+          <AllowedHostsSettings hosts={allowedHosts} />
         </Section>
       )}
 

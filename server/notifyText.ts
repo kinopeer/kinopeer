@@ -4,7 +4,8 @@ import ru from './locales/ru.json' with { type: 'json' }
 
 /**
  * The texts of the notifications the server sends, in translation files of the server's own
- * (`server/locales/`), so the app's bundle, which never shows them, doesn't carry them.
+ * (`server/locales/`), so the app's bundle, which never shows them, doesn't carry them. The host
+ * check's refusal takes its texts from the same files (server/hostCheck.ts).
  */
 const TEXTS: Record<NotifyLanguage, typeof en> = { en, ru }
 

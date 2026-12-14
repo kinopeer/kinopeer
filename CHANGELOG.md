@@ -4,6 +4,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Added
+
+- Settings → Allowed addresses: open Kinopeer at a name of your own, such as a Tailscale name or a reverse proxy's domain, without editing the server's environment. Open Kinopeer at your server's IP address, and the section offers the names Kinopeer refused in the last day with an Allow button, or Add address takes one you type; a domain starting with a dot, such as `.tail1234.ts.net`, allows every name under it. Names from `KINOPEER_ALLOWED_HOSTS` are shown there too. The page Kinopeer shows at a name it doesn't open at now says how to allow it, in English or Russian. Not on Umbrel, which lets every address in, nor as qBittorrent's Alternative WebUI. ([#745](https://github.com/kinopeer/kinopeer/issues/745))
+
 ### Changed
 
 - On a phone, sheets are made for one hand. A tall one opens at 60% of the screen, within a thumb's reach, and rises as you scroll it, its title staying at the top and its button at the bottom; a swipe down anywhere on it closes it (on a sheet you've scrolled, the first swipe scrolls it back). A sheet with a field opens without the keyboard, which comes up once you tap the field. The close button and the grabber are gone from phone sheets, where a screen reader still finds the close button, and a tap above the sheet still closes it. Menu rows no longer stay lit under your finger. ([#743](https://github.com/kinopeer/kinopeer/issues/743))

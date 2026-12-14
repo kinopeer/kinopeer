@@ -86,6 +86,8 @@ const NOT_PLACES: Record<string, string> = {
   'src/screens/UnreachableState.tsx': 'a state the places show, checked through each of them',
   'src/screens/LiveActivityForm.tsx':
     'saves, tests and forgets through the settings client, which throws none of WAYS’ services’ failures; its own (SettingsError’s codes, no answer, a sign-in proxy) are in its tests',
+  'src/screens/AllowedHostsSettings.tsx':
+    'changes the allowed addresses through the settings client, which throws none of WAYS’ services’ failures; its own (SettingsError’s codes, no answer) are in its tests',
   'src/screens/QbittorrentLoginForm.tsx':
     'saves a login through the settings client, whose failures are the server’s own check of the address (SettingsError’s codes), outside WAYS',
 }

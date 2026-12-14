@@ -15,5 +15,11 @@
   "TB": "TB",
   "etaMinutes": "{{minutes}} min",
   "etaHours": "{{hours}}h {{minutes}}m",
-  "etaDays": "{{days}}d {{hours}}h"
+  "etaDays": "{{days}}d {{hours}}h",
+  "hostRefused": "Kinopeer doesn't open at {{name}}.",
+  "hostRefusedNoName": "Kinopeer doesn't answer a request without a host name it can read.",
+  "hostRefusedWhy": "It opens only at the addresses it is meant to be reached at, so that another website can't reach it by pointing its own address at Kinopeer's (DNS rebinding).",
+  "hostRefusedSettings": "If you opened Kinopeer at this address yourself, allow it: open Kinopeer at your server's IP address or its .local name, go to Settings → Allowed addresses and allow {{name}}.",
+  "hostRefusedEnv": "Or add it to the KINOPEER_ALLOWED_HOSTS environment variable (KINOPEER_ALLOWED_HOSTS={{name}}) and restart Kinopeer.",
+  "hostRefusedEnvNoName": "Add the name you opened Kinopeer at to the KINOPEER_ALLOWED_HOSTS environment variable (KINOPEER_ALLOWED_HOSTS={{name}}) and restart Kinopeer."
 }

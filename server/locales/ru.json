@@ -15,5 +15,11 @@
   "TB": "ТБ",
   "etaMinutes": "{{minutes}} мин",
   "etaHours": "{{hours}} ч {{minutes}} мин",
-  "etaDays": "{{days}} д {{hours}} ч"
+  "etaDays": "{{days}} д {{hours}} ч",
+  "hostRefused": "Kinopeer не открывается по адресу {{name}}.",
+  "hostRefusedNoName": "Kinopeer не отвечает на запрос, в котором нет понятного ему имени хоста.",
+  "hostRefusedWhy": "Он открывается только по адресам, для которых предназначен, чтобы другой сайт не смог добраться до него, направив свой адрес на адрес Kinopeer (DNS rebinding).",
+  "hostRefusedSettings": "Если вы сами открыли Kinopeer по этому адресу, разрешите его: откройте Kinopeer по IP-адресу сервера или его имени .local, перейдите в Настройки → Разрешённые адреса и разрешите {{name}}.",
+  "hostRefusedEnv": "Или добавьте его в переменную окружения KINOPEER_ALLOWED_HOSTS (KINOPEER_ALLOWED_HOSTS={{name}}) и перезапустите Kinopeer.",
+  "hostRefusedEnvNoName": "Добавьте имя, по которому открываете Kinopeer, в переменную окружения KINOPEER_ALLOWED_HOSTS (KINOPEER_ALLOWED_HOSTS={{name}}) и перезапустите Kinopeer."
 }

@@ -19,7 +19,8 @@ import {
 import type { Container } from './container.ts'
 import type { FindSystem } from './find.ts'
 import { NO_NETWORKS } from './test/integration.ts'
-import { NOTIFY_DEVICE, NOTIFY_TOKEN, fakeNotifyApp, OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
+import { RefusedHosts, allowedHosts } from './hostCheck.ts'
+import { NOTIFY_DEVICE, NOTIFY_TOKEN, fakeNotifyApp, OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, sendWithHost, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 let dir: string
 
@@ -46,6 +47,7 @@ function kinopeer(
     auth?: SettingsConfig['auth']
     envTelemetry?: SettingsConfig['envTelemetry']
     updates?: SettingsConfig['updates']
+    hosts?: SettingsConfig['hosts']
   } = {},
 ) {
   return serve(
@@ -61,6 +63,7 @@ function kinopeer(
       auth: options.auth,
       envTelemetry: options.envTelemetry,
       updates: options.updates,
+      hosts: options.hosts,
     }),
   )
 }
@@ -1889,5 +1892,171 @@ describe('settingsMiddleware: the update check (#715)', () => {
     const refused = await patchUpdates(app, { check: true })
     expect([refused.status, await refused.json()]).toEqual([409, { error: 'unreadable' }])
     expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "updateCheck": false, "tmdbApiKey": "kept", }')
+  })
+})
+
+function patchHosts(app: string, body: unknown, contentType = 'application/json') {
+  return fetch(`${app}/api/settings/allowed-hosts`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': contentType },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+}
+
+describe('settingsMiddleware: allowed addresses (#745)', () => {
+  const hosts = (env?: string, refused = new RefusedHosts(() => 1000)): SettingsConfig['hosts'] => ({ env: allowedHosts(env).allowed, refused })
+  const read = async (app: string) => ((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).allowedHosts
+
+  it('says nothing of them where the server has no host check, and refuses a change there', async () => {
+    const app = await kinopeer(new SettingsStore(dir))
+    expect(await read(app)).toBeUndefined()
+    const refused = await patchHosts(app, { add: 'kino.example.com' })
+    expect([refused.status, await refused.json()]).toEqual([404, { error: 'not-found' }])
+  })
+
+  it('says the environment’s entries, the saved ones and the names refused lately but not allowed since', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ allowedHosts: ['.tail1234.ts.net', '*'] })
+    const refused = new RefusedHosts(() => 1000)
+    for (const name of ['rebound.example', 'machine.tail1234.ts.net', 'kino.example.com']) refused.record(name)
+    const app = await kinopeer(store, { hosts: hosts('kino.example.com, .proxy.example', refused) })
+
+    expect(await read(app)).toEqual({
+      any: false,
+      env: ['kino.example.com', '.proxy.example'],
+      saved: ['.tail1234.ts.net'],
+      refused: [{ name: 'rebound.example', at: 1000 }],
+    })
+  })
+
+  it('says when the environment lets every address in', async () => {
+    const app = await kinopeer(new SettingsStore(dir), { hosts: hosts('*') })
+    expect(await read(app)).toEqual({ any: true, env: [], saved: [], refused: [] })
+  })
+
+  it('adds an entry as the check reads it, keeping the others, and adds one there already only once', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ tmdbApiKey: 'kept', allowedHosts: ['kino.example.com'] })
+    const app = await kinopeer(store, { hosts: hosts() })
+
+    const added = await patchHosts(app, { add: '*.Tail1234.ts.net' })
+    expect(added.status).toBe(200)
+    expect(((await added.json()) as ServerSettings).allowedHosts?.saved).toEqual(['kino.example.com', '.tail1234.ts.net'])
+    // One there already writes nothing.
+    const before = store.current
+    await patchHosts(app, { add: '.tail1234.ts.net' })
+    expect(store.current).toBe(before)
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'))).toEqual({ tmdbApiKey: 'kept', allowedHosts: ['kino.example.com', '.tail1234.ts.net'] })
+  })
+
+  it('removes an entry, the others staying, and answers as well for one that isn’t there', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ allowedHosts: ['kino.example.com', '.tail1234.ts.net'] })
+    const app = await kinopeer(store, { hosts: hosts() })
+
+    const removed = await patchHosts(app, { remove: 'Kino.Example.com' })
+    expect(removed.status).toBe(200)
+    expect(((await removed.json()) as ServerSettings).allowedHosts?.saved).toEqual(['.tail1234.ts.net'])
+    const absent = await patchHosts(app, { remove: 'other.example.com' })
+    expect(absent.status).toBe(200)
+    expect(store.current.allowedHosts).toEqual(['.tail1234.ts.net'])
+  })
+
+  it.each([
+    [{ add: '.lan' }, 422, 'too-broad'],
+    [{ add: 'umbrel.local' }, 422, 'always-allowed'],
+    [{ add: '192.168.1.5' }, 422, 'always-allowed'],
+    [{ add: '*' }, 400, 'invalid-host'],
+    [{ add: 'http://kino.example.com/x' }, 400, 'invalid-host'],
+    [{ remove: 'a.example b.example' }, 400, 'invalid-host'],
+    [{ add: 42 }, 400, 'bad-request'],
+    [{}, 400, 'bad-request'],
+    [{ add: 'kino.example.com', remove: 'other.example.com' }, 400, 'bad-request'],
+    [{ add: 'kino.example.com', more: true }, 400, 'bad-request'],
+    [['kino.example.com'], 400, 'bad-request'],
+    ['{"add":', 400, 'bad-request'],
+    // JSON that isn't an object, which `jsonBody` hands on as it is.
+    ['false', 400, 'bad-request'],
+    ['0', 400, 'bad-request'],
+    ['""', 400, 'bad-request'],
+  ])('refuses %j with %i %s, saving nothing', async (body, status, error) => {
+    const store = new SettingsStore(dir)
+    const app = await kinopeer(store, { hosts: hosts() })
+    const refused = await patchHosts(app, body)
+    expect([refused.status, await refused.json()]).toEqual([status, { error }])
+    expect(store.current.allowedHosts).toBeUndefined()
+  })
+
+  it('refuses a body that isn’t JSON, which another site’s form could send', async () => {
+    const app = await kinopeer(new SettingsStore(dir), { hosts: hosts() })
+    expect((await patchHosts(app, '{"add":"kino.example.com"}', 'text/plain')).status).toBe(415)
+  })
+
+  it('refuses to remove the entry the page is open at, which would lock it out, but not one the environment allows too', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ allowedHosts: ['.tail1234.ts.net', 'kino.example.com'] })
+    const app = await kinopeer(store, { hosts: hosts('kino.example.com') })
+    const remove = (entry: string, headers: Record<string, string>) => sendWithHost(app, '/api/settings/allowed-hosts', headers, 'PATCH', { remove: entry })
+
+    const locked = await remove('.tail1234.ts.net', { host: 'machine.tail1234.ts.net:8797' })
+    expect([locked.status, JSON.parse(locked.body)]).toEqual([409, { error: 'in-use' }])
+    // Behind a proxy that names the page's host in X-Forwarded-Host.
+    const behindProxy = await remove('.tail1234.ts.net', { host: '127.0.0.1', 'x-forwarded-host': 'machine.tail1234.ts.net' })
+    expect(behindProxy.status).toBe(409)
+    expect(store.current.allowedHosts).toEqual(['.tail1234.ts.net', 'kino.example.com'])
+
+    // Another saved entry, while one left lets the page in.
+    expect((await remove('kino.example.com', { host: 'machine.tail1234.ts.net' })).status).toBe(200)
+    await store.updateAllowedHosts({ add: 'kino.example.com' }, () => true)
+    expect((await remove('kino.example.com', { host: 'kino.example.com' })).status).toBe(200)
+    expect((await remove('.tail1234.ts.net', { host: '192.168.1.5:8797' })).status).toBe(200)
+    expect(store.current.allowedHosts).toEqual([])
+  })
+
+  it('removes one of two entries sent at once from the same page and refuses the other, which would lock the page out', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ allowedHosts: ['machine.tail1234.ts.net', '.tail1234.ts.net'] })
+    const app = await kinopeer(store, { hosts: hosts() })
+    const remove = (entry: string) => sendWithHost(app, '/api/settings/allowed-hosts', { host: 'machine.tail1234.ts.net' }, 'PATCH', { remove: entry })
+
+    const answers = await Promise.all([remove('machine.tail1234.ts.net'), remove('.tail1234.ts.net')])
+
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect(store.current.allowedHosts).toHaveLength(1)
+  })
+
+  it('says when the write fails, and logs it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = new SettingsStore(dir)
+    vi.spyOn(store, 'change').mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))
+    const app = await kinopeer(store, { hosts: hosts() })
+    const response = await patchHosts(app, { add: 'kino.example.com' })
+    expect([response.status, await response.json()]).toEqual([500, { error: 'storage' }])
+    expect(warn).toHaveBeenCalledWith('[kinopeer] could not write settings.json; is the data directory writable?')
+  })
+
+  it('writes nothing for a removal of an entry that isn’t there, with none saved', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ tmdbApiKey: 'kept' })
+    const app = await kinopeer(store, { hosts: hosts() })
+    const before = store.current
+    expect((await patchHosts(app, { remove: 'other.example.com' })).status).toBe(200)
+    expect(store.current).toBe(before)
+  })
+
+  it('says nothing of them while settings.json can’t be read, so Settings offers no change that would fail', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "allowedHosts": [], }')
+    const app = await kinopeer(new SettingsStore(dir), { hosts: hosts() })
+    expect(await read(app)).toBeUndefined()
+  })
+
+  it('refuses a change while settings.json can’t be read, which the write would replace', async () => {
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'settings.json'), '{ "allowedHosts": [], "tmdbApiKey": "kept", }')
+    const app = await kinopeer(new SettingsStore(dir), { hosts: hosts() })
+    const refused = await patchHosts(app, { add: 'kino.example.com' })
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'unreadable' }])
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).toBe('{ "allowedHosts": [], "tmdbApiKey": "kept", }')
   })
 })

@@ -1,4 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http'
+import type { NotifyLanguage } from '../src/api/settings/types.ts'
+import en from './locales/en.json' with { type: 'json' }
+import ru from './locales/ru.json' with { type: 'json' }
 import type { Middleware } from './prowlarr.ts'
 
 /**
@@ -7,7 +10,7 @@ import type { Middleware } from './prowlarr.ts'
  * the `X-Kinopeer` header and read the answers; what tells it apart is the `Host` it sends, its own
  * name. So the server answers only for names such a page can't have: names no public DNS answers
  * for, which an attacker can't register (`isPrivateHost`), and the ones `KINOPEER_ALLOWED_HOSTS`
- * adds, such as a reverse proxy's domain.
+ * adds, such as a reverse proxy's domain, with the ones saved from Settings (#745).
  */
 export interface AllowedHosts {
   /** `*`: every host name, for a server behind a sign-in proxy that does this already (Umbrel's). */
@@ -124,32 +127,164 @@ export function refusedHost(headers: IncomingHttpHeaders, allowed: AllowedHosts)
   return undefined
 }
 
+/** Both lists at once: every name and domain of either, and any host when either says so. */
+export function mergeAllowed(a: AllowedHosts, b: AllowedHosts): AllowedHosts {
+  return { any: a.any || b.any, names: [...a.names, ...b.names], domains: [...a.domains, ...b.domains] }
+}
+
 /**
- * Refuses a request for a host Kinopeer doesn't answer at with a 403 and a text a person who opened
- * Kinopeer at a name not allowed yet can act on; the rest goes on. After the security headers, so
- * the refusal carries them, and before every other route.
+ * Why Settings can't take an entry (#745): it isn't one host name or domain (`*` included, which
+ * only the environment may set), it's a domain of fewer than three labels (`.lan`, `.duckdns.org`,
+ * `.ts.net`), or the check answers it already by default.
  */
-export function hostCheck(allowed: AllowedHosts): Middleware {
-  return (request, response, next) => {
-    const host = refusedHost(request.headers, allowed)
-    if (host === undefined) return next()
-    // A host it can't read can't go into the variable either: the text for no host says what to set.
-    const name = hostName(host) ?? ''
-    response.statusCode = 403
-    response.setHeader('Content-Type', 'text/plain; charset=utf-8')
-    response.setHeader('Cache-Control', 'no-store')
-    response.end(refusal(name))
+export type HostEntryRefusal = 'invalid-host' | 'too-broad' | 'always-allowed'
+
+/**
+ * One entry of Settings' allowed addresses (#745), as `allowedHosts` reads the variable's: a name in
+ * its ASCII form, lowercase, without a port (`kinopeer.example.com`), or a domain with its leading
+ * dot (`.tail1234.ts.net`); or why it can't be one.
+ */
+export function hostEntry(value: unknown): { entry: string } | { refusal: HostEntryRefusal } {
+  const text = typeof value === 'string' ? value.trim() : ''
+  // One entry, not a list, and never every host.
+  if (!text || text === '*' || /[\s,]/.test(text)) return { refusal: 'invalid-host' }
+  const { allowed, invalid, tooBroad } = allowedHosts(text)
+  if (invalid.length) return { refusal: 'invalid-host' }
+  // `.local`'s names are allowed already, as the startup's warning says (`tooBroadHint`).
+  if (tooBroad.length) return { refusal: isPrivateHost(`kinopeer${tooBroad[0]}`) ? 'always-allowed' : 'too-broad' }
+  const domain = allowed.domains[0]
+  const entry = domain ?? allowed.names[0]
+  // The names under `.local` or `.internal` are allowed already, and a name of its own may be one.
+  if (isPrivateHost(domain ? `kinopeer${domain}` : entry)) return { refusal: 'always-allowed' }
+  // Under a domain of two labels anyone may get a name: a dynamic DNS's, a hosting's, Tailscale's
+  // own `.ts.net`, a country's `.co.uk`. The variable takes one, for a domain of the owner's own;
+  // Settings, a tap from a refused name, doesn't. A shared domain of three labels gets through.
+  if (domain && domain.split('.').length < 4) return { refusal: 'too-broad' }
+  return { entry }
+}
+
+/**
+ * The entries saved from Settings (`StoredSettings.allowedHosts`), each read again, so a hand-edited
+ * settings.json can't let in what Settings wouldn't take, `*` above all.
+ */
+export function savedHosts(saved: unknown): string[] {
+  if (!Array.isArray(saved)) return []
+  const entries = saved.map(hostEntry).flatMap((read) => ('entry' in read ? [read.entry] : []))
+  return [...new Set(entries)]
+}
+
+/** The saved entries as the check reads them. */
+export function savedAllowed(saved: unknown): AllowedHosts {
+  return allowedHosts(savedHosts(saved).join(' ')).allowed
+}
+
+/** How many refused names the server remembers, and for how long, for Settings to offer (#745). */
+export const REFUSED_KEPT = 5
+export const REFUSED_KEEP_MS = 24 * 60 * 60 * 1000
+
+/** A name the check refused, and when (ms since the epoch). */
+export interface RefusedHost {
+  name: string
+  at: number
+}
+
+/**
+ * The last names the check refused (#745), in memory only, newest first, each once: Settings offers
+ * them, so a person who opened Kinopeer at a long Tailscale name doesn't type it. Only names Settings
+ * could take, and at most `REFUSED_KEPT`, so a flood of made-up names pushes the person's own out at
+ * worst and costs nothing.
+ */
+export class RefusedHosts {
+  private entries: RefusedHost[] = []
+  private readonly now: () => number
+
+  constructor(now: () => number = Date.now) {
+    this.now = now
+  }
+
+  record(name: string): void {
+    const read = hostEntry(name)
+    if (!('entry' in read)) return
+    this.entries = [{ name: read.entry, at: this.now() }, ...this.entries.filter((refused) => refused.name !== read.entry)].slice(0, REFUSED_KEPT)
+  }
+
+  /** The names refused within `REFUSED_KEEP_MS`, newest first. */
+  list(): RefusedHost[] {
+    const since = this.now() - REFUSED_KEEP_MS
+    return this.entries.filter((refused) => refused.at >= since)
   }
 }
 
-/** The refusal's text, in English like the server's other answers: the app's translations aren't loaded here. */
-export function refusal(name: string): string {
+/**
+ * Refuses a request for a host Kinopeer doesn't answer at with a 403 and a text a person who opened
+ * Kinopeer at a name not allowed yet can act on, in the language their browser asks for first; the
+ * rest goes on. After the security headers, so the refusal carries them, and before every other
+ * route. `allowed` is read on every request, so an address saved from Settings applies at once;
+ * `refused` remembers the names it refused.
+ */
+export function hostCheck(allowed: AllowedHosts | (() => AllowedHosts), refused?: RefusedHosts): Middleware {
+  return (request, response, next) => {
+    const host = refusedHost(request.headers, typeof allowed === 'function' ? allowed() : allowed)
+    if (host === undefined) return next()
+    // A host it can't read can't go into the variable either: the text for no host says what to set.
+    const name = hostName(host) ?? ''
+    if (openedAsPage(request.headers)) refused?.record(name)
+    response.statusCode = 403
+    response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    response.setHeader('Cache-Control', 'no-store')
+    response.setHeader('Vary', 'Accept-Language')
+    response.end(refusal(name, refusalLanguage(request.headers['accept-language'])))
+  }
+}
+
+/**
+ * Whether the browser says the request opens a page in a tab (`Sec-Fetch-Dest: document`, which
+ * only a tab's navigation has and a page can't set): the name a person opened Kinopeer at. A rebound page's own requests (fetch, images, frames)
+ * aren't, so they don't put the attacker's name in Settings' list; a browser that sends neither
+ * header puts nothing there.
+ */
+function openedAsPage(headers: IncomingHttpHeaders): boolean {
+  return headers['sec-fetch-dest'] === 'document'
+}
+
+const TEXTS: Record<NotifyLanguage, typeof en> = { en, ru }
+
+/**
+ * The language of the refusal: the first of the server's (`en`, `ru`) that `Accept-Language` asks
+ * for, by its weights, English when it asks for neither or there's none.
+ */
+export function refusalLanguage(header: string | undefined): NotifyLanguage {
+  const asked = (header ?? '')
+    .split(',')
+    .map((part) => {
+      const [tag = '', ...params] = part.split(';')
+      const q = params.map((param) => /^\s*q=([\d.]+)\s*$/.exec(param)?.[1]).find(Boolean)
+      return { language: tag.trim().toLowerCase().split('-')[0], q: q === undefined ? 1 : Number(q) }
+    })
+    .filter(({ q }) => q > 0)
+    // A stable sort, so tags of the same weight keep the header's order.
+    .sort((a, b) => b.q - a.q)
+  const found = asked.find(({ language }) => language === 'en' || language === 'ru')
+  return found?.language === 'ru' ? 'ru' : 'en'
+}
+
+/**
+ * The refusal's text, from the server's own translations (`server/locales/`), since the app's
+ * aren't loaded here: what happened, why, and how to allow the name, from Settings or the variable.
+ */
+export function refusal(name: string, language: NotifyLanguage = 'en'): string {
+  const texts = TEXTS[language]
+  // A function, so a `$&` in the name isn't read as a replacement pattern.
+  const fill = (text: string) => text.replaceAll('{{name}}', () => name || 'kinopeer.example.com')
   return [
-    name ? `Kinopeer doesn't answer at ${name}.` : "Kinopeer doesn't answer a request without a host name it can read.",
+    name ? fill(texts.hostRefused) : texts.hostRefusedNoName,
     '',
-    "It answers only at the addresses it is meant to be reached at, so that another website can't reach it by pointing its own address at Kinopeer's (DNS rebinding).",
+    texts.hostRefusedWhy,
     '',
-    `If you opened Kinopeer at this address yourself, add it to the KINOPEER_ALLOWED_HOSTS environment variable (KINOPEER_ALLOWED_HOSTS=${name || 'kinopeer.example.com'}) and restart Kinopeer.`,
+    // A name it can't read can't be allowed from Settings either.
+    ...(name ? [fill(texts.hostRefusedSettings), ''] : []),
+    // Without the Settings line, the variable isn't an "or".
+    fill(name ? texts.hostRefusedEnv : texts.hostRefusedEnvNoName),
     '',
   ].join('\n')
 }
