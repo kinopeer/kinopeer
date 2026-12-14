@@ -813,6 +813,20 @@ describe('Sheet', () => {
         expect(screen.getByText('The movies folder')).toBeInTheDocument()
       })
 
+      it('keeps what it showed last in its latest opening, not in an earlier one', () => {
+        stubAnimate()
+        const sheet = (open: boolean, text: string) => (
+          <Sheet open={open} onClose={vi.fn()} title="Folders">
+            <p>{text}</p>
+          </Sheet>
+        )
+        const { rerender } = render(sheet(true, 'The list'))
+        rerender(sheet(false, 'Gone'))
+        rerender(sheet(true, 'The movies folder'))
+        rerender(sheet(false, 'Gone again'))
+        expect(screen.getByText('The movies folder')).toBeInTheDocument()
+      })
+
       it('slides out in a presence after something it opens with changed while it was open', () => {
         stubAnimate()
         const owner = (shown: boolean, focus: RefObject<HTMLElement | null>) => (
