@@ -12,6 +12,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 - On a phone, sheets are made for one hand. A tall one opens at 60% of the screen, within a thumb's reach, and rises as you scroll it, its title staying at the top and its button at the bottom; a swipe down anywhere on it closes it (on a sheet you've scrolled, the first swipe scrolls it back). A sheet with a field opens without the keyboard, which comes up once you tap the field. The close button and the grabber are gone from phone sheets, where a screen reader still finds the close button, and a tap above the sheet still closes it. Menu rows no longer stay lit under your finger. ([#743](https://github.com/kinopeer/kinopeer/issues/743))
 
+### Fixed
+
+- Choosing files of a release that doesn't fit: the count of selected files stays on one line, with Not enough free space under it, and Free up space looks like a button. In Free up space, the count of what's selected is no longer squeezed: the free space moves under it when the two don't fit on a line. ([#762](https://github.com/kinopeer/kinopeer/issues/762))
+
 ## 1.4.0 - 2026-12-10
 
 Kinopeer tells its maintainers what goes wrong and how it's used: error reports through Sentry and usage statistics, on by default with a switch each in Settings → Privacy, and never with titles, searches, release names, file paths, addresses or keys ([PRIVACY.md](PRIVACY.md)). Run as the image on its own, with Docker Compose or as qBittorrent's Alternative WebUI, it also says when a new version is out. It shows a download's progress on an iPhone's Lock Screen as a Live Activity through Notify! and is in TrueNAS's apps catalog, and the Docker Compose install runs FlareSolverr for indexers behind Cloudflare's challenge.
