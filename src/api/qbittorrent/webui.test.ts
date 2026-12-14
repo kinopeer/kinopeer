@@ -54,7 +54,8 @@ describe('logIn', () => {
     await expect(logIn('admin', 'secret')).rejects.toBeInstanceOf(TypeError)
   })
 
-  // What a real fetch rejects with, and errors its body with, once the request's signal aborts: its reason.
+  // What fetch rejects with, and errors its body with, once the request's signal aborts, as the Fetch
+  // standard says: its reason. Chromium errors a body read with an `AbortError` instead.
   const aborted = (init: RequestInit | undefined) => init!.signal!.reason as unknown
   const onAbort = (init: RequestInit | undefined, then: () => void) => init!.signal!.addEventListener('abort', then)
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { withTimeout } from './withTimeout'
+import { safeMessage } from './errorReports'
+import { timeoutReason, withTimeout } from './withTimeout'
 
 describe('withTimeout', () => {
   it('hands request a signal that is aborted at once when the caller already gave up', async () => {
@@ -55,7 +56,13 @@ describe('withTimeout', () => {
     })
     const outcome = done.catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(5)
-    expect(await outcome).toMatchObject({ name: 'TimeoutError' })
+    expect(await outcome).toMatchObject({ name: 'TimeoutError', message: timeoutReason().message })
+  })
+
+  it('gives a time limit up with a message error reports send', () => {
+    const reason = timeoutReason()
+    expect(reason).toMatchObject({ name: 'TimeoutError' })
+    expect(safeMessage(reason.message)).toBe(reason.message)
   })
 
   it('aborts the attempt with the reason the caller gave up with', async () => {

@@ -105,7 +105,8 @@ export async function factOf<T>(read: (signal: AbortSignal) => Promise<T | undef
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => {
-      // `AbortSignal.timeout`'s `TimeoutError` and message, so tracing reads the read as given up for time (#754).
+      // `timeoutReason`'s (`withTimeout.ts`), so tracing reads the read as given up for time (#754): a
+      // copy, since the server's image copies this file without that one.
       controller.abort(new DOMException('signal timed out', 'TimeoutError'))
       resolve(undefined)
     }, ms)

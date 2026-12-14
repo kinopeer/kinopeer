@@ -9,6 +9,7 @@ import { TorrentRequestsProvider } from './TorrentRequestsProvider'
 import { OFFLINE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from './pollIntervals'
 import { resetOneOffTorrents } from './oneOffTorrents'
 import * as serverMatches from './serverMatches'
+import { timeoutReason } from '../logic/withTimeout'
 import { POLL_TIMEOUT_MS, createMainDataStore, useFreeSpace, useLastTorrents, useMainData } from './useMainData'
 import { useTorrentRequests } from './useTorrentRequests'
 import { traceTorrentList } from '../telemetry/tracing'
@@ -209,7 +210,7 @@ describe('useMainData', () => {
     renderHook(() => useMainData(vi.fn()))
     await act(() => vi.advanceTimersByTimeAsync(POLL_TIMEOUT_MS))
     const [[, timedOut]] = getMainData.mock.calls
-    expect(timedOut?.reason).toMatchObject({ name: 'TimeoutError' })
+    expect(timedOut?.reason).toMatchObject({ name: 'TimeoutError', message: timeoutReason().message })
 
     await act(() => vi.advanceTimersByTimeAsync(OFFLINE_POLL_INTERVAL_MS))
     expect(getMainData).toHaveBeenCalledTimes(2)

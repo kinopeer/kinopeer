@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { ProxySignInError } from '../fetchKinopeer'
 import { sharedRequests } from '../../logic/sharedRequests'
+import { timeoutReason } from '../../logic/withTimeout'
 import {
   APP_VERSION_FRESH_MS,
   APP_VERSION_KEY,
@@ -628,6 +629,6 @@ describe('who did not answer', () => {
     expect(unreachable(new TypeError('Failed to fetch'))).toBe('unreached')
     expect(unreachable(new ProxySignInError())).toBe('unreached')
     expect(unreachable(new DOMException('The operation was aborted.', 'AbortError'))).toBe('qbittorrent')
-    expect(unreachable(new DOMException('qBittorrent didn’t answer in time', 'TimeoutError'))).toBe('qbittorrent')
+    expect(unreachable(timeoutReason())).toBe('qbittorrent')
   })
 })

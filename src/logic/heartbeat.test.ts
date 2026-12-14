@@ -3,6 +3,7 @@ import type { ServerSettings } from '../api/settings/types'
 import { DEFAULT_SETTINGS } from '../settings/settings'
 import { FACT_TIMEOUT_MS, factOf, heartbeatDue, sameUtcDay, heartbeatProperties, indexerBucket, torrentBucket } from './heartbeat'
 import { allowedProperties } from './usageEvents'
+import { timeoutReason } from './withTimeout'
 
 /** An install with nothing set up: Kinopeer's shared TMDB key, no channel, no login, no default saved. */
 const BARE: ServerSettings = {
@@ -174,7 +175,7 @@ describe('factOf', () => {
       return new Promise<string>(() => {})
     })
     await vi.advanceTimersByTimeAsync(FACT_TIMEOUT_MS)
-    expect(given?.reason).toMatchObject({ name: 'TimeoutError' })
+    expect(given?.reason).toMatchObject({ name: 'TimeoutError', message: timeoutReason().message })
   })
 
   it('gives nothing for a read that takes longer than the time', async () => {
