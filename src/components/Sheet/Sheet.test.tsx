@@ -1,4 +1,4 @@
-import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
 import { ToastProvider, useToast } from '../Toast'
 import { Sheet } from './Sheet'
+import { SheetPresence } from './SheetPresence'
 import { Dialog } from '../Dialog'
 import { stretch, STRETCH_MAX } from './sheetDrag'
 import { stubShowModal } from '../../test/showModal'
@@ -27,6 +28,16 @@ describe('Sheet', () => {
     expect(dialog).toHaveTextContent('Dune')
     expect(dialog).toHaveTextContent('Options')
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+  })
+
+  it('draws a subtitle and a footer only when given them', () => {
+    renderSheet()
+    expect(screen.getByText('Dune')).toHaveClass('t-cap')
+    cleanup()
+    renderSheet({ subtitle: undefined, footer: undefined })
+    const sheet = screen.getByRole('dialog', { name: 'Add release' })
+    expect(sheet.querySelector('.ks-sheet-foot')).toBeNull()
+    expect(sheet.querySelector('.ks-sheet-title .t-cap')).toBeNull()
   })
 
   it('is where the app’s toasts show while it’s open, since the page behind it is inert', () => {
@@ -761,6 +772,36 @@ describe('Sheet', () => {
         expect(screen.queryByText('The list')).not.toBeInTheDocument()
       })
 
+      it('keeps what it showed last while open for its slide out, not what it opened with', () => {
+        stubAnimate()
+        const sheet = (open: boolean, text: string) => (
+          <Sheet open={open} onClose={vi.fn()} title="Folders">
+            <p>{text}</p>
+          </Sheet>
+        )
+        const { rerender } = render(sheet(true, 'The list'))
+        rerender(sheet(true, 'The movies folder'))
+        rerender(sheet(false, 'Gone'))
+        expect(screen.getByText('The movies folder')).toBeInTheDocument()
+      })
+
+      it('slides out in a presence after something it opens with changed while it was open', () => {
+        stubAnimate()
+        const owner = (shown: boolean, focus: RefObject<HTMLElement | null>) => (
+          <SheetPresence>
+            {shown && (
+              <Sheet open onClose={vi.fn()} title="Add release" initialFocus={focus}>
+                <p>Options</p>
+              </Sheet>
+            )}
+          </SheetPresence>
+        )
+        const { rerender } = render(owner(true, createRef()))
+        rerender(owner(true, createRef()))
+        rerender(owner(false, createRef()))
+        expect(screen.getByText('Options')).toBeInTheDocument()
+      })
+
       it('keeps its content when something else it opens with changes while it’s open', () => {
         const sheet = (focus: RefObject<HTMLElement | null>) => (
           <Sheet open onClose={vi.fn()} title="Add release" initialFocus={focus}>
@@ -1139,6 +1180,24 @@ describe('Sheet', () => {
       await vi.waitFor(() => expect(limits().style.getPropertyValue('--sheet-shown')).toBe(''))
       expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menu()).toHaveClass('is-behind')
+    })
+
+    it('lets go of what the drag left on it once the front one has slid off and closed', () => {
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+        configurable: true,
+        value: () => ({ finished: new Promise<void>(() => {}), cancel: vi.fn(), id: '', effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }),
+      })
+      const { rerender } = render(stack(true))
+      Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
+      const content = screen.getByText('Limits')
+      fingerDown(content, 100, 0)
+      fingerDown(content, 200, 500)
+      fingerDown(content, 300, 1000)
+      fingerUp(content, 300, 1000)
+      expect(menu().style.transition).toBe('none')
+      rerender(stack(false))
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
+      expect(menu().style.transition).toBe('')
     })
 
     it('doesn’t bring forward the one under when both close together, as a done action closes them', () => {

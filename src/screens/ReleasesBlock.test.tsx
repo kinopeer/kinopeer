@@ -441,4 +441,17 @@ describe('AddingRelease', () => {
     finish()
     await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument())
   })
+
+  it('closes through the search’s adding, cleared', () => {
+    const search = releases({ adding: { release: DUNE_RELEASES[0], info: parseRelease(DUNE_RELEASES[0].title) } })
+    const details = { type: 'movie', id: 329865, title: 'Arrival', release_date: '2016-11-11', poster_path: null } as unknown as TitleDetails
+    render(
+      <MemoryRouter>
+        <AddingRelease releases={search} details={details} />
+      </MemoryRouter>,
+      { wrapper: ToastProvider },
+    )
+    fireEvent(screen.getByRole('dialog', { name: 'Add release' }), new Event('cancel', { cancelable: true }))
+    expect(search.setAdding).toHaveBeenCalledWith(undefined)
+  })
 })

@@ -61,12 +61,12 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
           torrents: shown,
           settled: (outcome, targets) => {
             if (!outcome.ok) return setFailure({ error: outcome.error })
-            const left = shown.filter((item) => !targets.some((target) => target.hash === item.hash))
+            const remaining = shown.filter((item) => !targets.some((target) => target.hash === item.hash))
             setConfirming((refs) => {
-              const kept = refs?.filter((ref) => !targets.some((item) => item.hash === ref.hash)) ?? []
-              return kept.length > 0 ? kept : null
+              const left = refs?.filter((ref) => !targets.some((item) => item.hash === ref.hash)) ?? []
+              return left.length > 0 ? left : null
             })
-            if (left.length === 0) {
+            if (remaining.length === 0) {
               const then = done.current
               done.current = undefined
               then?.()
