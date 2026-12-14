@@ -125,25 +125,27 @@ export function FilePicker({ meta, skipped, onChange, free: reported, estimate, 
       leading={<IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={onDone} />}
       footer={
         <div className="fp-foot">
-          <div className="fp-summary">
-            <span className="t-label ks-num fp-count" aria-live="polite">
-              {t('add.selectedSummary', {
-                selected: selectedCount,
-                count: meta.files.length,
-                size: format.size(selectedSize),
-              })}
-            </span>
-            {free !== undefined && (
-              <span className={tooBig ? 't-cap ks-num c-err' : 't-cap ks-num c3'}>
-                {tooBig
-                  ? t('add.notEnough')
-                  : t('common.freeSpace', {
-                      size: estimate ? t('common.approximately', { value: format.size(free) }) : format.size(free),
-                    })}
+          <div className="fp-summary-row">
+            <div className="fp-summary">
+              <span className="t-label ks-num fp-count" aria-live="polite">
+                {t('add.selectedSummary', {
+                  selected: selectedCount,
+                  count: meta.files.length,
+                  size: format.size(selectedSize),
+                })}
               </span>
-            )}
+              {free !== undefined && (
+                <span className={tooBig ? 't-cap ks-num c-err' : 't-cap ks-num c3'}>
+                  {tooBig
+                    ? t('add.notEnough')
+                    : t('common.freeSpace', {
+                        size: estimate ? t('common.approximately', { value: format.size(free) }) : format.size(free),
+                      })}
+                </span>
+              )}
+            </div>
             {tooBig && onFreeUp && (
-              <Button variant="ghost" size="sm" onClick={onFreeUp}>
+              <Button variant="secondary" size="sm" onClick={onFreeUp}>
                 {t('freeUp.title')}
               </Button>
             )}
