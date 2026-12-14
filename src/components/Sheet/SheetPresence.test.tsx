@@ -69,6 +69,30 @@ describe('SheetPresence', () => {
     expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
   })
 
+  it('keeps the sheets still sliding out after one went away without saying so', () => {
+    let drop = () => {}
+    function Dropped() {
+      const [shown, setShown] = useState(true)
+      useLayoutEffect(() => {
+        drop = () => setShown(false)
+      })
+      return shown ? <FakeSheet name="Speed limits" /> : null
+    }
+    const { rerender } = render(
+      owner(
+        <>
+          <FakeSheet name="Dune" />
+          <Dropped />
+        </>,
+      ),
+    )
+    rerender(owner(null))
+    act(() => drop())
+    expect(screen.getByText('Dune closing')).toBeInTheDocument()
+    act(() => exits.Dune?.())
+    expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
+  })
+
   it('drops content with no sheet in it at once, also after content that had one', () => {
     const { rerender } = render(owner(<FakeSheet name="Speed limits" />))
     rerender(owner(<p>Menu</p>))

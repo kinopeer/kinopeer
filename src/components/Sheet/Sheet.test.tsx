@@ -939,9 +939,12 @@ describe('Sheet', () => {
         renderSheet()
         // renderSheet's owner keeps it open whatever onClose says.
         const element = dialog()
-        element.removeAttribute('open')
-        fireEvent(element, new Event('close'))
-        expect(element).toHaveAttribute('open')
+        // Twice, as a second back gesture would.
+        for (const _ of [1, 2]) {
+          element.removeAttribute('open')
+          fireEvent(element, new Event('close'))
+          expect(element).toHaveAttribute('open')
+        }
       })
 
       it('asks nothing when the dialog closes as its owner closed it, or after it was opened again', () => {
