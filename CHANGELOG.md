@@ -14,7 +14,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Fixed
 
-- Choosing files of a release that doesn't fit: the count of selected files stays on one line, with Not enough free space under it, and Free up space looks like a button. Free up space's own count of what's selected no longer breaks onto a second line either. ([#762](https://github.com/kinopeer/kinopeer/issues/762))
+- Choosing files of a release that doesn't fit: the count of selected files stays on one line, with Not enough free space under it, and Free up space looks like a button. In Free up space, the count of what's selected is no longer squeezed: the free space moves under it when the two don't fit on a line. ([#762](https://github.com/kinopeer/kinopeer/issues/762))
 
 ## 1.4.0 - 2026-12-10
 

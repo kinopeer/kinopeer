@@ -258,20 +258,21 @@
   color: var(--text);
 }
 
-/* The picker's summary beside Free up space. Its lines don't break, so the summary is never narrower than its longer line
-   (a flex item's automatic minimum width): where the two don't fit, the button goes to a line of its own. */
+/* The picker's summary beside Free up space. With the button there, the summary's lines don't break, so the summary is
+   never narrower than its longer line (a flex item's automatic minimum width): where the two don't fit, the button goes to
+   a line of its own. The row gap keeps the button's hit area off the line above. */
 .fp-summary-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2) var(--space-3);
 }
 
 .fp-summary-row > .fp-summary {
   flex: 1;
 }
 
-.fp-summary-row > .fp-summary > * {
+.fp-summary-row:has(> .ks-btn) > .fp-summary > * {
   white-space: nowrap;
 }
 
