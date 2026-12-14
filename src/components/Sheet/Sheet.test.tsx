@@ -1289,20 +1289,50 @@ describe('Sheet', () => {
       expect(menu()).toHaveClass('is-behind')
     })
 
-    it('lets go of what the drag left on it once the front one has slid off and closed', () => {
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
-        configurable: true,
-        value: () => slideStub(),
+    it('is in front as soon as a swipe sends the front one off, before that one has closed (#769)', async () => {
+      let finish = () => {}
+      const animate = vi.fn(function (this: HTMLElement, keyframes: Keyframe[]) {
+        const slide = keyframes[1]?.transform === 'translateY(100%)'
+        return {
+          finished: new Promise<void>((resolve) => slide && (finish = resolve)),
+          cancel: vi.fn(),
+          id: '',
+          effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) },
+        }
       })
-      const { rerender } = render(stack(true))
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      const onClose = vi.fn()
+      const { rerender } = render(stack(true, { onClose }))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
       const content = screen.getByText('Limits')
       touch('touchStart', content, 100, 0)
       touch('touchMove', content, 200, 500)
       touch('touchMove', content, 300, 1000)
       touch('touchEnd', content, 300, 1000)
+      // Out of the stack as its slide starts, as a sheet its owner closes is: the menu's slide forward
+      // ends where the stylesheet has it already, not stepped back for the frames until onClose.
+      expect(menu()).not.toHaveClass('is-behind')
+      expect(onClose).not.toHaveBeenCalled()
+      finish()
+      await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+      rerender(stack(false, { onClose }))
+      expect(menu()).not.toHaveClass('is-behind')
+    })
+
+    it('lets go of what the drag left on it as the front one is swiped off, since it’s in front from then (#769)', () => {
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+        configurable: true,
+        value: () => slideStub(),
+      })
+      render(stack(true))
+      Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
+      const content = screen.getByText('Limits')
+      touch('touchStart', content, 100, 0)
+      touch('touchMove', content, 200, 500)
+      touch('touchMove', content, 300, 1000)
       expect(menu().style.transition).toBe('none')
-      rerender(stack(false))
+      expect(menu().style.getPropertyValue('--behind')).not.toBe('')
+      touch('touchEnd', content, 300, 1000)
       expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menu().style.transition).toBe('')
     })

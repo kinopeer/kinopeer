@@ -106,17 +106,19 @@ export function Sheet({
   // one under this one follows its drag and its slide out.
   const id = useId()
   const drag = useSheetDrag(ref, { open, onClose, enabled: !isDesktop, space: spaceRef, under: () => modalStack.under(id) })
-  // Read as it leaves the stack, which it does as it starts to close: the one its slide brings forward.
+  // Read as it leaves the stack, which it does as it starts to close (a swipe's slide off included,
+  // before its owner closes it): the one its slide brings forward.
   const under = useRef<HTMLElement | null>(null)
+  const inStack = open && !drag.leaving
   useLayoutEffect(() => {
     const dialog = ref.current
-    if (!open || !dialog) return
+    if (!inStack || !dialog) return
     const remove = modalStack.add(id, dialog)
     return () => {
       under.current = modalStack.under(id)
       remove()
     }
-  }, [open, id])
+  }, [inStack, id])
   const behind = useSyncExternalStore(modalStack.subscribe, () => modalStack.behind(id))
   // In front again: what the one in front left on it while it followed goes. Behind again, as one
   // opens over it before its slide forward was through: that slide goes, and it steps back.
