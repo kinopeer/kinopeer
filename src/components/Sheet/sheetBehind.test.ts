@@ -9,13 +9,14 @@ const slide = (easing = 'cubic-bezier(0.4, 0, 1, 1)') =>
 const animated = () => {
   const element = document.createElement('dialog')
   const animations: Array<{ id: string; cancel: ReturnType<typeof vi.fn> }> = []
+  let finish = () => {}
   const animate = vi.fn(() => {
-    const animation = { id: '', cancel: vi.fn() }
+    const animation = { id: '', cancel: vi.fn(), finished: new Promise<void>((resolve) => (finish = resolve)) }
     animations.push(animation)
     return animation
   })
   Object.assign(element, { animate, getAnimations: () => animations })
-  return { element, animate, animations }
+  return { element, animate, animations, finish: () => finish() }
 }
 
 describe('the sheet under the one in front', () => {
@@ -63,7 +64,7 @@ describe('the sheet under the one in front', () => {
     expect(() => comeForward(refusing, slide())).not.toThrow()
   })
 
-  it('settles in front: what the drag or the slide left on it goes, other animations stay', () => {
+  it('settles in front: what the drag left on it goes, and a slide forward on its way runs on', () => {
     const { element, animate, animations } = animated()
     animate()
     comeForward(element, slide())
@@ -72,7 +73,15 @@ describe('the sheet under the one in front', () => {
     expect(element.style.getPropertyValue('--behind')).toBe('')
     expect(element.style.transition).toBe('')
     expect(animations[0].cancel).not.toHaveBeenCalled()
-    expect(animations[1].cancel).toHaveBeenCalledOnce()
+    expect(animations[1].cancel).not.toHaveBeenCalled()
+  })
+
+  it('lets its slide forward go once it’s through, so the stylesheet decides where it shows again', async () => {
+    const { element, animations, finish } = animated()
+    comeForward(element, slide())
+    expect(animations[0].cancel).not.toHaveBeenCalled()
+    finish()
+    await vi.waitFor(() => expect(animations[0].cancel).toHaveBeenCalledOnce())
   })
 })
 

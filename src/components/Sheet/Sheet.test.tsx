@@ -746,6 +746,21 @@ describe('Sheet', () => {
         expect(screen.getByText('Options')).toBeInTheDocument()
       })
 
+      it('keeps what it showed while it slides out, whatever its owner renders into it meanwhile', () => {
+        stubAnimate()
+        const sheet = (open: boolean) => (
+          <Sheet open={open} onClose={vi.fn()} title={open ? 'Movies' : 'Folders'} footer={open && <button type="button">Save</button>}>
+            <p>{open ? 'The movies folder' : 'The list'}</p>
+          </Sheet>
+        )
+        const { rerender } = render(sheet(true))
+        rerender(sheet(false))
+        expect(screen.getByText('The movies folder')).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Save', hidden: true })).toBeInTheDocument()
+        expect(screen.queryByText('The list')).not.toBeInTheDocument()
+      })
+
       it('keeps its content when something else it opens with changes while it’s open', () => {
         const sheet = (focus: RefObject<HTMLElement | null>) => (
           <Sheet open onClose={vi.fn()} title="Add release" initialFocus={focus}>
@@ -776,6 +791,30 @@ describe('Sheet', () => {
         expect(close).not.toHaveBeenCalled()
         finish()
         await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+      })
+
+      it('asks its owner to close when the browser closes the dialog itself, as a back gesture may without a cancel', () => {
+        const onClose = renderSheet()
+        const element = dialog()
+        element.removeAttribute('open')
+        fireEvent(element, new Event('close'))
+        expect(onClose).toHaveBeenCalledOnce()
+      })
+
+      it('asks nothing when the dialog closes as its owner closed it, or after it was opened again', () => {
+        const onClose = vi.fn()
+        const sheet = (open: boolean) => (
+          <Sheet open={open} onClose={onClose} title="Add release">
+            <p>Options</p>
+          </Sheet>
+        )
+        const { rerender } = render(sheet(true))
+        const element = dialog()
+        rerender(sheet(false))
+        fireEvent(element, new Event('close'))
+        rerender(sheet(true))
+        fireEvent(element, new Event('close'))
+        expect(onClose).not.toHaveBeenCalled()
       })
 
       it('lets its content go when the browser closed the dialog before its owner did', () => {
@@ -1033,6 +1072,35 @@ describe('Sheet', () => {
       expect(menu()).toHaveClass('is-behind')
     })
 
+    it('drops its slide forward when another opens over it before it’s through, so it steps back', () => {
+      const animations: Array<{ id: string; cancel: ReturnType<typeof vi.fn>; element: Element }> = []
+      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+        configurable: true,
+        value: vi.fn(function (this: HTMLDialogElement) {
+          const animation = { id: '', cancel: vi.fn(), element: this, finished: new Promise<void>(() => {}), effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
+          animations.push(animation)
+          return animation
+        }),
+      })
+      Object.defineProperty(HTMLDialogElement.prototype, 'getAnimations', {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          return animations.filter((animation) => animation.element === this)
+        },
+      })
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLDialogElement.prototype, 'getAnimations')
+      })
+      const { rerender } = render(stack(true))
+      rerender(stack(false))
+      const forward = animations.find((animation) => animation.element === menu() && animation.id === 'ks-sheet-forward')
+      expect(forward).toBeDefined()
+      expect(forward?.cancel).not.toHaveBeenCalled()
+      rerender(stack(true))
+      expect(menu()).toHaveClass('is-behind')
+      expect(forward?.cancel).toHaveBeenCalled()
+    })
+
     it('isn’t stepped back by a confirmation that isn’t open', () => {
       render(
         <>
@@ -1242,13 +1310,39 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledOnce()
     })
 
+    /** A 1000px sheet with 400px of it below the screen as it rests; its box moves with the drag. */
+    const goesOnBelow = () => {
+      Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
+      vi.spyOn(dialog(), 'getBoundingClientRect').mockImplementation(() => {
+        const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(dialog().style.transform)?.[1] ?? 0)
+        return { bottom: window.innerHeight + 400 + moved } as DOMRect
+      })
+    }
+
     it('measures how far closes it without its part below the screen', () => {
       const onClose = renderSheet()
-      // A 1000px sheet 400px of it below the screen: 30% of the 600px in view is 180px.
-      Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
-      vi.spyOn(dialog(), 'getBoundingClientRect').mockReturnValue({ bottom: window.innerHeight + 400 } as DOMRect)
+      goesOnBelow()
+      // 30% of the 600px in view is 180px.
       swipe(content(), 100, 300)
       expect(onClose).toHaveBeenCalledOnce()
+    })
+
+    it('measures its part below the screen without the drag’s own move', () => {
+      const onClose = renderSheet()
+      goesOnBelow()
+      // 170px is short of the 180px that closes it.
+      swipe(content(), 100, 270)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('pulls up nothing while the keyboard is open, with nothing of it below the screen then', () => {
+      renderSheet()
+      document.documentElement.style.setProperty('--keyboard-open', '1')
+      onTestFinished(() => {
+        document.documentElement.style.removeProperty('--keyboard-open')
+      })
+      expect(swipe(content(), 300, 100)).toBe(true)
+      expect(dialog().style.transform).toBe('')
     })
 
     it('swipes from a row in it, and the row takes no click from the swipe', () => {

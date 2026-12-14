@@ -199,7 +199,7 @@ export function useSheetDrag(
       y: start.downY,
       samples: [{ y: start.downY, time: start.time }],
       moving: false,
-      height: sheetHeight(dialog, space?.current ?? null),
+      height: sheetHeight(dialog, space?.current ?? null, offset),
       under: under(),
       pull,
     }
@@ -241,7 +241,7 @@ export function useSheetDrag(
       distance: current.y - current.startY,
       speed: speedOf(current.samples),
       idle: time - current.time,
-      height: sheetHeight(dialog, space?.current ?? null),
+      height: sheetHeight(dialog, space?.current ?? null, current.y - current.startY),
     }
     // A press that never moved is a tap, even on a sheet caught partway down its spring back.
     // A pull up only springs back, however it ends.
@@ -442,10 +442,12 @@ export function swipes(target: Element, dialog: HTMLElement, dx: number, dy: num
 /**
  * Whether a finger that set off by (dx, dy) pulls the sheet up past where it can go: up more than
  * sideways, not from a field, with the sheet and every scroller it's in scrolled to their end, so
- * nothing would move otherwise.
+ * nothing would move otherwise, and the keyboard closed.
  */
 export function pulls(target: Element, dialog: HTMLElement, dx: number, dy: number): boolean {
   if (-dy <= Math.abs(dx)) return false
+  // Nothing of it goes on below the screen while the keyboard is open, so a pull would show the gap.
+  if (dialog.ownerDocument.documentElement.style.getPropertyValue('--keyboard-open')) return false
   if (target.closest(FIELDS)) return false
   for (let node: Element | null = target; node && node !== dialog; node = node.parentElement) {
     if (node.scrollTop + node.clientHeight < node.scrollHeight - 1) return false
@@ -457,9 +459,10 @@ export function pulls(target: Element, dialog: HTMLElement, dx: number, dy: numb
  * The sheet's own height in view: without the room above it, nor its part below the screen's bottom
  * (`--sheet-below` in Sheet.css).
  */
-function sheetHeight(dialog: HTMLElement, space: HTMLElement | null): number {
+function sheetHeight(dialog: HTMLElement, space: HTMLElement | null, moved: number): number {
   const room = space ? Math.max(0, space.offsetHeight - dialog.scrollTop) : 0
-  const below = Math.max(0, dialog.getBoundingClientRect().bottom - window.innerHeight)
+  // Its box moves with the drag's own transform, `moved` down from where it rests.
+  const below = Math.max(0, dialog.getBoundingClientRect().bottom - moved - window.innerHeight)
   return dialog.offsetHeight - room - below
 }
 

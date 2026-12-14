@@ -31,19 +31,20 @@ export function comeForward(under: HTMLElement, slide: Animation): void {
       fill: 'forwards',
     })
     animation.id = FORWARD
+    // Through: the stylesheet decides where it shows again, in front or stepped back.
+    animation.finished.then(() => animation.cancel(), () => {})
   } catch {
     // A browser that refuses it: it comes forward by the stylesheet's transition once the front one is gone.
   }
 }
 
 /**
- * In front for good, the stylesheet's transform none by now: what the drag or the slide left on it
- * goes, with no transition, since it's where it shows already.
+ * In front for good: what the drag left on it goes, with no transition, since it's where it shows
+ * already. A slide forward on its way runs on, and goes once it's through.
  */
 export function settle(sheet: HTMLElement): void {
   sheet.style.removeProperty('--behind')
   sheet.style.transition = ''
-  for (const animation of sheet.getAnimations?.() ?? []) if (animation.id === FORWARD) animation.cancel()
 }
 
 /** The share of the sheet still in view as a finger drags it down, which its backdrop fades by. */

@@ -6,7 +6,7 @@ import { useIsDesktop } from '../../lib/useIsDesktop'
 import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
 import './Sheet.css'
-import { comeForward, fadeBackdrop, settle } from './sheetBehind'
+import { comeForward, fadeBackdrop, settle, stepBack } from './sheetBehind'
 import { modalStack } from './sheetStack'
 import { useSheetPresence } from './sheetPresenceContext'
 import { slide, useSheetDrag } from './useSheetDrag'
@@ -51,6 +51,9 @@ export interface SheetProps {
  * as it scrolls, a swipe down anywhere on it at that height closes it (its top also drags with a
  * mouse), and its close button is there only for screen readers.
  */
+/** What it shows, kept as it was while it slides out. */
+const CONTENT = ['title', 'subtitle', 'leading', 'action', 'toolbar', 'footer', 'children'] as const
+
 export function Sheet({
   open: asked,
   onClose,
@@ -77,9 +80,14 @@ export function Sheet({
   // Its owner stopped rendering it: it's closing, and the presence keeps it until it has slid out.
   const presence = useSheetPresence()
   const open = asked && !presence?.closing
-  // Its content stays while it slides out after `open` turned false.
+  // Its content stays while it slides out after `open` turned false, as it was when it closed: what
+  // its owner renders into it meanwhile (a list that goes with its request) doesn't show.
   const [shown, setShown] = useState(open)
   if (open && !shown) setShown(true)
+  const content = { title, subtitle, leading, action, toolbar, footer, children }
+  const [kept, setKept] = useState(content)
+  if (open && CONTENT.some((key) => kept[key] !== content[key])) setKept(content)
+  const view = open ? content : kept
   // In the page's stack of modals while open: a sheet opened over this one steps it back, and the
   // one under this one follows its drag and its slide out.
   const id = useId()
@@ -96,9 +104,13 @@ export function Sheet({
     }
   }, [open, id])
   const behind = useSyncExternalStore(modalStack.subscribe, () => modalStack.behind(id))
-  // In front again: what the one in front left on it while it followed goes.
+  // In front again: what the one in front left on it while it followed goes. Behind again, as one
+  // opens over it before its slide forward was through: that slide goes, and it steps back.
   useLayoutEffect(() => {
-    if (!behind && ref.current) settle(ref.current)
+    const dialog = ref.current
+    if (!dialog) return
+    if (behind) stepBack(dialog)
+    else settle(dialog)
   }, [behind])
   const register = presence?.register
   useLayoutEffect(() => register?.(), [register])
@@ -179,6 +191,10 @@ export function Sheet({
       ref={ref}
       className={cx('ks-sheet', size === 'lg' && 'ks-sheet-lg', behind && 'is-behind', className)}
       aria-labelledby={titleId}
+      onClose={(event) => {
+        // The browser closed it while it's open, as a back gesture may without a cancel: its owner closes it.
+        if (event.target === event.currentTarget && open && !event.currentTarget.open) onClose()
+      }}
       onCancel={(event) => {
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one
         // would close this one too.
@@ -206,21 +222,21 @@ export function Sheet({
       {shown && (
         <div ref={innerRef} className="ks-sheet-inner">
           <div className="ks-sheet-handle" {...drag.handle}>
-            <div className={leading ? 'ks-sheet-head has-leading' : 'ks-sheet-head'}>
-              {leading}
+            <div className={view.leading ? 'ks-sheet-head has-leading' : 'ks-sheet-head'}>
+              {view.leading}
               <div className="ks-sheet-title">
                 <h2 id={titleId} className="t-h3">
-                  {title}
+                  {view.title}
                 </h2>
-                {subtitle && <div className="t-cap c3 ks-trunc">{subtitle}</div>}
+                {view.subtitle && <div className="t-cap c3 ks-trunc">{view.subtitle}</div>}
               </div>
-              {action}
+              {view.action}
               <IconButton ref={closeRef} className="ks-sheet-close" icon="close" label={t('common.close')} onClick={onClose} />
             </div>
-            {toolbar}
+            {view.toolbar}
           </div>
-          <div className="ks-sheet-body">{children}</div>
-          {footer && <div className="ks-sheet-foot">{footer}</div>}
+          <div className="ks-sheet-body">{view.children}</div>
+          {view.footer && <div className="ks-sheet-foot">{view.footer}</div>}
         </div>
       )}
     </dialog>

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import { type TelemetryStatus } from '../api/settings'
 import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { PRIVACY_URL } from '../lib/links'
@@ -73,6 +73,21 @@ describe('TelemetryNotice', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(calls('/api/settings/telemetry/dismissed')).toHaveLength(1)
+  })
+
+  it('slides out on a phone as Got it closes it, then goes', async () => {
+    let finish = () => {}
+    const slide = { finished: new Promise<void>((resolve) => (finish = resolve)), cancel: vi.fn() }
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: () => slide, configurable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate')
+    })
+    renderWithRouter(<TelemetryNotice />)
+    said(status({ errors: true, usage: true }, 'noticed'))
+    await userEvent.click(gotIt()!)
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+    finish()
+    await vi.waitFor(() => expect(screen.queryByText(NOTE)).not.toBeInTheDocument())
   })
 
   it('counts Escape as Got it', () => {

@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { dismissTelemetry, noticeTelemetry } from '../api/settings'
 import { followTelemetryStatus, telemetryStatus } from '../api/settings/telemetryState'
 import { Button } from '../components/Button'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { PRIVACY_URL } from '../lib/links'
 import type { SettingsLocationState } from './SettingsScreen'
 import './TelemetryNotice.css'
@@ -31,40 +31,44 @@ export function TelemetryNotice() {
     // the next visit's sheet tells it again.
     if (shown) noticeTelemetry().catch(() => {})
   }, [shown])
-  if (!shown) return null
   // The store shows it dismissed for the rest of the visit at once, so the sheet closes in every
   // layout; a save that fails brings it back on the next visit, which says it well enough.
   const dismiss = () => void dismissTelemetry().catch(() => {})
+  // Dismissed, it slides out on a phone before it goes.
   return (
-    <Sheet
-      open
-      onClose={dismiss}
-      title={t('telemetry.title')}
-      // It opens by itself, so a stray Enter answers it rather than following the first link.
-      initialFocus={gotIt}
-      footer={
-        <Button ref={gotIt} variant="primary" size="lg" block onClick={dismiss}>
-          {t('install.gotIt')}
-        </Button>
-      }
-    >
-      <div className="telemetry-notice">
-        <p className="t-body">{t('telemetry.note')}</p>
-        <p className="t-body telemetry-notice-links">
-          <Link
-            className="text-link"
-            to="/settings"
-            state={{ privacy: true } satisfies SettingsLocationState}
-            onClick={dismiss}
-          >
-            {t('telemetry.privacySettings')}
-          </Link>
-          <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
-            {t('telemetry.whatsSent')}
-            <span className="sr-only"> {t('settings.opensInNewTab')}</span>
-          </a>
-        </p>
-      </div>
-    </Sheet>
+    <SheetPresence>
+      {shown && (
+        <Sheet
+          open
+          onClose={dismiss}
+          title={t('telemetry.title')}
+          // It opens by itself, so a stray Enter answers it rather than following the first link.
+          initialFocus={gotIt}
+          footer={
+            <Button ref={gotIt} variant="primary" size="lg" block onClick={dismiss}>
+              {t('install.gotIt')}
+            </Button>
+          }
+        >
+          <div className="telemetry-notice">
+            <p className="t-body">{t('telemetry.note')}</p>
+            <p className="t-body telemetry-notice-links">
+              <Link
+                className="text-link"
+                to="/settings"
+                state={{ privacy: true } satisfies SettingsLocationState}
+                onClick={dismiss}
+              >
+                {t('telemetry.privacySettings')}
+              </Link>
+              <a className="text-link" href={PRIVACY_URL} target="_blank" rel="noreferrer">
+                {t('telemetry.whatsSent')}
+                <span className="sr-only"> {t('settings.opensInNewTab')}</span>
+              </a>
+            </p>
+          </div>
+        </Sheet>
+      )}
+    </SheetPresence>
   )
 }
