@@ -365,6 +365,8 @@ describe('requestTracing', () => {
       response.setHeader('content-type', 'application/json')
       response.end(request.url === '/api/v1/system/status' ? '{"version":"1.30.2"}' : '[]')
     })
+    // The route stands in for `GET /api/telemetry/heartbeat`, whose read of the heartbeat's facts is the
+    // one traced request that asks these lists (`serverHeartbeat().shown()`, server/usage.ts).
     const { get, traced } = await kinopeer([() => readProwlarrStatus(prowlarr, 'key', new AbortController().signal, { flaresolverr: true })], { links: () => ({ prowlarr: [prowlarr] }) })
     // A first fetch before the fake clock, as in the TMDB test above.
     await (await fetch(prowlarr)).arrayBuffer()
