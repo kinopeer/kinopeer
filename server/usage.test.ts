@@ -264,10 +264,11 @@ describe('heartbeatMiddleware', () => {
 describe('qbittorrentVersion', () => {
   it("reads qBittorrent's version through the server's session", async () => {
     const get = vi.fn(async () => new Response('v5.1.2\n'))
-    await expect(qbittorrentVersion(get)).resolves.toBe('5.1.2')
+    const signal = new AbortController().signal
+    await expect(qbittorrentVersion(get, signal)).resolves.toBe('5.1.2')
     // Only a leading "v": a suffix's own stays (round 1).
     await expect(qbittorrentVersion(async () => new Response('5.2.0-dev'))).resolves.toBe('5.2.0-dev')
-    expect(get).toHaveBeenCalledWith('/api/v2/app/version')
+    expect(get).toHaveBeenCalledWith('/api/v2/app/version', signal)
   })
 
   it('gives nothing when qBittorrent refuses', async () => {
@@ -278,8 +279,9 @@ describe('qbittorrentVersion', () => {
 describe('torrentCount', () => {
   it('counts the torrents qBittorrent lists', async () => {
     const get = vi.fn(async () => Response.json([{ hash: 'a' }, { hash: 'b' }]))
-    await expect(torrentCount(get)).resolves.toBe(2)
-    expect(get).toHaveBeenCalledWith('/api/v2/torrents/info')
+    const signal = new AbortController().signal
+    await expect(torrentCount(get, signal)).resolves.toBe(2)
+    expect(get).toHaveBeenCalledWith('/api/v2/torrents/info', signal)
   })
 
   it('gives nothing when qBittorrent refuses or answers something else', async () => {
@@ -397,5 +399,25 @@ describe('readHeartbeatFacts', () => {
     })
     await vi.advanceTimersByTimeAsync(100)
     await expect(facts).resolves.toEqual({ installMethod: 'docker', settings: undefined, qbittorrentVersion: undefined, torrents: 0, prowlarr: undefined })
+  })
+
+  it("gives up qBittorrent's requests with the facts it leaves out for time (#757)", async () => {
+    const signals = new Map<string, AbortSignal | undefined>()
+    const facts = readHeartbeatFacts({
+      installMethod: 'docker',
+      settings: async () => SETTINGS,
+      qbittorrent: (path, signal) => {
+        signals.set(path, signal)
+        return new Promise<Response>(() => {})
+      },
+      prowlarr: async () => undefined,
+      timeoutMs: 100,
+    })
+    await vi.advanceTimersByTimeAsync(99)
+    expect([...signals.keys()].sort()).toEqual(['/api/v2/app/version', '/api/v2/torrents/info'])
+    expect([...signals.values()].map((signal) => signal?.aborted)).toEqual([false, false])
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(facts).resolves.toMatchObject({ qbittorrentVersion: undefined, torrents: undefined })
+    expect([...signals.values()].map((signal) => signal?.reason?.name)).toEqual(['TimeoutError', 'TimeoutError'])
   })
 })
