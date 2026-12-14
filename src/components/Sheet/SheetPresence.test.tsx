@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { SheetPresence } from './SheetPresence'
 import { useSheetPresence } from './sheetPresenceContext'
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 
 /** Stands in for a Sheet: registers while mounted and shows whether it's closing. */
 let exit: (() => void) | undefined
@@ -42,6 +42,30 @@ describe('SheetPresence', () => {
     act(() => exits['Speed limits']?.())
     expect(screen.getByText('Dune closing')).toBeInTheDocument()
     act(() => exits.Dune?.())
+    expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
+  })
+
+  it('lets go once the sheets left say they’re out, after one went away without saying so', () => {
+    let drop = () => {}
+    function Dropped() {
+      const [shown, setShown] = useState(true)
+      useLayoutEffect(() => {
+        drop = () => setShown(false)
+      })
+      return shown ? <FakeSheet name="Speed limits" /> : null
+    }
+    const { rerender } = render(
+      owner(
+        <>
+          <FakeSheet name="Dune" />
+          <Dropped />
+        </>,
+      ),
+    )
+    rerender(owner(null))
+    act(() => exits.Dune?.())
+    expect(screen.getByText('Dune closing')).toBeInTheDocument()
+    act(() => drop())
     expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
   })
 

@@ -1,7 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from '../../lib/cx'
 import { holdPage } from '../../lib/holdPage'
-import { modalStack } from '../Sheet/sheetStack'
+import { modalStack, showAgain } from '../Sheet/sheetStack'
 import { Icon, type IconName } from '../Icon'
 import { useToastLayer } from '../Toast'
 import './Dialog.css'
@@ -45,6 +45,13 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
       else dialog.removeAttribute('open')
     }
   }, [open])
+  // The render after a close the browser forced: an owner that keeps it open (busy) gets it back,
+  // rather than a closed dialog still in the stack and holding the page.
+  const [forced, setForced] = useState(0)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (forced && open && dialog && !dialog.open) showAgain(dialog)
+  }, [forced, open])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -57,7 +64,10 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
       onClose={(event) => {
         // The browser closed it while it's open, as a back gesture may without a cancel: its owner
         // closes it, so it leaves the page's stack of modals too.
-        if (event.target === event.currentTarget && open && !event.currentTarget.open) onClose()
+        if (event.target === event.currentTarget && open && !event.currentTarget.open) {
+          onClose()
+          setForced((count) => count + 1)
+        }
       }}
       onCancel={(event) => {
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one

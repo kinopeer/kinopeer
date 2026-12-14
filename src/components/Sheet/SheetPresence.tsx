@@ -14,10 +14,13 @@ export function SheetPresence({ children }: { children: ReactNode }) {
 
   const sheets = useRef(0)
   const out = useRef(0)
+  const isClosing = useRef(closing)
   const register = useCallback(() => {
     sheets.current += 1
     return () => {
       sheets.current -= 1
+      // One gone without saying it's out, after the others did.
+      if (isClosing.current && out.current >= sheets.current) setKept(null)
     }
   }, [])
   // Gone once every sheet inside has said it's out.
@@ -27,6 +30,7 @@ export function SheetPresence({ children }: { children: ReactNode }) {
   }, [])
   // Nothing inside slides out: gone before the browser paints it again.
   useLayoutEffect(() => {
+    isClosing.current = closing
     out.current = 0
     if (closing && sheets.current === 0) setKept(null)
   }, [closing])

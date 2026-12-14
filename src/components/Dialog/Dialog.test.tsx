@@ -82,6 +82,14 @@ describe('Dialog', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('opens again when the browser closed it and its owner keeps it open, as while it’s busy', () => {
+    render(<Dialog open onClose={() => {}} title="Delete torrent?" actions={null} />)
+    const dialog = screen.getByRole('alertdialog')
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+    expect(dialog).toHaveAttribute('open')
+  })
+
   it('asks nothing when it closes as its owner closed it', () => {
     const onClose = vi.fn()
     const { rerender } = render(<Dialog open onClose={onClose} title="Delete torrent?" actions={null} />)

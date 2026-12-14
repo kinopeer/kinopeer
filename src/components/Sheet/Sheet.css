@@ -161,10 +161,13 @@
 
   /* The sheet goes on below the screen's bottom, out of sight, so a pull up past its limit
      (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
-     Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded. */
-  /* Focus and find in page bring what they scroll to above the part below the screen. A footer pinned
-     over the end still covers it, as before #759: holdPage brings a field above it. */
+     Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded.
+     Focus and find in page bring what they scroll to above that part; a footer pinned over the end
+     still covers it, as before #759, and holdPage brings a field above it. It steps back about its
+     top (`.is-behind`) and keeps that point as it comes forward or slides off from there, when the
+     class is gone already, else it jumps. */
   .ks-sheet {
+    transform-origin: 50% 0;
     scroll-padding-bottom: var(--sheet-below);
     --sheet-below: calc((1 - var(--keyboard-open)) * 0.25 * var(--visible-height)); /* about as far as iOS's bounce goes: #759 */
     bottom: calc(var(--keyboard-inset) + var(--keyboard-gap) - var(--sheet-below));
@@ -209,7 +212,6 @@
       --sheet-move: var(--d-slow);
       --sheet-move-ease: var(--ease-in-out);
       transform: translateY(calc(var(--behind, 1) * -1 * var(--space-4))) scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
-      transform-origin: 50% 0;
     }
   }
 }

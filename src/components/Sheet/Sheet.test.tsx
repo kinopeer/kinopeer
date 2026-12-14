@@ -860,6 +860,22 @@ describe('Sheet', () => {
         expect(sheet).not.toHaveAttribute('open')
       })
 
+      it('slides off as a step when its whole flow closes, its owner taking it away', () => {
+        const { animate } = stubAnimate()
+        const owner = (shown: boolean) => (
+          <SheetPresence>
+            {shown && (
+              <Sheet open onClose={vi.fn()} title="Add to downloads" step>
+                <p>Options</p>
+              </Sheet>
+            )}
+          </SheetPresence>
+        )
+        const { rerender } = render(owner(true))
+        rerender(owner(false))
+        expect(animate).toHaveBeenCalledWith([expect.anything(), { transform: 'translateY(100%)' }], expect.anything())
+      })
+
       it('lets its presence go at once when its owner stops rendering it while it’s closed already', () => {
         stubAnimate()
         const owner = (shown: boolean) => (
@@ -917,6 +933,15 @@ describe('Sheet', () => {
         element.removeAttribute('open')
         fireEvent(element, new Event('close'))
         expect(onClose).toHaveBeenCalledOnce()
+      })
+
+      it('opens again when the browser closed it and its owner keeps it open, as while it’s busy', () => {
+        renderSheet()
+        // renderSheet's owner keeps it open whatever onClose says.
+        const element = dialog()
+        element.removeAttribute('open')
+        fireEvent(element, new Event('close'))
+        expect(element).toHaveAttribute('open')
       })
 
       it('asks nothing when the dialog closes as its owner closed it, or after it was opened again', () => {
@@ -1512,7 +1537,7 @@ describe('Sheet', () => {
         return { bottom: window.innerHeight + 400 + moved } as DOMRect
       })
       Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
-      // 60px down from where it was: 0.9 of the 600px in view.
+      // The opening's 100px left plus the finger's 60px down, of the 600px in view.
       touch('touchStart', content(), 100)
       touch('touchMove', content(), 160, 100)
       expect(dialog().style.getPropertyValue('--sheet-shown')).toBe(String(1 - 160 / 600))

@@ -54,3 +54,9 @@ export function createModalStack(): ModalStack {
 
 /** The page's one stack: every modal is in it, whichever screen opened it. */
 export const modalStack = createModalStack()
+
+/** Shows a modal dialog the browser closed while its owner keeps it open (jsdom: the attribute). */
+export function showAgain(dialog: HTMLDialogElement): void {
+  if (typeof dialog.showModal === 'function') dialog.showModal()
+  else dialog.setAttribute('open', '')
+}

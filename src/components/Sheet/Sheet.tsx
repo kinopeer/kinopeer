@@ -7,7 +7,7 @@ import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
 import './Sheet.css'
 import { comeForward, fadeBackdrop, settle, stepBack } from './sheetBehind'
-import { modalStack } from './sheetStack'
+import { modalStack, showAgain } from './sheetStack'
 import { useSheetPresence } from './sheetPresenceContext'
 import { slide, useSheetDrag } from './useSheetDrag'
 
@@ -32,7 +32,9 @@ export interface SheetProps {
   size?: 'md' | 'lg'
   /**
    * A step of a flow kept in one sheet, as the add sheet's Select files: on a phone it comes in in
-   * place as the step before goes, and goes without sliding down, rather than as a sheet of its own.
+   * place as the step before goes, rather than up from below, and closed while its flow goes on
+   * (`open` false) it goes without sliding down. Taken away with its whole flow (its presence closing),
+   * it slides down as any sheet does.
    */
   step?: boolean
   /**
@@ -172,7 +174,9 @@ export function Sheet({
       // stack puts the class back if it's opened again.
       const from = getComputedStyle(dialog).transform
       dialog.classList.remove('is-behind')
-      const animation = !isDesktop && !step && !slidOut() ? slide(dialog, from) : null
+      // A step its flow closed while going on goes in place; one closing with its flow slides off.
+      const inPlace = step && !leaving
+      const animation = !isDesktop && !inPlace && !slidOut() ? slide(dialog, from) : null
       if (!animation) return finish()
       // The sheet under it, unless that one is closing too (a step done closes the whole stack).
       const next = under.current
@@ -201,7 +205,14 @@ export function Sheet({
       // the effect's own, not a value React could derive while rendering.
       closed()
     }
-  }, [open, focusClose, initialFocus, isDesktop, step])
+  }, [open, focusClose, initialFocus, isDesktop, step, leaving])
+  // The render after a close the browser forced: an owner that keeps it open (busy) gets it back,
+  // rather than a closed dialog still in the stack and holding the page.
+  const [forced, setForced] = useState(0)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (forced && open && dialog && !dialog.open) showAgain(dialog)
+  }, [forced, open])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -212,7 +223,10 @@ export function Sheet({
       aria-labelledby={titleId}
       onClose={(event) => {
         // The browser closed it while it's open, as a back gesture may without a cancel: its owner closes it.
-        if (event.target === event.currentTarget && open && !event.currentTarget.open) onClose()
+        if (event.target === event.currentTarget && open && !event.currentTarget.open) {
+          onClose()
+          setForced((count) => count + 1)
+        }
       }}
       onCancel={(event) => {
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one
