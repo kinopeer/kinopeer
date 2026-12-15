@@ -106,14 +106,14 @@ const MOVIE_META = {
 function renderSheet(release = RELEASE, store?: MainDataStore, title: AddReleaseSheetProps['title'] = TV_TITLE) {
   const onAdded = vi.fn()
   const onClose = vi.fn()
-  const page = (shown: AddReleaseSheetProps['title']) => (
+  const page = (shown: AddReleaseSheetProps['title'], kept = true) => (
     <MemoryRouter initialEntries={[RELEASES_PAGE]} {...ROUTER_OPTIONS}>
       <Routes>
         <Route
           path={RELEASES_PAGE}
           element={
             <SheetPresence>
-              <AddReleaseSheet release={release} info={parseRelease(release.title)} title={shown} onClose={onClose} onAdded={onAdded} />
+              {kept && <AddReleaseSheet release={release} info={parseRelease(release.title)} title={shown} onClose={onClose} onAdded={onAdded} />}
             </SheetPresence>
           }
         />
@@ -134,7 +134,9 @@ function renderSheet(release = RELEASE, store?: MainDataStore, title: AddRelease
   })
   /** The sheet shown for another title, as the same sheet. */
   const retitle = (shown: AddReleaseSheetProps['title']) => rerender(page(shown))
-  return { onAdded, onClose, unmount, retitle }
+  /** Its owner stops rendering it, as `AddingRelease` does once the title's details go. */
+  const takeAway = () => rerender(page(title, false))
+  return { onAdded, onClose, unmount, retitle, takeAway }
 }
 
 beforeEach(() => {
@@ -165,6 +167,18 @@ describe('AddReleaseSheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
     const picker = screen.getByRole('dialog', { name: 'Select files' })
     await userEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    expect(slid(picker)).toBe(true)
+    expect(picker).toBeInTheDocument()
+    await finish()
+    expect(screen.queryByRole('dialog', { name: 'Select files' })).not.toBeInTheDocument()
+  })
+
+  it('slides the file picker down with the add sheet as its owner takes the add sheet away (#771)', async () => {
+    const { slid, finish } = stubSlide()
+    const { takeAway } = renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
+    const picker = screen.getByRole('dialog', { name: 'Select files' })
+    takeAway()
     expect(slid(picker)).toBe(true)
     expect(picker).toBeInTheDocument()
     await finish()

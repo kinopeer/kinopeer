@@ -8,6 +8,7 @@ import { useToastLayer } from '../Toast'
 import './Sheet.css'
 import { comeForward, fadeBackdrop, settle, stepBack } from './sheetBehind'
 import { modalStack } from './sheetStack'
+import type { PresenceSheet } from './sheetPresenceContext'
 import { useSheetPresence } from './sheetPresenceContext'
 import { slide, useSheetDrag } from './useSheetDrag'
 
@@ -124,19 +125,24 @@ export function Sheet({
     else settle(dialog)
   }, [behind])
   const register = presence?.register
-  useLayoutEffect(() => register?.(), [register])
-  // Read when the effect below closes it, not what it reruns for: a rerun would drop the slide out.
-  const exited = presence?.exited
+  // This sheet in its presence, read when it closes, not what the effects below rerun for: a rerun
+  // would drop the slide out.
+  const inPresence = useRef<PresenceSheet | undefined>(undefined)
+  useLayoutEffect(() => {
+    const sheet = register?.()
+    inPresence.current = sheet
+    return sheet?.leave
+  }, [register])
   const closed = useEffectEvent(() => {
     setShown(false)
-    exited?.()
+    inPresence.current?.exited()
   })
   const wasShown = useEffectEvent(() => shown)
   // Closed already as its owner stops rendering it: nothing slides out, so it's out at once.
   const leaving = presence?.closing ?? false
   useEffect(() => {
-    if (leaving && !wasShown()) exited?.()
-  }, [leaving, exited])
+    if (leaving && !wasShown()) inPresence.current?.exited()
+  }, [leaving, register])
   const slidOut = useEffectEvent(() => drag.slidOut())
 
   // Flipped by a close the browser forced: the effect below shows it again for an owner that keeps
