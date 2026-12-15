@@ -203,7 +203,7 @@
        against the scaled box, and again only at a later layout, so the footer jumped as the sheet came
        forward (#773). The translate stays on the dialog, which nothing clips, while the scroller would
        cut off the sheet's top. The sheet scales about the dialog's top in view (--behind-top,
-       sheetBehind.ts) and keeps that point as it comes forward or slides off from there, when the
+       sheetBehind.ts), which it follows while behind and along its slide forward or off, when the
        class is gone already, else it jumps. */
     .ks-sheet-inner {
       transform-origin: 50% var(--behind-top, 0px);

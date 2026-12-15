@@ -309,6 +309,32 @@ test.describe('releases, phone, with motion', () => {
     await still()
     await expect(page).toHaveScreenshot('add-files-behind-taller-dark-ru.png')
   })
+  // Free up space closes and what's visible grows along the picker's slide forward, as when the
+  // keyboard of the sheet in front closes as its field turns inert: the picker keeps its title row
+  // and rounded top all the way (round 3 of #774, where both stayed where they were as it set off).
+  test('the file picker coming forward while what is visible grows', async ({ page }) => {
+    const { picker } = await raisedBehindFreeUp(page)
+    const scrolled = await picker.evaluate((dialog) => dialog.scrollTop)
+    // A tap on the room above it closes it, as the backdrop does.
+    const room = await page
+      .getByRole('dialog', { name: 'Освободить место' })
+      .evaluate((dialog) => (dialog.querySelector(':scope > .ks-sheet-space') as HTMLElement).getBoundingClientRect().toJSON())
+    await page.mouse.click(room.x + room.width / 2, room.y + room.height / 2)
+    // Halfway along its slide, held there.
+    await expect
+      .poll(() => picker.evaluate((dialog) => dialog.querySelector(':scope > .ks-sheet-inner')!.getAnimations().some((animation) => animation.id === 'ks-sheet-forward')))
+      .toBe(true)
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        animation.pause()
+        animation.currentTime = Number(animation.effect?.getComputedTiming().duration) / 2
+      }
+    })
+    await page.setViewportSize({ width: 390, height: 960 })
+    await expect.poll(() => picker.evaluate((dialog) => dialog.scrollTop)).toBeLessThan(scrolled)
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-files-forward-taller-dark-ru.png', { animations: 'allow' })
+  })
 })
 
 // A finger through Chromium's own touch input (over CDP, as Playwright's touchscreen only taps): its

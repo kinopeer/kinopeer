@@ -34,17 +34,47 @@ const scrolled = (scrollTop: number, offsetTop: number) => {
  * A phone sheet's dialog with its room above the sheet, whose scroll and room a test moves, as a
  * layout change does while it's behind, with the room's resize reported as ResizeObserver would.
  */
-const moved = (scrollTop: number, offsetTop: number) => {
+const moved = (scrollTop: number, offsetTop: number, { withRoom = true } = {}) => {
   const dialog = document.createElement('dialog')
   const room = document.createElement('div')
   room.className = 'ks-sheet-space'
   const inner = document.createElement('div')
   inner.className = 'ks-sheet-inner'
-  dialog.append(room, inner)
+  if (withRoom) dialog.append(room)
+  dialog.append(inner)
   let scroll = scrollTop
   let top = offsetTop
   Object.defineProperty(dialog, 'scrollTop', { get: () => scroll, configurable: true })
   Object.defineProperty(inner, 'offsetTop', { get: () => top, configurable: true })
+  // Animations as the browser runs them: `finished` settles once through, and rejects on a cancel.
+  const running: Array<{ id: string; playState: string; cancel: () => void; finished: Promise<void>; finish: () => void }> = []
+  for (const element of [dialog, inner]) {
+    const own: typeof running = []
+    Object.assign(element, {
+      animate: () => {
+        let finish = () => {}
+        let abort = () => {}
+        const finished = new Promise<void>((resolve, reject) => {
+          finish = resolve
+          abort = () => reject(new DOMException('cancelled', 'AbortError'))
+        })
+        const animation = {
+          id: '',
+          playState: 'running',
+          finished,
+          finish: () => ((animation.playState = 'finished'), finish()),
+          cancel: () => {
+            if (animation.playState === 'running') abort()
+            animation.playState = 'idle'
+          },
+        }
+        own.push(animation)
+        running.push(animation)
+        return animation
+      },
+      getAnimations: () => own.filter((animation) => animation.playState === 'running'),
+    })
+  }
   const observers: Array<{ callback: () => void; observed: Element[]; disconnected: boolean }> = []
   vi.stubGlobal(
     'ResizeObserver',
@@ -55,6 +85,8 @@ const moved = (scrollTop: number, offsetTop: number) => {
         observers.push(this.entry)
       }
       observe(target: Element) {
+        // As the browser's: a target that isn't an element throws.
+        if (!(target instanceof Element)) throw new TypeError('not an Element')
         this.entry.observed.push(target)
       }
       disconnect() {
@@ -76,6 +108,16 @@ const moved = (scrollTop: number, offsetTop: number) => {
       top = to
       for (const observer of observers) if (!observer.disconnected && observer.observed.includes(room)) observer.callback()
     },
+    /** The sheet's own height changes (its list got shorter), and the browser takes the scroll back. */
+    resizeSheet: (to: number) => {
+      scroll = to
+      for (const observer of observers) if (!observer.disconnected && observer.observed.includes(inner)) observer.callback()
+    },
+    /** Every animation on its way gets through, and what waits on it runs. */
+    finishSlides: async () => {
+      for (const animation of running) if (animation.playState === 'running') animation.finish()
+      await new Promise((resolve) => setTimeout(resolve))
+    },
   }
 }
 
@@ -93,30 +135,78 @@ describe('the sheet under the one in front', () => {
     expect(inner.style.getPropertyValue('--behind-top')).toBe('140px')
   })
 
-  // On its way forward, or in front, where it scales about stays, so it doesn't jump on the way.
+  // Its list got shorter while it's behind: the browser takes the scroll back, which the scroll event
+  // reports only after that frame is painted, so the sheet's own resize places it first.
+  it('scales about the dialog’s top in view as its own height changes while it’s behind', () => {
+    const { dialog, inner, resizeSheet } = moved(542, 286)
+    stepBack(dialog)
+    resizeSheet(500)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('214px')
+  })
+
+  // The keyboard of a sheet that closes over it may close along its slide out (its field loses focus
+  // as it turns inert): the sheet under keeps its top in view, title row and rounded top included, to
+  // the end of its slide forward, as it does while behind (round 3 of #774).
   for (const [name, release] of [
     ['comes forward', (dialog: HTMLElement) => comeForward(dialog, slide())],
     ['slides off itself', (dialog: HTMLElement) => growWith(dialog, slide())],
-    ['is in front', (dialog: HTMLElement) => settle(dialog)],
   ] as const) {
-    it(`stops following its scroll and room once it ${name}, though it stepped back twice`, () => {
-      const { dialog, inner, observers, scrollTo, resizeRoom } = moved(542, 286)
+    it(`follows its scroll and room until it ${name} all the way, its rounded top held from them`, async () => {
+      const { dialog, inner, observers, scrollTo, resizeRoom, finishSlides } = moved(542, 286)
       stepBack(dialog)
       // The drag let go and the front sheet springs back: it steps back again, still followed once.
       stepBack(dialog)
       expect(observers).toHaveLength(1)
       release(dialog)
-      expect(observers[0].disconnected).toBe(true)
+      // In front by now, as the stack says once the front one leaves it: the slide forward runs on.
+      settle(dialog)
+      expect(inner.style.clipPath).toBe('var(--behind-clip)')
       scrollTo(472)
       resizeRoom(332)
-      expect(inner.style.getPropertyValue('--behind-top')).toBe('256px')
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('140px')
+      await finishSlides()
+      expect(observers[0].disconnected).toBe(true)
+      expect(inner.style.clipPath).toBe('')
+      // Where it scales about stays once it's through, as nothing scales about it.
+      scrollTo(400)
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('140px')
       // Behind again: followed again.
       stepBack(dialog)
-      expect(inner.style.getPropertyValue('--behind-top')).toBe('140px')
-      scrollTo(400)
       expect(inner.style.getPropertyValue('--behind-top')).toBe('68px')
+      scrollTo(300)
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('-32px')
     })
   }
+
+  it('stops following its scroll and room once it’s in front with no slide forward on its way', () => {
+    const { dialog, inner, observers, scrollTo } = moved(542, 286)
+    stepBack(dialog)
+    settle(dialog)
+    expect(observers[0].disconnected).toBe(true)
+    scrollTo(472)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('256px')
+  })
+
+  it('follows a sheet with no room above it by its own size', () => {
+    const { dialog, inner, resizeSheet } = moved(542, 286, { withRoom: false })
+    stepBack(dialog)
+    resizeSheet(500)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('214px')
+  })
+
+  // Another sheet opens over it before its slide forward is through: it steps back again from there,
+  // still followed, and its rounded top is the stylesheet's again, as the class is back.
+  it('keeps following when another opens over it along its slide forward', async () => {
+    const { dialog, inner, observers, scrollTo, finishSlides } = moved(542, 286)
+    stepBack(dialog)
+    comeForward(dialog, slide())
+    stepBack(dialog)
+    expect(inner.style.clipPath).toBe('')
+    await finishSlides()
+    expect(observers[0].disconnected).toBe(false)
+    scrollTo(472)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('186px')
+  })
 
   // The dialog is the scroller, which WebKit can't scale without misplacing its sticky footer (#773):
   // the dialog takes the translate, the sheet in it the scale.
@@ -156,18 +246,17 @@ describe('the sheet under the one in front', () => {
     const animate = vi.fn(() => ({ id: '', cancel: vi.fn(), finished: new Promise<void>(() => {}) }))
     Object.assign(dialog, { animate })
     Object.assign(inner, { animate })
-    // The sheet's rounded top in view (Sheet.css), held along the slide, since the class is gone.
-    const clip = 'inset(max(0px, 180px) 0 0 round 28px 28px 0px 0px)'
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
-      transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)',
-      getPropertyValue: (name: string) => (name === '--behind-clip' ? ` ${clip}` : ''),
-    } as unknown as CSSStyleDeclaration)
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)' } as unknown as CSSStyleDeclaration)
     growWith(dialog, slide('ease-in'))
     expect(animate.mock.contexts).toEqual([inner])
-    expect(animate).toHaveBeenCalledWith(
-      [{ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)', clipPath: clip }, { transform: 'none', clipPath: clip }],
-      { duration: 320, easing: 'ease-in', fill: 'forwards' },
-    )
+    expect(animate).toHaveBeenCalledWith([{ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)' }, { transform: 'none' }], {
+      duration: 320,
+      easing: 'ease-in',
+      fill: 'forwards',
+    })
+    // The sheet's rounded top in view (Sheet.css), held along the slide from where it's followed,
+    // since the class is gone.
+    expect(inner.style.clipPath).toBe('var(--behind-clip)')
     const plain = document.createElement('dialog')
     expect(() => growWith(plain, slide())).not.toThrow()
   })

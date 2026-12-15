@@ -37,9 +37,10 @@ const following = new WeakMap<HTMLElement, () => void>()
 /**
  * The sheet scales about the dialog's top in view, in its own coordinates, as the dialog did when it
  * took the scale, and rounds its top there (`--behind-clip` in Sheet.css). That point moves when the
- * dialog's scroll does or the room above the sheet changes height (the keyboard closing, the window
- * resized), which a sheet behind still meets though it isn't scrolled: it follows both while the
- * sheet is behind, so what's in view stays in place, its title row and rounded top included.
+ * dialog's scroll does, or the room above the sheet or the sheet itself changes height (the keyboard
+ * closing, the window resized, its list shorter), which a sheet behind still meets though it isn't
+ * scrolled: it follows them for as long as the sheet is scaled, behind and on its way forward, so
+ * what's in view stays in place, its title row and rounded top included.
  */
 function follow(modal: HTMLElement, sheet: HTMLElement): void {
   const place = () => sheet.style.setProperty('--behind-top', `${modal.scrollTop - sheet.offsetTop}px`)
@@ -48,9 +49,10 @@ function follow(modal: HTMLElement, sheet: HTMLElement): void {
   modal.addEventListener('scroll', place)
   const room = modal.querySelector(':scope > .ks-sheet-space')
   let observer: ResizeObserver | null = null
-  if (room && typeof ResizeObserver === 'function') {
+  if (typeof ResizeObserver === 'function') {
     observer = new ResizeObserver(place)
-    observer.observe(room)
+    // Its own height too: a scroll the browser takes back reports itself only after that frame.
+    for (const resized of [room, sheet]) if (resized) observer.observe(resized)
   }
   following.set(modal, () => {
     modal.removeEventListener('scroll', place)
@@ -59,9 +61,26 @@ function follow(modal: HTMLElement, sheet: HTMLElement): void {
   })
 }
 
-/** In front again, or on its way there: where it scales about stays, so it doesn't jump on the way. */
+/** Its own size again: where it scaled about stays, as nothing scales about it. */
 function unfollow(modal: HTMLElement): void {
   following.get(modal)?.()
+}
+
+/**
+ * On its way forward, the sheet keeps its rounded top in view from the followed point, as the class
+ * that gave it is gone (`--behind-clip` in Sheet.css), and is followed until it's through. A slide
+ * cut short as another opens over it leaves both to the step back.
+ */
+function holdAlong(modal: HTMLElement, sheet: HTMLElement, animation: Animation | undefined): void {
+  if (!animation) return
+  sheet.style.clipPath = 'var(--behind-clip)'
+  animation.finished.then(
+    () => {
+      sheet.style.removeProperty('clip-path')
+      unfollow(modal)
+    },
+    () => {},
+  )
 }
 
 /**
@@ -74,23 +93,21 @@ export function stepBack(under: HTMLElement): void {
     element.style.transition = ''
   }
   const sheet = sheetIn(under)
-  if (sheet) follow(under, sheet)
+  if (sheet) {
+    sheet.style.removeProperty('clip-path')
+    follow(under, sheet)
+  }
   under.style.removeProperty('--behind')
 }
 
 /**
- * Brings one element to `none` from where it is, with the slide's timing; dropped once through. The
- * sheet in a dialog keeps its rounded top in view meanwhile (`--behind-clip` in Sheet.css), which it
- * loses with the class.
+ * Brings one element to `none` from where it is, with the slide's timing; dropped once through.
  */
-function forward(element: HTMLElement, slide: Animation): void {
-  if (typeof element.animate !== 'function') return
+function forward(element: HTMLElement, slide: Animation): Animation | undefined {
+  if (typeof element.animate !== 'function') return undefined
   const timing = slide.effect?.getTiming()
   try {
-    const style = getComputedStyle(element)
-    const clip = style.getPropertyValue('--behind-clip').trim()
-    const held = clip ? { clipPath: clip } : {}
-    const animation = element.animate([{ transform: style.transform, ...held }, { transform: 'none', ...held }], {
+    const animation = element.animate([{ transform: getComputedStyle(element).transform }, { transform: 'none' }], {
       duration: timing?.duration,
       easing: timing?.easing,
       fill: 'forwards',
@@ -98,6 +115,7 @@ function forward(element: HTMLElement, slide: Animation): void {
     animation.id = FORWARD
     // Through: the stylesheet decides where it shows again, in front or stepped back.
     animation.finished.then(() => animation.cancel(), () => {})
+    return animation
   } catch {
     // A browser that refuses it: it comes forward by the stylesheet's transition once the front one is gone.
   }
@@ -105,8 +123,9 @@ function forward(element: HTMLElement, slide: Animation): void {
 
 /** Comes forward from where it is, as long and on the same curve as the front sheet's slide out. */
 export function comeForward(under: HTMLElement, slide: Animation): void {
-  unfollow(under)
-  for (const element of moving(under)) forward(element, slide)
+  forward(under, slide)
+  const sheet = sheetIn(under)
+  if (sheet) holdAlong(under, sheet, forward(sheet, slide))
 }
 
 /**
@@ -115,17 +134,17 @@ export function comeForward(under: HTMLElement, slide: Animation): void {
  * did when the dialog took the scale.
  */
 export function growWith(dialog: HTMLElement, slide: Animation): void {
-  unfollow(dialog)
   const sheet = sheetIn(dialog)
-  if (sheet) forward(sheet, slide)
+  if (sheet) holdAlong(dialog, sheet, forward(sheet, slide))
 }
 
 /**
  * In front for good: what the drag left on it goes, with no transition, since it's where it shows
- * already. A slide forward on its way runs on, and goes once it's through.
+ * already. A slide forward on its way runs on, its sheet still followed, and goes once it's through.
  */
 export function settle(modal: HTMLElement): void {
-  unfollow(modal)
+  const sliding = sheetIn(modal)?.getAnimations?.().some((animation) => animation.id === FORWARD && animation.playState === 'running')
+  if (!sliding) unfollow(modal)
   for (const element of moving(modal)) element.style.transition = ''
   modal.style.removeProperty('--behind')
 }
