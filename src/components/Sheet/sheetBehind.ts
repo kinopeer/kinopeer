@@ -33,7 +33,7 @@ export function followDrag(under: HTMLElement, back: number): void {
 export function stepBack(under: HTMLElement): void {
   const sheet = steppingIn(under)
   for (const animation of sheet.getAnimations?.() ?? []) if (animation.id === FORWARD) animation.cancel()
-  if (sheet !== under) sheet.style.setProperty('--behind-top', `${under.scrollTop - sheet.offsetTop}px`)
+  sheet.style.setProperty('--behind-top', `${under.scrollTop - sheet.offsetTop}px`)
   sheet.style.transition = ''
   sheet.style.removeProperty('--behind')
 }
