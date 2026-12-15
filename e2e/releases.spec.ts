@@ -256,6 +256,34 @@ async function findReleases(page: Page, options: AppOptions = {}) {
 // A finger through Chromium's own touch input (over CDP, as Playwright's touchscreen only taps): its
 // scrolling and the sheet's cancelled touchmove, which jsdom has neither of. Sheet.test.tsx owns the
 // swipe's rules; this sees them hand off to the browser's scroll. Safari on iOS is the blind spot.
+// A sheet stepped back exists only with motion, which the other screenshots turn off (#773).
+test.describe('releases, phone, with motion', () => {
+  test.use({ reducedMotion: 'no-preference' })
+
+  // Raised to the top limit, the picker's rounded top came from the dialog's clip, which no longer
+  // scales with the sheet: stepped back, the sheet rounds its own top in view (#773).
+  test('the file picker raised to the top and stepped back behind Free up space', async ({ page }) => {
+    await openReleases(page, TO_FREE_UP)
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    await page.getByRole('button', { name: /Файлы: все \(14\)/ }).click()
+    const picker = page.getByRole('dialog', { name: 'Выбор файлов' })
+    /** Until nothing on the page moves: the sheets' slides, steps back and transitions, some cancelled on the way. */
+    const still = () => page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)))
+    await still()
+    // Both folders open, so the list is taller than the sheet opens and it rises to the top limit.
+    for (const folder of ['Episodes', 'Subs']) await picker.getByRole('button', { name: new RegExp(`^${folder}`) }).click()
+    await picker.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight))
+    const raised = await picker.evaluate((dialog) => dialog.scrollTop >= (dialog.querySelector(':scope > .ks-sheet-inner') as HTMLElement).offsetTop)
+    expect(raised).toBe(true)
+    await picker.getByRole('button', { name: 'Освободить место' }).click()
+    await expect(picker).toHaveClass(/is-behind/)
+    await expect(page.getByRole('dialog', { name: 'Освободить место' }).getByRole('region', { name: 'Может быть на другом диске' })).toBeVisible()
+    await settle(page)
+    await still()
+    await expect(page).toHaveScreenshot('add-files-behind-free-up-dark-ru.png')
+  })
+})
+
 test.describe('releases, phone with a touch screen', () => {
   test.use({ hasTouch: true })
 

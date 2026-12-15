@@ -47,12 +47,19 @@ export function stepBack(under: HTMLElement): void {
   under.style.removeProperty('--behind')
 }
 
-/** Brings one element to `none` from where it is, with the slide's timing; dropped once through. */
+/**
+ * Brings one element to `none` from where it is, with the slide's timing; dropped once through. The
+ * sheet in a dialog keeps its rounded top in view meanwhile (`--behind-clip` in Sheet.css), which it
+ * loses with the class.
+ */
 function forward(element: HTMLElement, slide: Animation): void {
   if (typeof element.animate !== 'function') return
   const timing = slide.effect?.getTiming()
   try {
-    const animation = element.animate([{ transform: getComputedStyle(element).transform }, { transform: 'none' }], {
+    const style = getComputedStyle(element)
+    const clip = style.getPropertyValue('--behind-clip').trim()
+    const held = clip ? { clipPath: clip } : {}
+    const animation = element.animate([{ transform: style.transform, ...held }, { transform: 'none', ...held }], {
       duration: timing?.duration,
       easing: timing?.easing,
       fill: 'forwards',

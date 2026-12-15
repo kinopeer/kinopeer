@@ -208,6 +208,10 @@
     .ks-sheet-inner {
       transform-origin: 50% var(--behind-top, 0px);
       transition: transform var(--sheet-move, var(--d-base)) var(--sheet-move-ease, var(--ease));
+      /* A sheet raised to the top limit has its rounded top from the dialog's clip, which no longer
+         scales with it: stepped back, the sheet rounds its own top in view, which scales with it.
+         sheetBehind.ts holds it as the sheet comes forward or slides off, when the class is gone. */
+      --behind-clip: inset(max(0px, var(--behind-top, 0px)) 0 0 round var(--sheet-radius));
     }
 
     /* --behind: how far back, 1 unless the sheet in front is dragged down (sheetBehind.ts). */
@@ -220,6 +224,7 @@
 
     .ks-sheet.is-behind > .ks-sheet-inner {
       transform: scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
+      clip-path: var(--behind-clip);
     }
   }
 }

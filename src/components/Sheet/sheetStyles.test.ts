@@ -12,12 +12,22 @@ const SHEETS = [read('src/components/Sheet/Sheet.css'), read('src/styles/base.cs
 const SCALES = /\b(scale(3d|X|Y|Z)?|matrix(3d)?)\(/
 const scales = (prop: string, value: string) => prop === 'scale' ? value.trim() !== 'none' : prop === 'transform' && SCALES.test(value)
 
+/** A selector without the arguments of its functional pseudo-classes (`:has(> .x)`), innermost first. */
+const withoutArguments = (selector: string) => {
+  let rest = selector
+  for (let before = ''; before !== rest; ) [before, rest] = [rest, rest.replace(/\([^()]*\)/g, '')]
+  return rest
+}
+
 /**
  * Whether a selector picks the dialog itself: its last compound has the dialog's class (`ks-sheet`,
- * `ks-sheet-lg`) or the `dialog` element, whatever pseudo-classes or attributes go with it.
+ * `ks-sheet-lg`) or the `dialog` element, whatever pseudo-classes or attributes go with it. The
+ * combinators inside a pseudo-class's arguments (`:has(> .ks-sheet-foot)`) don't end the compound.
+ * Left unread: a transform held in a custom property (`transform: var(--x)`), which the test reads as
+ * no scale.
  */
 const picksDialog = (selector: string) => {
-  const last = selector.trim().split(/\s*[\s>+~]\s*/).at(-1) ?? ''
+  const last = withoutArguments(selector.trim()).split(/\s*[\s>+~]\s*/).at(-1) ?? ''
   return /\.ks-sheet(-lg)?(?![\w-])/.test(last) || /^dialog(?![\w-])/.test(last)
 }
 
@@ -61,10 +71,42 @@ describe('Sheet.css', () => {
     expect(runs.filter(({ value }) => [...keyframes].some((name) => new RegExp(`(^|[\\s,])${name}([\\s,]|$)`).test(value)))).toEqual([])
   })
 
+  // On the sheet in the dialog, the scale moves with the dialog's translate, about the dialog's top in
+  // view, and rounds that top while it's stepped back, as the dialog's own corners did when it scaled.
+  it('scales the sheet as the dialog moves, about the dialog’s top in view, its top rounded there', () => {
+    const declared = (selector: string, prop: string) => {
+      const found: string[] = []
+      for (const sheet of SHEETS)
+        sheet.walkRules((rule) => {
+          if (desktopOnly(rule) || !rule.selectors.map((s) => s.trim()).includes(selector)) return
+          rule.walkDecls(prop, (decl) => void found.push(decl.value.replace(/\s+/g, ' ').trim()))
+        })
+      return found
+    }
+    const transformOf = (transition: string) => transition.split(/,(?![^(]*\))/).map((part) => part.trim()).find((part) => part.startsWith('transform '))
+    const dialogs = declared('.ks-sheet', 'transition').map(transformOf).filter(Boolean)
+    const sheets = declared('.ks-sheet-inner', 'transition').map(transformOf).filter(Boolean)
+    expect(dialogs).toHaveLength(1)
+    expect(sheets).toEqual(dialogs)
+    expect(declared('.ks-sheet-inner', 'transform-origin')).toEqual(['50% var(--behind-top, 0px)'])
+    expect(declared('.ks-sheet-inner', '--behind-clip')).toEqual(['inset(max(0px, var(--behind-top, 0px)) 0 0 round var(--sheet-radius))'])
+    expect(declared('.ks-sheet.is-behind > .ks-sheet-inner', 'clip-path')).toEqual(['var(--behind-clip)'])
+  })
+
   it('tells the dialog’s rules from its content’s, in every way they’re written', () => {
-    for (const selector of ['.ks-sheet.is-behind', 'dialog.ks-sheet', '.ks-sheet:not(.x)', '.ks-sheet-lg', 'dialog[open]', '.app .ks-sheet[open]'])
+    for (const selector of [
+      '.ks-sheet.is-behind',
+      'dialog.ks-sheet',
+      '.ks-sheet:not(.x)',
+      '.ks-sheet-lg',
+      'dialog[open]',
+      '.app .ks-sheet[open]',
+      '.ks-sheet:has(> .ks-sheet-inner)',
+      '.ks-sheet.is-behind:has(> .ks-sheet-foot)',
+      '.ks-sheet:is(.a, :has(> .b ~ .c))',
+    ])
       expect(picksDialog(selector), selector).toBe(true)
-    for (const selector of ['.ks-sheet.is-behind > .ks-sheet-inner', '.ks-sheet-inner', '.ks-sheet .ks-sheet-foot', '.ks-sheet-head'])
+    for (const selector of ['.ks-sheet.is-behind > .ks-sheet-inner', '.ks-sheet-inner', '.ks-sheet .ks-sheet-foot', '.ks-sheet-head', '.ks-sheet:has(.x) > .ks-sheet-inner'])
       expect(picksDialog(selector), selector).toBe(false)
     for (const [prop, value] of [['transform', 'scale(0.9)'], ['transform', 'translateY(1px) scaleY(2)'], ['transform', 'matrix(1, 0, 0, 1, 0, 0)'], ['scale', '0.9']])
       expect(scales(prop, value), `${prop}: ${value}`).toBe(true)

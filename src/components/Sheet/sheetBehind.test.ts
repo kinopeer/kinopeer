@@ -69,11 +69,16 @@ describe('the sheet under the one in front', () => {
     const animate = vi.fn(() => ({ id: '', cancel: vi.fn(), finished: new Promise<void>(() => {}) }))
     Object.assign(dialog, { animate })
     Object.assign(inner, { animate })
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)' } as CSSStyleDeclaration)
+    // The sheet's rounded top in view (Sheet.css), held along the slide, since the class is gone.
+    const clip = 'inset(max(0px, 180px) 0 0 round 28px 28px 0px 0px)'
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)',
+      getPropertyValue: (name: string) => (name === '--behind-clip' ? ` ${clip}` : ''),
+    } as unknown as CSSStyleDeclaration)
     growWith(dialog, slide('ease-in'))
     expect(animate.mock.contexts).toEqual([inner])
     expect(animate).toHaveBeenCalledWith(
-      [{ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)' }, { transform: 'none' }],
+      [{ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)', clipPath: clip }, { transform: 'none', clipPath: clip }],
       { duration: 320, easing: 'ease-in', fill: 'forwards' },
     )
     const plain = document.createElement('dialog')
@@ -112,7 +117,7 @@ describe('the sheet under the one in front', () => {
 
   it('comes forward from where it is, as long and on the same curve as the slide out', () => {
     const { element, animate, animations } = animated()
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: 'matrix(0.94, 0, 0, 0.94, 0, -16)' } as CSSStyleDeclaration)
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: 'matrix(0.94, 0, 0, 0.94, 0, -16)', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration)
     comeForward(element, slide('ease-in'))
     expect(animate).toHaveBeenCalledWith(
       [{ transform: 'matrix(0.94, 0, 0, 0.94, 0, -16)' }, { transform: 'none' }],
