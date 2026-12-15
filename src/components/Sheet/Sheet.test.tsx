@@ -1137,6 +1137,8 @@ describe('Sheet', () => {
   describe('with another opened over it on a phone (#759)', () => {
     const menu = () => screen.getByRole('dialog', { name: 'Dune' })
     const limits = () => screen.getByRole('dialog', { name: 'Speed limits' })
+    // What steps back: the sheet in the menu's dialog, not the dialog, its scroller (#773).
+    const menuSheet = () => menu().querySelector('.ks-sheet-inner') as HTMLElement
     const stack = (front: boolean, props: Partial<Parameters<typeof Sheet>[0]> = {}) => (
       <>
         <Sheet open onClose={vi.fn()} title="Dune">
@@ -1148,7 +1150,7 @@ describe('Sheet', () => {
       </>
     )
 
-    afterEach(() => Reflect.deleteProperty(HTMLDialogElement.prototype, 'animate'))
+    afterEach(() => Reflect.deleteProperty(HTMLElement.prototype, 'animate'))
 
     it('steps back while it is open, and comes forward as it closes', () => {
       const { rerender } = render(stack(false))
@@ -1178,39 +1180,39 @@ describe('Sheet', () => {
       const content = screen.getByText('Limits')
       touch('touchStart', content, 100, 0)
       touch('touchMove', content, 160, 100)
-      expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
-      expect(menu().style.transition).toBe('none')
+      expect(menuSheet().style.getPropertyValue('--behind')).toBe('0.9')
+      expect(menuSheet().style.transition).toBe('none')
       // The front one's backdrop fades by as much as it's left in view.
       expect(limits().style.getPropertyValue('--sheet-shown')).toBe('0.9')
       touch('touchEnd', content, 160, 1000)
-      expect(menu().style.getPropertyValue('--behind')).toBe('')
-      expect(menu().style.transition).toBe('')
+      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menuSheet().style.transition).toBe('')
       expect(limits().style.getPropertyValue('--sheet-shown')).toBe('')
       expect(menu()).toHaveClass('is-behind')
     })
 
     it('drops its slide forward when another opens over it before it’s through, so it steps back', () => {
       const animations: Array<{ id: string; cancel: ReturnType<typeof vi.fn>; element: Element }> = []
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
         configurable: true,
-        value: vi.fn(function (this: HTMLDialogElement) {
+        value: vi.fn(function (this: HTMLElement) {
           const animation = { id: '', cancel: vi.fn(), element: this, finished: new Promise<void>(() => {}), effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) } }
           animations.push(animation)
           return animation
         }),
       })
-      Object.defineProperty(HTMLDialogElement.prototype, 'getAnimations', {
+      Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
         configurable: true,
-        value(this: HTMLDialogElement) {
+        value(this: HTMLElement) {
           return animations.filter((animation) => animation.element === this)
         },
       })
       onTestFinished(() => {
-        Reflect.deleteProperty(HTMLDialogElement.prototype, 'getAnimations')
+        Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
       })
       const { rerender } = render(stack(true))
       rerender(stack(false))
-      const forward = animations.find((animation) => animation.element === menu() && animation.id === 'ks-sheet-forward')
+      const forward = animations.find((animation) => animation.element === menuSheet() && animation.id === 'ks-sheet-forward')
       expect(forward).toBeDefined()
       expect(forward?.cancel).not.toHaveBeenCalled()
       rerender(stack(true))
@@ -1242,7 +1244,7 @@ describe('Sheet', () => {
           effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) },
         }
       })
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
       render(stack(true))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
       const content = screen.getByText('Limits')
@@ -1250,11 +1252,11 @@ describe('Sheet', () => {
       touch('touchMove', content, 200, 500)
       touch('touchMove', content, 300, 1000)
       touch('touchEnd', content, 300, 1000)
-      expect(animate.mock.contexts).toContain(menu())
+      expect(animate.mock.contexts).toContain(menuSheet())
       // The parent keeps it open: it comes back into view, and the menu steps back behind it.
       finish()
       await vi.waitFor(() => expect(limits().style.getPropertyValue('--sheet-shown')).toBe(''))
-      expect(menu().style.getPropertyValue('--behind')).toBe('')
+      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
       expect(menu()).toHaveClass('is-behind')
     })
 
@@ -1269,7 +1271,7 @@ describe('Sheet', () => {
           effect: { getTiming: () => ({ duration: 320, easing: 'ease-in' }) },
         }
       })
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
       const onClose = vi.fn()
       const { rerender } = render(stack(true, { onClose }))
       Object.defineProperty(limits(), 'offsetHeight', { value: 600, configurable: true })
@@ -1289,7 +1291,7 @@ describe('Sheet', () => {
     })
 
     it('puts a sheet swiped off and closed back over the one under it before it opens again (#769)', async () => {
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
         configurable: true,
         value: function (this: HTMLElement, keyframes: Keyframe[]) {
           // The swipe's slide off is through at once; nothing else ends.
@@ -1332,7 +1334,7 @@ describe('Sheet', () => {
     })
 
     it('lets go of what the drag left on it as the front one is swiped off, since it’s in front from then (#769)', () => {
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
         configurable: true,
         value: () => slideStub(),
       })
@@ -1342,18 +1344,18 @@ describe('Sheet', () => {
       touch('touchStart', content, 100, 0)
       touch('touchMove', content, 200, 500)
       touch('touchMove', content, 300, 1000)
-      expect(menu().style.transition).toBe('none')
-      expect(menu().style.getPropertyValue('--behind')).not.toBe('')
+      expect(menuSheet().style.transition).toBe('none')
+      expect(menuSheet().style.getPropertyValue('--behind')).not.toBe('')
       touch('touchEnd', content, 300, 1000)
-      expect(menu().style.getPropertyValue('--behind')).toBe('')
-      expect(menu().style.transition).toBe('')
+      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menuSheet().style.transition).toBe('')
     })
 
     it('slides off for as long as a sheet in front does when it closes with the one in front, stepped back as it is', () => {
       const durations = new Map<Element, number | undefined>()
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
         configurable: true,
-        value(this: HTMLDialogElement, keyframes: Keyframe[], options?: KeyframeAnimationOptions) {
+        value(this: HTMLElement, keyframes: Keyframe[], options?: KeyframeAnimationOptions) {
           if (keyframes[1]?.transform === 'translateY(100%)') durations.set(this, options?.duration as number | undefined)
           return slideStub(200)
         },
@@ -1382,7 +1384,7 @@ describe('Sheet', () => {
     })
 
     it('stays stepped back when both are opened again before they’re out', () => {
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', {
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
         configurable: true,
         value: () => slideStub(200),
       })
@@ -1407,7 +1409,7 @@ describe('Sheet', () => {
       const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
         return slideStub()
       })
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
       const both = (open: boolean) => (
         <>
           <Sheet open={open} onClose={vi.fn()} title="Dune">
@@ -1429,7 +1431,7 @@ describe('Sheet', () => {
       const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
         return slideStub()
       })
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
       // The sheet in front comes first in the page, so it leaves the stack while the menu is still in it.
       const both = (menuOpen: boolean, limitsOpen: boolean) => (
         <>
@@ -1455,20 +1457,20 @@ describe('Sheet', () => {
       const content = screen.getByText('Limits')
       touch('touchStart', content, 100, 0)
       touch('touchMove', content, 160, 100)
-      expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
+      expect(menuSheet().style.getPropertyValue('--behind')).toBe('0.9')
       act(() => toDesktop(true))
-      expect(menu().style.getPropertyValue('--behind')).toBe('')
-      expect(menu().style.transition).toBe('')
+      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menuSheet().style.transition).toBe('')
     })
 
     it('comes forward along the front one’s slide out, from where it is', () => {
       const animate = vi.fn(function (this: HTMLElement) {
         return slideStub()
       })
-      Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+      Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
       const { rerender } = render(stack(true))
       rerender(stack(false))
-      const forward = animate.mock.contexts.indexOf(menu() as HTMLElement)
+      const forward = animate.mock.contexts.indexOf(menuSheet())
       expect(forward).toBeGreaterThanOrEqual(0)
       expect(animate.mock.calls[forward]).toEqual([
         [{ transform: expect.any(String) }, { transform: 'none' }],

@@ -19,7 +19,45 @@ const animated = () => {
   return { element, animate, animations, finish: () => finish() }
 }
 
+/** A phone sheet's dialog, scrolled by `scrollTop`, and the sheet in it under `offsetTop` of room. */
+const scrolled = (scrollTop: number, offsetTop: number) => {
+  const dialog = document.createElement('dialog')
+  const inner = document.createElement('div')
+  inner.className = 'ks-sheet-inner'
+  dialog.append(inner)
+  Object.defineProperty(dialog, 'scrollTop', { value: scrollTop, configurable: true })
+  Object.defineProperty(inner, 'offsetTop', { value: offsetTop, configurable: true })
+  return { dialog, inner }
+}
+
 describe('the sheet under the one in front', () => {
+  // The dialog is the scroller, which WebKit can't scale without misplacing its sticky footer (#773).
+  it('moves the sheet inside its dialog, not the dialog, about the dialog’s top in view', () => {
+    const { dialog, inner } = scrolled(300, 120)
+    const animate = vi.fn(() => ({ id: '', cancel: vi.fn(), finished: new Promise<void>(() => {}) }))
+    Object.assign(inner, { animate, getAnimations: () => [] })
+    stepBack(dialog)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('180px')
+    followDrag(dialog, 0.4)
+    expect(inner.style.getPropertyValue('--behind')).toBe('0.4')
+    expect(inner.style.transition).toBe('none')
+    expect(dialog.style.getPropertyValue('--behind')).toBe('')
+    expect(dialog.style.transition).toBe('')
+    comeForward(dialog, slide())
+    expect(animate).toHaveBeenCalledOnce()
+    settle(dialog)
+    expect(inner.style.getPropertyValue('--behind')).toBe('')
+    expect(inner.style.transition).toBe('')
+    // Where it scales about stays as it comes forward, so it doesn't jump on the way.
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('180px')
+  })
+
+  it('scales about the room above a sheet that sits lower than the dialog’s top', () => {
+    const { dialog, inner } = scrolled(0, 240)
+    stepBack(dialog)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('-240px')
+  })
+
   it('comes forward as far as the drag pulls the front one down, with no transition, within 0..1', () => {
     const under = document.createElement('dialog')
     followDrag(under, 0.4)

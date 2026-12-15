@@ -2,30 +2,49 @@
  * The sheet under the one in front follows it: as a finger drags the front one down it comes
  * forward by as much (`--behind`, 1 all the way back, 0 in front, which `Sheet.css` turns into its
  * transform), and as the front one slides out it comes forward along the same timing (#759).
+ *
+ * Each function takes the modal's dialog and moves the sheet inside it (`.ks-sheet-inner`), not the
+ * dialog: on a phone the dialog is the sheet's scroller, and WebKit places a sticky element in a
+ * scaled scroller against the scaled box, and again only at a later layout, so the footer of a sheet
+ * that stepped back jumped as it came forward (#773). A modal without one (a `Dialog`) is moved itself.
  */
 
 /** The id of the animation that brings it forward, so it's dropped once it's in front for good. */
 const FORWARD = 'ks-sheet-forward'
 
-/** As far back as the drag leaves it: 1 where the front sheet rests, 0 once it's dragged off. */
-export function followDrag(under: HTMLElement, back: number): void {
-  under.style.transition = 'none'
-  under.style.setProperty('--behind', String(Math.min(1, Math.max(0, back))))
+/** What steps back in the modal: the sheet in its dialog, or the modal itself. */
+function steppingIn(modal: HTMLElement): HTMLElement {
+  return modal.querySelector<HTMLElement>(':scope > .ks-sheet-inner') ?? modal
 }
 
-/** The drag let go and the front sheet springs back: it steps back too, by the stylesheet's transition. */
+/** As far back as the drag leaves it: 1 where the front sheet rests, 0 once it's dragged off. */
+export function followDrag(under: HTMLElement, back: number): void {
+  const sheet = steppingIn(under)
+  sheet.style.transition = 'none'
+  sheet.style.setProperty('--behind', String(Math.min(1, Math.max(0, back))))
+}
+
+/**
+ * Behind another, or the drag let go and the front sheet springs back: it steps back, by the
+ * stylesheet's transition, about the dialog's top in view, as it did when the dialog itself stepped
+ * back. That point, in the sheet's own coordinates, stays as it comes forward, so the sheet doesn't
+ * jump on the way; a sheet behind doesn't scroll, so it stays right.
+ */
 export function stepBack(under: HTMLElement): void {
-  for (const animation of under.getAnimations?.() ?? []) if (animation.id === FORWARD) animation.cancel()
-  under.style.transition = ''
-  under.style.removeProperty('--behind')
+  const sheet = steppingIn(under)
+  for (const animation of sheet.getAnimations?.() ?? []) if (animation.id === FORWARD) animation.cancel()
+  if (sheet !== under) sheet.style.setProperty('--behind-top', `${under.scrollTop - sheet.offsetTop}px`)
+  sheet.style.transition = ''
+  sheet.style.removeProperty('--behind')
 }
 
 /** Comes forward from where it is, as long and on the same curve as the front sheet's slide out. */
 export function comeForward(under: HTMLElement, slide: Animation): void {
-  if (typeof under.animate !== 'function') return
+  const sheet = steppingIn(under)
+  if (typeof sheet.animate !== 'function') return
   const timing = slide.effect?.getTiming()
   try {
-    const animation = under.animate([{ transform: getComputedStyle(under).transform }, { transform: 'none' }], {
+    const animation = sheet.animate([{ transform: getComputedStyle(sheet).transform }, { transform: 'none' }], {
       duration: timing?.duration,
       easing: timing?.easing,
       fill: 'forwards',
@@ -42,7 +61,8 @@ export function comeForward(under: HTMLElement, slide: Animation): void {
  * In front for good: what the drag left on it goes, with no transition, since it's where it shows
  * already. A slide forward on its way runs on, and goes once it's through.
  */
-export function settle(sheet: HTMLElement): void {
+export function settle(modal: HTMLElement): void {
+  const sheet = steppingIn(modal)
   sheet.style.removeProperty('--behind')
   sheet.style.transition = ''
 }

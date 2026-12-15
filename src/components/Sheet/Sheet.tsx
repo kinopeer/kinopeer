@@ -179,9 +179,9 @@ export function Sheet({
       }
       // On a phone it slides down as it goes, as after a swipe, unless a swipe slid it out already.
       // Its content is inert meanwhile: it's closed for whatever a tap or a key would do.
-      // Stepped back still, as a done action closes the one in front with it: it slides from where it is
-      // but for as long as that one, not the step back's longer time (`is-behind` in Sheet.css). The
-      // stack puts the class back if it's opened again.
+      // Stepped back still, as a done action closes the one in front with it: it slides for as long as
+      // that one, not the step back's longer time (`is-behind` in Sheet.css), and the sheet in it comes
+      // forward by its transition on the way. The stack puts the class back if it's opened again.
       const from = getComputedStyle(dialog).transform
       dialog.classList.remove('is-behind')
       const animation = !isDesktop && !slidOut() ? slide(dialog, from) : null
