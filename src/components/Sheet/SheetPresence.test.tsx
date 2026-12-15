@@ -186,6 +186,50 @@ describe('SheetPresence', () => {
     expect(screen.queryByText(/Add/)).not.toBeInTheDocument()
   })
 
+  it('waits for a sheet that comes in while it closes', () => {
+    let add = () => {}
+    function Growing() {
+      const [more, setMore] = useState(false)
+      useLayoutEffect(() => {
+        add = () => setMore(true)
+      })
+      return more ? <FakeSheet name="Late" /> : null
+    }
+    const { rerender } = render(
+      owner(
+        <>
+          <FakeSheet name="Dune" />
+          <Growing />
+        </>,
+      ),
+    )
+    rerender(owner(null))
+    act(() => add())
+    act(() => exits.Dune?.())
+    expect(screen.getByText('Late closing')).toBeInTheDocument()
+    act(() => exits.Late?.())
+    expect(screen.queryByText(/Late|Dune/)).not.toBeInTheDocument()
+  })
+
+  it('takes no word from a sheet that went away for one still there', () => {
+    const page = (shown: boolean, other: boolean) =>
+      owner(
+        shown && (
+          <>
+            <FakeSheet name="Dune" />
+            {other && <FakeSheet name="Speed limits" />}
+          </>
+        ),
+      )
+    const { rerender } = render(page(true, true))
+    const late = exits['Speed limits']
+    rerender(page(true, false))
+    act(() => late?.())
+    rerender(page(false, false))
+    act(() => exits.Dune?.())
+    expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
+  })
+
   it('gives a sheet outside it no presence', () => {
     render(<FakeSheet name="Alone" />)
     expect(screen.getByText('Alone')).toBeInTheDocument()
