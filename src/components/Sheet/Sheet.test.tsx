@@ -1180,12 +1180,12 @@ describe('Sheet', () => {
       const content = screen.getByText('Limits')
       touch('touchStart', content, 100, 0)
       touch('touchMove', content, 160, 100)
-      expect(menuSheet().style.getPropertyValue('--behind')).toBe('0.9')
+      expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
       expect(menuSheet().style.transition).toBe('none')
       // The front one's backdrop fades by as much as it's left in view.
       expect(limits().style.getPropertyValue('--sheet-shown')).toBe('0.9')
       touch('touchEnd', content, 160, 1000)
-      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menuSheet().style.transition).toBe('')
       expect(limits().style.getPropertyValue('--sheet-shown')).toBe('')
       expect(menu()).toHaveClass('is-behind')
@@ -1256,7 +1256,7 @@ describe('Sheet', () => {
       // The parent keeps it open: it comes back into view, and the menu steps back behind it.
       finish()
       await vi.waitFor(() => expect(limits().style.getPropertyValue('--sheet-shown')).toBe(''))
-      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menu()).toHaveClass('is-behind')
     })
 
@@ -1345,9 +1345,9 @@ describe('Sheet', () => {
       touch('touchMove', content, 200, 500)
       touch('touchMove', content, 300, 1000)
       expect(menuSheet().style.transition).toBe('none')
-      expect(menuSheet().style.getPropertyValue('--behind')).not.toBe('')
+      expect(menu().style.getPropertyValue('--behind')).not.toBe('')
       touch('touchEnd', content, 300, 1000)
-      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menuSheet().style.transition).toBe('')
     })
 
@@ -1406,7 +1406,7 @@ describe('Sheet', () => {
     })
 
     it('doesn’t bring forward the one under when both close together, as a done action closes them', () => {
-      const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
+      const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[], _options?: KeyframeAnimationOptions) {
         return slideStub()
       })
       Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
@@ -1422,13 +1422,16 @@ describe('Sheet', () => {
       )
       const { rerender } = render(both(true))
       rerender(both(false))
-      // Both slide off; neither comes forward to none.
+      // Both slide off; neither dialog comes forward to none. The menu's sheet grows back along its
+      // own slide, as long and on the same curve (#773).
       expect(animate.mock.calls.filter(([keyframes]) => keyframes[1]?.transform === 'translateY(100%)')).toHaveLength(2)
-      expect(animate.mock.calls.filter(([keyframes]) => keyframes[1]?.transform === 'none')).toHaveLength(0)
+      const forward = animate.mock.calls.flatMap(([keyframes], index) => (keyframes[1]?.transform === 'none' ? [animate.mock.contexts[index]] : []))
+      expect(forward).toEqual([menuSheet()])
+      expect(animate.mock.calls[animate.mock.contexts.indexOf(menuSheet())][1]).toEqual({ duration: 320, easing: 'ease-in', fill: 'forwards' })
     })
 
     it('doesn’t bring forward the one under when both close together, whichever is first on the page', () => {
-      const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[]) {
+      const animate = vi.fn(function (this: HTMLElement, _keyframes: Keyframe[], _options?: KeyframeAnimationOptions) {
         return slideStub()
       })
       Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true })
@@ -1447,7 +1450,8 @@ describe('Sheet', () => {
       rerender(both(true, true))
       expect(menu()).toHaveClass('is-behind')
       rerender(both(false, false))
-      expect(animate.mock.calls.filter(([keyframes]) => keyframes[1]?.transform === 'none')).toHaveLength(0)
+      const forward = animate.mock.calls.flatMap(([keyframes], index) => (keyframes[1]?.transform === 'none' ? [animate.mock.contexts[index]] : []))
+      expect(forward).toEqual([menuSheet()])
     })
 
     it('lets the one under go back when the window turns wide enough for desktop mid-swipe', () => {
@@ -1457,9 +1461,9 @@ describe('Sheet', () => {
       const content = screen.getByText('Limits')
       touch('touchStart', content, 100, 0)
       touch('touchMove', content, 160, 100)
-      expect(menuSheet().style.getPropertyValue('--behind')).toBe('0.9')
+      expect(menu().style.getPropertyValue('--behind')).toBe('0.9')
       act(() => toDesktop(true))
-      expect(menuSheet().style.getPropertyValue('--behind')).toBe('')
+      expect(menu().style.getPropertyValue('--behind')).toBe('')
       expect(menuSheet().style.transition).toBe('')
     })
 

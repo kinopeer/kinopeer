@@ -198,25 +198,28 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    /* The sheet in the dialog steps back, not the dialog: the dialog is its scroller, and WebKit
-       places the sticky title row and footer of a scaled scroller against the scaled box, and again
-       only at a later layout, so the footer jumped as the sheet came forward (#773). It steps back
-       about the dialog's top in view (--behind-top, sheetBehind.ts) and keeps that point as it comes
-       forward or slides off from there, when the class is gone already, else it jumps. */
+    /* The dialog steps back by the translate and the sheet in it by the scale, not the dialog: the
+       dialog is its scroller, and WebKit places the sticky title row and footer of a scaled scroller
+       against the scaled box, and again only at a later layout, so the footer jumped as the sheet came
+       forward (#773). The translate stays on the dialog, which nothing clips, while the scroller would
+       cut off the sheet's top. The sheet scales about the dialog's top in view (--behind-top,
+       sheetBehind.ts) and keeps that point as it comes forward or slides off from there, when the
+       class is gone already, else it jumps. */
     .ks-sheet-inner {
       transform-origin: 50% var(--behind-top, 0px);
       transition: transform var(--sheet-move, var(--d-base)) var(--sheet-move-ease, var(--ease));
     }
 
+    /* --behind: how far back, 1 unless the sheet in front is dragged down (sheetBehind.ts). */
     /* Steps back as long as the sheet over it takes to come in, starting slowly, so it doesn't jump away. */
     .ks-sheet.is-behind {
       --sheet-move: var(--d-slow);
       --sheet-move-ease: var(--ease-in-out);
+      transform: translateY(calc(var(--behind, 1) * -1 * var(--space-4))); /* how far back it steps, as native sheets do: #759 */
     }
 
-    /* --behind: how far back, 1 unless the sheet in front is dragged down (sheetBehind.ts). */
     .ks-sheet.is-behind > .ks-sheet-inner {
-      transform: translateY(calc(var(--behind, 1) * -1 * var(--space-4))) scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
+      transform: scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
     }
   }
 }

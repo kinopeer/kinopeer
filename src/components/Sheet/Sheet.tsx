@@ -6,7 +6,7 @@ import { useIsDesktop } from '../../lib/useIsDesktop'
 import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
 import './Sheet.css'
-import { comeForward, fadeBackdrop, settle, stepBack } from './sheetBehind'
+import { comeForward, fadeBackdrop, growWith, settle, stepBack } from './sheetBehind'
 import { modalStack } from './sheetStack'
 import type { PresenceSheet } from './sheetPresenceContext'
 import { useSheetPresence } from './sheetPresenceContext'
@@ -179,13 +179,15 @@ export function Sheet({
       }
       // On a phone it slides down as it goes, as after a swipe, unless a swipe slid it out already.
       // Its content is inert meanwhile: it's closed for whatever a tap or a key would do.
-      // Stepped back still, as a done action closes the one in front with it: it slides for as long as
-      // that one, not the step back's longer time (`is-behind` in Sheet.css), and the sheet in it comes
-      // forward by its transition on the way. The stack puts the class back if it's opened again.
+      // Stepped back still, as a done action closes the one in front with it: it slides from where it is
+      // but for as long as that one, not the step back's longer time (`is-behind` in Sheet.css), and the
+      // sheet in it grows back along the slide. The stack puts the class back if it's opened again.
       const from = getComputedStyle(dialog).transform
+      const wasBehind = dialog.classList.contains('is-behind')
       dialog.classList.remove('is-behind')
       const animation = !isDesktop && !slidOut() ? slide(dialog, from) : null
       if (!animation) return finish()
+      if (wasBehind) growWith(dialog, animation)
       // The sheet under it, unless that one is closing too (a done action closes the whole stack).
       const next = under.current
       if (next && modalStack.has(next)) comeForward(next, animation)

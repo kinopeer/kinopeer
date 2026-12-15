@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { comeForward, fadeBackdrop, followDrag, followShown, settle, shownAgain, stepBack } from './sheetBehind'
+import { comeForward, fadeBackdrop, followDrag, followShown, growWith, settle, shownAgain, stepBack } from './sheetBehind'
 
 /** A slide out of 320 ms on the given curve, as `slide` in useSheetDrag.ts makes one. */
 const slide = (easing = 'cubic-bezier(0.4, 0, 1, 1)') =>
@@ -31,25 +31,53 @@ const scrolled = (scrollTop: number, offsetTop: number) => {
 }
 
 describe('the sheet under the one in front', () => {
-  // The dialog is the scroller, which WebKit can't scale without misplacing its sticky footer (#773).
-  it('moves the sheet inside its dialog, not the dialog, about the dialog’s top in view', () => {
+  // The dialog is the scroller, which WebKit can't scale without misplacing its sticky footer (#773):
+  // the dialog takes the translate, the sheet in it the scale.
+  it('moves the dialog and the sheet in it, the sheet about the dialog’s top in view', () => {
     const { dialog, inner } = scrolled(300, 120)
     const animate = vi.fn(() => ({ id: '', cancel: vi.fn(), finished: new Promise<void>(() => {}) }))
+    Object.assign(dialog, { animate, getAnimations: () => [] })
     Object.assign(inner, { animate, getAnimations: () => [] })
     stepBack(dialog)
     expect(inner.style.getPropertyValue('--behind-top')).toBe('180px')
     followDrag(dialog, 0.4)
-    expect(inner.style.getPropertyValue('--behind')).toBe('0.4')
+    expect(dialog.style.getPropertyValue('--behind')).toBe('0.4')
+    expect(dialog.style.transition).toBe('none')
     expect(inner.style.transition).toBe('none')
+    comeForward(dialog, slide())
+    expect(animate.mock.contexts).toEqual([dialog, inner])
+    settle(dialog)
     expect(dialog.style.getPropertyValue('--behind')).toBe('')
     expect(dialog.style.transition).toBe('')
-    comeForward(dialog, slide())
-    expect(animate).toHaveBeenCalledOnce()
-    settle(dialog)
-    expect(inner.style.getPropertyValue('--behind')).toBe('')
     expect(inner.style.transition).toBe('')
     // Where it scales about stays as it comes forward, so it doesn't jump on the way.
     expect(inner.style.getPropertyValue('--behind-top')).toBe('180px')
+  })
+
+  it('springs the sheet in it back by the stylesheet too, dropping its slide forward', () => {
+    const { dialog, inner } = scrolled(0, 0)
+    const forward = { id: 'ks-sheet-forward', cancel: vi.fn() }
+    Object.assign(inner, { getAnimations: () => [forward] })
+    followDrag(dialog, 0.5)
+    stepBack(dialog)
+    expect(inner.style.transition).toBe('')
+    expect(forward.cancel).toHaveBeenCalledOnce()
+  })
+
+  it('grows the sheet back along the dialog’s own slide off, leaving the dialog to that slide', () => {
+    const { dialog, inner } = scrolled(0, 0)
+    const animate = vi.fn(() => ({ id: '', cancel: vi.fn(), finished: new Promise<void>(() => {}) }))
+    Object.assign(dialog, { animate })
+    Object.assign(inner, { animate })
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)' } as CSSStyleDeclaration)
+    growWith(dialog, slide('ease-in'))
+    expect(animate.mock.contexts).toEqual([inner])
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'matrix(0.94, 0, 0, 0.94, 0, 0)' }, { transform: 'none' }],
+      { duration: 320, easing: 'ease-in', fill: 'forwards' },
+    )
+    const plain = document.createElement('dialog')
+    expect(() => growWith(plain, slide())).not.toThrow()
   })
 
   it('scales about the room above a sheet that sits lower than the dialog’s top', () => {

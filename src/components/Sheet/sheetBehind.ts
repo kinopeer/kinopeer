@@ -1,50 +1,58 @@
 /**
  * The sheet under the one in front follows it: as a finger drags the front one down it comes
  * forward by as much (`--behind`, 1 all the way back, 0 in front, which `Sheet.css` turns into its
- * transform), and as the front one slides out it comes forward along the same timing (#759).
+ * transforms), and as the front one slides out it comes forward along the same timing (#759).
  *
- * Each function takes the modal's dialog and moves the sheet inside it (`.ks-sheet-inner`), not the
- * dialog: on a phone the dialog is the sheet's scroller, and WebKit places a sticky element in a
- * scaled scroller against the scaled box, and again only at a later layout, so the footer of a sheet
- * that stepped back jumped as it came forward (#773). A modal without one (a `Dialog`) is moved itself.
+ * Each function takes the modal's dialog. On a phone the dialog is the sheet's scroller: it steps
+ * back by a translate, and the sheet in it (`.ks-sheet-inner`) by the scale, since WebKit places a
+ * sticky element in a scaled scroller against the scaled box, and again only at a later layout, so
+ * the footer of a sheet that stepped back jumped as it came forward (#773). The translate stays on the
+ * dialog, which nothing clips, so the sheet's top isn't cut off by its scroller. A modal without a
+ * sheet in it (a `Dialog`) is moved alone.
  */
 
 /** The id of the animation that brings it forward, so it's dropped once it's in front for good. */
 const FORWARD = 'ks-sheet-forward'
 
-/** What steps back in the modal: the sheet in its dialog, or the modal itself. */
-function steppingIn(modal: HTMLElement): HTMLElement {
-  return modal.querySelector<HTMLElement>(':scope > .ks-sheet-inner') ?? modal
+/** The sheet in the modal's dialog, which takes the scale, or null in a modal without one. */
+function sheetIn(modal: HTMLElement): HTMLElement | null {
+  return modal.querySelector<HTMLElement>(':scope > .ks-sheet-inner')
+}
+
+/** What moves as the modal steps back or comes forward: the dialog, and the sheet in it. */
+function moving(modal: HTMLElement): HTMLElement[] {
+  const sheet = sheetIn(modal)
+  return sheet ? [modal, sheet] : [modal]
 }
 
 /** As far back as the drag leaves it: 1 where the front sheet rests, 0 once it's dragged off. */
 export function followDrag(under: HTMLElement, back: number): void {
-  const sheet = steppingIn(under)
-  sheet.style.transition = 'none'
-  sheet.style.setProperty('--behind', String(Math.min(1, Math.max(0, back))))
+  for (const element of moving(under)) element.style.transition = 'none'
+  under.style.setProperty('--behind', String(Math.min(1, Math.max(0, back))))
 }
 
 /**
  * Behind another, or the drag let go and the front sheet springs back: it steps back, by the
- * stylesheet's transition, about the dialog's top in view, as it did when the dialog itself stepped
- * back. That point, in the sheet's own coordinates, stays as it comes forward, so the sheet doesn't
- * jump on the way; a sheet behind doesn't scroll, so it stays right.
+ * stylesheet's transitions. The sheet scales about the dialog's top in view, as the dialog did when
+ * it took the scale; that point, in the sheet's own coordinates, stays as it comes forward or slides
+ * off, so it doesn't jump on the way. A sheet behind doesn't scroll, so it stays right.
  */
 export function stepBack(under: HTMLElement): void {
-  const sheet = steppingIn(under)
-  for (const animation of sheet.getAnimations?.() ?? []) if (animation.id === FORWARD) animation.cancel()
-  sheet.style.setProperty('--behind-top', `${under.scrollTop - sheet.offsetTop}px`)
-  sheet.style.transition = ''
-  sheet.style.removeProperty('--behind')
+  for (const element of moving(under)) {
+    for (const animation of element.getAnimations?.() ?? []) if (animation.id === FORWARD) animation.cancel()
+    element.style.transition = ''
+  }
+  const sheet = sheetIn(under)
+  sheet?.style.setProperty('--behind-top', `${under.scrollTop - sheet.offsetTop}px`)
+  under.style.removeProperty('--behind')
 }
 
-/** Comes forward from where it is, as long and on the same curve as the front sheet's slide out. */
-export function comeForward(under: HTMLElement, slide: Animation): void {
-  const sheet = steppingIn(under)
-  if (typeof sheet.animate !== 'function') return
+/** Brings one element to `none` from where it is, with the slide's timing; dropped once through. */
+function forward(element: HTMLElement, slide: Animation): void {
+  if (typeof element.animate !== 'function') return
   const timing = slide.effect?.getTiming()
   try {
-    const animation = sheet.animate([{ transform: getComputedStyle(sheet).transform }, { transform: 'none' }], {
+    const animation = element.animate([{ transform: getComputedStyle(element).transform }, { transform: 'none' }], {
       duration: timing?.duration,
       easing: timing?.easing,
       fill: 'forwards',
@@ -57,14 +65,28 @@ export function comeForward(under: HTMLElement, slide: Animation): void {
   }
 }
 
+/** Comes forward from where it is, as long and on the same curve as the front sheet's slide out. */
+export function comeForward(under: HTMLElement, slide: Animation): void {
+  for (const element of moving(under)) forward(element, slide)
+}
+
+/**
+ * Sliding off itself while stepped back (a done action closes the whole stack): the dialog's slide
+ * takes it from its translate, and the sheet in it comes back to its size along that slide, as it
+ * did when the dialog took the scale.
+ */
+export function growWith(dialog: HTMLElement, slide: Animation): void {
+  const sheet = sheetIn(dialog)
+  if (sheet) forward(sheet, slide)
+}
+
 /**
  * In front for good: what the drag left on it goes, with no transition, since it's where it shows
  * already. A slide forward on its way runs on, and goes once it's through.
  */
 export function settle(modal: HTMLElement): void {
-  const sheet = steppingIn(modal)
-  sheet.style.removeProperty('--behind')
-  sheet.style.transition = ''
+  for (const element of moving(modal)) element.style.transition = ''
+  modal.style.removeProperty('--behind')
 }
 
 /** The share of the sheet still in view as a finger drags it down, which its backdrop fades by. */
