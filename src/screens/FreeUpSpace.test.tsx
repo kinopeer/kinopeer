@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -78,11 +79,21 @@ const EPISODE = torrent('episode', { name: 'Show.S02E01.720p-GRPC', size: 4e9, p
 const ARCHIVE = torrent('archive', { name: 'Archive.1999.1080p-GRPD', size: 60e9, progress: 1, save_path: '/mnt/archive', content_path: '/mnt/archive/archive', added_on: daysAgo(9), ratio: 5 })
 const TORRENTS = [EPISODE, ARCHIVE, HALF, MOVIE]
 
+/** Its owner stops rendering the add sheet, as `AddingRelease` does once the title's details go. */
+let takeAway = () => {}
+function Owner({ children }: { children: ReactNode }) {
+  const [kept, setKept] = useState(true)
+  useLayoutEffect(() => {
+    takeAway = () => setKept(false)
+  })
+  return <SheetPresence>{kept && children}</SheetPresence>
+}
+
 function renderSheet() {
   return renderWithRouter(
     <MainDataProvider onUnauthorized={vi.fn()}>
       <TorrentRequestsProvider>
-        <SheetPresence>
+        <Owner>
           <AddReleaseSheet
             release={RELEASE}
             info={parseRelease(RELEASE.title)}
@@ -90,7 +101,7 @@ function renderSheet() {
             onClose={vi.fn()}
             onAdded={vi.fn()}
           />
-        </SheetPresence>
+        </Owner>
       </TorrentRequestsProvider>
     </MainDataProvider>,
   )
@@ -284,6 +295,17 @@ describe('Free up space', () => {
     renderSheet()
     const sheet = await openFreeUp()
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(slid(sheet)).toBe(true)
+    expect(sheet).toBeInTheDocument()
+    await finish()
+    expect(screen.queryByRole('dialog', { name: 'Free up space' })).not.toBeInTheDocument()
+  })
+
+  it('slides down with the add sheet as its owner takes the add sheet away (#771)', async () => {
+    const { slid, finish } = stubSlide()
+    renderSheet()
+    const sheet = await openFreeUp()
+    act(() => takeAway())
     expect(slid(sheet)).toBe(true)
     expect(sheet).toBeInTheDocument()
     await finish()

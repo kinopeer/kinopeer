@@ -22,9 +22,9 @@ const TO_FREE_UP: AppOptions = {
 async function freeUpSpace(page: Page, open: () => Promise<void>) {
   await open()
   await page.getByRole('button', { name: 'Освободить место' }).click()
-  const step = page.getByRole('dialog', { name: 'Освободить место' })
-  await expect(step.getByRole('region', { name: 'Может быть на другом диске' })).toBeVisible()
-  await step.getByRole('checkbox', { name: /^Oppenheimer/ }).check()
+  const freeUp = page.getByRole('dialog', { name: 'Освободить место' })
+  await expect(freeUp.getByRole('region', { name: 'Может быть на другом диске' })).toBeVisible()
+  await freeUp.getByRole('checkbox', { name: /^Oppenheimer/ }).check()
   await settle(page)
 }
 
