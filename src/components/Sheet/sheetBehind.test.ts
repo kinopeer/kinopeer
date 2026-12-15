@@ -116,7 +116,8 @@ const moved = (scrollTop: number, offsetTop: number, { withRoom = true } = {}) =
     /** Every animation on its way gets through, and what waits on it runs. */
     finishSlides: async () => {
       for (const animation of running) if (animation.playState === 'running') animation.finish()
-      await new Promise((resolve) => setTimeout(resolve))
+      // What waits on them was registered before this, so it has run once they've all settled.
+      await Promise.allSettled(running.map((animation) => animation.finished))
     },
   }
 }
@@ -184,10 +185,27 @@ describe('the sheet under the one in front', () => {
     stepBack(dialog)
     comeForward(dialog, slide())
     settle(dialog)
-    for (const animation of inner.getAnimations()) animation.cancel()
-    await new Promise((resolve) => setTimeout(resolve))
+    const slides = inner.getAnimations()
+    for (const animation of slides) animation.cancel()
+    await Promise.allSettled(slides.map((animation) => animation.finished))
     expect(inner.style.clipPath).toBe('')
     expect(observers[0].disconnected).toBe(true)
+  })
+
+  // A step back cuts its slide forward short and another comes forward at once: what the first slide
+  // ends with is no longer its own, so the second keeps its rounded top and following.
+  it('keeps the hold of a later slide forward once an earlier one cut short settles', async () => {
+    const { dialog, inner, observers, scrollTo } = moved(542, 286)
+    stepBack(dialog)
+    comeForward(dialog, slide())
+    const first = inner.getAnimations()
+    stepBack(dialog)
+    comeForward(dialog, slide())
+    await Promise.allSettled(first.map((animation) => animation.finished))
+    expect(inner.style.clipPath).toBe('var(--behind-clip)')
+    expect(observers[0].disconnected).toBe(false)
+    scrollTo(472)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('186px')
   })
 
   for (const [name, animate] of [
@@ -249,13 +267,18 @@ describe('the sheet under the one in front', () => {
     expect(inner.style.getPropertyValue('--behind-top')).toBe('180px')
   })
 
-  it('springs the sheet in it back by the stylesheet too, dropping its slide forward', () => {
+  it('springs the dialog and the sheet in it back by the stylesheet, dropping their slide forward', () => {
     const { dialog, inner } = scrolled(0, 0)
     const forward = { id: 'ks-sheet-forward', cancel: vi.fn() }
+    const dialogForward = { id: 'ks-sheet-forward', cancel: vi.fn() }
     Object.assign(inner, { getAnimations: () => [forward] })
+    Object.assign(dialog, { getAnimations: () => [dialogForward] })
     followDrag(dialog, 0.5)
+    expect(dialog.style.transition).toBe('none')
     stepBack(dialog)
+    expect(dialog.style.transition).toBe('')
     expect(inner.style.transition).toBe('')
+    expect(dialogForward.cancel).toHaveBeenCalledOnce()
     expect(forward.cancel).toHaveBeenCalledOnce()
   })
 

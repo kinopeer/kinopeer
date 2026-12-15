@@ -34,6 +34,9 @@ export function followDrag(under: HTMLElement, back: number): void {
 /** The modals whose sheet's origin follows their scroll and room, with what stops it. */
 const following = new WeakMap<HTMLElement, () => void>()
 
+/** The slide forward each sheet's rounded top is held along, until it's through or stepped back. */
+const holds = new WeakMap<HTMLElement, Animation>()
+
 /**
  * The sheet scales about the dialog's top in view, in its own coordinates, as the dialog did when it
  * took the scale, and rounds its top there (`--behind-clip` in Sheet.css). That point moves when the
@@ -74,10 +77,11 @@ function unfollow(modal: HTMLElement): void {
  */
 function holdAlong(modal: HTMLElement, sheet: HTMLElement, animation: Animation | undefined): void {
   if (!animation) return
-  const held = 'var(--behind-clip)'
-  sheet.style.clipPath = held
+  holds.set(sheet, animation)
+  sheet.style.clipPath = 'var(--behind-clip)'
   const through = () => {
-    if (sheet.style.clipPath !== held) return
+    // Its own hold still, not one the step back took or a later slide's.
+    if (holds.get(sheet) !== animation) return
     sheet.style.removeProperty('clip-path')
     unfollow(modal)
   }
@@ -95,6 +99,7 @@ export function stepBack(under: HTMLElement): void {
   }
   const sheet = sheetIn(under)
   if (sheet) {
+    holds.delete(sheet)
     sheet.style.removeProperty('clip-path')
     follow(under, sheet)
   }
