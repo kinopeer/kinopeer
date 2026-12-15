@@ -158,11 +158,8 @@
      (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
      Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded.
      Focus and find in page bring what they scroll to above that part; a footer pinned over the end
-     still covers it, as before #759, and holdPage brings a field above it. It steps back about its
-     top (`.is-behind`) and keeps that point as it comes forward or slides off from there, when the
-     class is gone already, else it jumps. */
+     still covers it, as before #759, and holdPage brings a field above it. */
   .ks-sheet {
-    transform-origin: 50% 0;
     scroll-padding-bottom: var(--sheet-below);
     --sheet-below: calc((1 - var(--keyboard-open)) * 0.25 * var(--visible-height)); /* about as far as iOS's bounce goes: #759 */
     bottom: calc(var(--keyboard-inset) + var(--keyboard-gap) - var(--sheet-below));
@@ -201,12 +198,33 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    /* The dialog steps back by the translate and the sheet in it by the scale, not the dialog: the
+       dialog is its scroller, and WebKit places the sticky title row and footer of a scaled scroller
+       against the scaled box, and again only at a later layout, so the footer jumped as the sheet came
+       forward (#773). The translate stays on the dialog, which nothing clips, while the scroller would
+       cut off the sheet's top. The sheet scales about the dialog's top in view (--behind-top,
+       sheetBehind.ts), which it follows while behind and along its slide forward or off, when the
+       class is gone already, else it jumps. */
+    .ks-sheet-inner {
+      transform-origin: 50% var(--behind-top, 0px);
+      transition: transform var(--sheet-move, var(--d-base)) var(--sheet-move-ease, var(--ease));
+      /* A sheet raised to the top limit has its rounded top from the dialog's clip, which no longer
+         scales with it: stepped back, the sheet rounds its own top in view, which scales with it.
+         sheetBehind.ts holds it as the sheet comes forward or slides off, when the class is gone. */
+      --behind-clip: inset(max(0px, var(--behind-top, 0px)) 0 0 round var(--sheet-radius));
+    }
+
     /* --behind: how far back, 1 unless the sheet in front is dragged down (sheetBehind.ts). */
     /* Steps back as long as the sheet over it takes to come in, starting slowly, so it doesn't jump away. */
     .ks-sheet.is-behind {
       --sheet-move: var(--d-slow);
       --sheet-move-ease: var(--ease-in-out);
-      transform: translateY(calc(var(--behind, 1) * -1 * var(--space-4))) scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
+      transform: translateY(calc(var(--behind, 1) * -1 * var(--space-4))); /* how far back it steps, as native sheets do: #759 */
+    }
+
+    .ks-sheet.is-behind > .ks-sheet-inner {
+      transform: scale(calc(1 - var(--behind, 1) * 0.06)); /* how far back it steps, as native sheets do: #759 */
+      clip-path: var(--behind-clip);
     }
   }
 }

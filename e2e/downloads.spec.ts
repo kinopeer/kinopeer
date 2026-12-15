@@ -33,34 +33,42 @@ async function openKeyboard(page: Page, { height, top = 0 }: { height: number; t
 
 /**
  * Waits for the dialog's slide forward (`forward`) or off the screen (`off`) to start, then holds
- * every animation and transition on it at their first frame.
+ * every animation and transition on it and on the sheet in it at their first frame: the dialog
+ * steps back by a translate and its sheet by the scale (#773).
  */
 async function holdFirstFrame(dialog: Locator, which: 'forward' | 'off') {
   await dialog.evaluate(async (element, which) => {
+    const moving = () => [element, ...element.querySelectorAll(':scope > .ks-sheet-inner')].flatMap((each) => each.getAnimations())
     const started = () =>
-      element.getAnimations().some((animation) =>
+      moving().some((animation) =>
         which === 'forward'
           ? animation.id === 'ks-sheet-forward'
           : (animation.effect as KeyframeEffect | null)?.getKeyframes().at(-1)?.transform === 'translateY(100%)',
       )
     for (let frame = 0; frame < 120 && !started(); frame++) await new Promise(requestAnimationFrame)
     if (!started()) throw new Error(`no ${which} slide`)
-    for (const animation of element.getAnimations()) {
+    for (const animation of moving()) {
       animation.pause()
       animation.currentTime = 0
     }
   }, which)
 }
 
-/** Opens Dune's More menu and, over it, `item`, once the menu has stepped back. */
+/**
+ * Opens Dune's More menu and, over it, `item`, once the menu has stepped back. `top` is where the
+ * sheet in the menu's dialog stands, which the dialog's translate and the sheet's scale move (#773).
+ */
 async function openOverMenu(page: Page, item: string) {
   await openDownloads(page, { downloadsView: 'grid' })
   await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
   const menu = page.getByRole('dialog', { name: 'Дюна: Часть вторая' })
   await menu.getByRole('button', { name: item, exact: true }).click()
   await expect(menu).toHaveClass(/is-behind/)
-  await menu.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
-  return { menu, top: async () => (await menu.boundingBox())!.y }
+  await menu.evaluate((element) =>
+    Promise.all([element, ...element.querySelectorAll(':scope > .ks-sheet-inner')].flatMap((each) => each.getAnimations()).map((animation) => animation.finished)),
+  )
+  const sheet = menu.locator(':scope > .ks-sheet-inner')
+  return { menu, top: async () => (await sheet.boundingBox())!.y }
 }
 
 // The stepped-back menu moves from where it stands back, with no jump at the start (#759).
@@ -88,9 +96,10 @@ test.describe('downloads, phone, with motion', () => {
       const tops = menu.evaluate(async (element) => {
         const front = document.querySelectorAll('dialog')
         const seen: number[] = []
-        const moving = () => element.getAnimations().length > 0 || [...front].some((dialog) => dialog !== element && dialog.open)
+        const sheet = element.querySelector(':scope > .ks-sheet-inner')!
+        const moving = () => element.getAnimations().length + sheet.getAnimations().length > 0 || [...front].some((dialog) => dialog !== element && dialog.open)
         for (let frame = 0; frame < 600 && (seen.length < 10 || moving()); frame++) {
-          seen.push(element.getBoundingClientRect().top)
+          seen.push(sheet.getBoundingClientRect().top)
           await new Promise(requestAnimationFrame)
         }
         return seen
