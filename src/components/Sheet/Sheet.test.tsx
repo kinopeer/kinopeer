@@ -1480,6 +1480,8 @@ describe('Sheet', () => {
         [{ transform: expect.any(String) }, { transform: 'none' }],
         { duration: 320, easing: 'ease-in', fill: 'forwards' },
       ])
+      // The dialog comes forward from its translate along with it, else it would jump back.
+      expect(animate.mock.calls[animate.mock.contexts.indexOf(menu())]).toEqual(animate.mock.calls[forward])
     })
   })
 

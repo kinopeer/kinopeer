@@ -30,7 +30,94 @@ const scrolled = (scrollTop: number, offsetTop: number) => {
   return { dialog, inner }
 }
 
+/**
+ * A phone sheet's dialog with its room above the sheet, whose scroll and room a test moves, as a
+ * layout change does while it's behind, with the room's resize reported as ResizeObserver would.
+ */
+const moved = (scrollTop: number, offsetTop: number) => {
+  const dialog = document.createElement('dialog')
+  const room = document.createElement('div')
+  room.className = 'ks-sheet-space'
+  const inner = document.createElement('div')
+  inner.className = 'ks-sheet-inner'
+  dialog.append(room, inner)
+  let scroll = scrollTop
+  let top = offsetTop
+  Object.defineProperty(dialog, 'scrollTop', { get: () => scroll, configurable: true })
+  Object.defineProperty(inner, 'offsetTop', { get: () => top, configurable: true })
+  const observers: Array<{ callback: () => void; observed: Element[]; disconnected: boolean }> = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      entry: { callback: () => void; observed: Element[]; disconnected: boolean }
+      constructor(callback: () => void) {
+        this.entry = { callback, observed: [], disconnected: false }
+        observers.push(this.entry)
+      }
+      observe(target: Element) {
+        this.entry.observed.push(target)
+      }
+      disconnect() {
+        this.entry.disconnected = true
+      }
+    },
+  )
+  return {
+    dialog,
+    inner,
+    observers,
+    /** The browser takes the dialog's scroll back, as when its scroll range shrinks. */
+    scrollTo: (to: number) => {
+      scroll = to
+      dialog.dispatchEvent(new Event('scroll'))
+    },
+    /** The room above the sheet changes height: the keyboard closed, the window resized. */
+    resizeRoom: (to: number) => {
+      top = to
+      for (const observer of observers) if (!observer.disconnected && observer.observed.includes(room)) observer.callback()
+    },
+  }
+}
+
 describe('the sheet under the one in front', () => {
+  // A sheet behind isn't scrolled, but its layout still changes: the keyboard closing grows the room
+  // above it and the browser takes its scroll back. Scaled about where its top in view was, it would
+  // show a strip of what's above its title row (round 2 of #774).
+  it('scales about the dialog’s top in view as its scroll and room change while it’s behind', () => {
+    const { dialog, inner, scrollTo, resizeRoom } = moved(542, 286)
+    stepBack(dialog)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('256px')
+    scrollTo(472)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('186px')
+    resizeRoom(332)
+    expect(inner.style.getPropertyValue('--behind-top')).toBe('140px')
+  })
+
+  // On its way forward, or in front, where it scales about stays, so it doesn't jump on the way.
+  for (const [name, release] of [
+    ['comes forward', (dialog: HTMLElement) => comeForward(dialog, slide())],
+    ['slides off itself', (dialog: HTMLElement) => growWith(dialog, slide())],
+    ['is in front', (dialog: HTMLElement) => settle(dialog)],
+  ] as const) {
+    it(`stops following its scroll and room once it ${name}, though it stepped back twice`, () => {
+      const { dialog, inner, observers, scrollTo, resizeRoom } = moved(542, 286)
+      stepBack(dialog)
+      // The drag let go and the front sheet springs back: it steps back again, still followed once.
+      stepBack(dialog)
+      expect(observers).toHaveLength(1)
+      release(dialog)
+      expect(observers[0].disconnected).toBe(true)
+      scrollTo(472)
+      resizeRoom(332)
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('256px')
+      // Behind again: followed again.
+      stepBack(dialog)
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('140px')
+      scrollTo(400)
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('68px')
+    })
+  }
+
   // The dialog is the scroller, which WebKit can't scale without misplacing its sticky footer (#773):
   // the dialog takes the translate, the sheet in it the scale.
   it('moves the dialog and the sheet in it, the sheet about the dialog’s top in view', () => {

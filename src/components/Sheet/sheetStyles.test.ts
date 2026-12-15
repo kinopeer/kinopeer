@@ -12,24 +12,53 @@ const SHEETS = [read('src/components/Sheet/Sheet.css'), read('src/styles/base.cs
 const SCALES = /\b(scale(3d|X|Y|Z)?|matrix(3d)?)\(/
 const scales = (prop: string, value: string) => prop === 'scale' ? value.trim() !== 'none' : prop === 'transform' && SCALES.test(value)
 
-/** A selector without the arguments of its functional pseudo-classes (`:has(> .x)`), innermost first. */
-const withoutArguments = (selector: string) => {
-  let rest = selector
-  for (let before = ''; before !== rest; ) [before, rest] = [rest, rest.replace(/\([^()]*\)/g, '')]
-  return rest
+/** Where the parenthesis opened at `open` closes, counting the ones nested in it. */
+const closing = (selector: string, open: number) => {
+  for (let at = open, depth = 0; at < selector.length; at++) {
+    if (selector[at] === '(') depth++
+    else if (selector[at] === ')' && --depth === 0) return at
+  }
+  return selector.length
+}
+
+/** Splits at the commas outside parentheses: the alternatives of a list. */
+const listed = (list: string) => {
+  const parts: string[] = []
+  let from = 0
+  for (let at = 0, depth = 0; at < list.length; at++) {
+    if (list[at] === '(') depth++
+    else if (list[at] === ')') depth--
+    else if (list[at] === ',' && depth === 0) [parts[parts.length], from] = [list.slice(from, at), at + 1]
+  }
+  return [...parts, list.slice(from)].map((part) => part.trim())
 }
 
 /**
- * Whether a selector picks the dialog itself: its last compound has the dialog's class (`ks-sheet`,
- * `ks-sheet-lg`) or the `dialog` element, whatever pseudo-classes or attributes go with it. The
- * combinators inside a pseudo-class's arguments (`:has(> .ks-sheet-foot)`) don't end the compound.
- * Left unread: a transform held in a custom property (`transform: var(--x)`), which the test reads as
- * no scale.
+ * The selectors a selector stands for, as plain compounds: `:has()` and `:not()` dropped with their
+ * arguments, which say what else is there or isn't rather than what's picked, and each alternative
+ * of an `:is()` or a `:where()` put in its place, which is what it picks.
  */
-const picksDialog = (selector: string) => {
-  const last = withoutArguments(selector.trim()).split(/\s*[\s>+~]\s*/).at(-1) ?? ''
-  return /\.ks-sheet(-lg)?(?![\w-])/.test(last) || /^dialog(?![\w-])/.test(last)
+const spelledOut = (selector: string): string[] => {
+  const filter = /:(has|not)\(/.exec(selector)
+  if (filter) return spelledOut(selector.slice(0, filter.index) + selector.slice(closing(selector, filter.index + filter[0].length - 1) + 1))
+  const either = /:(is|where)\(/.exec(selector)
+  if (!either) return [selector]
+  const open = either.index + either[0].length - 1
+  const end = closing(selector, open)
+  return listed(selector.slice(open + 1, end)).flatMap((alternative) => spelledOut(selector.slice(0, either.index) + alternative + selector.slice(end + 1)))
 }
+
+/**
+ * Whether a selector picks the dialog itself: the last compound of one of the selectors it stands
+ * for (`spelledOut`) has the dialog's class (`ks-sheet`, `ks-sheet-lg`) or the `dialog` element,
+ * whatever pseudo-classes or attributes go with it. Left unread: a transform held in a custom
+ * property (`transform: var(--x)`), which the test reads as no scale.
+ */
+const picksDialog = (selector: string) =>
+  spelledOut(selector.trim()).some((each) => {
+    const last = each.trim().split(/\s*[\s>+~]\s*/).at(-1) ?? ''
+    return /\.ks-sheet(-lg)?(?![\w-])/.test(last) || /^dialog(?![\w-])/.test(last)
+  })
 
 /** Whether a node is in the desktop's media query, where the dialog isn't the scroller (`overflow: hidden`). */
 const desktopOnly = (node: Node | undefined): boolean => {
@@ -104,9 +133,13 @@ describe('Sheet.css', () => {
       '.ks-sheet:has(> .ks-sheet-inner)',
       '.ks-sheet.is-behind:has(> .ks-sheet-foot)',
       '.ks-sheet:is(.a, :has(> .b ~ .c))',
+      ':where(.ks-sheet.is-behind)',
+      ':is(dialog)',
+      '.app :is(.ks-sheet)',
+      ':is(.x, .y > .ks-sheet:not(:is(.z)))',
     ])
       expect(picksDialog(selector), selector).toBe(true)
-    for (const selector of ['.ks-sheet.is-behind > .ks-sheet-inner', '.ks-sheet-inner', '.ks-sheet .ks-sheet-foot', '.ks-sheet-head', '.ks-sheet:has(.x) > .ks-sheet-inner'])
+    for (const selector of ['.ks-sheet.is-behind > .ks-sheet-inner', '.ks-sheet-inner', '.ks-sheet .ks-sheet-foot', '.ks-sheet-head', '.ks-sheet:has(.x) > .ks-sheet-inner', ':is(.ks-sheet, dialog) > .ks-sheet-inner', '.x:not(.ks-sheet)'])
       expect(picksDialog(selector), selector).toBe(false)
     for (const [prop, value] of [['transform', 'scale(0.9)'], ['transform', 'translateY(1px) scaleY(2)'], ['transform', 'matrix(1, 0, 0, 1, 0, 0)'], ['scale', '0.9']])
       expect(scales(prop, value), `${prop}: ${value}`).toBe(true)

@@ -253,22 +253,29 @@ async function findReleases(page: Page, options: AppOptions = {}) {
   await settle(page)
 }
 
-// A finger through Chromium's own touch input (over CDP, as Playwright's touchscreen only taps): its
-// scrolling and the sheet's cancelled touchmove, which jsdom has neither of. Sheet.test.tsx owns the
-// swipe's rules; this sees them hand off to the browser's scroll. Safari on iOS is the blind spot.
 // A sheet stepped back exists only with motion, which the other screenshots turn off (#773).
 test.describe('releases, phone, with motion', () => {
   test.use({ reducedMotion: 'no-preference' })
 
-  // Raised to the top limit, the picker's rounded top came from the dialog's clip, which no longer
-  // scales with the sheet: stepped back, the sheet rounds its own top in view (#773).
-  test('the file picker raised to the top and stepped back behind Free up space', async ({ page }) => {
+  /**
+   * The file picker raised to the top limit, stepped back behind Free up space, once nothing on the
+   * page moves: the sheets' slides, steps back and transitions, some cancelled on the way. Not one
+   * that never ends (a spinner, a skeleton's shimmer), which would hold it.
+   */
+  async function raisedBehindFreeUp(page: Page) {
+    const still = () =>
+      page.evaluate(() =>
+        Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+            .map((animation) => animation.finished),
+        ),
+      )
     await openReleases(page, TO_FREE_UP)
     await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
     await page.getByRole('button', { name: /Файлы: все \(14\)/ }).click()
     const picker = page.getByRole('dialog', { name: 'Выбор файлов' })
-    /** Until nothing on the page moves: the sheets' slides, steps back and transitions, some cancelled on the way. */
-    const still = () => page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)))
     await still()
     // Both folders open, so the list is taller than the sheet opens and it rises to the top limit.
     for (const folder of ['Episodes', 'Subs']) await picker.getByRole('button', { name: new RegExp(`^${folder}`) }).click()
@@ -280,10 +287,33 @@ test.describe('releases, phone, with motion', () => {
     await expect(page.getByRole('dialog', { name: 'Освободить место' }).getByRole('region', { name: 'Может быть на другом диске' })).toBeVisible()
     await settle(page)
     await still()
+    return { picker, still }
+  }
+
+  // Raised to the top limit, the picker's rounded top came from the dialog's clip, which no longer
+  // scales with the sheet: stepped back, the sheet rounds its own top in view (#773).
+  test('the file picker raised to the top and stepped back behind Free up space', async ({ page }) => {
+    await raisedBehindFreeUp(page)
     await expect(page).toHaveScreenshot('add-files-behind-free-up-dark-ru.png')
+  })
+
+  // What's visible grows while the picker is stepped back, as when the keyboard closes: the room
+  // above it grows, its scroll range shrinks and the browser takes its scroll back. Nothing it shows
+  // goes, its title row included (round 2 of #774, where the rounding stayed where the scroll had been).
+  test('the file picker stepped back while what is visible grows', async ({ page }) => {
+    const { picker, still } = await raisedBehindFreeUp(page)
+    const scrolled = await picker.evaluate((dialog) => dialog.scrollTop)
+    await page.setViewportSize({ width: 390, height: 960 })
+    await expect.poll(() => picker.evaluate((dialog) => dialog.scrollTop)).toBeLessThan(scrolled)
+    await settle(page)
+    await still()
+    await expect(page).toHaveScreenshot('add-files-behind-taller-dark-ru.png')
   })
 })
 
+// A finger through Chromium's own touch input (over CDP, as Playwright's touchscreen only taps): its
+// scrolling and the sheet's cancelled touchmove, which jsdom has neither of. Sheet.test.tsx owns the
+// swipe's rules; this sees them hand off to the browser's scroll. Safari on iOS is the blind spot.
 test.describe('releases, phone with a touch screen', () => {
   test.use({ hasTouch: true })
 

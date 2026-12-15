@@ -31,11 +31,42 @@ export function followDrag(under: HTMLElement, back: number): void {
   under.style.setProperty('--behind', String(Math.min(1, Math.max(0, back))))
 }
 
+/** The modals whose sheet's origin follows their scroll and room, with what stops it. */
+const following = new WeakMap<HTMLElement, () => void>()
+
+/**
+ * The sheet scales about the dialog's top in view, in its own coordinates, as the dialog did when it
+ * took the scale, and rounds its top there (`--behind-clip` in Sheet.css). That point moves when the
+ * dialog's scroll does or the room above the sheet changes height (the keyboard closing, the window
+ * resized), which a sheet behind still meets though it isn't scrolled: it follows both while the
+ * sheet is behind, so what's in view stays in place, its title row and rounded top included.
+ */
+function follow(modal: HTMLElement, sheet: HTMLElement): void {
+  const place = () => sheet.style.setProperty('--behind-top', `${modal.scrollTop - sheet.offsetTop}px`)
+  place()
+  if (following.has(modal)) return
+  modal.addEventListener('scroll', place)
+  const room = modal.querySelector(':scope > .ks-sheet-space')
+  let observer: ResizeObserver | null = null
+  if (room && typeof ResizeObserver === 'function') {
+    observer = new ResizeObserver(place)
+    observer.observe(room)
+  }
+  following.set(modal, () => {
+    modal.removeEventListener('scroll', place)
+    observer?.disconnect()
+    following.delete(modal)
+  })
+}
+
+/** In front again, or on its way there: where it scales about stays, so it doesn't jump on the way. */
+function unfollow(modal: HTMLElement): void {
+  following.get(modal)?.()
+}
+
 /**
  * Behind another, or the drag let go and the front sheet springs back: it steps back, by the
- * stylesheet's transitions. The sheet scales about the dialog's top in view, as the dialog did when
- * it took the scale; that point, in the sheet's own coordinates, stays as it comes forward or slides
- * off, so it doesn't jump on the way. A sheet behind doesn't scroll, so it stays right.
+ * stylesheet's transitions, its sheet scaling about the dialog's top in view (`follow`).
  */
 export function stepBack(under: HTMLElement): void {
   for (const element of moving(under)) {
@@ -43,7 +74,7 @@ export function stepBack(under: HTMLElement): void {
     element.style.transition = ''
   }
   const sheet = sheetIn(under)
-  sheet?.style.setProperty('--behind-top', `${under.scrollTop - sheet.offsetTop}px`)
+  if (sheet) follow(under, sheet)
   under.style.removeProperty('--behind')
 }
 
@@ -74,6 +105,7 @@ function forward(element: HTMLElement, slide: Animation): void {
 
 /** Comes forward from where it is, as long and on the same curve as the front sheet's slide out. */
 export function comeForward(under: HTMLElement, slide: Animation): void {
+  unfollow(under)
   for (const element of moving(under)) forward(element, slide)
 }
 
@@ -83,6 +115,7 @@ export function comeForward(under: HTMLElement, slide: Animation): void {
  * did when the dialog took the scale.
  */
 export function growWith(dialog: HTMLElement, slide: Animation): void {
+  unfollow(dialog)
   const sheet = sheetIn(dialog)
   if (sheet) forward(sheet, slide)
 }
@@ -92,6 +125,7 @@ export function growWith(dialog: HTMLElement, slide: Animation): void {
  * already. A slide forward on its way runs on, and goes once it's through.
  */
 export function settle(modal: HTMLElement): void {
+  unfollow(modal)
   for (const element of moving(modal)) element.style.transition = ''
   modal.style.removeProperty('--behind')
 }
