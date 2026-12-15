@@ -89,10 +89,11 @@ describe('FilePicker', () => {
     expect(picker.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
-  it('goes back with Done or Back', async () => {
+  it('goes back with Done or its close, and has no Back of its own, being a sheet over the add sheet', async () => {
     const onDone = vi.fn()
     const picker = renderPicker({ onDone })
-    await userEvent.click(picker.getByRole('button', { name: 'Back' }))
+    expect(picker.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+    await userEvent.click(picker.getByRole('button', { name: 'Close' }))
     expect(onDone).toHaveBeenCalledTimes(1)
     await userEvent.click(picker.getByRole('button', { name: 'Done' }))
     expect(onDone).toHaveBeenCalledTimes(2)

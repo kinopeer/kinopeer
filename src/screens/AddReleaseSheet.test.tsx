@@ -19,6 +19,7 @@ import { namesTheFailedLink } from '../test/failedLinks'
 import { torrent } from '../test/fixtures'
 import { ROUTER_OPTIONS } from '../lib/routerOptions'
 import { Opened, opened, qbittorrentDown, saying } from '../test/render'
+import { stubSlide } from '../test/slide'
 import { SheetPresence } from '../components/Sheet'
 
 vi.mock('../api/prowlarr', async (importOriginal) => ({
@@ -105,14 +106,14 @@ const MOVIE_META = {
 function renderSheet(release = RELEASE, store?: MainDataStore, title: AddReleaseSheetProps['title'] = TV_TITLE) {
   const onAdded = vi.fn()
   const onClose = vi.fn()
-  const page = (shown: AddReleaseSheetProps['title']) => (
+  const page = (shown: AddReleaseSheetProps['title'], kept = true) => (
     <MemoryRouter initialEntries={[RELEASES_PAGE]} {...ROUTER_OPTIONS}>
       <Routes>
         <Route
           path={RELEASES_PAGE}
           element={
             <SheetPresence>
-              <AddReleaseSheet release={release} info={parseRelease(release.title)} title={shown} onClose={onClose} onAdded={onAdded} />
+              {kept && <AddReleaseSheet release={release} info={parseRelease(release.title)} title={shown} onClose={onClose} onAdded={onAdded} />}
             </SheetPresence>
           }
         />
@@ -133,7 +134,9 @@ function renderSheet(release = RELEASE, store?: MainDataStore, title: AddRelease
   })
   /** The sheet shown for another title, as the same sheet. */
   const retitle = (shown: AddReleaseSheetProps['title']) => rerender(page(shown))
-  return { onAdded, onClose, unmount, retitle }
+  /** Its owner stops rendering it, as `AddingRelease` does once the title's details go. */
+  const takeAway = () => rerender(page(title, false))
+  return { onAdded, onClose, unmount, retitle, takeAway }
 }
 
 beforeEach(() => {
@@ -158,6 +161,30 @@ beforeEach(() => {
 })
 
 describe('AddReleaseSheet', () => {
+  it('slides the file picker down as it closes, over the add sheet until it is out (#771)', async () => {
+    const { slid, finish } = stubSlide()
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
+    const picker = screen.getByRole('dialog', { name: 'Select files' })
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    expect(slid(picker)).toBe(true)
+    expect(picker).toBeInTheDocument()
+    await finish()
+    expect(screen.queryByRole('dialog', { name: 'Select files' })).not.toBeInTheDocument()
+  })
+
+  it('slides the file picker down with the add sheet as its owner takes the add sheet away (#771)', async () => {
+    const { slid, finish } = stubSlide()
+    const { takeAway } = renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
+    const picker = screen.getByRole('dialog', { name: 'Select files' })
+    takeAway()
+    expect(slid(picker)).toBe(true)
+    expect(picker).toBeInTheDocument()
+    await finish()
+    expect(screen.queryByRole('dialog', { name: 'Select files' })).not.toBeInTheDocument()
+  })
+
   it('picks files by season and adds the release to its category with the title tag', async () => {
     const { onAdded } = renderSheet()
     const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
@@ -169,6 +196,8 @@ describe('AddReleaseSheet', () => {
 
     await userEvent.click(await within(sheet).findByRole('button', { name: /Files: all \(3\)/ }))
     const picker = screen.getByRole('dialog', { name: 'Select files' })
+    // Over the add sheet, which steps back behind it.
+    expect(sheet).toHaveClass('is-behind')
     await userEvent.click(within(picker).getByRole('checkbox', { name: 'Season 1' }))
     await userEvent.click(within(picker).getByRole('button', { name: /Season 2/ }))
     await userEvent.click(within(picker).getByRole('checkbox', { name: 'e02.mkv' }))
@@ -176,11 +205,10 @@ describe('AddReleaseSheet', () => {
 
     const back = screen.getByRole('dialog', { name: 'Add to downloads' })
     expect(within(back).getByRole('button', { name: /Files: 1 of 3/ })).toBeInTheDocument()
-    // Opened, it comes up as a sheet does; its steps change in place (Sheet's `step`), as it comes
-    // back to the options too.
-    expect(sheet).not.toHaveClass('ks-sheet-step')
-    expect(picker).toHaveClass('ks-sheet-step')
-    expect(back).toHaveClass('ks-sheet-step')
+    // The same sheet, come forward again as the picker went.
+    expect(back).toBe(sheet)
+    expect(back).not.toHaveClass('is-behind')
+    expect(screen.queryByRole('dialog', { name: 'Select files' })).not.toBeInTheDocument()
     await userEvent.click(within(back).getByRole('button', { name: /^Download · 20\.0\sGB$/ }))
 
     expect(addRelease).toHaveBeenCalledWith(
@@ -470,8 +498,8 @@ describe('AddReleaseSheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Files: all \(3\)/ }))
     const picker = screen.getByRole('dialog', { name: 'Select files' })
     await userEvent.click(within(picker).getByRole('button', { name: 'Deselect all' }))
-    // Done waits for a file, but Back leaves with none.
-    await userEvent.click(within(picker).getByRole('button', { name: 'Back' }))
+    // Done waits for a file, but closing it leaves with none.
+    await userEvent.click(within(picker).getByRole('button', { name: 'Close' }))
     expect(within(screen.getByRole('dialog', { name: 'Add to downloads' })).getByRole('button', { name: /^Download/ })).toBeDisabled()
   })
 

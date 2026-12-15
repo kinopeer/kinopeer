@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../components/Button'
 import { Checkbox } from '../components/Checkbox'
 import { Icon } from '../components/Icon'
-import { IconButton } from '../components/IconButton'
 import { ProgressBar } from '../components/ProgressBar'
 import { Sheet } from '../components/Sheet'
 import { useFormatters } from '../lib/format'
@@ -38,7 +37,10 @@ function treeOf(meta: TorrentMeta): FileFolder {
   )
 }
 
-/** Full-height sheet to pick which files of a torrent to download, as a folder tree. */
+/**
+ * Full-height sheet to pick which files of a torrent to download, as a folder tree, over the add
+ * sheet: Done, Escape, a swipe or the backdrop come back to it, with what's picked kept.
+ */
 export function FilePicker({ meta, skipped, onChange, free: reported, estimate, onFreeUp, openFolders, onOpenFolders, subtitle, onDone }: FilePickerProps) {
   const { t } = useTranslation()
   const format = useFormatters()
@@ -121,8 +123,6 @@ export function FilePicker({ meta, skipped, onChange, free: reported, estimate, 
       title={t('add.selectFiles')}
       subtitle={subtitle}
       size="lg"
-      step
-      leading={<IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={onDone} />}
       footer={
         <div className="fp-foot">
           <div className="fp-summary-row">

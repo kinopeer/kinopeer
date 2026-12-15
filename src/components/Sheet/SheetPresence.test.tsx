@@ -9,11 +9,13 @@ let exit: (() => void) | undefined
 const exits: Record<string, (() => void) | undefined> = {}
 function FakeSheet({ name }: { name: string }) {
   const presence = useSheetPresence()
-  useLayoutEffect(() => presence?.register(), [presence])
+  const register = presence?.register
   useLayoutEffect(() => {
-    exit = presence?.exited
-    exits[name] = presence?.exited
-  })
+    const sheet = register?.()
+    exit = sheet?.exited
+    exits[name] = sheet?.exited
+    return sheet?.leave
+  }, [register, name])
   return <p>{presence?.closing ? `${name} closing` : name}</p>
 }
 
@@ -120,6 +122,112 @@ describe('SheetPresence', () => {
     rerender(owner(null))
     rerender(owner(sheet))
     expect(screen.getByText('Speed limits')).toBeInTheDocument()
+  })
+
+  it('closes a presence inside it along with it, and waits for the sheets in that one too (#771)', () => {
+    const page = (shown: boolean) =>
+      owner(
+        shown && (
+          <>
+            <FakeSheet name="Add" />
+            <SheetPresence>
+              <FakeSheet name="Picker" />
+            </SheetPresence>
+          </>
+        ),
+      )
+    const { rerender } = render(page(true))
+    rerender(page(false))
+    expect(screen.getByText('Picker closing')).toBeInTheDocument()
+    act(() => exits.Add?.())
+    expect(screen.getByText('Picker closing')).toBeInTheDocument()
+    act(() => exits.Picker?.())
+    expect(screen.queryByText(/Add|Picker/)).not.toBeInTheDocument()
+  })
+
+  it('lets a presence inside close on its own, and doesn’t count its sheet once it’s gone', () => {
+    const page = (shown: boolean, picker: boolean) =>
+      owner(
+        shown && (
+          <>
+            <FakeSheet name="Add" />
+            <SheetPresence>{picker && <FakeSheet name="Picker" />}</SheetPresence>
+          </>
+        ),
+      )
+    const { rerender } = render(page(true, true))
+    rerender(page(true, false))
+    expect(screen.getByText('Picker closing')).toBeInTheDocument()
+    act(() => exits.Picker?.())
+    expect(screen.queryByText(/Picker/)).not.toBeInTheDocument()
+    expect(screen.getByText('Add')).toBeInTheDocument()
+    rerender(page(false, false))
+    act(() => exits.Add?.())
+    expect(screen.queryByText(/Add/)).not.toBeInTheDocument()
+  })
+
+  it('waits for its own sheet after one in a presence inside slid out and went away as it closed', () => {
+    const page = (shown: boolean, picker: boolean) =>
+      owner(
+        shown && (
+          <>
+            <FakeSheet name="Add" />
+            <SheetPresence>{picker && <FakeSheet name="Picker" />}</SheetPresence>
+          </>
+        ),
+      )
+    const { rerender } = render(page(true, true))
+    rerender(page(true, false))
+    rerender(page(false, false))
+    act(() => exits.Picker?.())
+    expect(screen.queryByText(/Picker/)).not.toBeInTheDocument()
+    expect(screen.getByText('Add closing')).toBeInTheDocument()
+    act(() => exits.Add?.())
+    expect(screen.queryByText(/Add/)).not.toBeInTheDocument()
+  })
+
+  it('waits for a sheet that comes in while it closes', () => {
+    let add = () => {}
+    function Growing() {
+      const [more, setMore] = useState(false)
+      useLayoutEffect(() => {
+        add = () => setMore(true)
+      })
+      return more ? <FakeSheet name="Late" /> : null
+    }
+    const { rerender } = render(
+      owner(
+        <>
+          <FakeSheet name="Dune" />
+          <Growing />
+        </>,
+      ),
+    )
+    rerender(owner(null))
+    act(() => add())
+    act(() => exits.Dune?.())
+    expect(screen.getByText('Late closing')).toBeInTheDocument()
+    act(() => exits.Late?.())
+    expect(screen.queryByText(/Late|Dune/)).not.toBeInTheDocument()
+  })
+
+  it('takes no word from a sheet that went away for one still there', () => {
+    const page = (shown: boolean, other: boolean) =>
+      owner(
+        shown && (
+          <>
+            <FakeSheet name="Dune" />
+            {other && <FakeSheet name="Speed limits" />}
+          </>
+        ),
+      )
+    const { rerender } = render(page(true, true))
+    const late = exits['Speed limits']
+    rerender(page(true, false))
+    act(() => late?.())
+    rerender(page(false, false))
+    act(() => exits.Dune?.())
+    expect(screen.queryByText(/Dune/)).not.toBeInTheDocument()
   })
 
   it('gives a sheet outside it no presence', () => {

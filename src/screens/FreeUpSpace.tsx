@@ -4,9 +4,8 @@ import type { Torrent } from '../api/qbittorrent'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Checkbox } from '../components/Checkbox'
-import { IconButton } from '../components/IconButton'
 import { Segmented } from '../components/Segmented'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetPresence } from '../components/Sheet'
 import { SortDirectionButton } from '../components/SortDirectionButton'
 import { useFormatters } from '../lib/format'
 import { unreachableText } from '../lib/unreachable'
@@ -21,7 +20,7 @@ import './FreeUpSpace.css'
 const SORT_LABELS = { size: 'fields.size', added: 'fields.date', ratio: 'torrent.ratio' } as const
 
 export interface FreeUpSpaceProps {
-  /** The step is shown; while it isn't, only a delete's confirmation sent from it stays. */
+  /** The sheet is shown; while it isn't, only a delete's confirmation sent from it stays. */
   open: boolean
   /** What the download takes. */
   size: number
@@ -37,14 +36,14 @@ export interface FreeUpSpaceProps {
   subtitle: string
   /** After qBittorrent deleted torrents from here: what they had on disk where `free` counts. */
   onFreed: (bytes: number) => void
-  onBack: () => void
+  onClose: () => void
 }
 
 /**
- * The add sheet's step that frees space for a download: qBittorrent's torrents with what they have
+ * The sheet that frees space for a download, over the add sheet or its file picker: qBittorrent's torrents with what they have
  * on disk, to pick and delete with their files. Those with their files in the default save path or under it
  * come first and count toward the space needed; the rest may be on another disk (groupForFreeUp).
- * Rendered while the add sheet is, so a delete that settles after Back still reaches `onFreed`.
+ * Rendered while the add sheet is, so a delete that settles after it closed still reaches `onFreed`.
  */
 export function FreeUpSpace({
   open,
@@ -54,7 +53,7 @@ export function FreeUpSpace({
   defaultSavePath,
   subtitle,
   onFreed,
-  onBack,
+  onClose,
 }: FreeUpSpaceProps) {
   const { t, i18n } = useTranslation()
   const elsewhereId = useId()
@@ -81,8 +80,6 @@ export function FreeUpSpace({
     // What's deleted leaves the list, so it leaves what's picked with it.
     onDeleted: (deleted) => onFreed(countedSpace(deleted, defaultSavePath)),
   })
-
-  if (!open) return deleting.element
 
   const setOrder = (next: { key: (typeof FREE_UP_SORTS)[number]; descending: boolean }) =>
     updateSettings({ freeUpSort: next.key, freeUpSortDescending: next.descending })
@@ -119,65 +116,68 @@ export function FreeUpSpace({
       ? undefined
       : t('common.freeSpace', { size: estimate ? t('common.approximately', { value: format.size(free) }) : format.size(free) })
 
+  // Its list is built only while it shows: the torrents' rows aren't kept in a closed dialog.
+  const sheet = () => (
+    <Sheet
+      open
+      onClose={onClose}
+      title={t('freeUp.title')}
+      subtitle={subtitle}
+      size="lg"
+      footer={
+        <div className="fp-foot">
+          <div className="fp-summary">
+            <span className="t-label ks-num fp-count" aria-live="polite">
+              {missing === undefined || missing > 0
+                ? t('freeUp.counter', {
+                    selected: format.size(chosenSpace),
+                    needed: format.size(missing ?? size),
+                  })
+                : t('freeUp.enough')}
+            </span>
+            <span className="t-cap ks-num c3">{freeText}</span>
+          </div>
+          <Button variant="danger" block icon="trash" disabled={chosen.length === 0 || offline} onClick={() => deleting.open(chosen)}>
+            {t('torrent.delete')}
+          </Button>
+        </div>
+      }
+    >
+      <div className="fu-body">
+        <div className="fu-sort">
+          <Segmented
+            label={t('common.sort')}
+            options={FREE_UP_SORTS.map((key) => ({ value: key, label: t(SORT_LABELS[key]) }))}
+            value={order.key}
+            onChange={(key) => setOrder(usualOrder(key, FREE_UP_USUALLY_DESCENDING))}
+          />
+          <SortDirectionButton descending={order.descending} onReverse={() => setOrder(reversedOrder(order))} />
+        </div>
+        {offline && (
+          <Banner tone="error" actionLabel={t('common.retry')} onAction={refresh}>
+            {t('common.qbtFailed', { context: unreachableText(unreachable) })}
+          </Banner>
+        )}
+        {none && <p className="t-body c2">{t('downloads.emptyTitle')}</p>}
+        {groups.counted.length > 0 && <ul className="fu-list">{groups.counted.map(row)}</ul>}
+        {groups.elsewhere.length > 0 && (
+          <section className="fu-group" aria-labelledby={elsewhereId}>
+            <div className="fu-group-head">
+              <h3 id={elsewhereId} className="t-label">
+                {t('freeUp.elsewhere')}
+              </h3>
+              <p className="t-cap c3">{t(defaultSavePath ? 'freeUp.elsewhereHint' : 'freeUp.folderUnknown')}</p>
+            </div>
+            <ul className="fu-list">{groups.elsewhere.map(row)}</ul>
+          </section>
+        )}
+      </div>
+    </Sheet>
+  )
+
   return (
     <>
-      <Sheet
-        open
-        onClose={onBack}
-        title={t('freeUp.title')}
-        subtitle={subtitle}
-        size="lg"
-        step
-        leading={<IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={onBack} />}
-        footer={
-          <div className="fp-foot">
-            <div className="fp-summary">
-              <span className="t-label ks-num fp-count" aria-live="polite">
-                {missing === undefined || missing > 0
-                  ? t('freeUp.counter', {
-                      selected: format.size(chosenSpace),
-                      needed: format.size(missing ?? size),
-                    })
-                  : t('freeUp.enough')}
-              </span>
-              <span className="t-cap ks-num c3">{freeText}</span>
-            </div>
-            <Button variant="danger" block icon="trash" disabled={chosen.length === 0 || offline} onClick={() => deleting.open(chosen)}>
-              {t('torrent.delete')}
-            </Button>
-          </div>
-        }
-      >
-        <div className="fu-body">
-          <div className="fu-sort">
-            <Segmented
-              label={t('common.sort')}
-              options={FREE_UP_SORTS.map((key) => ({ value: key, label: t(SORT_LABELS[key]) }))}
-              value={order.key}
-              onChange={(key) => setOrder(usualOrder(key, FREE_UP_USUALLY_DESCENDING))}
-            />
-            <SortDirectionButton descending={order.descending} onReverse={() => setOrder(reversedOrder(order))} />
-          </div>
-          {offline && (
-            <Banner tone="error" actionLabel={t('common.retry')} onAction={refresh}>
-              {t('common.qbtFailed', { context: unreachableText(unreachable) })}
-            </Banner>
-          )}
-          {none && <p className="t-body c2">{t('downloads.emptyTitle')}</p>}
-          {groups.counted.length > 0 && <ul className="fu-list">{groups.counted.map(row)}</ul>}
-          {groups.elsewhere.length > 0 && (
-            <section className="fu-group" aria-labelledby={elsewhereId}>
-              <div className="fu-group-head">
-                <h3 id={elsewhereId} className="t-label">
-                  {t('freeUp.elsewhere')}
-                </h3>
-                <p className="t-cap c3">{t(defaultSavePath ? 'freeUp.elsewhereHint' : 'freeUp.folderUnknown')}</p>
-              </div>
-              <ul className="fu-list">{groups.elsewhere.map(row)}</ul>
-            </section>
-          )}
-        </div>
-      </Sheet>
+      <SheetPresence>{open && sheet()}</SheetPresence>
       {deleting.element}
     </>
   )

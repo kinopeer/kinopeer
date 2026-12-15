@@ -154,11 +154,6 @@
     animation: ks-sheet-in var(--d-slow) var(--ease);
   }
 
-  /* A step of a flow in one sheet (the add sheet's) changes in place, as it did before #759. */
-  .ks-sheet-step[open] {
-    animation: ks-up var(--d-slow) var(--ease);
-  }
-
   /* The sheet goes on below the screen's bottom, out of sight, so a pull up past its limit
      (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
      Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded.
