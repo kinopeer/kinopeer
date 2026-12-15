@@ -69,18 +69,19 @@ function unfollow(modal: HTMLElement): void {
 /**
  * On its way forward, the sheet keeps its rounded top in view from the followed point, as the class
  * that gave it is gone (`--behind-clip` in Sheet.css), and is followed until it's through. A slide
- * cut short as another opens over it leaves both to the step back.
+ * cut short as another opens over it leaves both to the step back, which takes the clip away; one cut
+ * short otherwise ends as one through.
  */
 function holdAlong(modal: HTMLElement, sheet: HTMLElement, animation: Animation | undefined): void {
   if (!animation) return
-  sheet.style.clipPath = 'var(--behind-clip)'
-  animation.finished.then(
-    () => {
-      sheet.style.removeProperty('clip-path')
-      unfollow(modal)
-    },
-    () => {},
-  )
+  const held = 'var(--behind-clip)'
+  sheet.style.clipPath = held
+  const through = () => {
+    if (sheet.style.clipPath !== held) return
+    sheet.style.removeProperty('clip-path')
+    unfollow(modal)
+  }
+  animation.finished.then(through, through)
 }
 
 /**
@@ -143,7 +144,9 @@ export function growWith(dialog: HTMLElement, slide: Animation): void {
  * already. A slide forward on its way runs on, its sheet still followed, and goes once it's through.
  */
 export function settle(modal: HTMLElement): void {
-  const sliding = sheetIn(modal)?.getAnimations?.().some((animation) => animation.id === FORWARD && animation.playState === 'running')
+  // The slide forward starts before this runs (`comeForward` in the close's passive effect, which
+  // React flushes before the render that leaves the stack, or in the swipe's `slideOut`).
+  const sliding = sheetIn(modal)?.getAnimations?.().some((animation) => animation.id === FORWARD)
   if (!sliding) unfollow(modal)
   for (const element of moving(modal)) element.style.transition = ''
   modal.style.removeProperty('--behind')

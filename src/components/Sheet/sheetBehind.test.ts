@@ -178,14 +178,32 @@ describe('the sheet under the one in front', () => {
     })
   }
 
-  it('stops following its scroll and room once it’s in front with no slide forward on its way', () => {
-    const { dialog, inner, observers, scrollTo } = moved(542, 286)
+  // Its slide forward cut short by something but a step back ends as one through.
+  it('stops following and lets go of its rounded top when its slide forward is cancelled otherwise', async () => {
+    const { dialog, inner, observers } = moved(542, 286)
     stepBack(dialog)
+    comeForward(dialog, slide())
     settle(dialog)
+    for (const animation of inner.getAnimations()) animation.cancel()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(inner.style.clipPath).toBe('')
     expect(observers[0].disconnected).toBe(true)
-    scrollTo(472)
-    expect(inner.style.getPropertyValue('--behind-top')).toBe('256px')
   })
+
+  for (const [name, animate] of [
+    ['nothing else', false],
+    ['another animation of its own, which isn’t a slide forward', true],
+  ] as const) {
+    it(`stops following its scroll and room once it’s in front with no slide forward on its way, ${name} running`, () => {
+      const { dialog, inner, observers, scrollTo } = moved(542, 286)
+      stepBack(dialog)
+      if (animate) inner.animate([], {})
+      settle(dialog)
+      expect(observers[0].disconnected).toBe(true)
+      scrollTo(472)
+      expect(inner.style.getPropertyValue('--behind-top')).toBe('256px')
+    })
+  }
 
   it('follows a sheet with no room above it by its own size', () => {
     const { dialog, inner, resizeSheet } = moved(542, 286, { withRoom: false })
