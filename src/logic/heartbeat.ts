@@ -87,9 +87,6 @@ export function heartbeatProperties(facts: HeartbeatFacts): UsageProperties<'hea
 /** Where Settings reads the server's heartbeat (#652): `server/usage.ts` answers it, `src/telemetry/shownHeartbeat.ts` asks. */
 export const SHOWN_HEARTBEAT_PATH = '/api/telemetry/heartbeat'
 
-/** At most one heartbeat a day per install. */
-export const HEARTBEAT_EVERY_MS = 24 * 60 * 60_000
-
 /** How often a sender checks whether a heartbeat is due. */
 export const HEARTBEAT_CHECK_MS = 60 * 60_000
 
@@ -120,7 +117,7 @@ export async function factOf<T>(read: (signal: AbortSignal) => Promise<T | undef
   }
 }
 
-/** A day's length, apart from `HEARTBEAT_EVERY_MS`, the server's interval, which may be tuned. */
+/** A day's length in time values, which count no leap seconds (ECMA-262), so every UTC day has it. */
 const DAY_MS = 24 * 60 * 60_000
 
 /** Whether `a` and `b` (ms since epoch) fall on the same UTC day, as PostHog counts active days by default. */
@@ -130,9 +127,10 @@ export function sameUtcDay(a: number, b: number): boolean {
 
 /**
  * Whether a heartbeat is due at `now`, the last one stamped at `stampedAt` (none: undefined): once
- * per UTC day, so a visit on the next day sends whatever the time of the last. A stamp on a later
- * day is a clock set wrong, on this device or the one that stamped it, and doesn't hold the
- * heartbeat back: at worst two devices whose clocks disagree send twice a day.
+ * per UTC day, in both builds, so a visit or a server running on the next day sends whatever the
+ * time of the last. A stamp on a later day is a clock set wrong, on this device or the one that
+ * stamped it, and doesn't hold the heartbeat back: at worst two devices whose clocks disagree send
+ * twice a day.
  */
 export function heartbeatDue(stampedAt: number | undefined, now: number): boolean {
   return stampedAt === undefined || !sameUtcDay(stampedAt, now)
