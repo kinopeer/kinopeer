@@ -250,6 +250,15 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('sort-dark-ru.png')
   })
 
+  // The steps' numbers and the last step's bolder check are only seen, so this is their test.
+  test('the install steps for iPhone, from the install card', async ({ page }) => {
+    await openDownloads(page, { installCard: 'prompt' })
+    await page.getByRole('button', { name: 'У вас iPhone?' }).click()
+    await expect(page.getByRole('dialog', { name: 'На экран «Домой»' })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('install-ios-dark-ru.png')
+  })
+
   test('series only, with the type badge', async ({ page }) => {
     await openDownloads(page)
     await page.getByRole('button', { name: 'Сортировка: Приоритет' }).click()
