@@ -39,7 +39,6 @@ export interface HeartbeatOptions {
   readonly fetch?: typeof fetch
   readonly firstMs?: number
   readonly checkMs?: number
-  readonly now?: () => number
   /** A checkout's servers (Vite's, the tests'), which are no install: no checks, and nothing shown as going (#668). */
   readonly checkout?: boolean
 }
@@ -58,7 +57,7 @@ export interface ServerHeartbeat {
 
 /** The server's heartbeat: its checks, and what it sent for Settings to show. */
 export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
-  const { consent, now = Date.now } = options
+  const { consent } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
   const allowed = () => consent()?.usage === true
   const sends = Boolean(apiKey) && !options.checkout
@@ -81,7 +80,7 @@ export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
     },
   })
   return {
-    start: () => (sends ? startChecks(options, capture, allowed, now) : () => {}),
+    start: () => (sends ? startChecks(options, capture, allowed) : () => {}),
     async shown() {
       if (!sends) return undefined
       if (last) return last
@@ -94,18 +93,19 @@ export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
 }
 
 // Only with a key: without one (a fork that empties it) there's nothing to send to.
-function startChecks(options: HeartbeatOptions, capture: UsageCapture, allowed: () => boolean, now: () => number): () => void {
+function startChecks(options: HeartbeatOptions, capture: UsageCapture, allowed: () => boolean): () => void {
   let sentAt: number | undefined
   let checking = false
   let stopped = false
   const check = async () => {
-    if (checking || !allowed() || !heartbeatDue(sentAt, now())) return
+    if (checking || !allowed() || !heartbeatDue(sentAt, Date.now())) return
     checking = true
     try {
       const facts = await options.facts()
       if (stopped) return
-      // The time the event is dated, so facts that come past midnight UTC count for the day it's dated.
-      const capturedAt = now()
+      // The time the capture dates the event by (its clock is `Date`), so facts that come past
+      // midnight UTC count for the day the event is dated.
+      const capturedAt = Date.now()
       capture.capture('heartbeat', heartbeatProperties(facts))
       // Dropped when usage statistics stopped being allowed meanwhile: the next check tries again.
       if (capture.queued() === 0) return
