@@ -4,7 +4,7 @@ import type { HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { ServerSettings } from '../src/api/settings/types.ts'
 import { USER_AGENT } from './tmdb.ts'
 import { VERSION } from './version.ts'
-import { HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, SHOWN_HEARTBEAT_PATH } from '../src/logic/heartbeat.ts'
+import { HEARTBEAT_CHECK_MS, SHOWN_HEARTBEAT_PATH } from '../src/logic/heartbeat.ts'
 import { FLARESOLVERR_TIMEOUT_MS } from '../src/releases/prowlarrResults.ts'
 import { closeServers, serve } from './test/fakes.ts'
 import {
@@ -20,9 +20,13 @@ import {
 const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
 const ON: TelemetryConsent = { errors: true, usage: true, installId: INSTALL_ID }
 const FACTS: HeartbeatFacts = { installMethod: 'umbrel', qbittorrentVersion: '5.1.2', torrents: 42 }
+const DAY = 24 * 60 * 60_000
+/** When the jobs start in these tests: midnight UTC, so the first check comes ten minutes into a UTC day. */
+const START = Date.UTC(2026, 11, 6)
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.setSystemTime(START)
 })
 
 afterEach(() => {
@@ -60,9 +64,10 @@ describe('serverHeartbeat: its checks', () => {
     ])
   })
 
-  it('sends one a day, checking every hour', async () => {
+  it('sends one a UTC day, checking every hour: none more that day, and the first check past midnight UTC sends', async () => {
     const { send, read } = setup()
-    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + HEARTBEAT_EVERY_MS - HEARTBEAT_CHECK_MS)
+    // The first check, ten minutes into the day, sends; the last one of that day, at 23:10, doesn't.
+    await vi.advanceTimersByTimeAsync(DAY - HEARTBEAT_CHECK_MS + HEARTBEAT_FIRST_MS)
     expect(send).toHaveBeenCalledTimes(1)
     // A check that isn't due reads nothing either.
     expect(read).toHaveBeenCalledTimes(1)
@@ -70,11 +75,35 @@ describe('serverHeartbeat: its checks', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('counts the day from the check, so facts that take a while still send at the same check a day later', async () => {
-    const { send } = setup(ON, () => new Promise((resolve) => setTimeout(() => resolve(FACTS), 1_000)))
+  it('sends at the first check of a new UTC day less than a day after the last, so a server that slept through the hour of the last one still counts that day', async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 20) - HEARTBEAT_FIRST_MS)
+    const { send, events } = setup()
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    expect(send).toHaveBeenCalledTimes(1)
+    // The machine sleeps without a restart: its clock moves on, the timers don't, and it wakes on the next UTC day at 08:00.
+    vi.setSystemTime(Date.UTC(2026, 11, 7, 8))
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(events()[1]).toEqual(expect.objectContaining({ timestamp: new Date(Date.UTC(2026, 11, 7, 9)).toISOString() }))
+  })
+
+  it('counts the day the heartbeat is dated, so one whose facts come past midnight UTC is that day\'s', async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 59, 59, 500) - HEARTBEAT_FIRST_MS)
+    const { send, read, events } = setup(ON, () => new Promise((resolve) => setTimeout(() => resolve(FACTS), 1_000)))
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS + 1_000)
     expect(send).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(HEARTBEAT_EVERY_MS)
+    expect(events()[0]).toEqual(expect.objectContaining({ timestamp: new Date(Date.UTC(2026, 11, 7, 0, 0, 0, 500)).toISOString() }))
+    // The next check, at 00:59:59.5 on the day the heartbeat is dated, reads and sends none.
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends again when the clock is set back to an earlier UTC day, rather than holding the heartbeat back', async () => {
+    const { send } = setup()
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
+    vi.setSystemTime(START - DAY)
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS)
     expect(send).toHaveBeenCalledTimes(2)
   })
 
@@ -145,7 +174,7 @@ describe('serverHeartbeat: its checks', () => {
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
     stop()
     answer(FACTS)
-    await vi.advanceTimersByTimeAsync(HEARTBEAT_EVERY_MS)
+    await vi.advanceTimersByTimeAsync(DAY)
     expect(send).not.toHaveBeenCalled()
     expect(read).toHaveBeenCalledTimes(1)
   })

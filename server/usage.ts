@@ -1,5 +1,5 @@
 import type { ServerSettings, TelemetryConsent } from '../src/api/settings/types.ts'
-import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS, HEARTBEAT_EVERY_MS, SHOWN_HEARTBEAT_PATH, factOf, heartbeatProperties, type HeartbeatFacts } from '../src/logic/heartbeat.ts'
+import { FACT_TIMEOUT_MS, HEARTBEAT_CHECK_MS, SHOWN_HEARTBEAT_PATH, factOf, heartbeatDue, heartbeatProperties, type HeartbeatFacts } from '../src/logic/heartbeat.ts'
 import type { InstallMethod } from '../src/logic/installMethod.ts'
 import { postHogBatchTransport } from '../src/logic/posthogBatch.ts'
 import { POSTHOG_HOST, POSTHOG_PROJECT_KEY } from '../src/logic/telemetryConfig.ts'
@@ -16,9 +16,11 @@ import { VERSION } from './version.ts'
  *
  * The first check runs `HEARTBEAT_FIRST_MS` after the jobs start, so qBittorrent and Prowlarr started
  * beside Kinopeer have answered by then, and the next ones every `HEARTBEAT_CHECK_MS`: a check sends
- * when usage statistics may be sent and nothing was sent in the last `HEARTBEAT_EVERY_MS`. So an
- * install told about telemetry later sends within the hour, one with the switch off sends nothing,
- * and a restart sends again (in memory only: active installs are counted by their install IDs).
+ * when usage statistics may be sent and none went on this UTC day (`heartbeatDue`), as PostHog counts
+ * active days, and as the WebUI build does. So an install told about telemetry later sends within the
+ * hour, one that runs on a day sends that day whatever the time of the last (a machine that slept
+ * through it without a restart included), one with the switch off sends nothing, and a restart sends
+ * again (in memory only: active installs are counted by their install IDs).
  */
 
 /** How long after the jobs start the first check runs. */
@@ -97,18 +99,18 @@ function startChecks(options: HeartbeatOptions, capture: UsageCapture, allowed: 
   let checking = false
   let stopped = false
   const check = async () => {
-    if (checking || !allowed() || (sentAt !== undefined && now() - sentAt < HEARTBEAT_EVERY_MS)) return
+    if (checking || !allowed() || !heartbeatDue(sentAt, now())) return
     checking = true
-    // The day counts from the check, not from when the facts came, so the same hourly check is due a day later.
-    const startedAt = now()
     try {
       const facts = await options.facts()
       if (stopped) return
+      // The time the event is dated, so facts that come past midnight UTC count for the day it's dated.
+      const capturedAt = now()
       capture.capture('heartbeat', heartbeatProperties(facts))
       // Dropped when usage statistics stopped being allowed meanwhile: the next check tries again.
       if (capture.queued() === 0) return
-      sentAt = startedAt
-      // A heartbeat that didn't go is dropped (the capture's rule), and the next is a day later.
+      sentAt = capturedAt
+      // A heartbeat that didn't go is dropped (the capture's rule), and the next goes the next UTC day.
       await capture.flush()
     } catch (error) {
       console.warn('[kinopeer] could not read what the usage heartbeat says:', error)
