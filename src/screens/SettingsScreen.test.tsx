@@ -1643,8 +1643,11 @@ describe('SettingsScreen: Telegram', () => {
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'token-rejected')))
     // The card names a refused token through its own check, asked again.
     await waitFor(() => expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(2))
-    await act(async () => asked.resolve(settings({ ...CONNECTED, refused: 'token' })))
-    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(settings({ ...CONNECTED, refused: 'token' }))
+    // Nothing kept in place of the answer on its way, which then is the page's: one no keep could make from the render's copy.
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)).toBeUndefined()
+    const next = { ...settings({ ...CONNECTED, refused: 'token' }), downloads: { notify: true } }
+    await act(async () => asked.resolve(next))
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(next)
   })
 
   it('keeps the chat Telegram refused a test message for in the page’s settings, so Settings opened again within the minute warns of it', async () => {
@@ -2053,8 +2056,11 @@ describe('SettingsScreen: Live Activity', () => {
     void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'device-rejected')))
     expect(await within(sheet).findByRole('status', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
-    await act(async () => asked.resolve(settings({ device: DEVICE, refused: 'device' })))
-    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(settings({ device: DEVICE, refused: 'device' }))
+    // Nothing kept in place of the answer on its way, which then is the page's: one no keep could make from the render's copy.
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)).toBeUndefined()
+    const next = { ...settings({ device: DEVICE, refused: 'device' }), downloads: { notify: true } }
+    await act(async () => asked.resolve(next))
+    expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(next)
   })
 
   it('turns Live Activities off from the sheet: the sheet closes, a toast says so, and the card and the switch follow', async () => {

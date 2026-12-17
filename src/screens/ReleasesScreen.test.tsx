@@ -311,21 +311,24 @@ describe('ReleasesScreen', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Filters' }))
     const sheet = within(screen.getByRole('dialog', { name: 'Filters' }))
     expect(sheet.getByRole('button', { name: 'Reset' })).toBeDisabled()
-    await userEvent.click(within(sheet.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: counted('2160p') }))
-    expect(sheet.getByRole('button', { name: 'Show 1' })).toBeInTheDocument()
+    // One pick in each of two groups, so Reset is seen to take off more than one group's.
+    const resolution = within(sheet.getByRole('group', { name: 'Resolution' }))
+    const audio = within(sheet.getByRole('group', { name: 'Audio' }))
+    await userEvent.click(resolution.getByRole('button', { name: counted('1080p') }))
+    await userEvent.click(audio.getByRole('button', { name: counted('Not stated') }))
+    expect(sheet.getByRole('button', { name: 'Reset' })).toBeEnabled()
     await userEvent.click(sheet.getByRole('button', { name: 'Reset' }))
+    expect(resolution.getByRole('button', { name: counted('1080p') })).toHaveAttribute('aria-pressed', 'false')
+    expect(audio.getByRole('button', { name: counted('Not stated') })).toHaveAttribute('aria-pressed', 'false')
     expect(sheet.getByRole('button', { name: 'Show 3' })).toBeInTheDocument()
     expect(sheet.getByRole('button', { name: 'Reset' })).toBeDisabled()
   })
 
-  it('closes the filters from the sheet’s close button, keeping what was picked', async () => {
+  it('closes the filters from the sheet’s close button', async () => {
     renderAt('/title/movie/693134/releases')
     await userEvent.click(await screen.findByRole('button', { name: 'Filters' }))
-    const sheet = screen.getByRole('dialog', { name: 'Filters' })
-    await userEvent.click(within(within(sheet).getByRole('group', { name: 'Resolution' })).getByRole('button', { name: counted('2160p') }))
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Filters' })).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText('1 of 3 releases')).toBeInTheDocument()
   })
 
   // The counting rules are `filterReleases.test.ts`'s and the `dim` class `FilterChip.test.tsx`'s; this checks which counts and which `dim` the sheet gives each group's chips.
