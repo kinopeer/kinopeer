@@ -33,7 +33,7 @@ For all three:
 
 ## 2. The checks
 
-Go through [checks.md](checks.md): the suite and BuildKit for every release, the rest when `git diff --stat v<last>..origin/main` touches the paths a check names. When in doubt, check.
+Go through [checks.md](checks.md), picking the checks as its intro says, against `git diff --stat v<last>..origin/main`.
 
 Each manual check says what it runs on: mostly throwaway stands in Docker, built from `main` as the release will ship it (Kinopeer Edge, or the checkout), with a throwaway qBittorrent and made-up test data; some need the owner's phone or an Umbrel. Remove every container, network and volume a stand made afterwards. Before them, ask the owner which checks they look at themselves (their phone, their own services). What isn't checked goes into the release PR as unchecked, with why.
 
