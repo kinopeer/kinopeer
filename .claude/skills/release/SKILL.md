@@ -23,7 +23,7 @@ Three texts, for three readers:
 
 - **`CHANGELOG.md`**, for the one who installs and runs Kinopeer: every change a user or the one running the install notices, with the steps an update takes, new variables and what the usage statistics send. Not tests, CI, refactors or dependencies: `git log` covers those. The version's section opens with a summary paragraph.
 - **`release-notes/<version>.md`**, the GitHub Release's text: what the version brings for a user, in a few short paragraphs. Not the telemetry, not what only the one running the install needs (update steps, variables), not the internals. Small visual fixes go in one line, as "a few small visual improvements".
-- **Each store's notes** start from the release notes. For each platform, take out what it doesn't have or makes moot (an address of your own on Umbrel, whose gateway lets every address in) and add what only it needs.
+- **Each store's notes** start from the release notes. For each platform, take out what it doesn't have or makes moot and add what only it needs.
 
 For all three:
 
@@ -35,7 +35,7 @@ For all three:
 
 Go through [checks.md](checks.md): the suite and BuildKit for every release, the rest when `git diff --stat v<last>..origin/main` touches the paths a check names. When in doubt, check.
 
-The manual checks run on throwaway stands in Docker: Kinopeer Edge, built from `main` as the release will ship it, with a throwaway qBittorrent and made-up test data. Remove every container, network and volume afterwards. Before them, ask the owner which checks they look at themselves (their phone, their own services). What isn't checked goes into the release PR as unchecked, with why.
+Each manual check says what it runs on: mostly throwaway stands in Docker, built from `main` as the release will ship it (Kinopeer Edge, or the checkout), with a throwaway qBittorrent and made-up test data; some need the owner's phone or an Umbrel. Remove every container, network and volume a stand made afterwards. Before them, ask the owner which checks they look at themselves (their phone, their own services). What isn't checked goes into the release PR as unchecked, with why.
 
 Two things a check in the Browser pane meets that aren't the app's:
 
@@ -75,8 +75,8 @@ The `Release` workflow (`.github/workflows/release.yml`) then:
 
 ## 6. The stores
 
-- **Umbrel:** a PR to the store with `version` and `releaseNotes` in `umbrel-app.yml` and the image by tag and digest (from the GitHub Release) in `docker-compose.yml`; what else the package sets is in `docs/DEVELOPMENT.md` → Umbrel package. It merges with the owner's go-ahead, and Umbrel then offers the update.
-- **TrueNAS:** TrueNAS's Renovate PR takes the release to its catalog. When the release changes anything the entry relies on, change the entry in that PR, or keep the old setting working for one version ([checks.md](checks.md) → TrueNAS's catalog entry).
+- **Umbrel:** a PR to the store, with what `docs/DEVELOPMENT.md` → Umbrel package says a release bumps. It merges with the owner's go-ahead.
+- **TrueNAS:** [checks.md](checks.md) → TrueNAS's catalog entry.
 - **Unraid:** Community Applications reads the template from `main` and its `:1` tag moves with each release, so there's no step. A template change kept as a draft until this release's `:1` is out can now be marked ready (`docs/DEVELOPMENT.md` → Docker).
 - A store's fields for release notes (length, markup) are checked against that store's own docs each time the text changes, not from memory.
 
