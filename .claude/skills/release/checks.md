@@ -1,6 +1,6 @@
 # The release's checks
 
-What to check before a release (`SKILL.md` → 2. The checks). The first two, and the Umbrel package after it updates, are for every release; each other one runs when the diff since the last tag touches what its **When** names, and when in doubt. A **When** names the modules the check runs and the files that call them: when a change adds a caller (`git grep -l <the module's export>`), it goes into that **When** in the same PR, and a release reads the callers again by that grep before it skips a check. The release PR's description notes what each found, and each check skipped with why. A check here is for what no test layer sees (`docs/TESTING.md` → Known blind spots).
+What to check before a release (`SKILL.md` → 2. The checks). The first two, and the Umbrel package after it updates, are for every release; each other one runs when the diff since the last tag touches what its **When** names, and when in doubt. A **When** names the modules the check runs and the files that call them. Callers change between releases, so before skipping a check, find its modules' callers again (`git grep -l <the module's export>`): a caller the diff touches calls for the check, and goes into its **When** in the release PR. The release PR's description notes what each found, and each check skipped with why. A check here is for what no test layer sees (`docs/TESTING.md` → Known blind spots).
 
 ## Every release
 
