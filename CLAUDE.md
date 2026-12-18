@@ -28,7 +28,7 @@ A qBittorrent web UI built around movies and TV series. Find a title in TMDB, pi
 | `docs/QUALITY.md` | Which parts of the quality system are in force, and the checks guard: what it marks in a PR (what weakens the checks, design values, changes to existing checks), `checks.json`, how it runs; the budgets; the actual values the measuring jobs record for the dashboard; the retro of the whole quality system every fifty merged PRs, with its table of past retros |
 | `docs/RELEASE_CHECKLIST.md` | What to check before every release |
 | `CHANGELOG.md` | User-facing changes per version |
-| `release-notes/<version>.md` | Each GitHub Release's text for users, from 1.5.0 (`docs/DEVELOPMENT.md` → Releasing) |
+| `release-notes/<version>.md` | Each GitHub Release's text for users, for every version after 1.4.0 (`docs/DEVELOPMENT.md` → Releasing) |
 
 ## Stack
 
