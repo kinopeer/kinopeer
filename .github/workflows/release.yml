@@ -1,8 +1,8 @@
 name: Release
 
 # Pushing a tag like v0.1.0 builds the multi-arch image into GitHub Container Registry and
-# creates a GitHub Release with that version's release notes (release-notes/<version>.md), a link to
-# its CHANGELOG.md section, docker-compose.yml and the Alternative WebUI's zip.
+# creates a GitHub Release with that version's release notes (release-notes/<version>.md), its
+# CHANGELOG.md section folded under them, docker-compose.yml and the Alternative WebUI's zip.
 on:
   push:
     tags: ['v*']
@@ -89,8 +89,9 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $version"
             exit 1
           fi
-          # The release's text is what it brings for a user; the changelog at the tag, where this
-          # version's section comes first, has every change.
+          # The release's text is what it brings for a user. The changelog's section, which has every
+          # change and the steps an update takes (Settings' What's new opens this page), comes folded
+          # under it.
           notes="release-notes/$version.md"
           if ! grep -q '[^[:space:]]' "$notes" 2>/dev/null; then
             echo "::error::$notes is missing or empty"
@@ -98,8 +99,7 @@ jobs:
           fi
           {
             cat "$notes"
-            echo
-            echo "[Every change in $version](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)"
+            printf '\n\n<details>\n<summary>Every change in %s</summary>\n\n%s\n\n</details>\n' "$version" "$section"
           } > release-body.md
           echo "VERSION=$version" >> "$GITHUB_ENV"
 

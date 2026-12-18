@@ -1,5 +1,5 @@
 // A release's own text: release.yml makes the GitHub Release from `release-notes/<version>.md`, what the
-// version brings for a user, and fails at the tag without it. These tests say so in the release PR, which
+// version brings for a user, with the changelog's section folded under it, and fails at the tag without it. These tests say so in the release PR, which
 // adds the changelog's section, rather than first at the tag (docs/DEVELOPMENT.md → Releasing).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,9 +24,12 @@ const atLeast = (a: string, b: string): boolean => {
 const versionsSince = (changelog: string, first: string): string[] =>
   [...changelog.matchAll(/^## (\d+\.\d+\.\d+)(?: |$)/gm)].map((match) => match[1]).filter((version) => atLeast(version, first))
 
-const read = (path: string): string => {
+const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8')
+
+/** A version's notes, or nothing when the file isn't there. */
+const notes = (version: string): string => {
   try {
-    return readFileSync(join(ROOT, path), 'utf8')
+    return read(`release-notes/${version}.md`)
   } catch {
     return ''
   }
@@ -42,7 +45,7 @@ describe('versionsSince', () => {
 
 describe('The release notes', () => {
   it('are there for every version the changelog has a section for, from the first with notes', () => {
-    const missing = versionsSince(read('CHANGELOG.md'), FIRST_WITH_NOTES).filter((version) => !/\S/.test(read(`release-notes/${version}.md`)))
+    const missing = versionsSince(read('CHANGELOG.md'), FIRST_WITH_NOTES).filter((version) => !/\S/.test(notes(version)))
 
     expect(missing).toEqual([])
   })
