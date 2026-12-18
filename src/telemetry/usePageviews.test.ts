@@ -1,14 +1,18 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLanguagePreference } from '../i18n/language'
+import { DESKTOP_QUERY } from '../lib/breakpoints'
 import { setThemePreference } from '../theme/theme'
 import { captureUsage } from './usage'
 import { usePageviews } from './usePageviews'
 
 vi.mock('./usage', () => ({ captureUsage: vi.fn() }))
 
-/** A browser tab in English with the theme following the system, as every test starts. */
-const SETUP = { language: 'en', theme: 'system', display: 'browser' }
+/**
+ * A browser tab in English with the theme following the system, in the phone's layout (jsdom has no
+ * matchMedia), as every test starts.
+ */
+const SETUP = { language: 'en', theme: 'system', display: 'browser', layout: 'phone' }
 
 describe('usePageviews', () => {
   beforeEach(() => {
@@ -57,12 +61,28 @@ describe('usePageviews', () => {
     act(() => setThemePreference('light'))
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)' }))
     renderHook(() => usePageviews('/settings', true))
-    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/settings', language: 'ru', theme: 'light', display: 'app' })
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', { $pathname: '/settings', language: 'ru', theme: 'light', display: 'app', layout: 'phone' })
   })
 
   it('says the app installed on an iPhone, which reads it from navigator.standalone', () => {
     vi.stubGlobal('navigator', { ...navigator, standalone: true })
     renderHook(() => usePageviews('/', true))
     expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', expect.objectContaining({ display: 'app' }))
+  })
+
+  it("says the desktop's layout in a window as wide as its breakpoint", () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === DESKTOP_QUERY }))
+    renderHook(() => usePageviews('/', true))
+    expect(captureUsage).toHaveBeenCalledExactlyOnceWith('$pageview', expect.objectContaining({ layout: 'desktop' }))
+  })
+
+  it('says the layout the screen opened in, and counts no new view when the window crosses the breakpoint', () => {
+    let desktop = false
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === DESKTOP_QUERY && desktop }))
+    const { rerender } = renderHook(({ path }) => usePageviews(path, true), { initialProps: { path: '/' } })
+    desktop = true
+    rerender({ path: '/' })
+    rerender({ path: '/settings' })
+    expect(vi.mocked(captureUsage).mock.calls.map(([, properties]) => (properties as { layout?: string }).layout)).toEqual(['phone', 'desktop'])
   })
 })

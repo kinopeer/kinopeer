@@ -125,6 +125,7 @@ export const USAGE_EVENTS = {
       language: { rule: { kind: 'enum', values: ['en', 'ru'] }, description: "The interface's language" },
       theme: { rule: { kind: 'enum', values: ['system', 'dark', 'light'] }, description: 'The theme chosen, or following the system' },
       display: { rule: { kind: 'enum', values: ['browser', 'app'] }, description: 'Opened in a browser tab, or as the app installed to the Home Screen or the Dock' },
+      layout: { rule: { kind: 'enum', values: ['phone', 'desktop'] }, description: "The layout the screen opened in: the phone's, or the desktop's in a window at least 1024px wide" },
     },
   },
   heartbeat: {
