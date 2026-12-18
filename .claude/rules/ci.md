@@ -4,6 +4,7 @@ paths:
   - "scripts/**"
   - "checks.json"
   - "checks.test.ts"
+  - "release.test.ts"
   - "stryker.config.mjs"
   - "package.json"
   - "tmdb-proxy/package.json"
