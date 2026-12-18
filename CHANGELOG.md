@@ -2,7 +2,9 @@
 
 Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor versions could change behavior and settings.
 
-## Unreleased
+## 1.5.0 - 2026-12-18
+
+On a phone, sheets are made for one hand and open over the sheet they came from, which a cancel comes back to. Kinopeer opens at a name of your own, such as a Tailscale name or a reverse proxy's domain, allowed from Settings → Allowed addresses.
 
 ### Added
 
@@ -16,7 +18,6 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Fixed
 
-- On an iPhone, a sheet that stepped back behind another (the file picker behind Free up space) no longer has its button at the bottom jump down a moment after the sheet over it closes. ([#773](https://github.com/kinopeer/kinopeer/issues/773))
 - Choosing files of a release that doesn't fit: the count of selected files stays on one line, with Not enough free space under it when the two don't fit beside Free up space, which now looks like a button. In Free up space, the count of what's selected is no longer squeezed: the free space moves under it when the two don't fit on a line. ([#762](https://github.com/kinopeer/kinopeer/issues/762))
 
 ## 1.4.0 - 2026-12-10
