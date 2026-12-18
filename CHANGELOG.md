@@ -4,7 +4,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## 1.5.0 - 2026-12-18
 
-On a phone, sheets are made for one hand and open over the sheet they came from, which they come back to as they close. Kinopeer opens at a name of your own, such as a Tailscale name or a reverse proxy's domain, allowed from Settings → Allowed addresses.
+On a phone, sheets are made for one hand and open over the sheet they came from, which a cancel comes back to. Kinopeer opens at a name of your own, such as a Tailscale name or a reverse proxy's domain, allowed from Settings → Allowed addresses.
 
 ### Added
 
