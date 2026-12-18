@@ -61,7 +61,7 @@ export async function serverBundle(root: string, entry: string, temp = tmpdir())
 /**
  * How the image is built, whose files count whole: `.dockerignore`, which decides what the Docker
  * build reads, and the Edge workflow, which pins BuildKit, the platform and the actions that build and
- * push it, so a change to them, which the release checklist and TESTING have the next Edge run try
+ * push it, so a change to them, which the release's checks and TESTING have the next Edge run try
  * first, builds.
  */
 export const BUILD_FILES = ['.dockerignore', '.github/workflows/edge.yml']

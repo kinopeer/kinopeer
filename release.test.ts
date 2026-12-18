@@ -1,6 +1,6 @@
 // A release's own text: release.yml makes the GitHub Release from `release-notes/<version>.md`, what the
 // version brings for a user, with the changelog's section folded under it, and fails at the tag without it. These tests say so in the release PR, which
-// adds the changelog's section, rather than first at the tag (docs/DEVELOPMENT.md → Releasing).
+// adds the changelog's section, rather than first at the tag (.claude/skills/release/SKILL.md → 3. The release PR).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
