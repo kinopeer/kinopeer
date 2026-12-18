@@ -72,9 +72,10 @@ export interface SentryEvent {
 export type ErrorEnvironment = 'production' | 'edge'
 
 /**
- * The client Sentry is told sent the event. `infer_ip: never` keeps Sentry from taking the IP address
- * of the connection, the relay's or the user's server's, and with it the location it derives from it
- * even with storing IP addresses turned off: so no location is kept, not even the country.
+ * The client Sentry is told sent the event. `infer_ip: never` keeps Sentry from storing the IP address
+ * of the connection, the relay's or the user's server's, as the user's. It doesn't keep Sentry from
+ * looking that address up for a location: only the project's scrubbing rule removes it (#778,
+ * docs/DEVELOPMENT.md → Sentry).
  */
 export const SDK = { name: 'kinopeer', version: '1', settings: { infer_ip: 'never' } } as const
 
