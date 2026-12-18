@@ -1,8 +1,8 @@
 name: Release
 
 # Pushing a tag like v0.1.0 builds the multi-arch image into GitHub Container Registry and
-# creates a GitHub Release with that version's CHANGELOG.md section, docker-compose.yml and the
-# Alternative WebUI's zip.
+# creates a GitHub Release with that version's release notes (release-notes/<version>.md), its
+# CHANGELOG.md section folded under them, docker-compose.yml and the Alternative WebUI's zip.
 on:
   push:
     tags: ['v*']
@@ -74,21 +74,33 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the tag and the changelog
+      - name: Check the tag, the changelog and the release notes
         run: |
           version="$(node -p "require('./package.json').version")"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
             exit 1
           fi
-          awk -v heading="## $version" '
+          section="$(awk -v heading="## $version" '
             /^## / { inside = ($0 == heading || index($0, heading " ") == 1); next }
             inside
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
+          ' CHANGELOG.md)"
+          if ! printf '%s' "$section" | grep -q '[^[:space:]]'; then
             echo "::error::CHANGELOG.md has no section for $version"
             exit 1
           fi
+          # The release's text is what it brings for a user. The changelog's section, which has every
+          # change and the steps an update takes (Settings' What's new opens this page), comes folded
+          # under it.
+          notes="release-notes/$version.md"
+          if ! grep -q '[^[:space:]]' "$notes" 2>/dev/null; then
+            echo "::error::$notes is missing or empty"
+            exit 1
+          fi
+          {
+            cat "$notes"
+            printf '\n\n<details>\n<summary>Every change in %s</summary>\n\n%s\n\n</details>\n' "$version" "$section"
+          } > release-body.md
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       # No QEMU: the Dockerfile's runtime stage runs nothing, so arm64 builds here without emulation.
@@ -158,14 +170,14 @@ jobs:
             echo "**Image:** \`$IMAGE:$VERSION\`"
             echo
             echo "**Digest:** \`$IMAGE@$DIGEST\`"
-          } >> release-notes.md
+          } >> release-body.md
           # docker-compose.yml goes with the release, so an install gets the file its image was released with
           # (README → Install with Docker Compose), not main's, which may be ahead of it. The WebUI's zip
           # keeps one name in every release, so releases/latest/download/kinopeer-webui.zip is the newest.
-          gh release create "$GITHUB_REF_NAME" --title "Kinopeer $VERSION" --notes-file release-notes.md --verify-tag docker-compose.yml kinopeer-webui.zip
+          gh release create "$GITHUB_REF_NAME" --title "Kinopeer $VERSION" --notes-file release-body.md --verify-tag docker-compose.yml kinopeer-webui.zip
 
   # kinopeer-tmdb, which released versions call. After the image and the GitHub Release, which come
-  # out only for a tag that matches package.json and the changelog; installs get the version only
+  # out only for a tag that matches package.json and has its changelog section and release notes; installs get the version only
   # with the store's update, later still.
   proxy:
     needs: release
