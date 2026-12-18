@@ -64,7 +64,7 @@ Then which PR it is, by its author (`user.login`, `author_association`) and its 
 - **Dependabot's** (`dependabot[bot]`): section 6.
 - **An outside contributor's** (`author_association` other than `OWNER`, `MEMBER` or
   `COLLABORATOR`): rounds as below, but the approval waits for the owner (section 5).
-- **A release's** (it changes `version` in `package.json`, `docs/DEVELOPMENT.md` → Releasing):
+- **A release's** (it changes `version` in `package.json`, the `release` skill):
   rounds as below, but the approval waits for the owner (section 5).
 - **Any other:** the rounds below.
 

@@ -108,7 +108,7 @@ jobs:
       # action ever downloaded it (on ubuntu-latest it uses the runner's own); the image's build below
       # skips the cache for the same reason. BuildKit, which runs privileged and builds the image, is
       # pinned by digest, the same in ci.yml and edge.yml, and moved by hand
-      # (docs/RELEASE_CHECKLIST.md → Before every release).
+      # (.claude/skills/release/checks.md → BuildKit's image).
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cache-binary: false

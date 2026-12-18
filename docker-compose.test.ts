@@ -2,7 +2,7 @@
 // What ties its services together is checked here, read with a YAML parser as Compose reads it: the
 // scripts that set qBittorrent up on its first start and add FlareSolverr to Prowlarr, run in a shell,
 // and the addresses, ports and mounts each service relies on in another. Starting it in Docker isn't: that needs the images and the
-// network, so it's done by hand before a release (docs/RELEASE_CHECKLIST.md).
+// network, so it's done by hand before a release (.claude/skills/release/checks.md).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

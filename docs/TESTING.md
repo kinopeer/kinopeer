@@ -64,7 +64,7 @@ config (`lint()` from `src/test/oxlint.ts`; the texts in the app's JSX, `src/i18
 the pure modules' imports and globals, `src/logic/pureModules.test.ts`).
 
 `npm test` is to stay under 35 seconds on the owner's Mac (10 cores), checked before every release
-([RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)). Much of that time isn't the tests: Vitest starts
+([the release's checks](../.claude/skills/release/checks.md) → The suite). Much of that time isn't the tests: Vitest starts
 every file in a fresh worker, and each `app` file imports jsdom, React, Testing Library and i18n
 again, about half of the run at 0.7.0 (17.8 s for 147 files, the test bodies about 50 s of worker
 time over the ten cores) and about 40% at 1.4.0 (the environment 25–29%, setup 8–9%). So the time
@@ -517,7 +517,7 @@ action besides the test itself:
 | `wrong-layer` | A jsdom test asserted that the filter bar "stays at the top", which jsdom can't see | Move the statement to the layer that sees it (a screenshot after a scroll) and delete the old test |
 | `implementation` | A screen test's mock answered what the server never sends, so the screen passed against a fiction | Rewrite the test to the behavior the user sees; the contract between client and server goes to layer 5 |
 | `fake-drift` | qBittorrent 5.3 answers 401 to a wrong password; the fake still answered `200 "Fails."` | Fix the fake, with a comment on the real behavior and the version it was seen in, and run everything on the fixed fake |
-| `environment` | No `crypto.subtle` over plain HTTP; Umbrel's app_proxy wants a cookie on every fetch; the service worker served the old shell | Add the environment to layer 5 or 6 when a browser in CI can run it (the smoke stand's proxy is one); otherwise a line in [Known blind spots](#known-blind-spots) and a manual check in `RELEASE_CHECKLIST.md` |
+| `environment` | No `crypto.subtle` over plain HTTP; Umbrel's app_proxy wants a cookie on every fetch; the service worker served the old shell | Add the environment to layer 5 or 6 when a browser in CI can run it (the smoke stand's proxy is one); otherwise a line in [Known blind spots](#known-blind-spots) and a manual check in the `release` skill's `checks.md` |
 | `silent-test` | A test that passes with the behavior it names removed: no `expect`, a `.skip`, an absence checked before the answer arrived | Fix or delete the test; where oxlint can catch the shape, a rule in `.oxlintrc.json` |
 | `flaky` | Not a bug that reached anyone, but a test that fails now and then: a toast found inside a modal that was closing (#190), a screenshot off by a few pixels on one run in CI (#145) | Fix or delete the test; where a helper can take the shape away, add it, as `findToastOnPage` did. The retro counts these apart from escaped bugs |
 
@@ -577,8 +577,8 @@ journey now presses the real Escape it had skipped.
 
 *The rule in this section's first paragraph is the testing component's, version 2.3 ([above](#testing)); the table is Kinopeer's.*
 
-What no layer sees. Each is either checked by hand before a release ([RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)
-→ Before every release) or knowingly not checked; a bug from one of them is an `environment` miss,
+What no layer sees. Each is either checked by hand before a release ([the release's checks](../.claude/skills/release/checks.md))
+or knowingly not checked; a bug from one of them is an `environment` miss,
 and its fix either adds the environment to a layer or adds a line here. Any PR that meets a blind
 spot this table doesn't name adds its row, a feature as much as a fix (#240's desktop Safari,
 #247's flip of sequential download); a blind spot is an environment no layer can start, not a
@@ -607,7 +607,7 @@ server a Node test can (Vite's dev server, #271).
 | The Content-Security-Policy outside Chromium and behind Umbrel's app_proxy: WebKit's enforcement (Safari on iOS and the Mac), and whatever the proxy adds to or changes in the pages | The smoke journeys, which fail on anything the policy blocks in Chromium on the production server (`e2e/smoke/test.ts`), and the screenshot tests, which run under it on `vite preview` | The checklist: no "Content Security Policy" error in Safari's console on Kinopeer Edge while going through the phone's and the desktop's checks (but for Safari's own "Refused to apply a stylesheet", one per `<select>` on the page, SPEC's decision log), and the app still opening from Umbrel (`frame-ancestors 'none'` would stop it in a frame); for a PR that changes the policy, the same on the `preview-lan` stand |
 | Find (#511) over a real network: a LAN's /24, Docker's network and its DNS for container names, `host.docker.internal` and the gateway, a real qBittorrent or Prowlarr answering there, Prowlarr's `/login` behind a URL base or a proxy | A faked `FindSystem` on layer 4 (the candidates, the dedupe, the parallelism, the abort); the real `opens` on 127.0.0.1, a closed port and a TEST-NET address; the real `identifies` against the fakes; the stand with no networks to scan (`NO_NETWORKS`) | By hand on the owner's Docker, with Kinopeer and qBittorrent on a shared network and on the LAN, before the release that ships it; otherwise knowingly not checked |
 | Unraid's template (#512): Community Applications reading it, dockerMan turning it into `docker create`, the container on Unraid's network and the appdata folder's owner | `unraid/template.test.ts`, which reads the template with jsdom's XML parser for the image, port, volume and variables the server reads (found in its sources' syntax trees), and starts the real server with the empty variables Unraid passes, which read as unset: the first visitor sets the password and the app saves both addresses | Knowingly not checked: no session has an Unraid server or VM, so a check by hand would hold every template PR on one the owner may not be able to run. At the first submission, after 1.2.0's tag, CA's own Validate and Scan read the template and the repository |
-| TrueNAS's catalog entry (`ix-dev/community/kinopeer` in `truenas/apps`): its install form, the data in an ixVolume or a host path and that path's owner, Kinopeer running as 568:568, Renovate's update reaching the catalog | Nothing in this repository: the entry lives in TrueNAS's repository, whose CI installs it with its test values and checks its healthcheck on `/healthz`. What stands in here is RELEASE_CHECKLIST's item on what the entry relies on (the list: DEVELOPMENT → Docker) | Knowingly not checked: no session has a TrueNAS, and the entry's steps can change upstream with no PR here |
+| TrueNAS's catalog entry (`ix-dev/community/kinopeer` in `truenas/apps`): its install form, the data in an ixVolume or a host path and that path's owner, Kinopeer running as 568:568, Renovate's update reaching the catalog | Nothing in this repository: the entry lives in TrueNAS's repository, whose CI installs it with its test values and checks its healthcheck on `/healthz`. What stands in here is the release's check of what the entry relies on (`checks.md` → TrueNAS's catalog entry; the list: DEVELOPMENT → Docker) | Knowingly not checked: no session has a TrueNAS, and the entry's steps can change upstream with no PR here |
 | GitHub's real `releases/latest` (#715, #716): the answer's shape, its rate limit for an address without a token, what it does without a `User-Agent`, its CORS answer to the WebUI's page, and which release it names | `server/updateCheck.test.ts` and `src/api/settings/webui.test.ts` answer through a fake `fetch` with the shape GitHub's REST docs give, and the WebUI's smoke journeys with an old release from their fake (CORS checked by hand once, with `curl` and an `Origin`, when #716 was written); edge builds never check (`KINOPEER_COMMIT`), the smoke stand turns the check off, and CI's `docker` job runs the image, which asks GitHub as it starts, but reads only `/healthz` and a page, not what the check found or its log | Knowingly not checked: a check that fails shows nothing and logs `the update check failed`, so the worst case is a notice that doesn't come, not a wrong one; the endpoint and its fields are GitHub's documented, versioned API (`X-GitHub-Api-Version`) |
 | Docker Compose (#358): the images starting together, qBittorrent reading the settings its first start writes, Docker's network with Kinopeer's fixed address | `docker-compose.test.ts`, which runs the first start's script in a shell and reads the file for what ties the services together | The checklist: the install from the checkout in Docker Desktop |
 | Real time: the hour before a refused login is retried, the week before a missing torrent's match is forgotten, the hourly cleanup, the notifications' 30-second pass and the waits before a message is sent again (30 s, 2 min, then every 10 min) | Fake timers and the notifier's injected clock on layer 4 | Not checked for real; the logic is small and the timers are the only difference |
@@ -861,7 +861,7 @@ Three steps, each by whoever can do it best:
    [neighbour](#choosing-a-layer) answered, and what Stryker leaves alone broken by hand. The docs
    too, every file that describes what the diff changes: `CLAUDE.md` and the files in its docs
    table (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, SPEC, ARCHITECTURE, the rules in `.claude/rules/`,
-   COORDINATOR, DEVELOPMENT, this file, QUALITY, the release checklist, the changelog), the review skills in `.claude/skills/`, and the
+   COORDINATOR, DEVELOPMENT, this file, QUALITY, the changelog), the release and review skills in `.claude/skills/`, and the
    PR template, the workflows and the config, whose comments are docs too, with `.env.example`; 30
    of the 2026-11-08 batch's findings sat in files the old rule didn't name (#287's README
    promising "multilingual" for two languages, #296's changelog entry describing no change, #300's
@@ -961,7 +961,7 @@ everything they move: Wrangler (`tmdb-proxy/`) runs only in `tmdb-proxy.yml` and
 actions other than `setup-buildx-action` and `build-push-action` only in `edge.yml` and
 `release.yml`. So they first run in the Edge run on `main` that the `tmdb-proxy` PR, or a
 `github-actions` PR that changes `edge.yml` or `tmdb-proxy.yml`, starts when it merges, and
-`release.yml`'s actions at the next tag (`RELEASE_CHECKLIST.md` → Before every release). The
+`release.yml`'s actions at the next tag (the `release` skill's `checks.md` → The release workflow's actions). The
 `tmdb-proxy` PR's merge also starts `telemetry-relay.yml`, which deploys the new Wrangler straight
 to the production relay every released WebUI build calls: after merging it, check that run and
 that `relay.kinopeer.com` still answers (`docs/DEVELOPMENT.md` → The telemetry relay).
