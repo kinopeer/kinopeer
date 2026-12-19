@@ -10,6 +10,14 @@
 import { isFollowed } from './sheetBehind'
 import { transitionDuration } from './transitionDuration'
 
+/** The id of a glide's animations, so a drag can end them. */
+const GLIDE = 'ks-sheet-glide'
+
+/** Shows a phone's sheet on its way at its new height at once, for a drag that moves and measures it. */
+export function finishGlide(dialog: HTMLElement): void {
+  for (const animation of dialog.getAnimations?.() ?? []) if (animation.id === GLIDE) animation.finish()
+}
+
 /**
  * Has the open sheet glide to each new height of its content, until the returned function is called.
  * A glide on its way by then runs on.
@@ -69,8 +77,8 @@ export function glideToContent(dialog: HTMLElement): () => void {
     if (!gliding) overflowY = scroller.scrollHeight > scroller.clientHeight ? 'scroll' : 'hidden'
     last.height = content.offsetHeight + around
     glide = [
-      dialog.animate({ height: [`${from}px`, `${to}px`] }, { duration, easing: style.getPropertyValue('--ease').trim() || 'ease-out' }),
-      scroller.animate({ overflowY: [overflowY, overflowY] }, { duration }),
+      dialog.animate({ height: [`${from}px`, `${to}px`] }, { id: GLIDE, duration, easing: style.getPropertyValue('--ease').trim() || 'ease-out' }),
+      scroller.animate({ overflowY: [overflowY, overflowY] }, { id: GLIDE, duration }),
     ]
   })
   // The title row and the footer too, which may come or go alone, as an error's banner does.

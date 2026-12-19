@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stepBack } from './sheetBehind'
-import { glideToContent } from './sheetResize'
+import { finishGlide, glideToContent } from './sheetResize'
 
 /**
  * jsdom has no layout, so a test says the sizes a browser would, and reports a resize as its
@@ -71,12 +71,18 @@ function sheet({ content, pad = 0, max = 600, desktop = false, duration = '0.32s
   const shownBody = () => height() - now.title - now.foot
   size(body, { offsetHeight: shownBody, scrollHeight: contentHeight, clientHeight: shownBody })
   size(box, { offsetHeight: contentHeight })
-  const glides: Array<{ from: string; to: string; options: unknown; playState: string }> = []
-  const held: Array<{ scroller: string; overflowY: string[]; options: unknown; playState: string }> = []
-  const animate = (scroller: string) => (keyframes: Record<string, string[]>, options: unknown) => {
+  const glides: Array<{ from: string; to: string; options: unknown; playState: string; finish: () => void }> = []
+  const held: Array<{ scroller: string; overflowY: string[]; options: unknown; playState: string; finish: () => void }> = []
+  const others = [{ id: 'other', playState: 'running', finish: () => void (others[0].playState = 'finished') }]
+  const animate = (scroller: string) => (keyframes: Record<string, string[]>, options: { id?: string }) => {
     const animation = {
+      id: options.id,
       options,
       playState: 'running',
+      finish: () => {
+        animation.playState = 'finished'
+        if (keyframes.height) drawn = null
+      },
       cancel: () => {
         animation.playState = 'idle'
         if (keyframes.height) drawn = null
@@ -88,7 +94,7 @@ function sheet({ content, pad = 0, max = 600, desktop = false, duration = '0.32s
     glides.push(Object.assign(animation, { from, to }))
     return animation
   }
-  Object.assign(dialog, { animate: animate('dialog') })
+  Object.assign(dialog, { animate: animate('dialog'), getAnimations: () => [...others, ...glides, ...held] })
   Object.assign(body, { animate: animate('body') })
   return {
     dialog,
@@ -99,6 +105,7 @@ function sheet({ content, pad = 0, max = 600, desktop = false, duration = '0.32s
     foot,
     glides,
     held,
+    others,
     /** New sizes, the content's reported, or another part's. */
     change: (next: Partial<typeof now>, part: Element = box) => {
       Object.assign(now, next)
@@ -136,7 +143,7 @@ describe('glideToContent', () => {
     expect(glides).toEqual([])
     change({ content: 280 })
     expect(ways(glides)).toEqual([['230px', '430px']])
-    expect(glides[0].options).toEqual({ duration: 320, easing: 'linear' })
+    expect(glides[0].options).toMatchObject({ duration: 320, easing: 'linear' })
   })
 
   it('glides down as the content shrinks', () => {
@@ -310,6 +317,14 @@ describe('glideToContent', () => {
     Object.assign(dialog.style, { transitionProperty, transitionDuration })
     change({ content: 280 })
     expect(glides).toEqual([])
+  })
+
+  it('ends with finishGlide, its scrollbar’s hold too, and nothing else that moves the sheet', () => {
+    const { dialog, glides, held, others, change } = opened({ content: 80 })
+    change({ content: 280 })
+    finishGlide(dialog)
+    expect([...glides, ...held, ...others].map(({ playState }) => playState)).toEqual(['finished', 'finished', 'running'])
+    expect(dialog.offsetHeight).toBe(430)
   })
 
   it('lets a glide on its way run on under another sheet, its height watched by then', () => {

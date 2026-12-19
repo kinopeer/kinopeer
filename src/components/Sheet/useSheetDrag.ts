@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
 import { comeForward, fadeBackdrop, followDrag, followShown, shownAgain, stepBack } from './sheetBehind'
 import { shouldClose, stretch } from './sheetDrag'
+import { finishGlide } from './sheetResize'
 import { transitionDuration } from './transitionDuration'
 
 /** What a pointer-down in the title row leaves alone: its controls keep their taps. */
@@ -193,6 +194,8 @@ export function useSheetDrag(
 
   /** Starts a drag from where the sheet is now, also partway through the opening slide or a spring back. */
   const begin = (dialog: HTMLDialogElement, { pull = false, ...start }: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'> & { pull?: boolean }): Drag => {
+    // First, so the sheet neither grows nor shrinks under the finger, and is measured as it rests.
+    finishGlide(dialog)
     // Read before the slide is finished below (computed styles are live), the sheet measured where it
     // is then, as its box is.
     const { transform, opacity } = getComputedStyle(dialog)

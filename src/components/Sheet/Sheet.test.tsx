@@ -1646,6 +1646,23 @@ describe('Sheet', () => {
       expect(dialog().style.getPropertyValue('--sheet-shown')).toBe(String(1 - 160 / 600))
     })
 
+    it('ends a glide to a new height as a drag starts, and measures the sheet at that height', () => {
+      renderSheet()
+      // 250px so far of the 600px it glides to, which the glide would go on to under the finger.
+      let height = 250
+      Object.defineProperty(dialog(), 'offsetHeight', { get: () => height, configurable: true })
+      const glide = {
+        id: 'ks-sheet-glide',
+        finish: () => {
+          height = 600
+        },
+      }
+      Object.defineProperty(dialog(), 'getAnimations', { value: () => [glide], configurable: true })
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100)
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('0.9')
+    })
+
     it('measures its part below the screen without the drag’s own move', () => {
       const onClose = renderSheet()
       goesOnBelow()
