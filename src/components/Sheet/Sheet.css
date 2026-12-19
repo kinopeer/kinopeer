@@ -39,8 +39,10 @@
     height var(--d-slow) var(--ease);
 }
 
+/* A column, so the sheet fills a dialog taller than it: one gliding to a lower height (sheetResize.ts). */
 .ks-sheet[open] {
-  display: block;
+  display: flex;
+  flex-direction: column;
   animation: ks-up var(--d-slow) var(--ease);
 }
 
@@ -50,12 +52,13 @@
 }
 
 .ks-sheet-space {
+  flex: none;
   height: max(0px, calc(var(--sheet-max) - var(--sheet-rest)));
   transition: height var(--d-slow) var(--ease);
 }
 
 .ks-sheet-inner {
-  min-width: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--border);
@@ -246,7 +249,6 @@
   }
 
   .ks-sheet[open] {
-    display: flex;
     animation: ks-sheet-pop var(--d-base) var(--ease);
   }
 

@@ -74,6 +74,41 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
   })
 
+  // What it does with it, over the sizes jsdom has none of, is in sheetResize.test.ts.
+  it('watches its content’s height for as long as it’s open', () => {
+    const watched = new Set<Element>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        mine = new Set<Element>()
+        observe(element: Element) {
+          this.mine.add(element)
+          watched.add(element)
+        }
+        disconnect() {
+          for (const element of this.mine) watched.delete(element)
+        }
+      },
+    )
+    // As the browser has it, else there's nothing to glide with; jsdom has none.
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => slideStub(), configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'animate'))
+    const ui = (open: boolean) => (
+      <Sheet open={open} onClose={vi.fn()} title="Add release">
+        <p>Options</p>
+      </Sheet>
+    )
+    const { rerender } = render(ui(false))
+    expect(watched.size).toBe(0)
+    rerender(ui(true))
+    const content = screen.getByText('Options').parentElement!
+    expect(watched).toContain(content)
+    // On its way off the screen, its content still in it.
+    rerender(ui(false))
+    expect(content).toBeInTheDocument()
+    expect(watched.size).toBe(0)
+  })
+
   it('draws a subtitle and a footer only when given them', () => {
     renderSheet()
     expect(screen.getByText('Dune')).toHaveClass('t-cap')
@@ -1609,6 +1644,23 @@ describe('Sheet', () => {
       touch('touchStart', content(), 100)
       touch('touchMove', content(), 160, 100)
       expect(dialog().style.getPropertyValue('--sheet-shown')).toBe(String(1 - 160 / 600))
+    })
+
+    it('ends a glide to a new height as a drag starts, and measures the sheet at that height', () => {
+      renderSheet()
+      // 250px so far of the 600px it glides to, which the glide would go on to under the finger.
+      let height = 250
+      Object.defineProperty(dialog(), 'offsetHeight', { get: () => height, configurable: true })
+      const glide = {
+        id: 'ks-sheet-glide',
+        finish: () => {
+          height = 600
+        },
+      }
+      Object.defineProperty(dialog(), 'getAnimations', { value: () => [glide], configurable: true })
+      touch('touchStart', content(), 100)
+      touch('touchMove', content(), 160, 100)
+      expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('0.9')
     })
 
     it('measures its part below the screen without the drag’s own move', () => {

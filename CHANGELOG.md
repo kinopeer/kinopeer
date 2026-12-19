@@ -2,6 +2,12 @@
 
 Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor versions could change behavior and settings.
 
+## Unreleased
+
+### Changed
+
+- A sheet whose content changes while it's open, such as Name for a media server once its list of files has loaded, glides to its new height instead of jumping, on a phone and on desktop. With reduced motion turned on in your system, it still changes at once. ([#789](https://github.com/kinopeer/kinopeer/pull/789))
+
 ## 1.5.0 - 2026-12-18
 
 On a phone, sheets are made for one hand and open over the sheet they came from, which a cancel comes back to. Kinopeer opens at a name of your own, such as a Tailscale name or a reverse proxy's domain, allowed from Settings → Allowed addresses.

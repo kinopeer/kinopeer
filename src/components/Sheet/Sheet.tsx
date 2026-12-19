@@ -9,6 +9,7 @@ import './Sheet.css'
 import { comeForward, fadeBackdrop, growWith, settle, stepBack } from './sheetBehind'
 import { modalStack } from './sheetStack'
 import type { PresenceSheet } from './sheetPresenceContext'
+import { glideToContent } from './sheetResize'
 import { useSheetPresence } from './sheetPresenceContext'
 import { slide, useSheetDrag } from './useSheetDrag'
 
@@ -216,6 +217,8 @@ export function Sheet({
       closed()
     }
   }, [open, focusClose, initialFocus, isDesktop, forced])
+  // After showModal, so the first height it reads is the one it opens at.
+  useEffect(() => (open && ref.current ? glideToContent(ref.current) : undefined), [open])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open)
 
@@ -271,7 +274,10 @@ export function Sheet({
             </div>
             {view.toolbar}
           </div>
-          <div className="ks-sheet-body">{view.children}</div>
+          <div className="ks-sheet-body">
+            {/* As tall as what's in it, whatever the sheet's height: what glideToContent watches. */}
+            <div className="ks-sheet-content">{view.children}</div>
+          </div>
           {view.footer && <div className="ks-sheet-foot">{view.footer}</div>}
         </div>
       )}
