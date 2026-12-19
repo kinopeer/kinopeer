@@ -19,6 +19,13 @@ configure({ asyncUtilTimeout: 3000 })
 // the code. A test that checks the scrolling replaces it with its own mock.
 window.scrollTo = () => {}
 
+// jsdom's page is a phone with a mouse unless a test says otherwise. Its own matchMedia answers for a
+// window 1024px wide, which is the desktop layout, and takes no other size; without it every query is
+// false, until a test stubs one (src/lib/stubDesktop.ts, src/lib/stubTouchScreen.ts).
+Reflect.deleteProperty(window, 'matchMedia')
+// Its own setPointerCapture throws for every pointer but its own mouse, so for the ones tests fire.
+Reflect.deleteProperty(Element.prototype, 'setPointerCapture')
+
 // Taken before any test can fake it (the afterEach below).
 const realSetTimeout = globalThis.setTimeout
 

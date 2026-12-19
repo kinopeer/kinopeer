@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { DESKTOP_QUERY } from './breakpoints'
 
-/** Whether the media query matches, kept up to date. False where matchMedia is missing (jsdom). */
+/** Whether the media query matches, kept up to date. False where matchMedia is missing (the tests: src/test-setup.ts). */
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {

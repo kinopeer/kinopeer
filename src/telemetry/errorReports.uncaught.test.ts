@@ -15,8 +15,10 @@ it('reports an error no one caught, through the integrations the client set up, 
   vi.stubGlobal('fetch', relay)
   startErrorReports({ consent: () => ({ errors: true, installId: 'install-1' }), version: '1.3.0', webui: false, dsn: TELEMETRY_PROJECTS.sentryDsn, url: () => 'http://192.168.1.10:8080/title/movie/603' })
   await fetch('/qbt/api/v2/torrents/info?hash=8c4f1a2b')
-  // How the browser hands the page an error no one caught: the handler `globalHandlersIntegration` set.
-  window.onerror?.('Uncaught TypeError: x', 'http://192.168.1.10:8080/assets/index-Bx1.js', 1, 2, new TypeError('No releases for The Matrix'))
+  // How the browser hands the page an error no one caught: an `error` event on the window, which `globalHandlersIntegration` listens for.
+  window.dispatchEvent(
+    new ErrorEvent('error', { message: 'Uncaught TypeError: x', filename: 'http://192.168.1.10:8080/assets/index-Bx1.js', lineno: 1, colno: 2, error: new TypeError('No releases for The Matrix') }),
+  )
   await flush(1000)
   const envelope = relay.mock.calls.find(([url]) => String(url) === '/relay/sentry')
   const [, , body] = String(envelope?.[1]?.body).split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)

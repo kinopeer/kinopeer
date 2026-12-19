@@ -206,7 +206,7 @@ describe('startErrorReports', () => {
   // How a service's calls are read is routeOfUrl's (src/logic/errorReports.test.ts); here, which services the page hands it.
   it('reads the calls to Kinopeer’s own services from their API’s path, TMDB’s and the relay’s', () => {
     const options = start({ webui: true, url: () => 'https://nas.example.org/' })
-    const route = (url: string) => (options.beforeBreadcrumb?.({ category: 'fetch', data: { method: 'GET', url } }) as { data: { url: string } }).data.url
+    const route = (url: string) => (options.beforeBreadcrumb!({ category: 'fetch', data: { method: 'GET', url } }) as { data: { url: string } }).data.url
     // From the constants the builds call them by, so a change of a path can't leave these routes behind.
     expect(route(`${TMDB_API}/movie/603`)).toBe('/:id/movie/:id')
     expect(route(`${TELEMETRY_RELAY}${RELAY_PATHS.posthog}/batch/`)).toBe(`${RELAY_PATHS.posthog}/batch`)
