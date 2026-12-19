@@ -66,7 +66,7 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   if (space) size(space, { offsetHeight: () => now.room })
   size(inner.children[0], { offsetHeight: () => 50 })
   size(inner.children[2], { offsetHeight: () => now.foot })
-  size(body, { scrollHeight: contentHeight, clientHeight: () => height() - 50 - now.foot })
+  size(body, { offsetHeight: () => height() - 50 - now.foot, scrollHeight: contentHeight, clientHeight: () => height() - 50 - now.foot })
   size(box, { offsetHeight: contentHeight })
   const glides: Array<{ from: string; to: string; options: unknown; playState: string }> = []
   const held: Array<{ scroller: string; overflowY: string[]; options: unknown; playState: string }> = []
@@ -249,7 +249,10 @@ describe('glideToContent', () => {
   // sheetBehind.ts watches its height then, which a glide would change again in the same frame.
   it('shows the new height at once under another sheet', () => {
     const { dialog, glides, change } = opened({ content: 80 })
+    const { transitionProperty, transitionDuration } = dialog.style
     stepBack(dialog)
+    // Stepping back gives the stylesheet's transitions their say again, which a test has none of.
+    Object.assign(dialog.style, { transitionProperty, transitionDuration })
     change({ content: 280 })
     expect(glides).toEqual([])
   })

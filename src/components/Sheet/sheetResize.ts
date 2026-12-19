@@ -19,9 +19,10 @@ import { transitionDuration } from './transitionDuration'
  */
 export function glideToContent(dialog: HTMLElement): () => void {
   const content = dialog.querySelector<HTMLElement>(':scope > .ks-sheet-inner > .ks-sheet-body > .ks-sheet-content')
-  const body = content?.parentElement
-  const inner = body?.parentElement
-  if (!content || !body || !inner || typeof ResizeObserver !== 'function' || typeof dialog.animate !== 'function') return () => {}
+  if (!content || typeof ResizeObserver !== 'function' || typeof dialog.animate !== 'function') return () => {}
+  // Both named by the selector it was found by.
+  const body = content.parentElement!
+  const inner = body.parentElement!
   const space = dialog.querySelector<HTMLElement>(':scope > .ks-sheet-space')
   /** The content's height with the title row's and the footer's, and what else the sheet's depends on. */
   let last: { height: number; room: string } | null = null
