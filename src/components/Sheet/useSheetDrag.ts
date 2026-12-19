@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
 import { comeForward, fadeBackdrop, followDrag, followShown, shownAgain, stepBack } from './sheetBehind'
 import { shouldClose, stretch } from './sheetDrag'
+import { transitionDuration } from './transitionDuration'
 
 /** What a pointer-down in the title row leaves alone: its controls keep their taps. */
 const CONTROLS = 'button, a, input, select, textarea, label, summary, [role]'
@@ -500,7 +501,7 @@ export function slide(dialog: HTMLDialogElement, from = dialog.style.transform):
     return dialog.animate([{ transform: from }, { transform: 'translateY(100%)' }], {
       // As long as the spring back: the sheet's own transition, which the browser reports in seconds
       // whatever unit the token uses, and which reduced motion cuts out: then it closes at once.
-      duration: transformDuration(style),
+      duration: transitionDuration(style, 'transform'),
       easing: style.getPropertyValue('--ease-in').trim() || 'ease-in',
       fill: 'forwards',
     })
@@ -509,18 +510,6 @@ export function slide(dialog: HTMLDialogElement, from = dialog.style.transform):
     // halfway down.
     return null
   }
-}
-
-/**
- * Ms of the stylesheet's transition on transform: the duration in the same place in the list as
- * `transform` (or `all`) in the properties, else the first.
- */
-function transformDuration(style: CSSStyleDeclaration): number {
-  const properties = style.transitionProperty.split(',').map((property) => property.trim())
-  const durations = style.transitionDuration.split(',')
-  // The last entry wins, as in the browser.
-  const index = Math.max(0, properties.findLastIndex((property) => property === 'transform' || property === 'all'))
-  return parseFloat(durations[index % durations.length]) * 1000
 }
 
 /** Px/ms down over the samples kept: from the oldest to the newest. */

@@ -280,11 +280,6 @@
     overscroll-behavior: contain;
   }
 
-  .ks-sheet-foot {
-    position: static;
-    background: none;
-  }
-
   /* Nothing drags here, so nothing springs back; it only follows the keyboard (an iPad). */
   .ks-sheet {
     transition:
