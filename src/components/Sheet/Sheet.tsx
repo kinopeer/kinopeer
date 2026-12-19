@@ -274,7 +274,10 @@ export function Sheet({
             </div>
             {view.toolbar}
           </div>
-          <div className="ks-sheet-body">{view.children}</div>
+          <div className="ks-sheet-body">
+            {/* As tall as what's in it, whatever the sheet's height: what glideToContent watches. */}
+            <div className="ks-sheet-content">{view.children}</div>
+          </div>
           {view.footer && <div className="ks-sheet-foot">{view.footer}</div>}
         </div>
       )}

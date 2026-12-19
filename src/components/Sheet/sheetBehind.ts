@@ -37,6 +37,11 @@ const following = new WeakMap<HTMLElement, () => void>()
 /** The slide forward each sheet's rounded top is held along, until it's through or stepped back. */
 const holds = new WeakMap<HTMLElement, Animation>()
 
+/** Whether the sheet's height is watched: behind another, and on its way forward. */
+export function isFollowed(modal: HTMLElement): boolean {
+  return following.has(modal)
+}
+
 /**
  * The sheet scales about the dialog's top in view, in its own coordinates, as the dialog did when it
  * took the scale, and rounds its top there (`--behind-clip` in Sheet.css). That point moves when the

@@ -74,6 +74,41 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
   })
 
+  // What it does with it, over the sizes jsdom has none of, is in sheetResize.test.ts.
+  it('watches its content’s height for as long as it’s open', () => {
+    const watched = new Set<Element>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        mine = new Set<Element>()
+        observe(element: Element) {
+          this.mine.add(element)
+          watched.add(element)
+        }
+        disconnect() {
+          for (const element of this.mine) watched.delete(element)
+        }
+      },
+    )
+    // As the browser has it, else there's nothing to glide with; jsdom has none.
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => slideStub(), configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'animate'))
+    const ui = (open: boolean) => (
+      <Sheet open={open} onClose={vi.fn()} title="Add release">
+        <p>Options</p>
+      </Sheet>
+    )
+    const { rerender } = render(ui(false))
+    expect(watched.size).toBe(0)
+    rerender(ui(true))
+    const content = screen.getByText('Options').parentElement!
+    expect(watched).toContain(content)
+    // On its way off the screen, its content still in it.
+    rerender(ui(false))
+    expect(content).toBeInTheDocument()
+    expect(watched.size).toBe(0)
+  })
+
   it('draws a subtitle and a footer only when given them', () => {
     renderSheet()
     expect(screen.getByText('Dune')).toHaveClass('t-cap')

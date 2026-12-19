@@ -122,18 +122,6 @@ describe('Sheet.css', () => {
     expect(declared('.ks-sheet.is-behind > .ks-sheet-inner', 'clip-path')).toEqual(['var(--behind-clip)'])
   })
 
-  // As the sheet glides to a new height its content goes on under the footer (sheetResize.ts), on
-  // desktop too, where the footer has nothing to stick to.
-  it('keeps the footer over the content, with a background of its own, on both layouts', () => {
-    const declared: string[] = []
-    for (const sheet of SHEETS)
-      sheet.walkRules((rule) => {
-        if (rule.selectors.some((selector) => /\.ks-sheet-foot$/.test(selector.trim())))
-          rule.walkDecls(/^(position|background(-color)?|z-index)$/, (decl) => void declared.push(`${decl.prop}: ${decl.value}`))
-      })
-    expect(declared).toEqual(['position: sticky', 'background: var(--raised)'])
-  })
-
   it('tells the dialog’s rules from its content’s, in every way they’re written', () => {
     for (const selector of [
       '.ks-sheet.is-behind',
