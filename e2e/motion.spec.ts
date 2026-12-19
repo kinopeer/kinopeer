@@ -181,6 +181,8 @@ test.describe('a sheet’s new height', () => {
 
       test('is glided to as a footer comes and goes alone, such as an error’s banner', async ({ page }) => {
         const sheet = await openSheet(page)
+        // The home indicator's area, which the sheet keeps itself without a footer.
+        await page.evaluate(() => document.documentElement.style.setProperty('--safe-bottom', '34px'))
         // Taller than the content over it, as a button that comes with the files is than the spinner before them.
         await sheet.evaluate((dialog) => void (dialog.querySelector<HTMLElement>('.ks-sheet-foot')!.style.height = '160px'))
         await resize(sheet, 60)
@@ -219,6 +221,10 @@ test.describe('a sheet’s new height', () => {
         // Scrolled once it's there, then not.
         expectGlide(await resize(sheet, 'auto'))
         expectGlide(await resize(sheet, 60))
+        // Changed on the way to what needs the scrollbar, and back: at rest there's one, then none.
+        await resize(sheet, 1)
+        expectGlide(await resize(sheet, 200, 200, 200, 'auto'))
+        expectGlide(await resize(sheet, 400, 400, 400, 60))
         // All of it fits, so a scrollbar would show only on the way.
         await sheet.evaluate((dialog) => {
           const block = dialog.querySelector<HTMLElement>('[data-testid="block"]')!
@@ -226,6 +232,9 @@ test.describe('a sheet’s new height', () => {
         })
         await resize(sheet, 1)
         expectGlide(await resize(sheet, 'auto'))
+        // Changed on the way from what needs one: the lines wrap anew as it goes, at the end, and the sheet stays put.
+        await resize(sheet, 1)
+        expectGlide(await resize(sheet, 3000, 'auto'))
       })
 
       test('moves along with content that changes on every frame, rather than once it stops', async ({ page }) => {

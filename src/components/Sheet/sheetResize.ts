@@ -24,16 +24,21 @@ export function glideToContent(dialog: HTMLElement): () => void {
   const body = content.parentElement!
   const inner = body.parentElement!
   const space = dialog.querySelector<HTMLElement>(':scope > .ks-sheet-space')
-  /** The content's height with the title row's and the footer's, and what else the sheet's depends on. */
+  /** The sheet's height with all of its content, and what else the dialog's depends on. */
   let last: { height: number; room: string } | null = null
   let glide: Animation[] = []
+  let overflowY = ''
 
   const observer = new ResizeObserver(() => {
     const before = last
-    let around = 0
+    // The sheet's own padding too, which a footer takes over on a phone.
+    let around = parseFloat(getComputedStyle(inner).paddingBottom)
     for (const part of inner.children) if (part !== body) around += (part as HTMLElement).offsetHeight
     last = { height: content.offsetHeight + around, room: `${dialog.offsetWidth} ${space?.offsetHeight}` }
     if (!before || (before.height === last.height && before.room === last.room)) return
+    // Under another sheet, sheetBehind.ts watches the sheet's height, which a glide started or cut
+    // short here changes again: the window's "ResizeObserver loop" error.
+    if (isFollowed(dialog)) return
     // A change on its way starts the next glide from where this one is by this frame.
     const gliding = glide[0]?.playState === 'running'
     let from = dialog.offsetHeight
@@ -44,9 +49,8 @@ export function glideToContent(dialog: HTMLElement): () => void {
     const duration = transitionDuration(style, 'height')
     if (!duration || before.room !== last.room) return
     // Scrolled to something in the new content already, such as a field it moved the focus to, which a
-    // glide would take out of view. Under another sheet, sheetBehind.ts watches the sheet's height,
-    // which a glide started here changes again: the window's "ResizeObserver loop" error.
-    if (dialog.scrollTop > 0 || body.scrollTop > 0 || isFollowed(dialog)) return
+    // glide would take out of view.
+    if (dialog.scrollTop > 0 || body.scrollTop > 0) return
     const to = dialog.offsetHeight
     if (!gliding) {
       // Laid out once at the old height, whatever else the sheet's depends on by now. A margin takes
@@ -59,9 +63,11 @@ export function glideToContent(dialog: HTMLElement): () => void {
     }
     if (from === to) return
     // A scrollbar that takes up room (Windows) stays as it will be at rest: one that came or went on
-    // the way would wrap the content anew.
+    // the way would wrap the content anew. A change on its way leaves it as it is to the glide's end:
+    // wrapped anew in this report, the content raises the same error.
     const scroller = style.overflowY === 'auto' ? dialog : body
-    const overflowY = scroller.scrollHeight > scroller.clientHeight ? 'scroll' : 'hidden'
+    if (!gliding) overflowY = scroller.scrollHeight > scroller.clientHeight ? 'scroll' : 'hidden'
+    last.height = content.offsetHeight + around
     glide = [
       dialog.animate({ height: [`${from}px`, `${to}px`] }, { duration, easing: style.getPropertyValue('--ease').trim() || 'ease-out' }),
       scroller.animate({ overflowY: [overflowY, overflowY] }, { duration }),

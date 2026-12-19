@@ -47,7 +47,7 @@ const size = (element: Element, sizes: Record<string, () => number>) => {
  * dialog no taller than `max`. On a phone, 100px of room above it and the dialog scrolls what
  * doesn't fit; on desktop the body does.
  */
-function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { content: number; max?: number; desktop?: boolean; duration?: string }) {
+function sheet({ content, pad = 0, max = 600, desktop = false, duration = '0.32s' }: { content: number; pad?: number; max?: number; desktop?: boolean; duration?: string }) {
   const dialog = document.createElement('dialog')
   dialog.style.transitionProperty = 'transform, height'
   dialog.style.transitionDuration = `0.2s, ${duration}`
@@ -56,11 +56,12 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   dialog.innerHTML = `${desktop ? '' : '<div class="ks-sheet-space"></div>'}<div class="ks-sheet-inner"><div></div><div class="ks-sheet-body"><div class="ks-sheet-content"></div></div><div></div></div>`
   document.body.replaceChildren(dialog)
   const [space, inner, body, box] = ['space', 'inner', 'body', 'content'].map((name) => dialog.querySelector<HTMLElement>(`.ks-sheet-${name}`)!)
-  const now = { content, title: 50, foot: 0, max, room: desktop ? 0 : 100, width: 390 }
+  const now = { content, title: 50, foot: 0, pad, max, room: desktop ? 0 : 100, width: 390 }
+  inner.style.paddingBottom = `${pad}px`
   /** The height a running glide has the dialog at. */
   let drawn: number | null = null
   const contentHeight = () => (box.style.height ? parseFloat(box.style.height) : now.content)
-  const natural = () => now.room + now.title + contentHeight() + now.foot + (parseFloat(inner.style.marginBottom) || 0)
+  const natural = () => now.room + now.title + contentHeight() + now.foot + now.pad + (parseFloat(inner.style.marginBottom) || 0)
   const height = () => drawn ?? Math.min(now.max, natural())
   size(dialog, { offsetHeight: height, clientHeight: height, scrollHeight: natural, offsetWidth: () => now.width })
   if (space) size(space, { offsetHeight: () => now.room })
@@ -101,6 +102,7 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
     /** New sizes, the content's reported, or another part's. */
     change: (next: Partial<typeof now>, part: Element = box) => {
       Object.assign(now, next)
+      inner.style.paddingBottom = `${now.pad}px`
       resized(part)
     },
     /** New sizes of what's around the content, the room's reported. */
@@ -166,6 +168,15 @@ describe('glideToContent', () => {
     expect(ways(glides)).toEqual([['230px', '370px'], ['370px', '230px']])
   })
 
+  // The home indicator's area: the sheet's own padding, which a footer takes over.
+  it('glides from where it was as the sheet’s own padding goes to the footer, and back', () => {
+    const { glides, change, end } = opened({ content: 80, pad: 34 })
+    change({ content: 150, foot: 104, pad: 0 })
+    end()
+    change({ content: 80, foot: 0, pad: 34 })
+    expect(ways(glides)).toEqual([['264px', '404px'], ['404px', '264px']])
+  })
+
   it('glides as the footer or the title row alone changes, with the same content', () => {
     const { title, foot, glides, change, end } = opened({ content: 80 })
     change({ foot: 70 }, foot)
@@ -224,10 +235,29 @@ describe('glideToContent', () => {
     expect(held).toMatchObject([{ scroller, overflowY: [overflowY, overflowY], options: { duration: 320 } }])
   })
 
+  // Changed in the observer's report, it would wrap the content anew in the same frame: the window's
+  // "ResizeObserver loop" error.
+  it('keeps the scrollbar as it is along a change on its way, and as the new height needs it next', () => {
+    const { held, change, at, end } = opened({ content: 80 })
+    change({ content: 280 })
+    change({ content: 2000 })
+    end()
+    change({ content: 80 })
+    end()
+    change({ content: 2000 })
+    at(400)
+    change({ content: 80 })
+    end()
+    change({ content: 280 })
+    expect(held.map(({ overflowY }) => overflowY[0])).toEqual(['hidden', 'hidden', 'hidden', 'scroll', 'scroll', 'hidden'])
+  })
+
   it('leaves no style of its own on the sheet', () => {
     const { dialog, change } = opened({ content: 10 })
+    const styles = () => [...dialog.querySelectorAll<HTMLElement>('*')].map(({ style }) => style.cssText)
+    const before = styles()
     change({ content: 100, foot: 70 })
-    for (const part of dialog.querySelectorAll('*')) expect(part.getAttribute('style') ?? '').toBe('')
+    expect(styles()).toEqual(before)
   })
 
   it.each([
@@ -280,6 +310,14 @@ describe('glideToContent', () => {
     Object.assign(dialog.style, { transitionProperty, transitionDuration })
     change({ content: 280 })
     expect(glides).toEqual([])
+  })
+
+  it('lets a glide on its way run on under another sheet, its height watched by then', () => {
+    const { dialog, glides, change } = opened({ content: 80 })
+    change({ content: 280 })
+    stepBack(dialog)
+    change({ content: 180 })
+    expect(glides.map(({ playState }) => playState)).toEqual(['running'])
   })
 
   it('shows the new height at once with reduced motion, which cuts the transition out', () => {
