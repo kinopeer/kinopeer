@@ -179,6 +179,39 @@ test.describe('a sheet’s new height', () => {
         }
       })
 
+      test('is glided to as a footer comes and goes alone, such as an error’s banner', async ({ page }) => {
+        const sheet = await openSheet(page)
+        // Tall enough to tell a glide by.
+        await sheet.evaluate((dialog) => void (dialog.querySelector<HTMLElement>('.ks-sheet-foot')!.style.height = '160px'))
+        await resize(sheet, 260)
+        const tops = await sheet.evaluate(async (dialog) => {
+          const inner = dialog.querySelector('.ks-sheet-inner')!
+          const foot = dialog.querySelector('.ks-sheet-foot')!
+          const top = () =>
+            new Promise<number>((resolve) => {
+              const observer = new IntersectionObserver(([entry]) => {
+                observer.disconnect()
+                resolve(entry.boundingClientRect.top)
+              })
+              observer.observe(inner)
+            })
+          const was = await top()
+          foot.remove()
+          const gone = await top()
+          while (dialog.getAnimations().length > 0) await top()
+          const without = await top()
+          inner.append(foot)
+          const back = await top()
+          while (dialog.getAnimations().length > 0) await top()
+          return { was, gone, without, back, end: await top() }
+        })
+        expect(Math.abs(tops.without - tops.was)).toBeGreaterThan(50)
+        // Drawn first where it was, each way.
+        expect(Math.abs(tops.gone - tops.was)).toBeLessThanOrEqual(1)
+        expect(Math.abs(tops.back - tops.without)).toBeLessThanOrEqual(1)
+        expect(Math.abs(tops.end - tops.was)).toBeLessThanOrEqual(1)
+      })
+
       test('is glided to with a scrollbar that takes up room, which the lines beside it wrap by', async ({ page }) => {
         const sheet = await openSheet(page)
         await withScrollbars(sheet)

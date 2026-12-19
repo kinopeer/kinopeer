@@ -56,17 +56,19 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   dialog.innerHTML = `${desktop ? '' : '<div class="ks-sheet-space"></div>'}<div class="ks-sheet-inner"><div></div><div class="ks-sheet-body"><div class="ks-sheet-content"></div></div><div></div></div>`
   document.body.replaceChildren(dialog)
   const [space, inner, body, box] = ['space', 'inner', 'body', 'content'].map((name) => dialog.querySelector<HTMLElement>(`.ks-sheet-${name}`)!)
-  const now = { content, foot: 0, max, room: desktop ? 0 : 100, width: 390 }
+  const now = { content, title: 50, foot: 0, max, room: desktop ? 0 : 100, width: 390 }
   /** The height a running glide has the dialog at. */
   let drawn: number | null = null
   const contentHeight = () => (box.style.height ? parseFloat(box.style.height) : now.content)
-  const natural = () => now.room + 50 + contentHeight() + now.foot
+  const natural = () => now.room + now.title + contentHeight() + now.foot
   const height = () => drawn ?? Math.min(now.max, natural())
   size(dialog, { offsetHeight: height, clientHeight: height, scrollHeight: natural, offsetWidth: () => now.width })
   if (space) size(space, { offsetHeight: () => now.room })
-  size(inner.children[0], { offsetHeight: () => 50 })
-  size(inner.children[2], { offsetHeight: () => now.foot })
-  size(body, { offsetHeight: () => height() - 50 - now.foot, scrollHeight: contentHeight, clientHeight: () => height() - 50 - now.foot })
+  const [title, , foot] = inner.children
+  size(title, { offsetHeight: () => now.title })
+  size(foot, { offsetHeight: () => now.foot })
+  const shownBody = () => height() - now.title - now.foot
+  size(body, { offsetHeight: shownBody, scrollHeight: contentHeight, clientHeight: shownBody })
   size(box, { offsetHeight: contentHeight })
   const glides: Array<{ from: string; to: string; options: unknown; playState: string }> = []
   const held: Array<{ scroller: string; overflowY: string[]; options: unknown; playState: string }> = []
@@ -90,14 +92,16 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   return {
     dialog,
     space,
+    title,
     body,
     box,
+    foot,
     glides,
     held,
-    /** New sizes, the content's reported. */
-    change: (next: Partial<typeof now>) => {
+    /** New sizes, the content's reported, or another part's. */
+    change: (next: Partial<typeof now>, part: Element = box) => {
       Object.assign(now, next)
-      resized(box)
+      resized(part)
     },
     /** New sizes of what's around the content, the room's reported. */
     around: (next: Partial<typeof now>) => {
@@ -160,6 +164,26 @@ describe('glideToContent', () => {
     end()
     change({ content: 80, foot: 0 })
     expect(ways(glides)).toEqual([['230px', '370px'], ['370px', '230px']])
+  })
+
+  it('glides as the footer or the title row alone changes, with the same content', () => {
+    const { title, foot, glides, change, end } = opened({ content: 80 })
+    change({ foot: 70 }, foot)
+    end()
+    change({ title: 90 }, title)
+    expect(ways(glides)).toEqual([['230px', '300px'], ['300px', '340px']])
+  })
+
+  it('glides as a footer that wasn’t there comes alone', async () => {
+    const open = sheet({ content: 80 })
+    open.foot.remove()
+    glideToContent(open.dialog)
+    resized(open.box)
+    open.title.after(open.foot)
+    // A change of what's in the sheet is told of once the code that made it is through.
+    await Promise.resolve()
+    open.change({ foot: 70 }, open.foot)
+    expect(ways(open.glides)).toEqual([['230px', '300px']])
   })
 
   it('starts no lower than the title row and the new footer take, though the sheet was', () => {
@@ -263,12 +287,16 @@ describe('glideToContent', () => {
     expect(glides).toEqual([])
   })
 
-  it('stops watching once let go, and lets the glide run on', () => {
-    const { glides, change, around, stop } = opened({ content: 80 })
+  it('stops watching once let go, a footer that comes later too, and lets the glide run on', async () => {
+    const { foot, glides, change, around, stop } = opened({ content: 80 })
+    foot.remove()
     change({ content: 280 })
     stop()
     change({ content: 80 })
     around({ room: 0 })
+    document.querySelector('.ks-sheet-inner')!.append(foot)
+    await Promise.resolve()
+    change({ foot: 70 }, foot)
     expect(glides.map(({ playState }) => playState)).toEqual(['running'])
   })
 

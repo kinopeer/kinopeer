@@ -14,7 +14,7 @@ import { transitionDuration } from './transitionDuration'
  * Has the open sheet glide to each new height of its content, until the returned function is called.
  * A glide on its way by then runs on.
  *
- * It watches the content and not the dialog, whose height the glide itself changes, as do the
+ * It watches what's in the sheet and not the dialog, whose height the glide itself changes, as do the
  * keyboard, the window and the stylesheet's transitions, which move the sheet their own way.
  */
 export function glideToContent(dialog: HTMLElement): () => void {
@@ -63,7 +63,16 @@ export function glideToContent(dialog: HTMLElement): () => void {
       scroller.animate({ overflowY: [overflowY, overflowY] }, { duration }),
     ]
   })
-  observer.observe(content)
+  // The title row and the footer too, which may come or go alone, as an error's banner does.
+  const watch = () => {
+    for (const part of inner.children) observer.observe(part === body ? content : part)
+  }
+  const parts = new MutationObserver(watch)
+  parts.observe(inner, { childList: true })
+  watch()
   if (space) observer.observe(space)
-  return () => observer.disconnect()
+  return () => {
+    parts.disconnect()
+    observer.disconnect()
+  }
 }
