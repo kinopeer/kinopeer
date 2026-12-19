@@ -54,11 +54,11 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   dialog.innerHTML = `${desktop ? '' : '<div class="ks-sheet-space"></div>'}<div class="ks-sheet-inner"><div></div><div class="ks-sheet-body"></div><div></div></div>`
   document.body.replaceChildren(dialog)
   const [inner, body] = ['inner', 'body'].map((name) => dialog.querySelector(`.ks-sheet-${name}`)!)
-  const now = { content, foot: 0, hang: 0, room: desktop ? 0 : 100, width: 390, margin: 0 }
+  const now = { content, max, foot: 0, hang: 0, room: desktop ? 0 : 100, width: 390, margin: 0 }
   /** The margin under the body: the one tried as a glide starts, else the running glide's. */
   const margin = () => parseFloat((body as HTMLElement).style.marginBottom) || now.margin
-  const natural = () => 50 + now.content + now.foot + margin()
-  const height = () => Math.min(max, now.room + natural())
+  const natural = () => Math.max(0, 50 + now.content + now.foot + margin())
+  const height = () => Math.min(now.max, now.room + natural())
   size(dialog, { offsetHeight: height, clientHeight: height, offsetWidth: () => now.width })
   const space = dialog.querySelector('.ks-sheet-space')
   if (space) size(space, { offsetHeight: () => now.room })
@@ -70,7 +70,7 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   size(dialog, { clientWidth: () => (margin() ? gliding.dialog : 300) })
   size(body, { clientWidth: () => (margin() ? gliding.body : 300) })
   // Desktop's, which scrolls what doesn't fit, is as tall as its content once the margin makes room.
-  const shownBody = () => (desktop && !margin() ? Math.min(now.content, max - 50) : now.content)
+  const shownBody = () => (desktop && !margin() ? Math.min(now.content, now.max - 50) : now.content)
   size(body, { scrollHeight: () => now.content + now.hang, clientHeight: shownBody, offsetHeight: shownBody })
   const glides: Array<{ from: string; to: string; options: KeyframeAnimationOptions; playState: string; cancel: () => void }> = []
   Object.assign(body, {
@@ -285,6 +285,12 @@ describe('glideToContent', () => {
     expect(glides).toEqual([])
     change({ content: 180 })
     expect(ways(glides)).toEqual([['100px', '0px']])
+  })
+
+  it('doesn’t glide as less of the same content fits, which the sheet’s own transition follows', () => {
+    const { glides, change } = opened({ content: 2000 })
+    change({ max: 500 })
+    expect(glides).toEqual([])
   })
 
   it('drops a glide on its way as the keyboard opens', () => {
