@@ -67,7 +67,9 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   const gliding = { dialog: 300, body: 300 }
   size(dialog, { clientWidth: () => (now.margin ? gliding.dialog : 300) })
   size(body, { clientWidth: () => (now.margin ? gliding.body : 300) })
-  size(body, { scrollHeight: () => now.content, clientHeight: () => (desktop ? Math.min(now.content, max - 50) : now.content) })
+  // Desktop's, which scrolls what doesn't fit, is as tall as its content once the margin makes room.
+  const shownBody = () => (desktop && !now.margin ? Math.min(now.content, max - 50) : now.content)
+  size(body, { scrollHeight: () => now.content, clientHeight: shownBody, offsetHeight: shownBody })
   const glides: Array<{ from: string; to: string; options: KeyframeAnimationOptions; playState: string; cancel: () => void }> = []
   Object.assign(body, {
     animate: ({ marginBottom: [from, to] }: { marginBottom: [string, string] }, options: KeyframeAnimationOptions) => {
@@ -158,6 +160,19 @@ describe('glideToContent', () => {
     const { glides, change } = opened({ content: 80 })
     change({ foot: 70 })
     expect(ways(glides)).toEqual([['-70px', '0px']])
+  })
+
+  it('glides as a footer comes with content taller by as much', () => {
+    const { glides, change } = opened({ content: 80 })
+    change({ content: 150, foot: 70 })
+    expect(ways(glides)).toEqual([['-140px', '0px']])
+  })
+
+  it('runs on as desktop’s body, which scrolls at rest, is as tall as its content meanwhile', () => {
+    const { glides, change, frame } = opened({ content: 80, desktop: true })
+    change({ content: 2000 })
+    frame(-1500)
+    expect(glides.map(({ playState }) => playState)).toEqual(['running'])
   })
 
   // Where they take up room, the content beside one would wrap anew and cut the glide short.
