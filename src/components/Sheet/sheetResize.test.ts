@@ -60,7 +60,7 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   /** The height a running glide has the dialog at. */
   let drawn: number | null = null
   const contentHeight = () => (box.style.height ? parseFloat(box.style.height) : now.content)
-  const natural = () => now.room + now.title + contentHeight() + now.foot
+  const natural = () => now.room + now.title + contentHeight() + now.foot + (parseFloat(inner.style.marginBottom) || 0)
   const height = () => drawn ?? Math.min(now.max, natural())
   size(dialog, { offsetHeight: height, clientHeight: height, scrollHeight: natural, offsetWidth: () => now.width })
   if (space) size(space, { offsetHeight: () => now.room })
@@ -186,10 +186,11 @@ describe('glideToContent', () => {
     expect(ways(open.glides)).toEqual([['230px', '300px']])
   })
 
-  it('starts no lower than the title row and the new footer take, though the sheet was', () => {
+  // As the button that comes with a list of files is taller than the spinner before it.
+  it('glides from where it was as a footer taller than all the old content comes', () => {
     const { glides, change } = opened({ content: 10 })
     change({ content: 100, foot: 70 })
-    expect(ways(glides)).toEqual([['220px', '320px']])
+    expect(ways(glides)).toEqual([['160px', '320px']])
   })
 
   it('takes a change on its way from where it has got to, in its first frame too', () => {
@@ -223,10 +224,10 @@ describe('glideToContent', () => {
     expect(held).toMatchObject([{ scroller, overflowY: [overflowY, overflowY], options: { duration: 320 } }])
   })
 
-  it('leaves no style of its own on the content', () => {
-    const { box, change } = opened({ content: 80 })
-    change({ content: 280 })
-    expect(box.style.height).toBe('')
+  it('leaves no style of its own on the sheet', () => {
+    const { dialog, change } = opened({ content: 10 })
+    change({ content: 100, foot: 70 })
+    for (const part of dialog.querySelectorAll('*')) expect(part.getAttribute('style') ?? '').toBe('')
   })
 
   it.each([

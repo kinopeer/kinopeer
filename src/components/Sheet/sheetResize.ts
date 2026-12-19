@@ -49,9 +49,13 @@ export function glideToContent(dialog: HTMLElement): () => void {
     if (dialog.scrollTop > 0 || body.scrollTop > 0 || isFollowed(dialog)) return
     const to = dialog.offsetHeight
     if (!gliding) {
-      content.style.height = `${Math.max(0, before.height - around)}px`
+      // Laid out once at the old height, whatever else the sheet's depends on by now. A margin takes
+      // away what a new footer has over all the old content, such as a spinner's line.
+      const old = before.height - around
+      content.style.height = `${Math.max(0, old)}px`
+      inner.style.marginBottom = `${Math.min(0, old)}px`
       from = dialog.offsetHeight
-      content.style.height = ''
+      content.style.height = inner.style.marginBottom = ''
     }
     if (from === to) return
     // A scrollbar that takes up room (Windows) stays as it will be at rest: one that came or went on

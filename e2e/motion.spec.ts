@@ -181,9 +181,9 @@ test.describe('a sheet’s new height', () => {
 
       test('is glided to as a footer comes and goes alone, such as an error’s banner', async ({ page }) => {
         const sheet = await openSheet(page)
-        // Tall enough to tell a glide by.
+        // Taller than the content over it, as a button that comes with the files is than the spinner before them.
         await sheet.evaluate((dialog) => void (dialog.querySelector<HTMLElement>('.ks-sheet-foot')!.style.height = '160px'))
-        await resize(sheet, 260)
+        await resize(sheet, 60)
         const tops = await sheet.evaluate(async (dialog) => {
           const inner = dialog.querySelector('.ks-sheet-inner')!
           const foot = dialog.querySelector('.ks-sheet-foot')!
