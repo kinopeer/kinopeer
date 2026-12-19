@@ -31,6 +31,8 @@ export function glideToContent(dialog: HTMLElement): () => void {
   const space = dialog.querySelector<HTMLElement>(':scope > .ks-sheet-space')
   let last: Size | null = null
   let glide: Animation | null = null
+  /** How much of the content the glide's height leaves out of sight. */
+  let hidden = 0
   /** What keeps the scrollbars as they are at rest along the glide. */
   let held: Animation[] = []
 
@@ -48,44 +50,52 @@ export function glideToContent(dialog: HTMLElement): () => void {
   const watched = [dialog, space, inner].filter((part) => part !== null)
   const observer = new ResizeObserver(() => {
     let now = measure()
-    // Each frame of a glide resizes the box too: where it has got to, for a change that cuts it short.
-    const gliding = glide?.playState === 'running'
-    if (gliding && now.content === last?.content && now.room === last.room) {
-      last.shown = now.shown
-      return
-    }
-    if (gliding) {
+    const before = last
+    if (before && glide?.playState === 'running') {
+      // Each frame of a glide resizes the box too.
+      if (now.content === before.content && now.room === before.room) return
+      // Cut short by a change: the next one starts where this one is by this frame, so a sheet whose
+      // content changes on every frame moves along with it.
+      before.shown += parseFloat(getComputedStyle(body).marginBottom) + hidden
       rest()
-      for (const animation of [glide, ...held]) animation?.cancel()
+      for (const animation of [glide, ...held]) animation.cancel()
       now = measure()
     }
-    const before = last
     last = now
     if (!before || before.content === now.content || before.room !== now.room || before.shown === now.shown) return
+    // Scrolled already to something in the new content, such as a field it moved the focus to, which a
+    // glide would take out of view.
+    if (dialog.scrollTop > 0 || body.scrollTop > 0) return
     const style = getComputedStyle(dialog)
     // As the sheet follows the keyboard: its own transition on height, which reduced motion cuts out.
     const duration = transitionDuration(style, 'height')
     if (!duration) return
     rest()
-    // What doesn't fit is out of sight at both ends: the dialog scrolls it on a phone, the body on desktop.
-    // Not the dialog's scrollHeight, which counts what's placed out of the body's flow (a .sr-only text).
-    const hidden = (space?.offsetHeight ?? 0) + inner.offsetHeight - dialog.clientHeight + body.scrollHeight - body.clientHeight
+    // Tried at the height it was at first. What doesn't fit is out of sight at both ends: the dialog
+    // scrolls it on a phone, the body on desktop. The scroll heights also count what hangs out of the
+    // content without making it taller, so they only say how far in to draw the box, whose height then
+    // tells what's really hidden.
+    const most = (space?.offsetHeight ?? 0) + inner.offsetHeight - dialog.clientHeight + body.scrollHeight - body.clientHeight
+    const way = before.shown - now.shown
     const widths = [dialog, body].map((scroller) => ({ scroller, width: scroller.clientWidth }))
-    glide = body.animate(
-      { marginBottom: [`${before.shown - now.shown - hidden}px`, `${-hidden}px`] },
-      { duration, easing: style.getPropertyValue('--ease') || 'ease-out' },
-    )
-    held = []
+    body.style.marginBottom = `${way - most}px`
     // Where scrollbars take up room, the margin takes one away (desktop's body no longer scrolls) or
     // brings one (a phone's dialog does), and the content beside it would wrap anew: it stays as at rest.
     // Elsewhere, as on a phone, no width changes and nothing is held.
-    for (const { scroller, width } of widths) {
-      if (scroller.clientWidth === width) continue
+    const scrollbars = widths.flatMap(({ scroller, width }) => {
+      if (scroller.clientWidth === width) return []
       const overflowY = scroller.clientWidth > width ? 'scroll' : 'hidden'
-      held.push(scroller.animate({ overflowY: [overflowY, overflowY] }, { duration }))
-    }
-    // This frame is drawn from where the sheet was.
-    last.shown = before.shown
+      scroller.style.overflowY = overflowY
+      return [{ scroller, overflowY }]
+    })
+    hidden = dialog.offsetHeight - before.shown + most
+    body.style.marginBottom = ''
+    for (const { scroller } of scrollbars) scroller.style.overflowY = ''
+    glide = body.animate(
+      { marginBottom: [`${way - hidden}px`, `${-hidden}px`] },
+      { duration, easing: style.getPropertyValue('--ease') || 'ease-out' },
+    )
+    held = scrollbars.map(({ scroller, overflowY }) => scroller.animate({ overflowY: [overflowY, overflowY] }, { duration }))
   })
   const watch = () => {
     for (const part of watched) observer.observe(part)

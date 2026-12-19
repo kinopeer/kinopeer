@@ -184,6 +184,67 @@ test.describe('a sheet’s new height', () => {
         await resize(sheet, 1)
         expectGlide(await resize(sheet, 'auto'))
       })
+
+      test('moves along with content that changes on every frame, rather than once it stops', async ({ page }) => {
+        const sheet = await openSheet(page)
+        await resize(sheet, 60)
+        const tops = await sheet.evaluate(async (dialog) => {
+          const inner = dialog.querySelector('.ks-sheet-inner')!
+          const block = dialog.querySelector<HTMLElement>('[data-testid="block"]')!
+          const seen: number[] = []
+          // After the sheet's own observer, as in `resize`: the last report of a frame is what it draws.
+          const observer = new ResizeObserver(() => void (seen[drawn] = inner.getBoundingClientRect().top))
+          let drawn = 0
+          observer.observe(inner)
+          for (; drawn <= 20; drawn++) {
+            block.style.height = `${60 + drawn * 10}px`
+            await new Promise((resolve) => requestAnimationFrame(resolve))
+          }
+          observer.disconnect()
+          return seen.filter((top) => top !== undefined)
+        })
+        const way = layout === 'a phone' ? 200 : 100
+        // Most of the way by the time the content stops, never back.
+        expect(tops[0] - tops.at(-1)!).toBeGreaterThan(way / 2)
+        expect(Math.max(...tops.slice(1).map((top, index) => top - tops[index]))).toBeLessThanOrEqual(1)
+      })
+
+      test('gives way to a field the new content moves the focus to, which stays in view', async ({ page }) => {
+        const sheet = await openSheet(page)
+        await resize(sheet, 60)
+        const inView = await sheet.evaluate(async (dialog) => {
+          const block = dialog.querySelector<HTMLElement>('[data-testid="block"]')!
+          const field = document.createElement('input')
+          block.style.height = '3000px'
+          block.after(field)
+          field.focus()
+          const foot = dialog.querySelector('.ks-sheet-foot')!
+          const seen: boolean[] = []
+          for (let frame = 0; frame < 40; frame++) {
+            await new Promise((resolve) => requestAnimationFrame(resolve))
+            seen.push(field.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top + 1)
+          }
+          return seen
+        })
+        expect(inView).not.toContain(false)
+      })
+
+      test('gets there without a jump with a child that hangs out of the content', async ({ page }) => {
+        const sheet = await openSheet(page)
+        await sheet.evaluate((dialog) => {
+          const block = dialog.querySelector<HTMLElement>('[data-testid="block"]')!
+          const child = document.createElement('div')
+          child.style.cssText = 'position: absolute; bottom: -80px; height: 100px; width: 10px'
+          block.style.position = 'relative'
+          block.append(child)
+        })
+        await resize(sheet, 60)
+        const glide = await resize(sheet, 260)
+        expectGlide(glide)
+        // The last frame of the glide is a pixel or two from where it stays.
+        const last = glide.frames.filter(({ top }) => Math.abs(top - glide.to.top) > 0.5).at(-1)!
+        expect(Math.abs(last.top - glide.to.top)).toBeLessThan(15)
+      })
     })
   }
 
