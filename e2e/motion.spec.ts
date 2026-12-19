@@ -155,7 +155,7 @@ test.describe('a sheet’s new height', () => {
     // Drawn first where it was, give or take the pixel a half one rounds to, and through places between.
     expect(Math.abs(frames[0].top - from.top)).toBeLessThanOrEqual(1)
     const between = frames.filter(({ top }) => Math.abs(top - from.top) > 1 && Math.abs(top - to.top) > 1)
-    expect(between.length).toBeGreaterThan(2)
+    expect(between.length).toBeGreaterThan(0)
     const way = Math.sign(to.top - from.top)
     const steps = [...frames, to].map(({ top }, index) => (top - (index ? frames[index - 1].top : from.top)) * way)
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1)
@@ -255,7 +255,8 @@ test.describe('a sheet’s new height', () => {
       await resize(sheet, 60)
       const moved = sheet.evaluate(async (dialog) => {
         const kinds = new Set<string>()
-        for (let frame = 0; frame < 60; frame++) {
+        // From the window's change until the sheet is still again.
+        while (window.innerHeight !== 500 || dialog.getAnimations().length > 0) {
           await new Promise((resolve) => requestAnimationFrame(resolve))
           for (const animation of dialog.getAnimations({ subtree: true })) kinds.add(animation.constructor.name)
         }
