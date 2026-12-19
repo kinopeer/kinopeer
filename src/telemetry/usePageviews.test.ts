@@ -9,8 +9,8 @@ import { usePageviews } from './usePageviews'
 vi.mock('./usage', () => ({ captureUsage: vi.fn() }))
 
 /**
- * A browser tab in English with the theme following the system, in the phone's layout (jsdom has no
- * matchMedia), as every test starts.
+ * A browser tab in English with the theme following the system, in the phone's layout (no
+ * matchMedia: src/test-setup.ts), as every test starts.
  */
 const SETUP = { language: 'en', theme: 'system', display: 'browser', layout: 'phone' }
 

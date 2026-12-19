@@ -211,8 +211,8 @@ export function Sheet({
       }
     } else if (!open && wasShown()) {
       // The browser closed the dialog itself (a forced close request) before its owner did: its
-      // content and the presence go too. The dialog's state is outside React, so this sync is
-      // the effect's own, not a value React could derive while rendering.
+      // content and the presence go too.
+      // oxlint-disable-next-line react/set-state-in-effect -- the dialog's state is outside React, so this sync is the effect's own, not a value React could derive while rendering
       closed()
     }
   }, [open, focusClose, initialFocus, isDesktop, forced])
