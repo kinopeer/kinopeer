@@ -212,8 +212,8 @@ test.describe('a sheet’s new height', () => {
         const glide = resize(sheet, 3000)
         const { scrolled } = await sheet.evaluate(async (dialog) => {
           const scroller = getComputedStyle(dialog).overflowY === 'auto' ? dialog : dialog.querySelector('.ks-sheet-body')!
-          // oxlint-disable-next-line no-unmodified-loop-condition -- the page's own animation ends it
-          while (dialog.getAnimations().length === 0) await new Promise((resolve) => requestAnimationFrame(resolve))
+          const still = () => dialog.getAnimations().length === 0
+          while (still()) await new Promise((resolve) => requestAnimationFrame(resolve))
           scroller.scrollTop = 300
           return { scrolled: scroller.scrollTop }
         })
