@@ -22,6 +22,8 @@ beforeEach(() => {
         observers.push({ report, watched: this.watched })
       }
       observe(element: Element) {
+        // As the browser's: a target that isn't an element throws.
+        if (!(element instanceof Element)) throw new TypeError('not an Element')
         this.watched.add(element)
       }
       disconnect() {
@@ -40,25 +42,31 @@ const size = (element: Element, sizes: Record<string, () => number>) => {
 }
 
 /**
- * A sheet with a 50px title row over `content` px of body, in a dialog no taller than `max`. On a
- * phone, 100px of room above it and the dialog scrolls what doesn't fit; on desktop the body does.
+ * A sheet with a 50px title row over `content` px of body and `foot` px of footer, in a dialog no
+ * taller than `max`. On a phone, 100px of room above it and the dialog scrolls what doesn't fit; on
+ * desktop the body does.
  */
 function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { content: number; max?: number; desktop?: boolean; duration?: string }) {
   const dialog = document.createElement('dialog')
   dialog.style.transitionProperty = 'transform, height'
   dialog.style.transitionDuration = `0.2s, ${duration}`
   dialog.style.setProperty('--ease', 'linear')
-  dialog.innerHTML = `${desktop ? '' : '<div class="ks-sheet-space"></div>'}<div class="ks-sheet-inner"><div></div><div class="ks-sheet-body"></div></div>`
+  dialog.innerHTML = `${desktop ? '' : '<div class="ks-sheet-space"></div>'}<div class="ks-sheet-inner"><div></div><div class="ks-sheet-body"></div><div></div></div>`
   document.body.replaceChildren(dialog)
   const [inner, body] = ['inner', 'body'].map((name) => dialog.querySelector(`.ks-sheet-${name}`)!)
-  const now = { content, room: desktop ? 0 : 100, width: 390, margin: 0 }
-  const natural = () => 50 + now.content + now.margin
+  const now = { content, foot: 0, room: desktop ? 0 : 100, width: 390, margin: 0 }
+  const natural = () => 50 + now.content + now.foot + now.margin
   const height = () => Math.min(max, now.room + natural())
   size(dialog, { offsetHeight: height, clientHeight: height, offsetWidth: () => now.width })
   const space = dialog.querySelector('.ks-sheet-space')
   if (space) size(space, { offsetHeight: () => now.room })
   size(inner, { offsetHeight: desktop ? height : natural })
   size(inner.children[0], { offsetHeight: () => 50 })
+  size(inner.children[2], { offsetHeight: () => now.foot })
+  /** Each scroller's width while the body glides, beside the 300px it has at rest. */
+  const gliding = { dialog: 300, body: 300 }
+  size(dialog, { clientWidth: () => (now.margin ? gliding.dialog : 300) })
+  size(body, { clientWidth: () => (now.margin ? gliding.body : 300) })
   size(body, { scrollHeight: () => now.content, clientHeight: () => (desktop ? Math.min(now.content, max - 50) : now.content) })
   const glides: Array<{ from: string; to: string; options: KeyframeAnimationOptions; playState: string; cancel: () => void }> = []
   Object.assign(body, {
@@ -69,6 +77,17 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
       return glide
     },
   })
+  const held: Array<{ scroller: string; overflowY: string[]; duration: unknown; cancelled: boolean }> = []
+  const hold = (scroller: string) => ({ overflowY }: { overflowY: string[] }, { duration }: KeyframeAnimationOptions) => {
+    const hold = { scroller, overflowY, duration, cancelled: false }
+    held.push(hold)
+    return { cancel: () => (hold.cancelled = true) }
+  }
+  const glideBody = (body as unknown as { animate: (...args: unknown[]) => unknown }).animate
+  Object.assign(body, {
+    animate: (keyframes: never, options: never) => ('overflowY' in (keyframes as object) ? hold('body')(keyframes, options) : glideBody(keyframes, options)),
+  })
+  Object.assign(dialog, { animate: hold('dialog') })
   /** The browser's report of a resize to whoever still watches the dialog. */
   const report = () => {
     for (const observer of observers) if (observer.watched.has(dialog)) observer.report()
@@ -76,6 +95,8 @@ function sheet({ content, max = 600, desktop = false, duration = '0.32s' }: { co
   return {
     dialog,
     glides,
+    held,
+    gliding,
     report,
     /** A new height of the content or of what's around it, reported. */
     change: (next: Partial<typeof now>) => {
@@ -133,6 +154,33 @@ describe('glideToContent', () => {
     expect(ways(glides)).toEqual([way])
   })
 
+  it('glides as a footer comes, with the same content over it', () => {
+    const { glides, change } = opened({ content: 80 })
+    change({ foot: 70 })
+    expect(ways(glides)).toEqual([['-70px', '0px']])
+  })
+
+  // Where they take up room, the content beside one would wrap anew and cut the glide short.
+  it.each([
+    ['desktop’s body’s, which the margin takes away', { body: 315 }, [{ scroller: 'body', overflowY: ['scroll', 'scroll'], duration: 320, cancelled: false }]],
+    ['a phone’s dialog’s, which it brings', { dialog: 285 }, [{ scroller: 'dialog', overflowY: ['hidden', 'hidden'], duration: 320, cancelled: false }]],
+    ['none, where they take up no room', {}, []],
+  ])('keeps the scrollbars as they are at rest: %s', (_, widths, expected) => {
+    const { held, gliding, change } = opened({ content: 80 })
+    Object.assign(gliding, widths)
+    change({ content: 280 })
+    expect(held).toEqual(expected)
+  })
+
+  it('lets go of the scrollbars with a glide cut short, and only of that one’s', () => {
+    const { held, gliding, change, frame } = opened({ content: 80 })
+    gliding.body = 315
+    change({ content: 280 })
+    frame(-100)
+    change({ content: 130 })
+    expect(held.map(({ cancelled }) => cancelled)).toEqual([true, false])
+  })
+
   it('stays put as content past what fits changes', () => {
     const { glides, change } = opened({ content: 2000 })
     change({ content: 3000 })
@@ -180,11 +228,13 @@ describe('glideToContent', () => {
   })
 
   it('drops a glide on its way as the keyboard opens', () => {
-    const { glides, change, frame } = opened({ content: 80 })
+    const { glides, change, frame, watched } = opened({ content: 80 })
     change({ content: 280 })
     frame(-100)
     change({ room: 0 })
     expect(glides.map(({ playState }) => playState)).toEqual(['idle'])
+    // Which resized it too, so it looks away as below.
+    expect(watched()).toBe(false)
   })
 
   it('shows the new height at once with reduced motion, which cuts the transition out', () => {
@@ -214,9 +264,24 @@ describe('glideToContent', () => {
     expect(other.watched()).toBe(false)
   })
 
-  it('leaves the sheet as it is in a browser without resize observers or animations', () => {
-    const { dialog } = sheet({ content: 80 })
-    vi.stubGlobal('ResizeObserver', undefined)
+  it('stops watching once let go in the frame one glide cut another short', () => {
+    const { change, frame, stop } = opened({ content: 80 })
+    change({ content: 280 })
+    frame(-100)
+    change({ content: 130 })
+    stop()
+    expect(frames.size).toBe(0)
+  })
+
+  it.each([
+    ['in a browser without resize observers', () => vi.stubGlobal('ResizeObserver', undefined)],
+    ['in a browser without animations', (dialog: HTMLElement) => Object.assign(dialog.querySelector('.ks-sheet-body')!, { animate: undefined })],
+    ['when it has no content', (dialog: HTMLElement) => dialog.replaceChildren()],
+  ])('leaves the sheet as it is %s', (_, without) => {
+    const { dialog, watched } = sheet({ content: 80 })
+    without(dialog)
     expect(() => glideToContent(dialog)()).not.toThrow()
+    glideToContent(dialog)
+    expect(watched()).toBe(false)
   })
 })

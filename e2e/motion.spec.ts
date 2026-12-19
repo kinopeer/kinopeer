@@ -3,6 +3,9 @@ import { expect, test } from './test.ts'
 import { DESKTOP, openApp, settle } from './app.ts'
 import { DUNE } from './fixtures.ts'
 
+// Playwright hides scrollbars, where a test below needs them to take up room.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
 /**
  * Reduced motion, which every test here runs with (playwright.config.ts): asking for less motion
  * never gives more of it than the default. A style change on an element that stays shows in the
@@ -89,12 +92,29 @@ test.describe('a sheet’s new height', () => {
     return sheet
   }
 
+  /** Scrollbars 15 px wide, as on Windows, and the block filled with lines that wrap otherwise beside one. */
+  async function withScrollbars(sheet: Locator) {
+    await sheet.evaluate((dialog) => {
+      // Not a <style>, which the page's Content-Security-Policy refuses.
+      const styles = new CSSStyleSheet()
+      styles.replaceSync('::-webkit-scrollbar { width: 15px }')
+      document.adoptedStyleSheets.push(styles)
+      const block = dialog.querySelector<HTMLElement>('[data-testid="block"]')!
+      block.style.overflow = 'hidden'
+      for (let words = 1; words <= 80; words++) {
+        const line = document.createElement('p')
+        line.textContent = 'a '.repeat(words * 4)
+        block.append(line)
+      }
+    })
+  }
+
   /**
-   * Makes the block `height` px tall and gives, for each frame that draws the sheet at a new height,
+   * Makes the block `height` px tall, or as tall as what's in it, and gives, for each frame that draws the sheet at a new height,
    * its top and its footer's bottom, from where it was to where it stays. An observer made after the
    * sheet's own runs after it, right before the frame is drawn, so it reads what's drawn.
    */
-  async function resize(sheet: Locator, height: number) {
+  async function resize(sheet: Locator, height: number | 'auto') {
     return sheet.evaluate(async (dialog, height) => {
       const inner = dialog.querySelector('.ks-sheet-inner')!
       const foot = dialog.querySelector('.ks-sheet-foot')!
@@ -109,9 +129,10 @@ test.describe('a sheet’s new height', () => {
       observer.observe(inner)
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       frames.length = 0
-      dialog.querySelector<HTMLElement>('[data-testid="block"]')!.style.height = `${height}px`
+      dialog.querySelector<HTMLElement>('[data-testid="block"]')!.style.height = height === 'auto' ? height : `${height}px`
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      await Promise.all(dialog.getAnimations({ subtree: true }).map((animation) => animation.finished))
+      // One cut short is told by what the frames show.
+      await Promise.allSettled(dialog.getAnimations({ subtree: true }).map((animation) => animation.finished))
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       observer.disconnect()
       window.removeEventListener('error', onError)
@@ -146,6 +167,22 @@ test.describe('a sheet’s new height', () => {
           // A phone's footer stays at the screen's bottom; desktop's moves with the modal's.
           if (layout === 'a phone') for (const { foot } of glide.frames) expect(Math.abs(foot - glide.from.foot)).toBeLessThanOrEqual(1)
         }
+      })
+
+      test('is glided to with a scrollbar that takes up room, which the lines beside it wrap by', async ({ page }) => {
+        const sheet = await openSheet(page)
+        await withScrollbars(sheet)
+        await resize(sheet, 60)
+        expectGlide(await resize(sheet, 'auto'))
+        expectGlide(await resize(sheet, 60))
+        // All of it fits, so no scrollbar shows before or after, while on a phone more of it than goes
+        // on below the screen is out of sight on the way.
+        await sheet.evaluate((dialog) => {
+          const block = dialog.querySelector<HTMLElement>('[data-testid="block"]')!
+          block.replaceChildren(block.children[14], block.lastElementChild!)
+        })
+        await resize(sheet, 1)
+        expectGlide(await resize(sheet, 'auto'))
       })
     })
   }
