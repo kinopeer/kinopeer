@@ -244,7 +244,7 @@ test('qBittorrent’s folders unused, automatic management off, light, English',
   await page.getByRole('button', { name: /^qBittorrent folders/ }).click()
   const sheet = page.getByRole('dialog', { name: 'qBittorrent folders' })
   await expect(sheet.getByRole('switch', { name: 'Save to the category’s folder' })).not.toBeChecked()
-  await expect(sheet.getByRole('button', { name: 'Turn on' })).toBeVisible()
+  await expect(sheet.getByText('Categories’ folders aren’t used now: new downloads go to the default folder.')).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('folders-unused-light-en.png')
 })

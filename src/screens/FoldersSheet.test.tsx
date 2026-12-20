@@ -559,26 +559,29 @@ describe('FoldersSheet', () => {
 
 describe('FoldersSheet’s automatic management', () => {
   const OFF: Folders = { ...FOLDERS, autoTmm: false, categoryPaths: false }
+  const PLAIN = 'For new downloads: those already added stay where they are.'
+  const UNUSED = 'Categories’ folders aren’t used now: new downloads go to the default folder.'
   const autoTmmSwitch = (sheet: HTMLElement) => within(sheet).findByRole('switch', { name: 'Save to the category’s folder' })
 
-  it('shows qBittorrent’s setting under the folders, with what it changes', async () => {
+  it('shows qBittorrent’s setting first, above the folders, with what it changes', async () => {
     const sheet = await openSheet()
     const toggle = await autoTmmSwitch(sheet)
     expect(toggle).toBeChecked()
-    expect(toggle).toHaveAccessibleDescription('For new downloads: those already added stay where they are.')
-    expect(within(sheet).queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
+    expect(toggle).toHaveAccessibleDescription(PLAIN)
+    expect(toggle.compareDocumentPosition(within(sheet).getByRole('button', { name: /^Default folder/ }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
-  it('says the categories’ folders aren’t used while it’s off, and turns it on from there', async () => {
+  it('says the categories’ folders aren’t used while it’s off, and the plain hint once it’s turned on', async () => {
     getFolders.mockResolvedValue(OFF)
     const sheet = await openSheet()
-    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
-    expect(within(sheet).getByText('New downloads go to the default folder, not to their category’s.')).toBeInTheDocument()
+    const toggle = await autoTmmSwitch(sheet)
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toHaveAccessibleDescription(UNUSED)
 
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Turn on' }))
+    await userEvent.click(toggle)
     expect(setAutoTmm).toHaveBeenCalledWith(true)
     expect(await autoTmmSwitch(sheet)).toBeChecked()
-    expect(within(sheet).queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
+    expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(PLAIN)
     // The list stays as it is: nothing is asked again.
     expect(getFolders).toHaveBeenCalledTimes(1)
   })
@@ -586,19 +589,19 @@ describe('FoldersSheet’s automatic management', () => {
   it.each([
     ['without categories', { ...OFF, categories: [] }],
     ['while qBittorrent uses category folders in manual mode', { ...OFF, categoryPaths: true, categoryPathsInManualMode: true }],
-  ])('says nothing about the folders %s', async (_, folders) => {
+  ])('gives the plain hint while it’s off %s', async (_, folders) => {
     getFolders.mockResolvedValue(folders)
     const sheet = await openSheet()
     expect(await autoTmmSwitch(sheet)).not.toBeChecked()
-    expect(within(sheet).queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
+    expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(PLAIN)
   })
 
-  it('turns it off, showing the notice', async () => {
+  it('turns it off, saying the folders aren’t used then', async () => {
     const sheet = await openSheet()
     await userEvent.click(await autoTmmSwitch(sheet))
     expect(setAutoTmm).toHaveBeenCalledWith(false)
     expect(await autoTmmSwitch(sheet)).not.toBeChecked()
-    expect(within(sheet).getByRole('button', { name: 'Turn on' })).toBeInTheDocument()
+    expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(UNUSED)
   })
 
   it('shows the value sent, and takes nothing more, while qBittorrent hasn’t answered, also when opened again', async () => {

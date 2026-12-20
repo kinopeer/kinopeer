@@ -175,11 +175,7 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
               </Banner>
             )}
             {folders.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('folders.loading')} />}
-            {unused && (
-              <Banner icon="folder" wrapActions actionLabel={t('push.turnOn')} actionDisabled={sendingAutoTmm !== undefined} onAction={() => void switchAutoTmm(true)}>
-                {t('folders.unused')}
-              </Banner>
-            )}
+            {data && <AutoTmmSwitch on={!!autoTmm} unused={unused} busy={sendingAutoTmm !== undefined} onChange={(on) => void switchAutoTmm(on)} />}
             {data && (
               <ul className="folders-list">
                 <FolderRow label={t('folders.default')} folder={data.defaultPath} onClick={() => show({})} />
@@ -193,7 +189,6 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
                 ))}
               </ul>
             )}
-            {data && <AutoTmmSwitch on={!!autoTmm} busy={sendingAutoTmm !== undefined} onChange={(on) => void switchAutoTmm(on)} />}
           </div>
         )}
       </Sheet>
@@ -201,16 +196,20 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
   )
 }
 
-/** qBittorrent's automatic management for new torrents, in words of what it does: their category's folder. */
-function AutoTmmSwitch({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+/**
+ * qBittorrent's automatic management for new torrents, in words of what it does: their category's
+ * folder. First in the sheet, since it decides what the folders under it do; while categories'
+ * folders go unused, its hint says so.
+ */
+function AutoTmmSwitch({ on, unused, busy, onChange }: { on: boolean; unused: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   const { t } = useTranslation()
   const hintId = useId()
   return (
     <div className="folders-toggle">
       <span className="folders-toggle-text">
         <span className="t-body">{t('folders.autoTmm')}</span>
-        <span id={hintId} className="t-cap c3">
-          {t('folders.autoTmmHint')}
+        <span id={hintId} className={unused ? 't-cap c-warn' : 't-cap c3'}>
+          {t(unused ? 'folders.unused' : 'folders.autoTmmHint')}
         </span>
       </span>
       <Toggle label={t('folders.autoTmm')} checked={on} disabled={busy} aria-describedby={hintId} onChange={onChange} />
