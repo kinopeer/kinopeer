@@ -347,7 +347,8 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
             onCategory={() => category.open(hash)}
             autoManagement={{
               on: autoManagement.value(torrent),
-              busy: autoManagement.busy(hash),
+              // A move turns automatic management off, so the switch waits for it.
+              busy: autoManagement.busy(hash) || move.busy(hash),
               onChange: (on) => autoManagement.set(torrent, on),
             }}
           />
