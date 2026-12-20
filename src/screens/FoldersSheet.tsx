@@ -108,10 +108,11 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
     loaded.current = folders.data
   })
   const autoTmmSaving = useSaves<boolean>(AUTO_TMM_SAVES, (outcome, on) => {
-    // Settled while the folders load, it may be newer than their answer: they're asked again.
+    // Settled while the folders load, it may be newer than their answer: they're asked again
+    // (closed, nothing is: opened again, they load anew).
     if (outcome.ok) {
       if (loaded.current) setAutoTmmSaved({ on, over: loaded.current })
-      else if (shown.current !== CLOSED) folders.retry()
+      else folders.retry()
     }
     // A switch has no place to say a failure: its caller says it in a toast.
     return false

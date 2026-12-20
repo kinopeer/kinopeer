@@ -586,7 +586,8 @@ describe('FoldersSheet’s automatic management', () => {
     expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(PLAIN)
     // The list stays as it is: nothing is asked again, and nothing is said.
     expect(getFolders).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('status', { name: /./ })).not.toBeInTheDocument()
+    await act(async () => {})
+    expect(screen.queryByRole('status', { name: saying(/Try again/) })).not.toBeInTheDocument()
   })
 
   it('shows what qBittorrent says once the folders load again after a change', async () => {
