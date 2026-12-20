@@ -49,6 +49,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     getTorrents: vi.fn(),
     toggleSequentialDownload: vi.fn(),
     setCategory: vi.fn(),
+    setAutoManagement: vi.fn(),
     addTags: vi.fn(),
   }
 })
@@ -297,6 +298,41 @@ describe('TorrentScreen', () => {
     expect(within(download).getByRole('switch', { name: 'First and last pieces first' })).not.toBeChecked()
   })
 
+  it('shows automatic management under the category, for a complete torrent too', async () => {
+    getMainData.mockResolvedValue(snapshot({ auto_tmm: true, progress: 1 }))
+    renderScreen()
+    const download = await screen.findByRole('region', { name: 'Download' })
+    const toggles = within(download).getAllByRole('switch')
+    expect(toggles.map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Automatic management'])
+    expect(toggles[0]).toBeChecked()
+  })
+
+  it('turns automatic management on from its confirmation, and keeps the switch off limits while it’s sent', async () => {
+    vi.mocked(api.getSaveLocations).mockResolvedValue({
+      defaultPath: '/data',
+      categories: [{ name: 'Movies', savePath: '/data/movies' }],
+      categoryPaths: true,
+      subcategories: false,
+      relocateOnCategoryChange: true,
+      downloadPath: false,
+    })
+    let answer = () => {}
+    vi.mocked(api.setAutoManagement).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    getMainData.mockResolvedValue(snapshot({ auto_tmm: false, save_path: '/media' }))
+    renderScreen()
+    const toggle = await screen.findByRole('switch', { name: 'Automatic management' })
+    await userEvent.click(toggle)
+    const dialog = screen.getByRole('alertdialog', { name: 'Turn on automatic management?' })
+    expect(await within(dialog).findByText(/qBittorrent will move the files to \/data\/movies\./)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }))
+    expect(api.setAutoManagement).toHaveBeenCalledWith(['dune'], true)
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeDisabled()
+    await act(async () => answer())
+    expect(await findToastOnPage('Moving files to /data/movies')).toBeInTheDocument()
+    expect(toggle).toBeEnabled()
+  })
+
   it('keeps only the category of a complete torrent, whose download order and notification no longer matter', async () => {
     vi.mocked(settingsApi.getServerSettings).mockResolvedValue(serverSettings(true))
     getMainData.mockResolvedValue(snapshot({ progress: 1, category: '' }))
@@ -358,6 +394,7 @@ describe('TorrentScreen', () => {
     await waitFor(() => expect(within(download).getByRole('button', { name: 'Category: Movies' })).toBeDisabled())
     expect(within(download).getByRole('switch', { name: 'Sequential download' })).toBeDisabled()
     expect(within(download).getByRole('switch', { name: 'First and last pieces first' })).toBeDisabled()
+    expect(within(download).getByRole('switch', { name: 'Automatic management' })).toBeDisabled()
   })
 
   it('turns the notification switch off while qBittorrent is unreachable', async () => {
@@ -415,6 +452,8 @@ describe('TorrentScreen', () => {
     expect(api.setCategory).toHaveBeenCalledWith(['dune'], 'TV Shows')
     // Busy on the page too while it's sent, so it can't be opened and sent again.
     expect(row).toBeDisabled()
+    // A category change may turn automatic management off, so its switch waits too.
+    expect(screen.getByRole('switch', { name: 'Automatic management' })).toBeDisabled()
     await act(async () => answer())
     expect(await findToastOnPage('Moving files to /data/tv')).toBeInTheDocument()
   })

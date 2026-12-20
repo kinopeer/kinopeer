@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SaveLocations } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
-import { categoryChange, withCategory } from './categoryChange'
+import { autoManagementOn, categoryChange, withAutoManagement, withCategory } from './categoryChange'
 
 const LOCATIONS: SaveLocations = {
   categories: [
@@ -104,5 +104,83 @@ describe('withCategory', () => {
 
   it('changes only the category of a torrent whose files stay', () => {
     expect(withCategory(AUTO, '', { kind: 'stay', folder: AUTO.save_path })).toEqual({ ...AUTO, category: '' })
+  })
+})
+
+describe('autoManagementOn', () => {
+  const MANUAL = torrent('manual', { category: 'Movies', save_path: '/media' })
+
+  it('moves the files to the category’s folder', () => {
+    expect(autoManagementOn(MANUAL, LOCATIONS)).toEqual({ kind: 'move', folder: '/downloads/movies' })
+  })
+
+  it('moves them to the default save path for a torrent without a category', () => {
+    expect(autoManagementOn({ ...MANUAL, category: '' }, LOCATIONS)).toEqual({ kind: 'move', folder: '/downloads' })
+  })
+
+  it('moves them whatever qBittorrent’s preferences say about a category change', () => {
+    expect(autoManagementOn(MANUAL, { ...LOCATIONS, relocateOnCategoryChange: false })).toEqual({
+      kind: 'move',
+      folder: '/downloads/movies',
+    })
+  })
+
+  it('leaves them where they are when that is the category’s folder already', () => {
+    expect(autoManagementOn({ ...MANUAL, save_path: '/downloads/movies/' }, LOCATIONS)).toEqual({
+      kind: 'stay',
+      folder: '/downloads/movies/',
+    })
+  })
+
+  it('says a move to no folder it names when qBittorrent’s default save path is unknown', () => {
+    expect(autoManagementOn({ ...MANUAL, category: 'TV Shows' }, { ...LOCATIONS, defaultPath: '' })).toEqual({
+      kind: 'move',
+      folder: '',
+    })
+  })
+
+  it('keeps an incomplete torrent in the folder for incomplete downloads until it’s complete', () => {
+    const incomplete = { ...MANUAL, progress: 0.4 }
+    expect(autoManagementOn(incomplete, { ...LOCATIONS, downloadPath: true })).toEqual({
+      kind: 'incomplete',
+      folder: '/downloads/movies',
+    })
+    // Without that folder, or once complete, the files go to the category's.
+    expect(autoManagementOn(incomplete, LOCATIONS).kind).toBe('move')
+    expect(autoManagementOn({ ...MANUAL, progress: 1 }, { ...LOCATIONS, downloadPath: true }).kind).toBe('move')
+  })
+
+  it('reads the category’s own setting for incomplete downloads over qBittorrent’s', () => {
+    const incomplete = { ...MANUAL, progress: 0.4 }
+    const own = (download_path: string | false) => ({
+      ...LOCATIONS,
+      downloadPath: download_path === false,
+      categories: [{ name: 'Movies', savePath: '/downloads/movies', download_path }],
+    })
+    expect(autoManagementOn(incomplete, own('/downloads/incomplete')).kind).toBe('incomplete')
+    expect(autoManagementOn(incomplete, own(false)).kind).toBe('move')
+  })
+})
+
+describe('withAutoManagement', () => {
+  const MANUAL = torrent('manual', { category: 'Movies', save_path: '/media' })
+
+  it('turns it on with the folder the files go to', () => {
+    expect(withAutoManagement(MANUAL, true, { kind: 'move', folder: '/downloads/movies' })).toMatchObject({
+      auto_tmm: true,
+      save_path: '/downloads/movies',
+    })
+  })
+
+  it('keeps the save path when the folder isn’t known', () => {
+    expect(withAutoManagement(MANUAL, true, { kind: 'move', folder: '' })).toMatchObject({ auto_tmm: true, save_path: '/media' })
+  })
+
+  it('turns it off and leaves the files where they are', () => {
+    const auto = { ...MANUAL, auto_tmm: true }
+    expect(withAutoManagement(auto, false, { kind: 'move', folder: '/downloads/movies' })).toMatchObject({
+      auto_tmm: false,
+      save_path: '/media',
+    })
   })
 })

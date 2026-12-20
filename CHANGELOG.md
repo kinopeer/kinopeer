@@ -4,6 +4,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Added
+
+- The torrent page turns automatic management on and off, a switch under the category in Download. Turned on, the category decides the torrent's folder again, which Move files turns off: Kinopeer says which folder qBittorrent moves the files to and asks before it does. ([#795](https://github.com/kinopeer/kinopeer/issues/795))
+
 ### Changed
 
 - A sheet whose content changes while it's open, such as Name for a media server once its list of files has loaded, glides to its new height instead of jumping, on a phone and on desktop. With reduced motion turned on in your system, it still changes at once. ([#789](https://github.com/kinopeer/kinopeer/pull/789))
