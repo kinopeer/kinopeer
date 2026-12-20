@@ -568,6 +568,8 @@ describe('FoldersSheet’s automatic management', () => {
     const toggle = await autoTmmSwitch(sheet)
     expect(toggle).toBeChecked()
     expect(toggle).toHaveAccessibleDescription(PLAIN)
+    // Its label shows beside it, not only to a screen reader.
+    expect(within(sheet).getByText('Save to the category’s folder')).toBeInTheDocument()
     expect(toggle.compareDocumentPosition(within(sheet).getByRole('button', { name: /^Default folder/ }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
