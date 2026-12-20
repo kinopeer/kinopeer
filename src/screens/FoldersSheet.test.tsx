@@ -582,8 +582,23 @@ describe('FoldersSheet’s automatic management', () => {
     expect(setAutoTmm).toHaveBeenCalledWith(true)
     expect(await autoTmmSwitch(sheet)).toBeChecked()
     expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(PLAIN)
-    // The list stays as it is: nothing is asked again.
+    // The list stays as it is: nothing is asked again, and nothing is said.
     expect(getFolders).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('status', { name: /./ })).not.toBeInTheDocument()
+  })
+
+  it('shows what qBittorrent says once the folders load again after a change', async () => {
+    // Each load answers anew, as qBittorrent does.
+    getFolders.mockImplementation(async () => ({ ...OFF }))
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    expect(await autoTmmSwitch(sheet)).toBeChecked()
+
+    // Turned off meanwhile elsewhere; a folder's save loads the list again.
+    await type(await edit(sheet, /^Default folder/), '/media/downloads')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+    expect(getFolders).toHaveBeenCalledTimes(2)
   })
 
   it.each([

@@ -260,11 +260,11 @@ function onlyAllowedPreferences(body: Buffer, contentType: string | undefined): 
   try {
     preferences = JSON.parse(fields[0][1])
   } catch {
-    throw new RefusedBodyError()
+    // Not JSON: refused below, as nothing with a key.
   }
-  // An object, not null or an array: a string or a number has no keys to check.
-  if (typeof preferences !== 'object' || preferences === null || Array.isArray(preferences)) throw new RefusedBodyError()
-  const entries = Object.entries(preferences)
+  // Nothing (null, or not JSON) has no key; a number or a boolean has none, and an array's and a
+  // string's are their indexes, which no preference is named.
+  const entries = Object.entries((preferences ?? {}) as object)
   if (entries.length === 0) throw new RefusedBodyError()
   // A Map, so a key such as `__proto__` or `constructor` is no allowed preference.
   for (const [key, value] of entries) if (!PREFERENCES.get(key)?.(value)) throw new RefusedBodyError()
