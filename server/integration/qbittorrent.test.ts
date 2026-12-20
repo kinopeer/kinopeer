@@ -52,6 +52,7 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   getFolders: () => client.getFolders(),
   prepareFolder: () => client.prepareFolder('/downloads/new'),
   setDefaultSavePath: () => client.setDefaultSavePath('/downloads/new'),
+  setAutoTmm: () => client.setAutoTmm(true),
   setCategoryFolder: () => client.setCategoryFolder({ name: 'Movies', savePath: '/downloads/movies', download_path: '/downloads/incomplete' }, '/downloads/films'),
   getTorrentTrackers: () => client.getTorrentTrackers('a1'),
   toggleSpeedLimitsMode: () => client.toggleSpeedLimitsMode(),
@@ -183,6 +184,15 @@ describe('qBittorrent client through /qbt', () => {
       relocateOnCategoryPathChange: false,
     })
     expect(qbittorrent.savePath()).toBe('/media/downloads')
+  })
+
+  it('turns automatic management for new torrents on and off, and reads it back', async () => {
+    await startKinopeer()
+    await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: false, categoryPaths: false })
+    await client.setAutoTmm(true)
+    await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: true, categoryPaths: true })
+    await client.setAutoTmm(false)
+    await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: false, categoryPaths: false })
   })
 
   it('has qBittorrent create a folder, moving no torrent, and says when it can’t', async () => {

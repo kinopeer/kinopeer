@@ -219,6 +219,8 @@ describe('SettingsScreen', () => {
       downloadPath: false,
       relocateOnDefaultPathChange: false,
       relocateOnCategoryPathChange: false,
+      autoTmm: false,
+      categoryPathsInManualMode: false,
     })
     renderScreen()
     // The page has loaded all it asks for when it opens: the categories, after qBittorrent's check.

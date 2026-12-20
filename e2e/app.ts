@@ -46,6 +46,8 @@ export interface AppOptions {
   serviceWorkerAnswers?: boolean
   /** qBittorrent's alternative speed limits apply. */
   altSpeedLimits?: boolean
+  /** qBittorrent's automatic management is off for new torrents, its own default, so categories' folders aren't used. */
+  autoTmmOff?: boolean
   /** The server rejects the login sent from the connect screen as a wrong login or password. */
   wrongLogin?: boolean
   /**
@@ -170,8 +172,8 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       }
       if (pathname === '/qbt/api/v2/torrents/add' && options.addsTorrent) torrents = [options.addsTorrent, ...torrents]
       if (pathname === '/qbt/api/v2/app/defaultSavePath') return route.fulfill({ body: '/downloads' })
-      // Automatic management on, so new torrents go to their category's folder, as the add sheet shows.
-      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: true, save_path: '/downloads' })
+      // Automatic management on unless asked, so new torrents go to their category's folder, as the add sheet shows.
+      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads' })
       if (pathname === '/qbt/api/v2/torrents/categories') {
         return json(route, {
           Movies: { name: 'Movies', savePath: '/downloads/movies' },

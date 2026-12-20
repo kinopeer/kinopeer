@@ -30,6 +30,22 @@
   overflow-wrap: anywhere;
 }
 
+.folders-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+/* The switch's label with the hint under it. */
+.folders-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .folders-loading {
   align-self: center;
 }
