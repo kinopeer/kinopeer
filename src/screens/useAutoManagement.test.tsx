@@ -33,7 +33,7 @@ const LOCATIONS: SaveLocations = {
 }
 const DUNE = torrent('dune', { name: 'Dune.Part.Two', category: 'Movies', save_path: '/media', auto_tmm: false, added_on: 1 })
 const FAILED = 'Couldn’t reach qBittorrent. Try again.'
-const TITLE = 'Turn on automatic management?'
+const TITLE = 'Move to the category’s folder?'
 
 let requests: TorrentRequests | undefined
 
@@ -89,7 +89,7 @@ function held() {
   return answers
 }
 
-const turnOn = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }))
+const turnOn = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -101,7 +101,7 @@ describe('useAutoManagement', () => {
   it('asks before turning it on, naming the folder the files move to, and sends nothing until then', async () => {
     const { confirm } = renderAuto()
     const dialog = await confirm()
-    expect(await within(dialog).findByText(/qBittorrent will move the files to \/downloads\/movies\./)).toBeInTheDocument()
+    expect(await within(dialog).findByText('qBittorrent will move the files to /downloads/movies and from then on keep them in the category’s folder.')).toBeInTheDocument()
     expect(setAutoManagement).not.toHaveBeenCalled()
 
     await turnOn(dialog)
@@ -110,43 +110,43 @@ describe('useAutoManagement', () => {
     expect(screen.queryByRole('alertdialog', { name: TITLE })).not.toBeInTheDocument()
   })
 
-  it('says an incomplete torrent waits in the folder for incomplete downloads', async () => {
+  it('says an incomplete torrent’s files move once the download is complete', async () => {
     getSaveLocations.mockResolvedValue({ ...LOCATIONS, downloadPath: true })
     const { confirm } = renderAuto({ torrents: { dune: { ...DUNE, progress: 0.3 } } })
     const dialog = await confirm()
     expect(
-      await within(dialog).findByText(/keeps the files in its folder for incomplete downloads, then moves them to \/downloads\/movies\./),
+      await within(dialog).findByText('qBittorrent will move the files to /downloads/movies once the download is complete, and from then on keep them in the category’s folder.'),
     ).toBeInTheDocument()
   })
 
   it('says the files are there already, and moves nothing in its toast', async () => {
-    const { confirm } = renderAuto({ torrents: { dune: { ...DUNE, save_path: '/downloads/movies' } } })
+    const { confirm } = renderAuto({ torrents: { dune: { ...DUNE, save_path: '/downloads/movies', content_path: '/downloads/movies/Dune' } } })
     const dialog = await confirm()
-    expect(await within(dialog).findByText(/The files are in this category’s folder already: \/downloads\/movies\./)).toBeInTheDocument()
+    expect(await within(dialog).findByText('The files are in the category’s folder already, /downloads/movies. From then on qBittorrent will keep them there.')).toBeInTheDocument()
     await turnOn(dialog)
     expect(setAutoManagement).toHaveBeenCalledWith(['dune'], true)
     expect(screen.queryByRole('status', { name: saying(/Moving files/) })).not.toBeInTheDocument()
   })
 
-  it('holds Turn on while the folders load, and says the move without a folder when they don’t', async () => {
+  it('holds Move while the folders load, and says the move without a folder when they don’t', async () => {
     let fail: (error: unknown) => void = () => {}
     getSaveLocations.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
     const { confirm } = renderAuto()
     const dialog = await confirm()
     expect(within(dialog).getByText('Loading folders')).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Move' })).toBeDisabled()
 
     fail(qbittorrentDown())
-    expect(await within(dialog).findByText(/qBittorrent will move the files to the category’s folder\./)).toBeInTheDocument()
+    expect(await within(dialog).findByText('qBittorrent will move the files to the category’s folder and from then on keep them there.')).toBeInTheDocument()
     await turnOn(dialog)
     expect(setAutoManagement).toHaveBeenCalledWith(['dune'], true)
   })
 
-  it('keeps Turn on off while qBittorrent is unreachable', async () => {
+  it('keeps Move off while qBittorrent is unreachable', async () => {
     const { confirm } = renderAuto({ offline: true })
     const dialog = await confirm()
     await within(dialog).findByText(/\/downloads\/movies/)
-    expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Move' })).toBeDisabled()
   })
 
   it('turns it off at once, without asking', async () => {
@@ -187,7 +187,7 @@ describe('useAutoManagement', () => {
     const dialog = await confirm()
     await within(dialog).findByText(/\/downloads\/movies/)
     await turnOn(dialog)
-    expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Move' })).toBeDisabled()
     answers[0].reject(qbittorrentDown())
     expect(await within(dialog).findByRole('alert', { name: saying(FAILED) })).toBeInTheDocument()
     expect(screen.queryByRole('status', { name: saying(FAILED) })).not.toBeInTheDocument()

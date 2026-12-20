@@ -44,7 +44,7 @@ export function DownloadSettings({ torrent, disabled, categoryBusy, onCategory, 
         type="button"
         className="ks-row-btn torrent-download-row"
         aria-label={t('torrent.categoryValue', { category })}
-        disabled={disabled || categoryBusy}
+        disabled={disabled || categoryBusy || autoManagement.busy}
         onClick={onCategory}
       >
         <span className="torrent-download-label">{t('category.title')}</span>

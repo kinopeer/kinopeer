@@ -1,5 +1,6 @@
 import type { SaveLocations, Torrent } from '../api/qbittorrent'
 import { categoryFolder, sameFolder } from './folders'
+import { isUnder } from './freeUpSpace'
 
 /**
  * What qBittorrent does with a torrent's files when its category changes (`TorrentImpl::setCategory`
@@ -69,13 +70,16 @@ export type AutoManagementOn = { kind: 'move' | 'stay' | 'incomplete'; folder: s
 
 /** What turning automatic management on does with `torrent`'s files. */
 export function autoManagementOn(
-  torrent: Pick<Torrent, 'category' | 'save_path' | 'progress'>,
+  torrent: Pick<Torrent, 'category' | 'save_path' | 'progress' | 'content_path'>,
   locations: SaveLocations,
 ): AutoManagementOn {
   const { category } = torrent
   const folder = category ? categoryFolder(category, locations) : locations.defaultPath
   if (torrent.progress < 1 && keepsIncomplete(category, locations)) return { kind: 'incomplete', folder }
-  if (folder && sameFolder(folder) === sameFolder(torrent.save_path)) return { kind: 'stay', folder: torrent.save_path }
+  // An incomplete torrent may keep its files in a download path of its own, which automatic
+  // management drops: its content path then isn't under its save path, and the files move.
+  const there = torrent.progress === 1 || !torrent.content_path || isUnder(torrent.content_path, torrent.save_path)
+  if (folder && there && sameFolder(folder) === sameFolder(torrent.save_path)) return { kind: 'stay', folder: torrent.save_path }
   return { kind: 'move', folder }
 }
 

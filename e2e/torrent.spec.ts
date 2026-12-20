@@ -93,11 +93,11 @@ test('changing the category, which moves the files, dark, Russian', async ({ pag
   await expect(page).toHaveScreenshot('category-dark-ru.png')
 })
 
-test('turning automatic management on, which moves the files, dark, Russian', async ({ page }) => {
+test('keeping the files in the category’s folder, which moves them there, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/a2')
-  await page.getByRole('switch', { name: 'Автоматическое управление' }).click()
-  const dialog = page.getByRole('alertdialog', { name: 'Включить автоматическое управление?' })
-  await expect(dialog.getByText(/qBittorrent перенесёт файлы в \/downloads\/tv\./)).toBeVisible()
+  await page.getByRole('switch', { name: 'Хранить в папке категории' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Перенести в папку категории?' })
+  await expect(dialog.getByText(/qBittorrent перенесёт файлы в \/downloads\/tv и дальше/)).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('auto-management-dark-ru.png')
 })

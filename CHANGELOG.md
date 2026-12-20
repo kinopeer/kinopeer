@@ -6,7 +6,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Added
 
-- The torrent page turns automatic management on and off, a switch under the category in Download. Turned on, the category decides the torrent's folder again, which Move files turns off: Kinopeer says which folder qBittorrent moves the files to and asks before it does. ([#795](https://github.com/kinopeer/kinopeer/issues/795))
+- The torrent page's Download section has Keep in the category's folder, a switch under the category: qBittorrent's automatic management, which Move files turns off. Turned on, qBittorrent moves the files to the category's folder and keeps them there; Kinopeer says which folder and asks before it does. ([#795](https://github.com/kinopeer/kinopeer/issues/795))
 
 ### Changed
 

@@ -126,10 +126,18 @@ describe('autoManagementOn', () => {
   })
 
   it('leaves them where they are when that is the category’s folder already', () => {
-    expect(autoManagementOn({ ...MANUAL, save_path: '/downloads/movies/' }, LOCATIONS)).toEqual({
+    expect(autoManagementOn({ ...MANUAL, save_path: '/downloads/movies/', content_path: '/downloads/movies/Dune' }, LOCATIONS)).toEqual({
       kind: 'stay',
       folder: '/downloads/movies/',
     })
+  })
+
+  it('moves an incomplete torrent’s files kept in a folder of its own, its save path the category’s folder', () => {
+    // A download path set on the torrent itself, which turning automatic management on drops.
+    const own = { ...MANUAL, save_path: '/downloads/movies', progress: 0.4, content_path: '/scratch/Dune' }
+    expect(autoManagementOn(own, LOCATIONS)).toEqual({ kind: 'move', folder: '/downloads/movies' })
+    expect(autoManagementOn({ ...own, content_path: '/downloads/movies/Dune' }, LOCATIONS).kind).toBe('stay')
+    expect(autoManagementOn({ ...own, content_path: '' }, LOCATIONS).kind).toBe('stay')
   })
 
   it('says a move to no folder it names when qBittorrent’s default save path is unknown', () => {

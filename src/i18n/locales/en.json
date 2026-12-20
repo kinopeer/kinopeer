@@ -587,7 +587,7 @@
     "absolute": "Type the full path, starting with / (or a drive such as D:\\ on Windows).",
     "known": "qBittorrent folders",
     "submit": "Move",
-    "note": "qBittorrent moves the files in the background, and the torrent carries on from the new folder. It keeps its category, but the category no longer decides its folder. Automatic management on the torrent’s page turns that back on.",
+    "note": "qBittorrent moves the files in the background, and the torrent carries on from the new folder. It keeps its category, but the category no longer decides its folder. The “$t(autoManagement.title)” switch on the torrent’s page turns that back on.",
     "moved": "Moving files to {{location}}",
     "cantCreate": "qBittorrent couldn’t create that folder."
   },
@@ -616,11 +616,13 @@
     "changed": "Category changed"
   },
   "autoManagement": {
-    "title": "Automatic management",
-    "confirmTitle": "Turn on automatic management?",
-    "confirm": "Turn on",
-    "decides": "From then on the category decides the torrent’s folder.",
-    "incomplete": "Until the download is complete, qBittorrent keeps the files in its folder for incomplete downloads, then moves them to {{folder}}."
+    "title": "Keep in the category’s folder",
+    "confirmTitle": "Move to the category’s folder?",
+    "confirm": "Move",
+    "moves": "qBittorrent will move the files to {{folder}} and from then on keep them in the category’s folder.",
+    "movesToCategory": "qBittorrent will move the files to the category’s folder and from then on keep them there.",
+    "movesWhenComplete": "qBittorrent will move the files to {{folder}} once the download is complete, and from then on keep them in the category’s folder.",
+    "stays": "The files are in the category’s folder already, {{folder}}. From then on qBittorrent will keep them there."
   },
   "prowlarrKey": {
     "help": "Find the key in Prowlarr: Settings → General → Security → API Key.",

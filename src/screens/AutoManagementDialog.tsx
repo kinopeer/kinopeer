@@ -50,7 +50,7 @@ export function AutoManagementDialog({ torrent, busy, offline, failure, onConfir
       }
     >
       <p className="t-body c2">
-        {loading ? t('folders.loading') : `${whereTo(target, t)} ${t('autoManagement.decides')}`}
+        {loading ? t('folders.loading') : whereTo(target, t)}
       </p>
       {failure && <Banner tone="error">{qbtFailedText(t, failure.error)}</Banner>}
     </Dialog>
@@ -58,13 +58,13 @@ export function AutoManagementDialog({ torrent, busy, offline, failure, onConfir
 }
 
 function whereTo(target: AutoManagementOn | undefined, t: TFunction): string {
-  if (!target?.folder) return t('category.movesToCategory')
+  if (!target?.folder) return t('autoManagement.movesToCategory')
   switch (target.kind) {
     case 'move':
-      return t('category.moves', { folder: target.folder })
+      return t('autoManagement.moves', { folder: target.folder })
     case 'stay':
-      return t('category.stays', { folder: target.folder })
+      return t('autoManagement.stays', { folder: target.folder })
     case 'incomplete':
-      return t('autoManagement.incomplete', { folder: target.folder })
+      return t('autoManagement.movesWhenComplete', { folder: target.folder })
   }
 }

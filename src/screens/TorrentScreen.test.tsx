@@ -303,7 +303,7 @@ describe('TorrentScreen', () => {
     renderScreen()
     const download = await screen.findByRole('region', { name: 'Download' })
     const toggles = within(download).getAllByRole('switch')
-    expect(toggles.map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Automatic management'])
+    expect(toggles.map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Keep in the category’s folder'])
     expect(toggles[0]).toBeChecked()
   })
 
@@ -320,14 +320,16 @@ describe('TorrentScreen', () => {
     vi.mocked(api.setAutoManagement).mockReturnValue(new Promise((resolve) => (answer = resolve)))
     getMainData.mockResolvedValue(snapshot({ auto_tmm: false, save_path: '/media' }))
     renderScreen()
-    const toggle = await screen.findByRole('switch', { name: 'Automatic management' })
+    const toggle = await screen.findByRole('switch', { name: 'Keep in the category’s folder' })
     await userEvent.click(toggle)
-    const dialog = screen.getByRole('alertdialog', { name: 'Turn on automatic management?' })
-    expect(await within(dialog).findByText(/qBittorrent will move the files to \/data\/movies\./)).toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Move to the category’s folder?' })
+    expect(await within(dialog).findByText('qBittorrent will move the files to /data/movies and from then on keep them in the category’s folder.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
     expect(api.setAutoManagement).toHaveBeenCalledWith(['dune'], true)
     expect(toggle).toBeChecked()
     expect(toggle).toBeDisabled()
+    // The category sheet would say what a change does by automatic management as it was.
+    expect(screen.getByRole('button', { name: /Category/ })).toBeDisabled()
     await act(async () => answer())
     expect(await findToastOnPage('Moving files to /data/movies')).toBeInTheDocument()
     expect(toggle).toBeEnabled()
@@ -394,7 +396,7 @@ describe('TorrentScreen', () => {
     await waitFor(() => expect(within(download).getByRole('button', { name: 'Category: Movies' })).toBeDisabled())
     expect(within(download).getByRole('switch', { name: 'Sequential download' })).toBeDisabled()
     expect(within(download).getByRole('switch', { name: 'First and last pieces first' })).toBeDisabled()
-    expect(within(download).getByRole('switch', { name: 'Automatic management' })).toBeDisabled()
+    expect(within(download).getByRole('switch', { name: 'Keep in the category’s folder' })).toBeDisabled()
   })
 
   it('turns the notification switch off while qBittorrent is unreachable', async () => {
@@ -453,7 +455,7 @@ describe('TorrentScreen', () => {
     // Busy on the page too while it's sent, so it can't be opened and sent again.
     expect(row).toBeDisabled()
     // A category change may turn automatic management off, so its switch waits too.
-    expect(screen.getByRole('switch', { name: 'Automatic management' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Keep in the category’s folder' })).toBeDisabled()
     await act(async () => answer())
     expect(await findToastOnPage('Moving files to /data/tv')).toBeInTheDocument()
   })
