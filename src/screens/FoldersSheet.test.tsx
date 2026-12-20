@@ -640,6 +640,42 @@ describe('FoldersSheet’s automatic management', () => {
     expect(await autoTmmSwitch(sheet)).not.toBeChecked()
   })
 
+  it('shows nothing from before when opened again after a change settled while it was closed, until qBittorrent answers', async () => {
+    getFolders.mockResolvedValueOnce({ ...FOLDERS })
+    const save = held<void>()
+    setAutoTmm.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await act(async () => save.resolve())
+
+    const answer = held<Folders>()
+    getFolders.mockReturnValue(answer.promise)
+    await userEvent.click(screen.getByRole('button', { name: 'Folders' }))
+    expect(within(sheet).queryByRole('switch')).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('status', { name: 'Loading folders' })).toBeInTheDocument()
+
+    await act(async () => answer.resolve(OFF))
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+  })
+
+  it('asks for the folders again when a change settles while they load', async () => {
+    const save = held<void>()
+    setAutoTmm.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    // A folder's save loads the list again; the change settles while it loads, from before it maybe.
+    const reload = held<Folders>()
+    getFolders.mockReturnValueOnce(reload.promise)
+    getFolders.mockResolvedValue(OFF)
+    await type(await edit(sheet, /^Default folder/), '/media/downloads')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await act(async () => save.resolve())
+    await act(async () => reload.resolve({ ...FOLDERS }))
+    expect(getFolders).toHaveBeenCalledTimes(3)
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+  })
+
   it('puts back what qBittorrent has when it didn’t take the change, and says so', async () => {
     setAutoTmm.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 500', 500))
     const sheet = await openSheet()

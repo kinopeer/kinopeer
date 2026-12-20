@@ -64,7 +64,9 @@ export interface FoldersSheetProps {
 export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
-  const folders = useRequest(open ? 'qbt|folders' : null, (signal) => getFolders(signal))
+  // Opened again, it shows nothing from before until qBittorrent answers: a change that settled
+  // while it was closed would otherwise show as it was.
+  const folders = useRequest(open ? 'qbt|folders' : null, (signal) => getFolders(signal), { forgetOnLeave: true })
   const [editing, setEditing] = useState<Editing | null>(null)
   // The last save's failure, said while its folder is shown: any move in the sheet clears it.
   const [failure, setFailure] = useState<FolderFailure>()
@@ -106,7 +108,11 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
     loaded.current = folders.data
   })
   const autoTmmSaving = useSaves<boolean>(AUTO_TMM_SAVES, (outcome, on) => {
-    if (outcome.ok && loaded.current) setAutoTmmSaved({ on, over: loaded.current })
+    // Settled while the folders load, it may be newer than their answer: they're asked again.
+    if (outcome.ok) {
+      if (loaded.current) setAutoTmmSaved({ on, over: loaded.current })
+      else if (shown.current !== CLOSED) folders.retry()
+    }
     // A switch has no place to say a failure: its caller says it in a toast.
     return false
   })

@@ -491,7 +491,7 @@ export function qbittorrentBridge(config: QbittorrentConfig): QbittorrentBridge 
     forward(base, currentSession(base), request, response, target, config.container).catch((error: unknown) => {
       if (response.headersSent) return void response.end()
       if (error instanceof BodyTooLargeError) fail(413, 'Request body too large')
-      else if (error instanceof RefusedBodyError) fail(400, 'Kinopeer changes no preference but the default save path')
+      else if (error instanceof RefusedBodyError) fail(400, 'Kinopeer changes no preference but the ones it uses')
       else {
         const failure = connectionFailure(error)
         if (failure) response.setHeader(FAILURE_HEADER, failure)
