@@ -26,9 +26,11 @@ export function useAltSpeedLimits(
 ): AltSpeedLimits {
   const polled = data?.server.use_alt_speed_limits
   // The state asked for, and when qBittorrent took the request (Infinity while it's on its way). A
-  // poll already on its way then was sent before the switch, so only a later one has the final word.
+  // poll already on its way then was sent before the switch, so only one sent at that moment or later
+  // has the final word, the one the switch asks for itself included, which the store stamps in the
+  // same millisecond.
   const [wanted, setWanted] = useState<{ on: boolean; after: number } | null>(null)
-  if (wanted && requestedAt !== null && requestedAt > wanted.after) setWanted(null)
+  if (wanted && requestedAt !== null && requestedAt >= wanted.after) setWanted(null)
 
   const on = wanted ? wanted.on : polled
   const sending = wanted?.after === Infinity
@@ -36,7 +38,7 @@ export function useAltSpeedLimits(
   // When qBittorrent took a switch on, until a poll sent after it answers.
   const turnedOn = useRef<number | null>(null)
   useEffect(() => {
-    if (turnedOn.current === null || requestedAt === null || requestedAt <= turnedOn.current || !data) return
+    if (turnedOn.current === null || requestedAt === null || requestedAt < turnedOn.current || !data) return
     turnedOn.current = null
     if (data.server.use_alt_speed_limits) onOn?.(data.server)
   }, [data, requestedAt, onOn])

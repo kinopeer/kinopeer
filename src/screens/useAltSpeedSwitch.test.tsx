@@ -83,4 +83,15 @@ describe('useAltSpeedSwitch', () => {
     rerender({ ...on, requestedAt: Date.now() + 1 })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
+
+  // The switch asks for a poll as qBittorrent takes it, which the store stamps in the same moment.
+  it('says the limits from the poll the switch asks for itself, sent in the same millisecond qBittorrent took it', async () => {
+    vi.useFakeTimers({ now: 5_000, toFake: ['Date'] })
+    toggle.mockResolvedValue()
+    const { result, rerender } = renderHook((main: MainDataState) => useAltSpeedSwitch(main), { wrapper: ToastProvider, initialProps: MAIN })
+    await act(async () => result.current.toggle())
+    rerender({ ...MAIN, data: { ...MAIN.data!, server: { use_alt_speed_limits: true, dl_rate_limit: 10_240, up_rate_limit: 0 } }, requestedAt: 5_000 })
+    expect(await screen.findByRole('status', { name: saying('Alternative speed limits: ↓ 10.2 KB/s ↑ no limit') })).toBeInTheDocument()
+    vi.useRealTimers()
+  })
 })

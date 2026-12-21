@@ -6,7 +6,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Added
 
-- Settings has Speed limits, under qBittorrent folders, with qBittorrent's regular download and upload limits and the alternative ones the turtle switch puts in force, in MB/s, empty for no limit. qBittorrent's default for the alternative ones is 10 KB/s each way, which all but stops a download, so turning them on now says the limits in force in a toast.
+- Settings has Speed limits, under qBittorrent folders, with qBittorrent's regular download and upload limits and the alternative ones the turtle switch puts in force, in MB/s, empty for no limit. qBittorrent's default for the alternative ones is 10 KiB/s each way, which all but stops a download, so turning them on now says the limits in force in a toast ([#796](https://github.com/kinopeer/kinopeer/issues/796)).
 - The torrent page's Download section has Keep in the category's folder, a switch under the category: qBittorrent's automatic management, which Move files turns off. Turned on, qBittorrent moves the files to the category's folder and keeps them there; Kinopeer says which folder and asks before it does. ([#795](https://github.com/kinopeer/kinopeer/issues/795))
 - A category's folder now takes effect: Settings → qBittorrent folders has Save to the category's folder, which turns on qBittorrent's automatic management for new downloads; while it's off, it says new downloads go to the default folder instead. A new Docker Compose install has it on from the start; an existing one keeps its settings. Downloads already there stay where they are. ([#794](https://github.com/kinopeer/kinopeer/issues/794))
 
