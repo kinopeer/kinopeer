@@ -37,7 +37,7 @@ import { FilePicker } from './FilePicker'
 import { FreeUpSpace } from './FreeUpSpace'
 import { IndexerLink } from './IndexerLink'
 import { notNamedText } from './notNamedText'
-import { CategorySheet } from './NewCategory'
+import { CategorySheet, useCategoriesCreated } from './NewCategory'
 import { useNotificationsAvailable } from './useNotificationsAvailable'
 import './AddReleaseSheet.css'
 
@@ -174,6 +174,8 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   if (where.data !== undefined && where.data !== loadedWhere) setLoadedWhere(where.data)
   const locations = where.data ?? loadedWhere
   const categories = locations?.categories ?? []
+  // A category created over this sheet or one gone since is listed here.
+  useCategoriesCreated(where.retry)
   const openCategorySheet = (starters: boolean) =>
     setCategorySheet((last) => ({ starters, open: true, opening: (last?.opening ?? 0) + 1 }))
   // Until the user picks one: the default from Settings if qBittorrent still has it, else the first
@@ -505,10 +507,8 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
             // Of the two for movies and series, the one for the title's type, if it was created.
             const wanted = categorySheet.starters ? sent[title.type === 'movie' ? 0 : 1] : sent[0]
             if (created.includes(wanted)) setChosenCategory(wanted)
-            where.retry()
             setCategorySheet({ ...categorySheet, open: false })
           }}
-          onListed={where.retry}
           onClose={() => setCategorySheet({ ...categorySheet, open: false })}
         />
       )}

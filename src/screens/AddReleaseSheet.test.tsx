@@ -1119,6 +1119,8 @@ describe('AddReleaseSheet’s new categories', () => {
     await waitFor(() => expect(name).toHaveAccessibleDescription(/^qBittorrent didn’t take this name/))
     // Nor in a toast.
     expect(screen.queryByRole('status', { name: saying(/created|a\/\/b/) })).not.toBeInTheDocument()
+    // Nothing to list: qBittorrent isn't asked again.
+    expect(qbt.getSaveLocations).toHaveBeenCalledTimes(1)
   })
 
   it('starts each new category afresh', async () => {
@@ -1203,6 +1205,27 @@ describe('AddReleaseSheet’s new categories', () => {
     expect(await screen.findByRole('status', { name: saying('Categories created') })).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'New category' })).toBe(form)
     expect(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'No category' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('lists a category created from an add sheet that went in the one shown since, which takes its outcome while it shows the form', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const { takeAway, retitle } = renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    await userEvent.click(within(await options()).getByRole('button', { name: 'New category' }))
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Create' }))
+    takeAway()
+    retitle(TV_TITLE)
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = await screen.findByRole('dialog', { name: 'New category' })
+    expect(within(form).getByRole('textbox', { name: 'Name' })).toHaveValue('Anime')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Anime', savePath: '' }] })
+    await act(async () => save.resolve())
+    expect(await screen.findByRole('status', { name: saying('Category created') })).toBeInTheDocument()
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Anime' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('starts a new category afresh when opened again after its create settled', async () => {

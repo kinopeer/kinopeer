@@ -240,19 +240,17 @@ export interface CategorySheetProps {
    * open: its caller picks one and closes it.
    */
   onCreated: (created: string[], sent: string[]) => void
-  /** Some were created while no sheet of this form was open: listed, but nothing picked. */
-  onListed: () => void
   onClose: () => void
 }
 
 /**
  * A new category, or the categories for movies and series, over the add sheet, a new one for each
  * opening. Each form's create outlives the sheet (`useSaves`, by the form): the same form opened
- * again while it's on its way is busy with what's sent and takes its outcome; with no sheet of that
- * form open, qBittorrent still creates it, the add sheet lists it without picking it, and a failure
- * is said in a toast.
+ * again while it's on its way, in this add sheet or another, is busy with what's sent and takes its
+ * outcome; with no sheet of that form open, nothing is picked and a failure is said in a toast. The
+ * add sheet shown lists what was created (`useCategoriesCreated`).
  */
-export function CategorySheet({ open, starters, folders, onCreated, onListed, onClose }: CategorySheetProps) {
+export function CategorySheet({ open, starters, folders, onCreated, onClose }: CategorySheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const target = starters ? 'starters' : 'new'
@@ -281,7 +279,6 @@ export function CategorySheet({ open, starters, folders, onCreated, onListed, on
     const result = outcomeOf(settled, categories)
     if (result.created.length > 0) {
       toast.show(starters ? startersCreatedText(t, result) : t('folders.created'), { icon: result.failed ? 'alert' : 'folder' })
-      if (!settled.taken) onListed()
     } else if (!settled.taken && result.failed) toast.show(createFailedText(t, result.failed), { icon: 'alert' })
   }
   return (
@@ -298,6 +295,14 @@ export function CategorySheet({ open, starters, folders, onCreated, onListed, on
       )}
     </Sheet>
   )
+}
+
+/** Calls `listed` whenever a create over an add sheet created a category, wherever it was sent. */
+export function useCategoriesCreated(listed: () => void) {
+  useSaves<NewCategory[]>(ADD_SHEET_CATEGORY_SAVES, (outcome, sent) => {
+    if (outcomeOf(outcome, sent).created.length > 0) listed()
+    return false
+  })
 }
 
 /** What a create over the add sheet settled to: none created when the request itself threw. */
