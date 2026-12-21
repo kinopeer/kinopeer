@@ -15,6 +15,7 @@ import {
   type AddressStatus,
   type ServerSettings,
 } from '../api/settings'
+import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Icon, type IconName } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
@@ -45,6 +46,9 @@ import { LiveActivityForm } from './LiveActivityForm'
 import { ProwlarrKeyForm } from './ProwlarrKeyForm'
 import { QbittorrentInterfaceDialog } from './QbittorrentInterfaceDialog'
 import { QbittorrentLoginForm } from './QbittorrentLoginForm'
+import { QbittorrentPasswordForm } from './QbittorrentPasswordForm'
+import { canSetQbittorrentPassword } from './qbittorrentPassword'
+import { WebuiPasswordSheet } from './WebuiPasswordSheet'
 import { TelegramForm } from './TelegramForm'
 import { ActionRow } from './ActionRow'
 import { AllowedHostsSettings } from './AllowedHostsSettings'
@@ -201,6 +205,10 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   )
   const [editingProwlarrKey, setEditingProwlarrKey] = useState(false)
   const [editingQbittorrent, setEditingQbittorrent] = useState(false)
+  // What qBittorrent's sheet shows: its address and login, or its own password (#800), and why a login is asked for again.
+  const [qbittorrentView, setQbittorrentView] = useState<'login' | 'password'>('login')
+  const [loginNeeded, setLoginNeeded] = useState<'not-kept' | 'login-rejected'>()
+  const [changingWebuiPassword, setChangingWebuiPassword] = useState(false)
   const [prowlarrKeyVersion, setProwlarrKeyVersion] = useState(0)
   const [changingPassword, setChangingPassword] = useState(false)
   const [switchingInterface, setSwitchingInterface] = useState(false)
@@ -280,6 +288,14 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // and where its environment doesn't set it, which it shows as set on the server, not its value.
   const fromApp = (address: AddressStatus | undefined) => auth?.enabled === true && address !== undefined && address.source !== 'env'
   const qbittorrentFromApp = fromApp(server?.qbittorrent.address)
+  // qBittorrent's own password is set from here where Kinopeer signs in with a login saved from the
+  // app, behind its own login (#800); in the WebUI build from the Sign-in section.
+  const qbittorrentPassword = !__WEBUI__ && canSetQbittorrentPassword(server)
+  const editQbittorrent = (view: 'login' | 'password') => {
+    setQbittorrentView(view)
+    setLoginNeeded(undefined)
+    setEditingQbittorrent(true)
+  }
   // In the WebUI build, which has no such login, Prowlarr's address is the app's all the same.
   const prowlarrFromApp = __WEBUI__ || fromApp(server?.prowlarr.address)
 
@@ -426,8 +442,8 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             icon="server"
             status={connectionStatus(qbittorrent, () => ({ message: t('settings.connected') }), (error) => failureText(t, 'qbittorrent', failureOf(error)) ?? t('noAnswer.qbittorrent', { context: unreachableText(unreachable(error)) }))}
             onTest={qbittorrent.retry}
-            editLabel={qbittorrentFromApp ? t('settings.changeQbittorrent') : undefined}
-            onEdit={() => setEditingQbittorrent(true)}
+            editLabel={qbittorrentFromApp ? t('settings.changeQbittorrent') : qbittorrentPassword ? t('qbtPassword.edit') : undefined}
+            onEdit={() => editQbittorrent(qbittorrentFromApp ? 'login' : 'password')}
           />
           <ConnectionRow
             name="Prowlarr"
@@ -588,6 +604,15 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         </Section>
       )}
 
+      {/* As the Alternative WebUI, qBittorrent's login is Kinopeer's: the same section, its rows qBittorrent's. */}
+      {__WEBUI__ && (
+        <Section id="settings-sign-in" title={t('settings.signIn')}>
+          <ul className="ks-card settings-rows">
+            <ActionRow icon="key" label={t('settings.changePassword')} hint={t('webui.passwordHint')} onClick={() => setChangingWebuiPassword(true)} />
+          </ul>
+        </Section>
+      )}
+
       {allowedHosts && !allowedHosts.any && (
         <Section id="settings-addresses" title={t('allowedHosts.title')}>
           <AllowedHostsSettings hosts={allowedHosts} />
@@ -741,13 +766,40 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         <Sheet
           open={editingQbittorrent}
           onClose={() => setEditingQbittorrent(false)}
-          title={t('settings.qbittorrentSheetTitle')}
+          title={t(qbittorrentView === 'password' ? 'qbtPassword.title' : 'settings.qbittorrentSheetTitle')}
+          leading={
+            qbittorrentView === 'password' &&
+            qbittorrentFromApp && <IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={() => setQbittorrentView('login')} />
+          }
         >
+          {qbittorrentView === 'password' ? (
+            <QbittorrentPasswordForm
+              username={server?.qbittorrent.username}
+              onChanged={() => {
+                setEditingQbittorrent(false)
+                toast.show(t('qbtPassword.changed'), { icon: 'check' })
+              }}
+              onLoginNeeded={(why) => {
+                // Kinopeer has no login that works now: the sheet asks for it, as the connect screen would.
+                setLoginNeeded(why)
+                setQbittorrentView('login')
+              }}
+            />
+          ) : (
           <QbittorrentLoginForm
             className="key-form"
-            askAddress
+            header={loginNeeded && <Banner tone="error">{t(loginNeeded === 'not-kept' ? 'qbtPassword.notKept' : 'qbtPassword.loginRejected')}</Banner>}
+            actions={
+              qbittorrentPassword &&
+              !loginNeeded && (
+                <Button variant="ghost" size="lg" block onClick={() => setQbittorrentView('password')}>
+                  {t('qbtPassword.offer')}
+                </Button>
+              )
+            }
+            askAddress={qbittorrentFromApp}
             initialAddress={savedUrl(server?.qbittorrent.address)}
-            addressFromApp
+            addressFromApp={qbittorrentFromApp}
             onSubmit={signIn}
             onSaved={() => {
               setEditingQbittorrent(false)
@@ -767,8 +819,10 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
               qbittorrent.retry()
             }}
           />
+          )}
         </Sheet>
       </SheetPresence>
+      {__WEBUI__ && <WebuiPasswordSheet open={changingWebuiPassword} onClose={() => setChangingWebuiPassword(false)} />}
       <SheetPresence>
         <Sheet
           open={editingProwlarrKey}

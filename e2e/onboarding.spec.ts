@@ -47,6 +47,27 @@ async function openOnboarding(page: Page, step: 'connect' | 'tmdb' | 'address' |
   await settle(page)
 }
 
+/** Signs in on the connect screen with a password, as with qBittorrent's temporary one, so the offer of a permanent one shows (#800). */
+async function openPasswordOffer(page: Page) {
+  await openOnboarding(page, 'connect')
+  const saved = { ...settingsFor('prowlarr'), prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } } }
+  await page.route(
+    (url) => url.pathname === '/api/settings/qbittorrent',
+    (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(saved) }),
+  )
+  // qBittorrent lets the server in once the login is saved: routes added later take precedence.
+  await page.route(
+    (url) => url.pathname === '/qbt/api/v2/app/version',
+    (route) => route.fulfill({ headers: BRIDGE_HEADERS, body: 'v5.2.4' }),
+  )
+  await page.getByRole('textbox', { name: 'Логин' }).fill('admin')
+  await page.getByLabel('Пароль').fill('tmpPass1')
+  await page.getByRole('button', { name: 'Подключить' }).click()
+  await expect(page.getByRole('heading', { name: 'Задайте пароль qBittorrent' })).toBeVisible()
+  await page.mouse.move(0, 0)
+  await settle(page)
+}
+
 test.describe('onboarding, desktop', () => {
   test.use(DESKTOP)
 
@@ -54,6 +75,11 @@ test.describe('onboarding, desktop', () => {
     await openOnboarding(page, 'connect')
     await expect(page.getByRole('button', { name: 'Подключить' })).toBeVisible()
     await expect(page).toHaveScreenshot('desktop-connect-dark-ru.png')
+  })
+
+  test('a permanent password for qBittorrent, dark, Russian', async ({ page }) => {
+    await openPasswordOffer(page)
+    await expect(page).toHaveScreenshot('desktop-qbittorrent-password-offer-dark-ru.png')
   })
 
   // #357: no address on the server, beyond Umbrel: the form asks for one.
@@ -102,6 +128,11 @@ test.describe('onboarding, desktop', () => {
 })
 
 test.describe('onboarding, phone', () => {
+  test('a permanent password for qBittorrent, dark, Russian', async ({ page }) => {
+    await openPasswordOffer(page)
+    await expect(page).toHaveScreenshot('qbittorrent-password-offer-dark-ru.png')
+  })
+
   // #311: the session check got no answer: the state in place of the form, with Retry and Open again.
   test('Kinopeer doesn’t answer the session check, dark, Russian', async ({ page }) => {
     await openApp(page, '/', { serviceWorkerAnswers: true, sessionUnreached: true })

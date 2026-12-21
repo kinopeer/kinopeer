@@ -1132,11 +1132,18 @@ its `clientdata` store and how it serves the files, while the layers above fake 
   `kinopeer.match.<hash>`; a second browser context (a desktop browser), with nothing of the
   first's in its storage, signs in without being asked for the key, shows the title without
   searching TMDB for it, and asks for the title's details with the key it read, the first device's
-  writes waited for before it opens. Then, in a journey that runs second: qBittorrent serves the
+  writes waited for before it opens. After each successful login from the page, qBittorrent's
+  offer of a permanent password shows once and the journey answers It's permanent already (#800),
+  so onboarding goes on. Then, in a journey that runs second: qBittorrent serves the
   build at `/` (Kinopeer's page, not its own interface); a wrong password from the page's form is
   refused as one; onboarding asks for TMDB again, since the reset removed the first journey's key;
   Downloads lists the torrent, so the poll's calls on the page's own origin carry qBittorrent's
-  session; and without a key the page asks TMDB nothing. Last, Settings' Switch to qBittorrent's
+  session; and without a key the page asks TMDB nothing. Third, Settings → Sign-in → Change
+  password (#800) sets qBittorrent's own password from the page, with the username read from
+  qBittorrent's preferences in its hidden field: a poll the page sends after it is answered with the
+  same session, and a second browser is refused with the old password and let in with the new.
+  When it ends, pass or fail, it puts the password `qBittorrent.conf` sets back from Node and
+  signs in with it, so a put-back that failed fails that journey, not the next. Last, Settings' Switch to qBittorrent's
   interface, confirmed, turns qBittorrent's Alternative WebUI off and the page at `/` is
   qBittorrent's own interface, signed in, which the journey turns back on from Node when it ends,
   pass or fail. Through the `test` of `e2e/smoke/test.ts`
@@ -1167,7 +1174,9 @@ its `clientdata` store and how it serves the files, while the layers above fake 
 - **Adding a journey:** a `*.smoke.ts` in `e2e/webui/` taking `test` and `expect` from `./test.ts`
   (oxlint refuses them from `@playwright/test` there), driving the page by role and name in
   Russian and reading qBittorrent back through `e2e/webui/qbittorrent.ts`, which calls its Web API
-  from Node. They share one qBittorrent and run one at a time.
+  from Node. They share one qBittorrent and run one at a time, so a journey that changes what
+  they all use (qBittorrent's password, its Alternative WebUI) puts it back from Node in a
+  `finally`.
 - **In CI:** the `webui-smoke` job runs the script on the runner itself, not in a container, since
   the script runs both images; when it fails, its `playwright-report-webui-smoke` artifact has the
   report and the traces.

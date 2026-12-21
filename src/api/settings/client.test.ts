@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, SettingsError, findAddresses, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveQbittorrentLogin, saveTmdbKey } from './client'
+import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, SettingsError, findAddresses, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveQbittorrentLogin, saveTmdbKey, setQbittorrentPassword } from './client'
 import type { ServerSettings } from './types'
+import { QbittorrentError } from '../qbittorrent/errors'
 
 let fetchMock: Mock<typeof fetch>
 
@@ -120,5 +121,44 @@ describe('findAddresses (#511)', () => {
     await expect(findAddresses('prowlarr')).rejects.toMatchObject({ status: 409, code: 'auth-off' })
     fetchMock.mockResolvedValueOnce(new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } }))
     await expect(findAddresses('prowlarr')).rejects.toBeInstanceOf(SettingsError)
+  })
+})
+
+describe('setQbittorrentPassword (#800)', () => {
+  it('sends both passwords to the server’s route of its own, in the body, and keeps the settings it answers with', async () => {
+    const settings = { qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } } } as ServerSettings
+    fetchMock.mockResolvedValueOnce(Response.json(settings))
+    await setQbittorrentPassword('tmpPass1', 'battery staple')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('/api/settings/qbittorrent/password')
+    expect(init).toMatchObject({ method: 'PUT' })
+    expect(JSON.parse(String(init!.body))).toEqual({ current: 'tmpPass1', password: 'battery staple' })
+    expect(sharedRequests.peek(SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(settings)
+  })
+
+  it('rejects with the server’s code and its wait', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'throttled', retryAfterMs: 60_000 }, { status: 429 }))
+    await expect(setQbittorrentPassword('wrong1', 'battery staple')).rejects.toMatchObject({ status: 429, code: 'throttled', retryAfterMs: 60_000 })
+  })
+
+  it('sends only the new one to qBittorrent itself in the WebUI build, and reads its refusal of a short one as too-short', async () => {
+    vi.stubGlobal('__WEBUI__', true)
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+    await setQbittorrentPassword('', 'battery staple')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('api/v2/app/setPreferences')
+    expect(JSON.parse(new URLSearchParams(String(init!.body)).get('json')!)).toEqual({ web_ui_password: 'battery staple' })
+
+    fetchMock.mockResolvedValueOnce(new Response('WebUI password must be at least 6 characters long', { status: 400 }))
+    const error = await setQbittorrentPassword('', '12345').catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(SettingsError)
+    expect(error).toMatchObject({ status: 400, code: 'too-short' })
+
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }))
+    // Another refusal stays qBittorrent's own, which the form says as not taken.
+    const other = await setQbittorrentPassword('', 'battery staple').catch((caught: unknown) => caught)
+    expect(other).toBeInstanceOf(QbittorrentError)
+    expect(other).not.toBeInstanceOf(SettingsError)
+    expect(other).toMatchObject({ status: 500 })
   })
 })

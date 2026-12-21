@@ -15,6 +15,7 @@ import { removeNotifyTag, startNotifier, taggedTorrents, type NotifyTorrent } fr
 import { prowlarrMiddleware, type Middleware } from './prowlarr.ts'
 import { PushStore, pushMiddleware } from './push.ts'
 import { pushChannel } from './pushChannel.ts'
+import { LoginThrottle } from './loginThrottle.ts'
 import { qbittorrentBridge } from './qbittorrent.ts'
 import { contentSecurityPolicy, securityHeaders } from './securityHeaders.ts'
 import {
@@ -279,6 +280,8 @@ export function kinopeerServer(
     tmdbApiBase: env.TMDB_API_URL,
     envQbittorrentUrl: env.QBITTORRENT_URL,
     envQbittorrent,
+    // Its own throttle, apart from Kinopeer's sign-in: a wrong qBittorrent password locks no one out of Kinopeer.
+    qbittorrentPassword: { post: qbittorrent.post, throttle: new LoginThrottle() },
     envProwlarrUrl: env.PROWLARR_URL,
     envProwlarrApiKey: envProwlarrKey,
     prowlarrConfigXml: prowlarrConfig,

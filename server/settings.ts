@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { isInstallId } from '../src/logic/installId.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AuthStatus } from '../src/api/auth/types.ts'
@@ -11,6 +11,7 @@ import type {
   FoundAddresses,
   ProwlarrKeyBody,
   QbittorrentLoginBody,
+  QbittorrentPasswordBody,
   NotifyLanguage,
   SecretStatus,
   ServerSettings,
@@ -38,7 +39,8 @@ import { isJsonRequest, readJson, sendJson } from './json.ts'
 import { JsonFile } from './jsonFile.ts'
 import { checkProwlarrKey } from '../src/releases/prowlarrResults.ts'
 import { readProwlarrApiKey, type Middleware } from './prowlarr.ts'
-import { checkQbittorrent, type QbittorrentCredentials } from './qbittorrent.ts'
+import { clientKey, type LoginThrottle } from './loginThrottle.ts'
+import { checkQbittorrent, type QbittorrentBridge, type QbittorrentCredentials } from './qbittorrent.ts'
 import { isNotifyLanguage, notifyText } from './notifyText.ts'
 import { ACTIVITY_TINT } from './liveActivityChannel.ts'
 import { NotifyAppUnavailable, checkDevice, endActivity, isNotifyAppCredential, startActivity, type NotifyAppOptions } from './notifyApp.ts'
@@ -68,6 +70,13 @@ import { updateStatus, type UpdatesConfig } from './updateCheck.ts'
  *   given; an empty username is no login, through qBittorrent's auth bypass), saves both
  * A `url` is refused while the environment sets that address (409 env-address) and with Kinopeer's
  * own login off (409 auth-off).
+ * PUT /api/settings/qbittorrent/password { current, password } → sets qBittorrent's own Web UI password
+ *   (#800) through the bridge's session, then saves it as the login's, answers ServerSettings; only
+ *   behind Kinopeer's own login (409 auth-off) and with a login saved from the app (409 no-saved-login),
+ *   `current` the saved password (422 invalid-password, 429 throttled, counted per address),
+ *   `password` at least MIN_QBITTORRENT_PASSWORD_LENGTH long (400 too-short); 409 login-rejected when
+ *   qBittorrent refuses the saved login, 500 not-kept when it took the password but Kinopeer didn't
+ *   save it (settings.json couldn't be written, or another login was saved meanwhile). Neither password is logged or sent back.
  * PATCH /api/settings/downloads { …some DownloadDefaults } → merges them in, answers ServerSettings
  * PATCH /api/settings/telemetry { errors?, usage? } → merges in the telemetry switches sent (#641),
  *   answers ServerSettings; refused (409 env-telemetry) for a switch the environment sets
@@ -179,6 +188,23 @@ export class SettingsStore extends JsonFile<StoredSettings> {
     })
   }
 
+  /**
+   * Saves `password` as the saved login's, only while the login is still `login`, the one the change
+   * was checked against (its username, password and address): another device, or another change, may
+   * have saved another one meanwhile, which stands. Says whether it was written.
+   */
+  async updateQbittorrentPassword(login: SavedQbittorrentLogin, password: string): Promise<boolean> {
+    let written = false
+    await this.change((current) => {
+      written =
+        current.qbittorrentUsername === login.qbittorrentUsername &&
+        current.qbittorrentPassword === login.qbittorrentPassword &&
+        current.qbittorrentUrl === login.qbittorrentUrl
+      return written ? { ...current, qbittorrentPassword: password } : current
+    })
+    return written
+  }
+
   /** Merges in only the telemetry switches given, so two devices changing different ones keep both. */
   updateTelemetry(changes: TelemetryBody): Promise<StoredSettings> {
     return this.change((current) => ({ ...current, telemetry: { ...current.telemetry, ...changes } }))
@@ -257,6 +283,11 @@ export interface SettingsConfig {
   prowlarrConfigXml?: string
   /** QBITTORRENT_URL, which wins over an address saved from the app. */
   envQbittorrentUrl?: string
+  /**
+   * What sets qBittorrent's own password (#800): the bridge's POST with its session, and the
+   * throttle on the current password it asks for; without it, the route answers 503 not-configured.
+   */
+  qbittorrentPassword?: { post: QbittorrentBridge['post']; throttle: LoginThrottle }
   /**
    * QBITTORRENT_USERNAME and QBITTORRENT_PASSWORD, the fallback, already gated by the caller
    * (`kinopeerServer`): only with QBITTORRENT_URL.
@@ -449,6 +480,9 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     qbittorrent: {
       ...status(stored.qbittorrentUsername, config.envQbittorrent?.username),
       address: addressStatus(stored.qbittorrentUrl, config.envQbittorrentUrl),
+      // For the password form, offered only behind Kinopeer's login; as saved, and none for a
+      // username of spaces, which is no login (`status`).
+      ...(config.auth?.().enabled && stored.qbittorrentUsername?.trim() && { username: stored.qbittorrentUsername }),
     },
     downloads: stored.downloads ?? null,
     auth: config.auth?.() ?? { enabled: false },
@@ -603,6 +637,96 @@ async function saveQbittorrentLogin(config: SettingsConfig, request: IncomingMes
       ...(address.sent && { qbittorrentUrl: base }),
     }),
   )
+}
+
+/**
+ * The shortest password qBittorrent 5.2 and later take for its Web UI (`web_ui_password` in
+ * `AppController::setPreferencesAction`, counted in UTF-16 units as a QString is, so as JavaScript's
+ * `length`): 4.6 to 5.1 take any, the empty one too, so Kinopeer holds every version to it.
+ * `MIN_QBITTORRENT_PASSWORD_LENGTH` in src/api/settings/types.ts.
+ */
+export const MIN_QBITTORRENT_PASSWORD_LENGTH = 6
+
+/** The saved login a change of qBittorrent's password was checked against, as `settings.json` has it. */
+type SavedQbittorrentLogin = Pick<StoredSettings, 'qbittorrentUsername' | 'qbittorrentPassword' | 'qbittorrentUrl'>
+
+/** Whether two secrets are the same, in a time that doesn't tell how much of them matched. */
+function sameSecret(a: string, b: string): boolean {
+  const digest = (value: string) => createHash('sha256').update(value).digest()
+  return timingSafeEqual(digest(a), digest(b))
+}
+
+/**
+ * The changes of qBittorrent's password on their way, by the store they save to: one at a time, so
+ * a second sent meanwhile is checked against the password the first saved, and qBittorrent and
+ * `settings.json` never keep different ones.
+ */
+const passwordChanges = new WeakMap<SettingsStore, Promise<void>>()
+
+async function setQbittorrentPassword(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
+  const body = await jsonBody<QbittorrentPasswordBody>(request, response)
+  if (!body) return
+  const { current, password } = body
+  if (typeof current !== 'string' || typeof password !== 'string') return fail(response, 400, 'bad-request')
+  // Refusals that read nothing of the saved login answer at once, not behind a change on its way.
+  // As an address: with the login off, nothing tells who sent it.
+  if (!config.auth?.().enabled) return fail(response, 409, 'auth-off')
+  if (password.length < MIN_QBITTORRENT_PASSWORD_LENGTH) return fail(response, 400, 'too-short')
+  if (!config.qbittorrentPassword) return fail(response, 503, 'not-configured')
+  const { post, throttle } = config.qbittorrentPassword
+  const turn = (passwordChanges.get(config.store) ?? Promise.resolve()).then(() => changeQbittorrentPassword(config, post, throttle, request, response, current, password))
+  passwordChanges.set(config.store, turn.catch(() => {}))
+  return turn
+}
+
+async function changeQbittorrentPassword(
+  config: SettingsConfig,
+  post: QbittorrentBridge['post'],
+  throttle: LoginThrottle,
+  request: IncomingMessage,
+  response: ServerResponse,
+  current: string,
+  password: string,
+) {
+  // Only a login the app saved, which it can save again: the environment's would then be wrong.
+  const { qbittorrentUsername, qbittorrentPassword, qbittorrentUrl } = config.store.current
+  const login: SavedQbittorrentLogin = { qbittorrentUsername, qbittorrentPassword, qbittorrentUrl }
+  if (!qbittorrentUsername?.trim()) return fail(response, 409, 'no-saved-login')
+  // The current password, which a session of Kinopeer's alone doesn't know: one taken from a browser
+  // can't set a password it knows, and the route can't be used to guess the saved one.
+  const key = clientKey(request.socket.remoteAddress)
+  const wait = throttle.retryAfter(key)
+  if (wait > 0) return fail(response, 429, 'throttled', { retryAfterMs: wait })
+  throttle.attempt(key)
+  if (!sameSecret(current, qbittorrentPassword ?? '')) {
+    const next = throttle.retryAfter(key)
+    return fail(response, 422, 'invalid-password', { retryAfterMs: next > 0 ? next : undefined })
+  }
+  throttle.succeeded(key)
+
+  let answer: Response
+  try {
+    // Not given up when the browser leaves: qBittorrent may take it all the same, and the login
+    // saved below must follow it.
+    answer = await post('/api/v2/app/setPreferences', new URLSearchParams({ json: JSON.stringify({ web_ui_password: password }) }))
+  } catch (error) {
+    return fail(response, 502, 'unreachable', { failure: connectionFailure(error) })
+  }
+  await answer.body?.cancel()
+  // Its session lost and the saved login refused on the way: the app asks for a login.
+  if (answer.status === 403) return fail(response, 409, 'login-rejected')
+  if (!answer.ok) return fail(response, 502, 'not-taken')
+  let written: boolean
+  try {
+    written = await config.store.updateQbittorrentPassword(login, password)
+  } catch {
+    console.warn('[kinopeer] qBittorrent took the new password, but settings.json could not be written; is the data directory writable?')
+    return fail(response, 500, 'not-kept')
+  }
+  // Another login saved meanwhile stands, though qBittorrent's password changed, as does another
+  // change's: the app asks for a login.
+  if (!written) return fail(response, 500, 'not-kept')
+  sendJson(response, 200, await snapshot(config.store.current, config))
 }
 
 /** The bot's id, the part of its token before the colon, the same for a token @BotFather renews. */
@@ -987,6 +1111,7 @@ const ROUTES: Record<string, Handler> = {
   [`PUT ${PREFIX}/prowlarr`]: saveProwlarrKey,
   [`DELETE ${PREFIX}/prowlarr`]: forgetProwlarrKey,
   [`PUT ${PREFIX}/qbittorrent`]: saveQbittorrentLogin,
+  [`PUT ${PREFIX}/qbittorrent/password`]: setQbittorrentPassword,
   [`POST ${PREFIX}/qbittorrent/find`]: findAddresses('qbittorrent'),
   [`POST ${PREFIX}/prowlarr/find`]: findAddresses('prowlarr'),
   [`PATCH ${PREFIX}/downloads`]: saveDownloadDefaults,

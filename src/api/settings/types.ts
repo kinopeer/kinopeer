@@ -20,6 +20,12 @@ export type AddressStatus = { source: 'env' } | { source: 'saved'; url: string }
 /** The login the server uses for qBittorrent, and qBittorrent's address. */
 export interface QbittorrentStatus extends SecretStatus {
   address: AddressStatus
+  /**
+   * The username of a login saved from the app, which is no secret: Settings' password form files
+   * qBittorrent's new password under it for the browser's password manager (#800). Sent only while
+   * Kinopeer's own login is on, where that form is offered; the environment's never.
+   */
+  username?: string
 }
 
 export interface ProwlarrKeyStatus extends SecretStatus {
@@ -305,6 +311,21 @@ export interface QbittorrentLoginBody {
   url?: string
 }
 
+/**
+ * `PUT /api/settings/qbittorrent/password` (#800): qBittorrent's own password set anew, checked against
+ * the saved login's `current` one first.
+ */
+export interface QbittorrentPasswordBody {
+  current: string
+  password: string
+}
+
+/**
+ * The shortest password qBittorrent 5.2 and later take, which Kinopeer holds every version to:
+ * `MIN_QBITTORRENT_PASSWORD_LENGTH` in server/settings.ts.
+ */
+export const MIN_QBITTORRENT_PASSWORD_LENGTH = 6
+
 /** What Find answers (`POST /api/settings/qbittorrent/find`, `/prowlarr/find`, #511): where the service answered. */
 export interface FoundAddresses {
   addresses: string[]
@@ -354,7 +375,21 @@ export interface SettingsErrorBody {
     | 'always-allowed'
     /** Removing the allowed address the page itself is open at, which would lock it out. */
     | 'in-use'
-  /** With `rate-limited`: how long until a Live Activity can start again. */
+    /** qBittorrent's new password (#800) is shorter than `MIN_QBITTORRENT_PASSWORD_LENGTH`. */
+    | 'too-short'
+    /** The current qBittorrent password sent isn't the saved login's; `retryAfterMs` once it locks. */
+    | 'invalid-password'
+    /** Too many wrong current passwords from this address; `retryAfterMs` says how long to wait. */
+    | 'throttled'
+    /** No qBittorrent login saved from the app to set the password of: the environment's, or none. */
+    | 'no-saved-login'
+    /** qBittorrent refused the saved login, so the server couldn't set its password. */
+    | 'login-rejected'
+    /** qBittorrent answered the password's change with something other than taking it. */
+    | 'not-taken'
+    /** qBittorrent took the new password, but the server didn't save it as its login. */
+    | 'not-kept'
+  /** With `rate-limited`: how long until a Live Activity can start again; with `throttled` or `invalid-password`, until the next try. */
   retryAfterMs?: number
   /** With `unreachable` from qBittorrent's or Prowlarr's check: why it didn't answer, where the server could tell (#508). */
   failure?: ConnectionFailure

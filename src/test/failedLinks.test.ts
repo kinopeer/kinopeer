@@ -60,6 +60,7 @@ const PLACES: Record<string, string> = {
   'src/screens/OfflineBanner.tsx': 'src/screens/DownloadsScreen.test.tsx',
   'src/screens/PollRing.tsx': 'src/screens/PollRing.test.tsx',
   'src/screens/QbittorrentInterfaceDialog.tsx': 'src/screens/QbittorrentInterfaceDialog.test.tsx',
+  'src/screens/QbittorrentPasswordForm.tsx': 'src/screens/QbittorrentPasswordForm.test.tsx',
   // With what `useReleases` reads from the search, on the phone's releases and the desktop title page alike.
   'src/screens/ReleasesBlock.tsx': 'src/screens/ReleasesScreen.test.tsx',
   'src/screens/ReleasesScreen.tsx': 'src/screens/ReleasesScreen.test.tsx',
@@ -77,6 +78,7 @@ const NOT_PLACES: Record<string, string> = {
   'src/api/qbittorrent/client.ts': 'a client: what it throws is a row of WAYS',
   'src/api/qbittorrent/transport.ts': 'a client: what it throws is a row of WAYS',
   'src/api/qbittorrent/webui.ts': 'a client: what it throws is a row of WAYS',
+  'src/api/settings/client.ts': 'a client: reads qBittorrent’s refusal of a short password as the server’s too-short; the password form says the rest',
   'src/api/tmdb/transport.ts': 'a client: what it throws is a row of WAYS',
   'src/lib/unreachable.ts': 'the reading itself (`unreachableText`, `qbtFailedText`), checked through each place that says it',
   'src/releases/addRelease.ts': 'throws what qBittorrent refused; the add sheet says it',

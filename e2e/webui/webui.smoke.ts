@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { alternativeWebui, clientData, enableAlternativeWebui, LOGIN, SEEDED_HASH, SEEDED_NAME } from './qbittorrent.ts'
+import { alternativeWebui, clientData, enableAlternativeWebui, LOGIN, putPasswordBack, SEEDED_HASH, SEEDED_NAME } from './qbittorrent.ts'
 import { expect, SHOGUN, test } from './test.ts'
 
 /** The key the first device saves; the fake TMDB takes any. */
@@ -9,6 +9,15 @@ async function signIn(page: Page, password = LOGIN.password): Promise<void> {
   await page.getByLabel('Логин').fill(LOGIN.username)
   await page.getByLabel('Пароль').fill(password)
   await page.getByRole('button', { name: 'Войти' }).click()
+}
+
+/**
+ * Answers the offer of a permanent password, which qBittorrent's login brings once in each browser
+ * (#800): every journey's browser is new, and the fixture's password stays as it is.
+ */
+async function keepPassword(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1, name: 'Задайте пароль qBittorrent' })).toBeVisible()
+  await page.getByRole('button', { name: 'Он уже постоянный' }).click()
 }
 
 /** Skips onboarding's Prowlarr step, which every journey meets: no address is kept for it. */
@@ -31,6 +40,7 @@ async function skipProwlarr(page: Page): Promise<void> {
 test('the TMDB key and a match kept in qBittorrent, read back by another browser', async ({ page, tmdbCalls, newContext }) => {
   await page.goto('/')
   await signIn(page)
+  await keepPassword(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
   await page.getByLabel('Ключ API или токен доступа').fill(TMDB_KEY)
   await page.getByRole('button', { name: 'Сохранить' }).click()
@@ -47,6 +57,7 @@ test('the TMDB key and a match kept in qBittorrent, read back by another browser
   const other = await (await newContext()).newPage()
   await other.goto('/')
   await signIn(other)
+  await keepPassword(other)
   // The key came from qBittorrent: no TMDB step, straight to Prowlarr's.
   await skipProwlarr(other)
   await expect(other.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
@@ -78,6 +89,7 @@ test('the login, then Downloads', async ({ page, tmdbCalls }) => {
   await signIn(page, 'wrong password')
   await expect(page.getByText('Неверный логин или пароль')).toBeVisible()
   await signIn(page)
+  await keepPassword(page)
 
   // No key of the user's own and no proxy in this build: onboarding asks for TMDB, then Prowlarr.
   await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
@@ -94,6 +106,52 @@ test('the login, then Downloads', async ({ page, tmdbCalls }) => {
 })
 
 /**
+ * qBittorrent's own password changed from the page (#800): Settings → Sign-in → Change password
+ * posts it with the page's session, which stays signed in after it, and the next login, from a
+ * browser with nothing of this one's, takes the new password and no longer the old. The fixture's
+ * password is put back from Node, since the journeys share one qBittorrent.
+ */
+test("qBittorrent's password changed from Settings, which the next login takes", async ({ page, newContext }) => {
+  const changed = 'chosen pass'
+  try {
+    await page.goto('/')
+    await signIn(page)
+    await keepPassword(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
+    await page.getByRole('button', { name: 'Пропустить' }).click()
+    await skipProwlarr(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Настройки' }).click()
+    await page.getByRole('region', { name: 'Вход' }).getByRole('button', { name: /Сменить пароль/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Сменить пароль' })
+    // The username read from qBittorrent's preferences, for the browser's password manager.
+    await expect(sheet.locator('input[autocomplete="username"]')).toHaveValue(LOGIN.username)
+    await sheet.getByLabel('Новый пароль').fill(changed)
+    await sheet.getByLabel('Повторите пароль').fill(changed)
+    await sheet.getByRole('button', { name: 'Задать пароль' }).click()
+    await expect(page.getByText('Пароль изменён. Теперь входите в qBittorrent с ним.')).toBeVisible()
+
+    // Still signed in: a poll sent after the change, with the page's same session, is answered.
+    // Not the list itself, which the page kept from before the change.
+    const nextPoll = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/api/v2/sync/maindata'))
+    await page.getByRole('link', { name: 'Загрузки' }).click()
+    expect((await (await nextPoll).response())?.status()).toBe(200)
+    await expect(page.getByText(SEEDED_NAME).first()).toBeVisible()
+
+    const other = await (await newContext()).newPage()
+    await other.goto('/')
+    await signIn(other)
+    await expect(other.getByText('Неверный логин или пароль')).toBeVisible()
+    await signIn(other, changed)
+    await keepPassword(other)
+    await expect(other.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
+  } finally {
+    await putPasswordBack(changed)
+  }
+})
+
+/**
  * The way back to qBittorrent's own interface: Settings' row and its confirmation turn off
  * qBittorrent's Alternative WebUI, and the page then loaded at qBittorrent's root is qBittorrent's
  * own interface, signed in with the session Kinopeer's login gave, without anything else to do, and
@@ -103,6 +161,7 @@ test("Settings switch to qBittorrent's own interface", async ({ page }) => {
   try {
     await page.goto('/')
     await signIn(page)
+    await keepPassword(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
     await page.getByRole('button', { name: 'Пропустить' }).click()
     await skipProwlarr(page)

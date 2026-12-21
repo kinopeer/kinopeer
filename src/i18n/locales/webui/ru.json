@@ -19,6 +19,8 @@
     "prowlarrKeySeenTitle": "Браузер видит ключ",
     "prowlarrKeySeen": "Без сервера Kinopeer браузер сам обращается к Prowlarr с этим ключом, поэтому его может увидеть любой, у кого есть вход в qBittorrent, расширение браузера или ссылка на раздачу. Держите Prowlarr в домашней сети и, где можно, на HTTPS.",
     "prowlarrMixedContent": "qBittorrent открыт по HTTPS, поэтому браузер не станет обращаться к Prowlarr по HTTP. Введите адрес Prowlarr с HTTPS.",
+    "passwordHint": "Тот, с которым вы входите в qBittorrent на всех устройствах",
+    "passwordChanged": "Пароль изменён. Теперь входите в qBittorrent с ним.",
     "switchInterface": "Перейти в интерфейс qBittorrent",
     "switchInterfaceHint": "Выключает Kinopeer в qBittorrent на всех устройствах",
     "switchInterfaceTitle": "Перейти в интерфейс qBittorrent?",

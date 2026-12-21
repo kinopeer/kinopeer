@@ -99,3 +99,30 @@ export async function turnOffAlternativeWebui(): Promise<void> {
     }),
   )
 }
+
+/**
+ * Sets qBittorrent's own Web UI password, the one this browser signs in with (#800): it takes effect at
+ * once, the browsers signed in stay signed in (checked on 5.3.1 and 4.6.0), and 5.2 and later answer
+ * 400 to one under 6 characters, which `QbittorrentError` carries. Throws as `storeClientData` does.
+ */
+export async function setWebuiPassword(password: string): Promise<void> {
+  await withTimeout(PREFERENCES_TIMEOUT_MS, new AbortController().signal, (signal) =>
+    webuiTransport('/app/setPreferences', {
+      method: 'POST',
+      body: new URLSearchParams({ json: JSON.stringify({ web_ui_password: password }) }),
+      signal,
+    }),
+  )
+}
+
+/**
+ * The username qBittorrent's own login takes (`web_ui_username`), for the password form's hidden
+ * field, so the browser's password manager files the new password under it. Undefined when
+ * qBittorrent's answer has none.
+ */
+export async function getWebuiUsername(signal?: AbortSignal): Promise<string | undefined> {
+  const { web_ui_username: username } = await withTimeout(PREFERENCES_TIMEOUT_MS, signal ?? new AbortController().signal, async (signal) =>
+    (await (await webuiTransport('/app/preferences', { method: 'GET', signal })).json()) as { web_ui_username?: unknown },
+  )
+  return typeof username === 'string' && username !== '' ? username : undefined
+}

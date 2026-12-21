@@ -21,12 +21,13 @@ export const SEEDED_NAME = 'Shogun.S01.2160p'
 export const SEEDED_HASH = '5'.repeat(40)
 
 /** Signs in to qBittorrent from Node and returns its session cookie. */
-async function signIn(): Promise<string> {
+async function signIn(password = LOGIN.password): Promise<string> {
   const response = await fetch(`${QBITTORRENT_URL}/api/v2/auth/login`, {
     method: 'POST',
-    body: new URLSearchParams(LOGIN),
+    body: new URLSearchParams({ username: LOGIN.username, password }),
   })
   const cookie = response.headers.get('set-cookie')?.split(';')[0]
+  // 5.2 answers a login it takes with 204 and its cookie, one it refuses with 401.
   if (!response.ok || !cookie) throw new Error(`qBittorrent refused the stand's login: ${response.status}`)
   return cookie
 }
@@ -100,6 +101,20 @@ export async function alternativeWebui(): Promise<{ enabled: unknown; path: unkn
   const cookie = await signIn()
   const preferences = (await (await call(cookie, '/app/preferences')).json()) as Record<string, unknown>
   return { enabled: preferences.alternative_webui_enabled, path: preferences.alternative_webui_path }
+}
+
+/**
+ * Puts qBittorrent.conf's password back after a journey changed it to `changed`, for the journeys
+ * after it, which share this qBittorrent, and signs in with it to see it back: a put-back that
+ * failed fails the journey that changed it, not the next one. Nothing to put back when the change
+ * didn't go through.
+ */
+export async function putPasswordBack(changed: string): Promise<void> {
+  const cookie = await signIn(changed).catch(() => undefined)
+  if (cookie) await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ web_ui_password: LOGIN.password }) }) })
+  await signIn().catch((error: unknown) => {
+    throw new Error(`qBittorrent.conf's password isn't back after the journey changed it: ${String(error)}`)
+  })
 }
 
 /** Turns qBittorrent's Alternative WebUI back on, as qBittorrent.conf has it, for the journeys after one that turned it off. */

@@ -56,6 +56,13 @@ export interface Settings {
   releaseFilters: RememberedFilters
   /** How releases are ordered. */
   releaseSort: Sort
+  /**
+   * The offer to set a permanent qBittorrent password after a login typed in Kinopeer was shown in
+   * this browser (#800), answered or not. Kinopeer can't tell qBittorrent's temporary password from a
+   * permanent one, and in the WebUI build qBittorrent's login comes back whenever its session ends, so
+   * without this the offer would follow every login; Settings offers it after that.
+   */
+  passwordOfferAnswered: boolean
 }
 
 export const SETTINGS_STORAGE_KEY = 'kinopeer.settings'
@@ -76,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   freeUpSortDescending: DEFAULT_FREE_UP_ORDER.descending,
   releaseFilters: NO_REMEMBERED_FILTERS,
   releaseSort: DEFAULT_SORT,
+  passwordOfferAnswered: false,
 }
 
 type ServerKey = keyof DownloadDefaults

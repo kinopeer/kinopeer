@@ -33,13 +33,13 @@ async function fillAndSubmit(username = 'admin', password = 'secret') {
 
 describe('WebuiConnectScreen', () => {
   it('tells a new install that Kinopeer sends telemetry, with a link to what’s sent', () => {
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     expect(screen.getByText(/^Kinopeer sends error reports and usage statistics/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /What’s sent and where/ })).toHaveAttribute('href', PRIVACY_URL)
   })
 
   it("asks for qBittorrent's login in fields a password manager fills, and nothing about an address or Kinopeer's server", () => {
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
 
     expect(screen.getByRole('heading', { name: 'Sign in to qBittorrent' })).toBeInTheDocument()
     expect(screen.getByText('Kinopeer runs in qBittorrent’s Web UI: sign in with its username and password.')).toBeInTheDocument()
@@ -64,16 +64,19 @@ describe('WebuiConnectScreen', () => {
   it('signs in and checks the session again, which brings the app', async () => {
     logIn.mockResolvedValue('ok')
     const onRetry = vi.fn()
-    render(<WebuiConnectScreen onRetry={onRetry} />, { wrapper: ToastProvider })
+    const onSignedIn = vi.fn()
+    render(<WebuiConnectScreen onRetry={onRetry} onSignedIn={onSignedIn} />, { wrapper: ToastProvider })
     await fillAndSubmit('admin', 'secret')
 
     expect(logIn).toHaveBeenCalledWith('admin', 'secret')
-    expect(onRetry).toHaveBeenCalledOnce()
+    // App checks the session again from here, and may offer to set a permanent password (#800).
+    expect(onSignedIn).toHaveBeenCalledExactlyOnceWith('admin', 'secret')
+    expect(onRetry).not.toHaveBeenCalled()
   })
 
   it('has the install told about telemetry, so Downloads needs no line about it, once signed in under its line, not on a wrong login', async () => {
     logIn.mockResolvedValueOnce('invalid').mockResolvedValueOnce('ok')
-    render(<WebuiConnectScreen onRetry={vi.fn()} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={vi.fn()} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     await fillAndSubmit()
     expect(settings.dismissTelemetry).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -82,7 +85,7 @@ describe('WebuiConnectScreen', () => {
 
   it('keeps the page where it is as the form is sent, rather than letting the browser submit it', () => {
     logIn.mockReturnValue(new Promise(() => {}))
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     // fireEvent answers false when the handler prevented the browser's own submit.
     expect(fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!)).toBe(false)
   })
@@ -90,7 +93,8 @@ describe('WebuiConnectScreen', () => {
   it('shows a wrong login on the password field, and clears it as the login changes', async () => {
     logIn.mockResolvedValue('invalid')
     const onRetry = vi.fn()
-    render(<WebuiConnectScreen onRetry={onRetry} />, { wrapper: ToastProvider })
+    const onSignedIn = vi.fn()
+    render(<WebuiConnectScreen onRetry={onRetry} onSignedIn={onSignedIn} />, { wrapper: ToastProvider })
     await fillAndSubmit()
 
     const password = screen.getByLabelText('Password')
@@ -98,6 +102,7 @@ describe('WebuiConnectScreen', () => {
     expect(password).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('textbox', { name: 'Username' })).toHaveAttribute('aria-invalid', 'true')
     expect(onRetry).not.toHaveBeenCalled()
+    expect(onSignedIn).not.toHaveBeenCalled()
     // The button works again for the next try.
     expect(screen.getByRole('button', { name: 'Sign in' })).not.toHaveAttribute('aria-busy', 'true')
 
@@ -114,7 +119,7 @@ describe('WebuiConnectScreen', () => {
 
   it('explains a ban', async () => {
     logIn.mockResolvedValue('banned')
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     await fillAndSubmit()
     const ban = saying('Too many failed attempts. qBittorrent has blocked this address for a while.')
     expect(await screen.findByRole('alert', { name: ban })).toBeInTheDocument()
@@ -125,7 +130,7 @@ describe('WebuiConnectScreen', () => {
 
   it('takes the last failure back while the next login is on its way', async () => {
     logIn.mockResolvedValueOnce('banned').mockReturnValueOnce(new Promise(() => {}))
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     await fillAndSubmit()
     expect(await screen.findByRole('alert', { name: saying(/Too many failed attempts/) })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -138,7 +143,7 @@ describe('WebuiConnectScreen', () => {
       // The login's time limit aborts it, with its reason, as fetch rejects.
       .mockRejectedValueOnce(timeoutReason())
       .mockRejectedValueOnce(new QbittorrentError('qBittorrent responded 500', 500))
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     await fillAndSubmit()
     const noAnswer = await screen.findByRole('alert', { name: saying('qBittorrent isn’t answering') })
     expect(noAnswer).toHaveTextContent('Check that qBittorrent is running and its Web UI is on.')
@@ -155,7 +160,7 @@ describe('WebuiConnectScreen', () => {
   it('sends one login at a time', async () => {
     let answer: (result: webui.LogInResult) => void = () => {}
     logIn.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-    render(<WebuiConnectScreen onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     await fillAndSubmit()
     await userEvent.type(screen.getByLabelText('Password'), '{Enter}')
     expect(logIn).toHaveBeenCalledOnce()
@@ -165,13 +170,13 @@ describe('WebuiConnectScreen', () => {
 
   it('shows who didn’t answer the session check, or a qBittorrent too old, in place of the form', async () => {
     const onRetry = vi.fn()
-    const { rerender } = render(<WebuiConnectScreen unreachable="qbittorrent" onRetry={onRetry} />, { wrapper: ToastProvider })
+    const { rerender } = render(<WebuiConnectScreen unreachable="qbittorrent" onRetry={onRetry} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     expect(screen.getByRole('heading', { name: 'qBittorrent isn’t answering' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(onRetry).toHaveBeenCalledOnce()
 
-    rerender(<WebuiConnectScreen unsupported="5.1.4" onRetry={onRetry} />)
+    rerender(<WebuiConnectScreen unsupported="5.1.4" onRetry={onRetry} onSignedIn={() => {}} />)
     expect(screen.getByRole('heading', { name: 'qBittorrent 5.1.4 is too old' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
@@ -182,7 +187,7 @@ namesTheFailedLink('The WebUI build’s connect screen, when the session check f
   builds: ['webui'],
   // As the session reads the check's failure (useQbitSession).
   show: async (error) => {
-    render(<WebuiConnectScreen unreachable={unreachable(error)} onRetry={() => {}} />, { wrapper: ToastProvider })
+    render(<WebuiConnectScreen unreachable={unreachable(error)} onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
     return screen.getByRole('main')
   },
   says: { kinopeer: 'Kinopeer isn’t answering', service: 'qBittorrent isn’t answering' },
