@@ -8,6 +8,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 - The torrent page's Download section has Keep in the category's folder, a switch under the category: qBittorrent's automatic management, which Move files turns off. Turned on, qBittorrent moves the files to the category's folder and keeps them there; Kinopeer says which folder and asks before it does. ([#795](https://github.com/kinopeer/kinopeer/issues/795))
 - A category's folder now takes effect: Settings → qBittorrent folders has Save to the category's folder, which turns on qBittorrent's automatic management for new downloads; while it's off, it says new downloads go to the default folder instead. A new Docker Compose install has it on from the start; an existing one keeps its settings. Downloads already there stay where they are. ([#794](https://github.com/kinopeer/kinopeer/issues/794))
+- Settings → qBittorrent folders creates and deletes categories: New category takes a name and, if you want, a folder of its own, and a category's folder ends with Delete category, which says first what happens to its downloads. A download default that named a deleted category goes back to Automatic. ([#792](https://github.com/kinopeer/kinopeer/issues/792))
 
 ### Changed
 

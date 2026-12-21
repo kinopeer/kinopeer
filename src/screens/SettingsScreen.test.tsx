@@ -27,6 +27,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getAppVersion: vi.fn(),
   getCategories: vi.fn(),
   getFolders: vi.fn(),
+  createCategory: vi.fn(),
 }))
 vi.mock('../api/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof auth>()),
@@ -221,6 +222,7 @@ describe('SettingsScreen', () => {
       relocateOnCategoryPathChange: false,
       autoTmm: false,
       categoryPathsInManualMode: false,
+      subcategoryTree: true,
     })
     renderScreen()
     // The page has loaded all it asks for when it opens: the categories, after qBittorrent's check.
@@ -236,6 +238,81 @@ describe('SettingsScreen', () => {
 
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog', { name: 'qBittorrent folders' })).not.toBeInTheDocument()
+  })
+
+  it('lists the categories in the download defaults by name, whatever order qBittorrent answers in', async () => {
+    renderScreen()
+    const movies = screen.getByRole('combobox', { name: 'Movies category' })
+    await within(movies).findByRole('option', { name: 'Anime' })
+    expect(within(movies).getAllByRole('option').map((option) => option.textContent).slice(-3)).toEqual(['Anime', 'Movies', 'TV Shows'])
+  })
+
+  it.each([
+    ['on its way', () => new Promise<never>(() => {})],
+    ['failed', () => Promise.reject(new qbt.QbittorrentError('qBittorrent responded 500', 500))],
+  ])('keeps the download defaults’ categories while their reload after a create is %s', async (_, reload) => {
+    vi.mocked(qbt.getFolders).mockResolvedValue({
+      defaultPath: '/downloads',
+      categories: [],
+      categoryPaths: false,
+      subcategories: true,
+      relocateOnCategoryChange: true,
+      downloadPath: false,
+      relocateOnDefaultPathChange: false,
+      relocateOnCategoryPathChange: false,
+      autoTmm: true,
+      categoryPathsInManualMode: false,
+      subcategoryTree: true,
+    })
+    vi.mocked(qbt.createCategory).mockResolvedValue()
+    renderScreen()
+    const movies = screen.getByRole('combobox', { name: 'Movies category' })
+    expect(await within(movies).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
+    vi.mocked(qbt.getCategories).mockImplementation(reload)
+    await userEvent.click(screen.getByRole('button', { name: /^qBittorrent folders/ }))
+    const sheet = screen.getByRole('dialog', { name: 'qBittorrent folders' })
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Films')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    await within(sheet).findByRole('button', { name: 'New category' })
+    await act(async () => {})
+    const select = screen.getByRole('combobox', { name: 'Movies category', hidden: true })
+    expect(select).toBeEnabled()
+    expect(within(select).getByRole('option', { name: 'Anime', hidden: true })).toBeInTheDocument()
+  })
+
+  it('lists each category created in qBittorrent’s folders in the download defaults', async () => {
+    vi.mocked(qbt.getFolders).mockResolvedValue({
+      defaultPath: '/downloads',
+      categories: [],
+      categoryPaths: false,
+      subcategories: true,
+      relocateOnCategoryChange: true,
+      downloadPath: false,
+      relocateOnDefaultPathChange: false,
+      relocateOnCategoryPathChange: false,
+      autoTmm: true,
+      categoryPathsInManualMode: false,
+      subcategoryTree: true,
+    })
+    vi.mocked(qbt.createCategory).mockResolvedValue()
+    renderScreen()
+    const movies = screen.getByRole('combobox', { name: 'Movies category' })
+    expect(await within(movies).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
+    vi.mocked(qbt.getCategories).mockResolvedValue([{ name: 'Anime', savePath: '' }, { name: 'Films', savePath: '' }])
+    await userEvent.click(screen.getByRole('button', { name: /^qBittorrent folders/ }))
+    const sheet = screen.getByRole('dialog', { name: 'qBittorrent folders' })
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Films')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(await within(screen.getByRole('combobox', { name: 'Movies category', hidden: true })).findByRole('option', { name: 'Films', hidden: true })).toBeInTheDocument()
+
+    // And again for the next one.
+    vi.mocked(qbt.getCategories).mockResolvedValue([{ name: 'Anime', savePath: '' }, { name: 'Films', savePath: '' }, { name: 'Cartoons', savePath: '' }])
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Cartoons')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(await within(screen.getByRole('combobox', { name: 'Movies category', hidden: true })).findByRole('option', { name: 'Cartoons', hidden: true })).toBeInTheDocument()
   })
 
   it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {
@@ -1179,6 +1256,26 @@ describe('SettingsScreen', () => {
       expect(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByLabelText('qBittorrent address')).toHaveValue('http://192.168.1.20:8080')
       await userEvent.click(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByRole('button', { name: 'Connect' }))
       await waitFor(() => expect(qbt.getCategories).toHaveBeenCalledTimes(3))
+    })
+
+    it('offers none of the old qBittorrent’s categories while the new address’s load is on its way, nor after it fails', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
+      vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(fromApp()))
+      renderScreen()
+      const movies = screen.getByRole('combobox', { name: 'Movies category' })
+      await within(movies).findByRole('option', { name: 'Anime' })
+      let fail: (error: unknown) => void = () => {}
+      vi.mocked(qbt.getCategories).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: changeQbittorrent }))
+      const sheet = screen.getByRole('dialog', { name: qbittorrentSheet })
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Connect' }))
+      await waitFor(() => expect(vi.mocked(qbt.getCategories).mock.calls.length).toBeGreaterThan(1))
+      const select = screen.getByRole('combobox', { name: 'Movies category' })
+      expect(select).toBeDisabled()
+      expect(within(select).queryByRole('option', { name: 'Anime' })).not.toBeInTheDocument()
+      await act(async () => fail(new qbt.QbittorrentError('qBittorrent responded 500', 500)))
+      expect(screen.getByRole('combobox', { name: 'Movies category' })).toBeDisabled()
+      expect(within(screen.getByRole('combobox', { name: 'Movies category' })).queryByRole('option', { name: 'Anime' })).not.toBeInTheDocument()
     })
 
     it.each([

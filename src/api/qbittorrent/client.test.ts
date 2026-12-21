@@ -17,6 +17,7 @@ import {
   deleteTorrents,
   getAppVersion,
   getCategories,
+  createCategory,
   getDefaultSavePath,
   getFolders,
   getMainData,
@@ -27,6 +28,7 @@ import {
   getTorrents,
   prepareFolder,
   reannounceTorrents,
+  removeCategories,
   recheckTorrents,
   setAutoManagement,
   setCategory,
@@ -414,6 +416,24 @@ describe('the folders Settings changes', () => {
     await expect(prepareFolder('/root/new')).rejects.toMatchObject({ status: 409 })
   })
 
+  it('creates a category with its folder, and passes on qBittorrent’s refusal of its name', async () => {
+    respond('')
+    await createCategory('Anime', '/downloads/anime')
+    expect(lastCall().url).toBe('/qbt/api/v2/torrents/createCategory')
+    expect(lastCall().init.method).toBe('POST')
+    expect(Object.fromEntries(new URLSearchParams(String(lastCall().init.body)))).toEqual({ category: 'Anime', savePath: '/downloads/anime' })
+    respond('Unable to create category', 409)
+    await expect(createCategory('Anime', '')).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('deletes categories in one call, a name a line', async () => {
+    respond('')
+    await removeCategories(['Movies', 'Movies/HD'])
+    expect(lastCall().url).toBe('/qbt/api/v2/torrents/removeCategories')
+    expect(lastCall().init.method).toBe('POST')
+    expect(new URLSearchParams(String(lastCall().init.body)).get('categories')).toBe('Movies\nMovies/HD')
+  })
+
   it('sets the default save path as the only preference sent', async () => {
     respond('')
     await setDefaultSavePath('/media/downloads')
@@ -471,6 +491,7 @@ describe('getFolders', () => {
       relocateOnCategoryPathChange: false,
       autoTmm: true,
       categoryPathsInManualMode: false,
+      subcategoryTree: true,
     })
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/defaultSavePath')
   })
@@ -478,6 +499,15 @@ describe('getFolders', () => {
   it('reads new torrents as in manual mode unless qBittorrent says otherwise, its default', async () => {
     fetchMock.mockImplementation(answer('{"save_path":"/downloads","use_category_paths_in_manual_mode":true}'))
     expect(await getFolders()).toMatchObject({ autoTmm: false, categoryPaths: true, categoryPathsInManualMode: true })
+  })
+
+  it.each([
+    ['off, as up to 5.1 by default', '{"save_path":"/downloads","use_subcategories":false}', false],
+    ['on', '{"save_path":"/downloads","use_subcategories":true}', true],
+    ['not reported, as from 5.2, where they’re always on', '{"save_path":"/downloads"}', true],
+  ])('reads qBittorrent’s subcategories as %s', async (_, preferences, on) => {
+    fetchMock.mockImplementation(answer(preferences))
+    expect(await getFolders()).toMatchObject({ subcategoryTree: on })
   })
 
   it('switches torrents to manual mode on a change unless qBittorrent says it relocates them, its default', async () => {

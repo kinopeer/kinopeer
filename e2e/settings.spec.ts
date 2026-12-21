@@ -249,6 +249,28 @@ test('qBittorrent’s folders unused, automatic management off, light, English',
   await expect(page).toHaveScreenshot('folders-unused-light-en.png')
 })
 
+test('a new category whose name qBittorrent refused, light, English', async ({ page }) => {
+  await openApp(page, '/settings', { theme: 'light', lang: 'en' })
+  await page.getByRole('button', { name: /^qBittorrent folders/ }).click()
+  await page.getByRole('dialog', { name: 'qBittorrent folders' }).getByRole('button', { name: 'New category' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New category' })
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Films//HD')
+  await sheet.getByRole('button', { name: 'Create' }).click()
+  await expect(sheet.getByText(/^qBittorrent didn’t take this name/)).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('folders-new-refused-light-en.png')
+})
+
+test('deleting a category asks first, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings')
+  await page.getByRole('button', { name: /^Папки qBittorrent/ }).click()
+  await page.getByRole('dialog', { name: 'Папки qBittorrent' }).getByRole('button', { name: /^Movies/ }).click()
+  await page.getByRole('dialog', { name: 'Movies' }).getByRole('button', { name: 'Удалить категорию' }).click()
+  await expect(page.getByRole('alertdialog', { name: 'Удалить категорию?' })).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('folders-delete-dark-ru.png')
+})
+
 test('changing qBittorrent’s and Prowlarr’s addresses saved from the app, dark, Russian', async ({ page }) => {
   await openApp(page, '/settings', { auth: { enabled: true, source: 'saved' }, addressesFromApp: true })
   await page.getByRole('button', { name: 'Изменить адрес и логин qBittorrent' }).click()

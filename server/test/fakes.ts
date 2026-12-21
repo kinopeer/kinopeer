@@ -293,7 +293,11 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * /app/setPreferences takes a new `save_path` and `auto_tmm_enabled` (both read and written as such from
  * 4.6.0, Kinopeer's minimum, as far back as checked), which /app/defaultSavePath and /app/preferences then answer (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
  * a category's `savePath` (404 for one it doesn't have; qBittorrent before 5.3 also drops a download
- * path not sent with it, which the fake doesn't model),
+ * path not sent with it, which the fake doesn't model), /torrents/createCategory adds one (409 for a
+ * name it has, or one that is empty, starts or ends with `/` or has `//`, as 4.6.0 and 5.3.1 answer),
+ * /torrents/removeCategories deletes the names it's sent, one a line (qBittorrent also deletes their
+ * subcategories while subcategories are on, always from 5.2, and moves the files of their torrents
+ * under automatic management, which the fake doesn't model),
  * /torrents/setCategory sets the category (409 for one not in CATEGORIES) and, for a torrent under
  * automatic management, its save path to the category's folder (qBittorrent 5.3 reports the new
  * category and folder in the next poll, with the state `moving` until the files are there, which
@@ -401,6 +405,17 @@ export async function fakeQbittorrent({
         const category = categories[params.get('category') ?? '']
         if (!category) return text(response, 'Category does not exist', 404)
         category.savePath = params.get('savePath') ?? category.savePath
+        return text(response, '')
+      }
+      case '/api/v2/torrents/createCategory': {
+        const name = params.get('category') ?? ''
+        if (!name || name.startsWith('/') || name.endsWith('/') || name.includes('//')) return text(response, 'Incorrect category name', 409)
+        if (categories[name]) return text(response, 'Unable to create category', 409)
+        categories[name] = { name, savePath: params.get('savePath') ?? '' }
+        return text(response, '')
+      }
+      case '/api/v2/torrents/removeCategories': {
+        for (const name of (params.get('categories') ?? '').split('\n')) delete categories[name]
         return text(response, '')
       }
       case '/api/v2/torrents/info': {
