@@ -40,6 +40,7 @@ import { failureText } from '../lib/failureText'
 import { unreachableText } from '../lib/unreachable'
 import { ChangePasswordForm } from './ChangePasswordForm'
 import { FoldersSheet } from './FoldersSheet'
+import { SpeedQueueSheet } from './SpeedQueueSheet'
 import { InstallSheet } from './InstallSheet'
 import { LiveActivityForm } from './LiveActivityForm'
 import { ProwlarrKeyForm } from './ProwlarrKeyForm'
@@ -209,6 +210,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // Bumped on each token saved from the sheet, so the card checks again: a renewed token of the same bot keeps its name.
   const [telegramVersion, setTelegramVersion] = useState(0)
   const [editingFolders, setEditingFolders] = useState(false)
+  const [editingSpeed, setEditingSpeed] = useState(false)
   const toast = useToast()
   // Asked after each passing qBittorrent check (on opening, on Test) while
   // they're missing, so a check that finds it back loads them, and loaded selects don't empty on Test.
@@ -524,6 +526,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         {/* qBittorrent's own, set once: loaded when opened, so the page asks qBittorrent nothing more. */}
         <ul className="ks-card settings-rows">
           <ActionRow icon="folder" label={t('move.known')} hint={t('settings.foldersHint')} onClick={() => setEditingFolders(true)} />
+          <ActionRow icon="gauge" label={t('speed.title')} hint={t('speed.hint')} onClick={() => setEditingSpeed(true)} />
         </ul>
       </Section>
 
@@ -647,6 +650,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
       {/* The build reads first, so the server's leaves the dialog out. */}
       {__WEBUI__ && switchingInterface && <QbittorrentInterfaceDialog onClose={() => setSwitchingInterface(false)} />}
       <FoldersSheet open={editingFolders} onClose={() => setEditingFolders(false)} />
+      <SpeedQueueSheet open={editingSpeed} onClose={() => setEditingSpeed(false)} />
       <SheetPresence>
         <Sheet open={editingKey} onClose={() => setEditingKey(false)} title={t('tmdbKey.sheetTitle')}>
           <TmdbKeyForm

@@ -211,6 +211,19 @@
     "connected": "qBittorrent {{version}}",
     "freeSpace": "Free space"
   },
+  "speed": {
+    "title": "Speed and queue",
+    "hint": "qBittorrent’s speed limits, the alternative ones too",
+    "loading": "Loading the speed limits",
+    "loadFailed": "qBittorrent didn’t send its speed limits. Try again.",
+    "download": "Download, MB/s",
+    "upload": "Upload, MB/s",
+    "altHint": "In force instead of the limits above while the alternative speed limits are on",
+    "saved": "Speed limits saved",
+    "failed": "Couldn’t save the speed limits. Check the connection to qBittorrent and try again.",
+    "failed_kinopeer": "Couldn’t save the speed limits. Check that Kinopeer is running and try again.",
+    "failedClosed": "Couldn’t save qBittorrent’s speed limits. Open them again to check."
+  },
   "speedLimits": {
     "alt": "Alternative speed limits",
     "short": "Alt. speed limits",
