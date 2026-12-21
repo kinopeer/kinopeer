@@ -1,29 +1,6 @@
-.speed-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-1) 0 var(--space-2);
-}
-
-.speed-loading {
-  align-self: center;
-}
-
-.speed-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
-.speed-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-/* Download and upload side by side, one under the other where two don't fit. */
+/* Download and upload side by side: both labels fit half a 320px phone's sheet. */
 .speed-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); /* raw: the narrowest a field reads its label in, not a spacing step */
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
 }

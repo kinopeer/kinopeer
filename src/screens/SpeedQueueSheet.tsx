@@ -104,15 +104,16 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
           )
         }
       >
-        <div className="speed-body">
+        {/* One form for the whole body, so its states and its groups share one gap. */}
+        <form id={formId} className="limits-form" onSubmit={submit} noValidate>
           {limits.error !== undefined && (
             <Banner tone="error" actionLabel={t('common.retry')} onAction={limits.retry}>
               {t(unreachableText(unreachable(limits.error)) === 'kinopeer' ? 'common.qbtFailed_kinopeer' : 'speed.loadFailed')}
             </Banner>
           )}
-          {limits.loading && <span className="ks-spin speed-loading" role="status" aria-label={t('speed.loading')} />}
+          {limits.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('speed.loading')} />}
           {shown && values && (
-            <form id={formId} className="speed-form" onSubmit={submit} noValidate>
+            <>
               {/* First, so it's in sight above the fields rather than under the pinned Save. */}
               {failure && <Banner tone="error">{t('speed.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
               {GROUPS.map((group) => (
@@ -125,9 +126,9 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
                   onChange={(key, value) => setFields((current) => current && { ...current, text: { ...current.text, [key]: value } })}
                 />
               ))}
-            </form>
+            </>
           )}
-        </div>
+        </form>
       </Sheet>
     </SheetPresence>
   )
@@ -155,8 +156,9 @@ function SpeedGroup({ group, text, values, readOnly, onChange }: SpeedGroupProps
   const language = i18n.resolvedLanguage ?? i18n.language
   const wrong = (key: Limit) => values[key] === null && !isUnfinished(text[key])
   const groupWrong = wrong(group.download) || wrong(group.upload)
+  // A field of two: its title, the pair and its hint, spaced as a field is.
   return (
-    <section className="speed-group" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
+    <section className="ks-field" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
       <h3 id={`${id}-title`} className="t-label">
         {t(group.title)}
       </h3>
