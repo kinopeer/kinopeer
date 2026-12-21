@@ -29,6 +29,7 @@ import { categoryFailure, folderFailure, type FolderFailure } from './folderFail
 import {
   NewCategoryForm,
   StarterCategoriesForm,
+  createFailedText,
   saveNewCategory,
   saveStarterCategories,
   startersCreatedText,
@@ -215,15 +216,13 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     const said = settled.ok ? settled.result : 'common.qbtFailed'
     if (said === undefined) toast.show(t('folders.created'), { icon: 'folder' })
     else if (settled.taken) return
-    else if (said === 'folders.nameRefused') toast.show(t('folders.nameRefusedNamed', { name: category.name }), { icon: 'alert' })
-    else if (said === 'move.cantCreate') toast.show(t('folders.cantCreateNamed', { folder: category.folder }), { icon: 'alert' })
-    else toast.show(t(said), { icon: 'alert' })
+    else toast.show(createFailedText(t, { ...category, said }), { icon: 'alert' })
   }
 
   // The categories for movies and series: shown, created ones close the form, none says why at the field.
   const [startersFailure, setStartersFailure] = useState<StartersOutcome['failed']>()
   const creatingStarters = useSaves<NewCategory[]>(STARTERS_SAVES, (outcome, starters) => {
-    const result = outcome.ok ? (outcome.result as StartersOutcome) : { created: [], failed: { name: starters[0].name, said: 'common.qbtFailed' as const } }
+    const result = outcome.ok ? (outcome.result as StartersOutcome) : { created: [], failed: { ...starters[0], said: 'common.qbtFailed' as const } }
     if (shown.current === STARTERS) {
       if (result.created.length === 0) {
         setStartersFailure(result.failed)
@@ -242,9 +241,9 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     setStartersFailure(undefined)
     const settled = await creatingStarters.send(STARTERS, starters, () => saveStarterCategories(starters))
     if (!settled) return
-    const result = settled.ok ? settled.result : { created: [], failed: { name: starters[0].name, said: 'common.qbtFailed' as const } }
+    const result = settled.ok ? settled.result : { created: [], failed: { ...starters[0], said: 'common.qbtFailed' as const } }
     if (result.created.length > 0) toast.show(startersCreatedText(t, result), { icon: result.failed ? 'alert' : 'folder' })
-    else if (!settled.taken && result.failed) toast.show(t(result.failed.said), { icon: 'alert' })
+    else if (!settled.taken && result.failed) toast.show(createFailedText(t, result.failed), { icon: 'alert' })
   }
 
   const deleting = useSaves<string[]>(DELETE_SAVES, (outcome, _names, key) => {

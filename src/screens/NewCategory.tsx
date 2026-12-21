@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { QbittorrentError, createCategory, prepareFolder, type SaveLocations } from '../api/qbittorrent'
@@ -43,7 +43,12 @@ export async function saveNewCategory({ name, folder }: NewCategory): Promise<Cr
 /** The categories for movies and series, as far as qBittorrent created them, and the first it didn't. */
 export interface StartersOutcome {
   created: string[]
-  failed?: { name: string; said: CreateFailure }
+  failed?: CreateFailed
+}
+
+/** A category qBittorrent didn't create, and why. */
+export interface CreateFailed extends NewCategory {
+  said: CreateFailure
 }
 
 /** Creates the categories for movies and series one after the other, stopping at the first that fails. */
@@ -51,7 +56,7 @@ export async function saveStarterCategories(starters: NewCategory[]): Promise<St
   const created: string[] = []
   for (const starter of starters) {
     const said = await saveNewCategory(starter)
-    if (said) return { created, failed: { name: starter.name, said } }
+    if (said) return { created, failed: { ...starter, said } }
     created.push(starter.name)
   }
   return { created }
@@ -60,7 +65,14 @@ export async function saveStarterCategories(starters: NewCategory[]): Promise<St
 /** A toast's text for the categories for movies and series, once some were created. */
 export function startersCreatedText(t: TFunction, outcome: StartersOutcome): string {
   if (!outcome.failed) return t('folders.startersCreated')
-  return `${t('folders.startersPartly', { created: outcome.created[0], failed: outcome.failed.name })} ${t(outcome.failed.said)}`
+  return `${t('folders.startersPartly', { created: outcome.created[0], failed: outcome.failed.name })} ${createFailedText(t, outcome.failed)}`
+}
+
+/** Why a category wasn't created, where its form isn't shown: naming it, or its folder. */
+export function createFailedText(t: TFunction, failed: CreateFailed): string {
+  if (failed.said === 'folders.nameRefused') return t('folders.nameRefusedNamed', { name: failed.name })
+  if (failed.said === 'move.cantCreate') return t('folders.cantCreateNamed', { folder: failed.folder })
+  return t(failed.said)
 }
 
 interface NewCategoryFormProps {
@@ -106,7 +118,7 @@ interface StarterCategoriesFormProps {
   /** The categories being created, while they're sent. */
   sending?: NewCategory[]
   /** The first that qBittorrent didn't create, when it created neither. */
-  failure?: { name: string; said: CreateFailure }
+  failure?: CreateFailed
   onCreate: (starters: NewCategory[]) => void
 }
 
@@ -219,32 +231,54 @@ export interface CategorySheetProps {
   /** A new category, or the categories for movies and series. */
   starters: boolean
   folders: SaveLocations
-  /** The categories qBittorrent created, once it did. */
-  onCreated: (names: string[]) => void
+  /**
+   * The categories qBittorrent created, in the order sent, and what was sent, while the sheet is
+   * still open: its caller picks one and closes it.
+   */
+  onCreated: (created: string[], sent: string[]) => void
+  /** Some were created after the sheet was closed: listed, but nothing picked over what was since. */
+  onListed: () => void
   onClose: () => void
 }
 
 /**
- * A new category, or the categories for movies and series, over the add sheet. The create is the
- * sheet's: closed on its way, qBittorrent still creates it, and the add sheet lists it the next time
- * it's opened.
+ * A new category, or the categories for movies and series, over the add sheet, a new one for each
+ * opening. The create is the sheet's: closed on its way, qBittorrent still creates it, the add sheet
+ * lists it without picking it, and a failure is said in a toast.
  */
-export function CategorySheet({ open, starters, folders, onCreated, onClose }: CategorySheetProps) {
+export function CategorySheet({ open, starters, folders, onCreated, onListed, onClose }: CategorySheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const [sending, setSending] = useState<NewCategory[]>()
-  const [failure, setFailure] = useState<{ name: string; said: CreateFailure }>()
+  const [failure, setFailure] = useState<CreateFailed>()
+  // Whether the outcome still has the sheet to say it in, as it settles.
+  const shown = useRef(open)
+  useEffect(() => {
+    shown.current = open
+  })
+  useEffect(
+    () => () => {
+      shown.current = false
+    },
+    [],
+  )
   const create = async (categories: NewCategory[]) => {
     setSending(categories)
     setFailure(undefined)
     const outcome = await saveStarterCategories(categories)
     setSending(undefined)
     if (outcome.created.length === 0) {
-      setFailure(outcome.failed)
+      if (shown.current) setFailure(outcome.failed)
+      else if (outcome.failed) toast.show(createFailedText(t, outcome.failed), { icon: 'alert' })
       return
     }
     toast.show(starters ? startersCreatedText(t, outcome) : t('folders.created'), { icon: outcome.failed ? 'alert' : 'folder' })
-    onCreated(outcome.created)
+    if (shown.current)
+      onCreated(
+        outcome.created,
+        categories.map((category) => category.name),
+      )
+    else onListed()
   }
   return (
     <Sheet
