@@ -151,9 +151,10 @@ test.describe('a sheet’s new height', () => {
 
   /**
    * Each frame's top goes from the first place to the last, never back nor past it. With `retargeted`,
-   * the content changed mid-glide to a height short of where the glide was headed: the next glide starts
-   * from wherever this one got by that frame (further the longer the frame took), which may carry the
-   * sheet past the new end once. It then comes straight back, never back and forth.
+   * the content changed mid-glide to a height short of where the glide was headed: by that frame the
+   * sheet may be past the new end already (further the longer the frame took), once, and the next glide,
+   * which starts from where it got, brings it straight back, never back and forth. Where that glide
+   * starts is `sheetResize.test.ts`'s to check.
    */
   function expectGlide({ from, frames, to, errors }: Awaited<ReturnType<typeof resize>>, { retargeted = false } = {}) {
     expect(Math.abs(to.top - from.top)).toBeGreaterThan(50)
