@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { QbittorrentError, createCategory, prepareFolder, type SaveLocations } from '../api/qbittorrent'
@@ -117,6 +117,7 @@ interface StarterCategoriesFormProps {
  */
 export function StarterCategoriesForm({ folders, sending, failure, onCreate }: StarterCategoriesFormProps) {
   const { t } = useTranslation()
+  const id = useId()
   const [starters, setStarters] = useState(
     sending ?? [
       { name: t('folders.starterMovies'), folder: '' },
@@ -137,8 +138,10 @@ export function StarterCategoriesForm({ folders, sending, failure, onCreate }: S
     >
       <p className="t-body c2">{t('folders.startersNote')}</p>
       {starters.map((starter, index) => (
-        <div key={index} role="group" aria-label={t(index === 0 ? 'folders.forMovies' : 'folders.forSeries')} className="folders-body">
-          <span className="ks-label">{t(index === 0 ? 'folders.forMovies' : 'folders.forSeries')}</span>
+        <div key={index} role="group" aria-labelledby={`${id}-${index}`} className="folders-body">
+          <h3 id={`${id}-${index}`} className="t-label">
+            {t(index === 0 ? 'folders.forMovies' : 'folders.forSeries')}
+          </h3>
           <CategoryFields
             folders={folders}
             value={starter}

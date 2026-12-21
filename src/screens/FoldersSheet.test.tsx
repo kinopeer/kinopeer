@@ -834,6 +834,10 @@ describe('FoldersSheet’s categories', () => {
     expect(await within(sheet).findByRole('button', { name: /^Series/ })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: 'Categories for movies and series' })).not.toBeInTheDocument()
     expect(changed).toHaveBeenCalledTimes(1)
+    // The list is as qBittorrent has it now: another folder and back asks nothing again.
+    await edit(sheet, /^Default folder/)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    expect(getFolders).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the categories for movies and series with the failure when qBittorrent created neither', async () => {
@@ -845,11 +849,48 @@ describe('FoldersSheet’s categories', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
     expect(await within(sheet).findByRole('alert', { name: saying('qBittorrent couldn’t create that folder.') })).toBeInTheDocument()
     expect(createCategory).not.toHaveBeenCalled()
-    expect(screen.queryByRole('status', { name: saying(/created/) })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
+    // Sent again, the failure goes while it's on its way.
+    prepareFolder.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
     // Gone with a move in the sheet.
     await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    prepareFolder.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 409', 409))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Categories for movies and series' }))
     expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says the categories for movies and series not created in a toast when the list is shown, and asks for nothing more', async () => {
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [] })
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const changed = vi.fn()
+    const sheet = await openSheet(changed)
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Categories for movies and series' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await act(async () => save.reject(new api.QbittorrentError('qBittorrent responded 500', 500)))
+    expect(await screen.findByRole('status', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+    expect(getFolders).toHaveBeenCalledTimes(1)
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('sends the categories for movies and series once, keeping the page, when Create is pressed twice', async () => {
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [] })
+    createCategory.mockReturnValue(new Promise(() => {}))
+    const sheet = await openSheet()
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Categories for movies and series' }))
+    const form = within(sheet).getByRole('button', { name: 'Create' }).closest('form')!
+    const submit = createEvent.submit(form)
+    fireEvent(form, submit)
+    expect(submit.defaultPrevented).toBe(true)
+    fireEvent.submit(form)
+    await act(async () => {})
+    expect(createCategory).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('heading', { name: 'For movies' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('heading', { name: 'For series' })).toBeInTheDocument()
   })
 
   it('says the categories for movies and series in a toast once the list is shown again', async () => {

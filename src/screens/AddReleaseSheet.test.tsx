@@ -1185,7 +1185,16 @@ describe('AddReleaseSheet’s new categories', () => {
     const movies = within(within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
     await waitFor(() => expect(movies).toHaveAccessibleDescription(/^qBittorrent didn’t take this name/))
     expect(within(within(form).getByRole('group', { name: 'For series' })).getByRole('textbox', { name: 'Name' })).not.toHaveAccessibleDescription()
+    expect(within(form).queryByRole('alert')).not.toBeInTheDocument()
     expect(createCategory).toHaveBeenCalledTimes(1)
+    // Free to change and send again; sent, the failure goes while it's on its way.
+    expect(movies).not.toHaveAttribute('readonly')
+    expect(within(form).getByRole('button', { name: 'Create' })).toBeEnabled()
+    createCategory.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(movies).not.toHaveAccessibleDescription()
+    expect(movies).toHaveAttribute('readonly')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByRole('status', { name: saying(/created/) })).not.toBeInTheDocument()
   })
 
