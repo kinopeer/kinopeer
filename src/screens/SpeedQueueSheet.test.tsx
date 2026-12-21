@@ -19,6 +19,9 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
 const getLimits = vi.mocked(api.getGlobalSpeedLimits)
 const setLimits = vi.mocked(api.setGlobalSpeedLimits)
 
+const FAILED_CLOSED = 'Couldn’t save qBittorrent’s speed limits. Open them again to check.'
+const SAVED = 'Speed limits saved'
+
 /** qBittorrent's own defaults: no limits, and 10 KiB/s each way for the alternative ones. */
 const DEFAULTS: GlobalSpeedLimits = { download: 0, upload: 0, altDownload: 10_240, altUpload: 10_240 }
 
@@ -96,7 +99,7 @@ describe('SpeedQueueSheet', () => {
 
     expect(setLimits).toHaveBeenCalledWith({ download: 2_500_000, upload: 0, altUpload: 1_000_000 })
     expect(Object.keys(setLimits.mock.calls[0][0])).toEqual(['download', 'upload', 'altUpload'])
-    expect(await screen.findByRole('status', { name: saying('Speed limits saved') })).toBeInTheDocument()
+    expect(await findToastOnPage(SAVED)).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Speed limits' })).not.toBeInTheDocument()
   })
 
@@ -126,6 +129,10 @@ describe('SpeedQueueSheet', () => {
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
     await userEvent.type(field(sheet, 'Alternative', 'Upload, MB/s'), '{Enter}')
     expect(setLimits).not.toHaveBeenCalled()
+
+    // A group's download field says it the same way.
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '5000')
+    expect(within(sheet).getByRole('group', { name: 'Regular' })).toHaveAccessibleDescription('Enter a number from 0.001 to 2147, or leave it empty for no limit')
   })
 
   it('keeps the fields read-only while the save is on its way, and Save busy', async () => {
@@ -136,6 +143,7 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     expect(field(sheet, 'Regular', 'Download, MB/s')).toHaveAttribute('readonly')
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true')
   })
 
   it('shows what’s being sent when opened again while a save is on its way, and sends nothing more', async () => {
@@ -155,13 +163,31 @@ describe('SpeedQueueSheet', () => {
     expect(setLimits).toHaveBeenCalledOnce()
   })
 
+  it('says a failed save in a toast when opened again while it was on its way and the limits didn’t load', async () => {
+    const save = held()
+    setLimits.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Regular' })
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+
+    getLimits.mockRejectedValue(new Error('500'))
+    await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
+    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    expect(await within(again).findByRole('alert')).toBeInTheDocument()
+    await act(async () => save.reject(new Error('500')))
+    // Over the sheet, which stays open with the load's failure.
+    expect(await within(again).findByRole('status', { name: saying(FAILED_CLOSED) })).toBeInTheDocument()
+  })
+
   it('keeps a failure in the sheet, then sends a field it sent again even once put back as it was', async () => {
     setLimits.mockRejectedValueOnce(new Error('500'))
     const sheet = await openSheet()
     await within(sheet).findByRole('group', { name: 'Regular' })
     await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
-    expect(await within(sheet).findByRole('alert')).toHaveTextContent('Couldn’t save the speed limits.')
+    expect(await within(sheet).findByRole('alert', { name: saying(/^Couldn’t save the speed limits\./) })).toBeInTheDocument()
     expect(screen.queryByRole('status', { name: saying('Couldn’t save qBittorrent’s speed limits. Open them again to check.') })).not.toBeInTheDocument()
 
     // qBittorrent may have taken it: the field goes out again, as none.
@@ -180,7 +206,7 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     save.reject(new Error('500'))
-    expect(await findToastOnPage('Couldn’t save qBittorrent’s speed limits. Open them again to check.')).toBeInTheDocument()
+    expect(await findToastOnPage(FAILED_CLOSED)).toBeInTheDocument()
   })
 
   it('says a save that went through in a toast once the sheet has closed', async () => {
@@ -192,7 +218,7 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     save.resolve()
-    expect(await findToastOnPage('Speed limits saved')).toBeInTheDocument()
+    expect(await findToastOnPage(SAVED)).toBeInTheDocument()
   })
 
   it('loads anew when opened again, showing nothing from before until qBittorrent answers', async () => {

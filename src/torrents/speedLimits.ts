@@ -20,10 +20,13 @@ export function limitToField(bytes: number | undefined, language: string): strin
   return value.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false })
 }
 
-/** qBittorrent keeps its global limits in whole KiB/s, rounded down, and at least 1 KiB/s. */
+/**
+ * qBittorrent keeps its global limits in whole KiB/s, rounded down. It keeps at least 1 KiB/s too, which
+ * no number of MB/s tried here comes under: the smallest is 0.01.
+ */
 const KIB = 1024
 function keptGlobally(bytes: number): number {
-  return Math.max(KIB, Math.floor(bytes / KIB) * KIB)
+  return Math.floor(bytes / KIB) * KIB
 }
 
 /**

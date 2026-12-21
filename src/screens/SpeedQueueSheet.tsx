@@ -48,7 +48,9 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
     onClose()
   }
   const saves = useSaves<Partial<GlobalSpeedLimits>>(SPEED_SAVES, (outcome, sent) => {
-    if (!open) return false
+    // Only while it shows the limits, where a failure has its place, so one opened again whose
+    // limits didn't load leaves the outcome to the toast.
+    if (!open || !shown) return false
     if (outcome.ok) close()
     else setFailure({ sent, error: outcome.error })
     return true
