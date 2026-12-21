@@ -240,6 +240,13 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('dialog', { name: 'qBittorrent folders' })).not.toBeInTheDocument()
   })
 
+  it('lists the categories in the download defaults by name, whatever order qBittorrent answers in', async () => {
+    renderScreen()
+    const movies = screen.getByRole('combobox', { name: 'Movies category' })
+    await within(movies).findByRole('option', { name: 'Anime' })
+    expect(within(movies).getAllByRole('option').map((option) => option.textContent).slice(-3)).toEqual(['Anime', 'Movies', 'TV Shows'])
+  })
+
   it.each([
     ['on its way', () => new Promise<never>(() => {})],
     ['failed', () => Promise.reject(new qbt.QbittorrentError('qBittorrent responded 500', 500))],
@@ -1249,6 +1256,26 @@ describe('SettingsScreen', () => {
       expect(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByLabelText('qBittorrent address')).toHaveValue('http://192.168.1.20:8080')
       await userEvent.click(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByRole('button', { name: 'Connect' }))
       await waitFor(() => expect(qbt.getCategories).toHaveBeenCalledTimes(3))
+    })
+
+    it('offers none of the old qBittorrent’s categories while the new address’s load is on its way, nor after it fails', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
+      vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(fromApp()))
+      renderScreen()
+      const movies = screen.getByRole('combobox', { name: 'Movies category' })
+      await within(movies).findByRole('option', { name: 'Anime' })
+      let fail: (error: unknown) => void = () => {}
+      vi.mocked(qbt.getCategories).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: changeQbittorrent }))
+      const sheet = screen.getByRole('dialog', { name: qbittorrentSheet })
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Connect' }))
+      await waitFor(() => expect(vi.mocked(qbt.getCategories).mock.calls.length).toBeGreaterThan(1))
+      const select = screen.getByRole('combobox', { name: 'Movies category' })
+      expect(select).toBeDisabled()
+      expect(within(select).queryByRole('option', { name: 'Anime' })).not.toBeInTheDocument()
+      await act(async () => fail(new qbt.QbittorrentError('qBittorrent responded 500', 500)))
+      expect(screen.getByRole('combobox', { name: 'Movies category' })).toBeDisabled()
+      expect(within(screen.getByRole('combobox', { name: 'Movies category' })).queryByRole('option', { name: 'Anime' })).not.toBeInTheDocument()
     })
 
     it.each([

@@ -754,6 +754,8 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
               toast.show(t('settings.qbittorrentSaved'))
               // The row and the categories come from the qBittorrent at the new address.
               qbittorrent.retry()
+              // The old qBittorrent's list isn't kept for the new one.
+              setLoadedCategories(undefined)
               setCategoriesLoad((n) => n + 1)
             }}
             onEnvAddress={() => {
