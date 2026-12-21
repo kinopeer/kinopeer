@@ -11,6 +11,8 @@ import { useTorrentSheet } from './useTorrentSheet'
 export interface MoveTorrent {
   /** Opens "Move files" for a torrent in `torrents`. */
   open: (hash: string, onDone?: () => void) => void
+  /** A move of the torrent is on its way, from any screen. */
+  busy: (hash: string) => boolean
   /** The sheet, for the screen to render. */
   element: ReactNode
 }
@@ -54,5 +56,5 @@ export function useMoveTorrent({ torrents, offline, refresh }: {
       onClose={close}
     />
   )
-  return { open, element: <SheetPresence>{element}</SheetPresence> }
+  return { open, busy: (hash) => pending(hash) !== undefined, element: <SheetPresence>{element}</SheetPresence> }
 }

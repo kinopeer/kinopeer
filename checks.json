@@ -210,6 +210,7 @@
         "series-scrolled-dark-ru": { "label-content-name-mismatch": 0 }
       },
       "torrent": {
+        "auto-management-dark-ru": {},
         "category-dark-ru": {},
         "change-title-dark-ru": {},
         "change-title-scrolled-dark-ru": {},

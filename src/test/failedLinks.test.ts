@@ -30,6 +30,7 @@ const READERS = new Set([
 /** Each place, by its module, and the test file that runs its check. */
 const PLACES: Record<string, string> = {
   // The confirmations and sheets of torrent actions, checked through the hooks that show them.
+  'src/screens/AutoManagementDialog.tsx': 'src/screens/useAutoManagement.test.tsx',
   'src/screens/CategorySheet.tsx': 'src/screens/useChangeCategory.test.tsx',
   'src/screens/DeleteTorrentDialog.tsx': 'src/screens/useDeleteTorrents.test.tsx',
   'src/screens/MediaNamesSheet.tsx': 'src/screens/useMediaNames.test.tsx',
@@ -37,6 +38,7 @@ const PLACES: Record<string, string> = {
   'src/screens/SpeedLimitsSheet.tsx': 'src/screens/useSpeedLimits.test.tsx',
   'src/screens/TorrentActionsSheet.tsx': 'src/screens/TorrentActionsSheet.test.tsx',
   // The torrent actions' toasts.
+  'src/screens/useAutoManagement.tsx': 'src/screens/useAutoManagement.test.tsx',
   'src/screens/useChangeCategory.tsx': 'src/screens/useChangeCategory.test.tsx',
   'src/screens/useDeleteTorrents.tsx': 'src/screens/useDeleteTorrents.test.tsx',
   'src/screens/useDownloadToggle.ts': 'src/screens/useDownloadToggle.test.tsx',

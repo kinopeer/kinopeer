@@ -78,6 +78,8 @@ export function TorrentActionsSheet({
   // Nothing is sent for a torrent being deleted: a title saved after it would stay for a torrent
   // that's gone.
   const deleting = useTorrentAction(REQUEST_KINDS.delete).busy(torrent.hash)
+  // Automatic management on its way would put the files back where it says, undoing a move sent meanwhile.
+  const managing = useTorrentAction(REQUEST_KINDS.autoManagement).busy(torrent.hash)
   // One of its requests at a time, from here or elsewhere.
   const busy =
     pauseResume.busy(torrent.hash) || reannounce.busy(torrent.hash) || recheck.busy(torrent.hash) || deleting
@@ -158,7 +160,7 @@ export function TorrentActionsSheet({
         <MenuItem icon="search" highlight={match === null} disabled={deleting} onClick={onChangeTitle}>
           {changeTitle}
         </MenuItem>
-        <MenuItem icon="folder" disabled={offline || deleting} onClick={onMove}>
+        <MenuItem icon="folder" disabled={offline || deleting || managing} onClick={onMove}>
           {t('torrent.move')}
         </MenuItem>
         {offersNames && (
@@ -256,7 +258,7 @@ export function TorrentActionsSheet({
           </button>
         </li>
         <li>
-          <button type="button" className="ks-row-btn" disabled={offline || deleting} onClick={onMove}>
+          <button type="button" className="ks-row-btn" disabled={offline || deleting || managing} onClick={onMove}>
             <Icon name="folder" />
             {t('torrent.move')}
           </button>

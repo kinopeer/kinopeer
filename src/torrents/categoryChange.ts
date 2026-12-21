@@ -1,5 +1,6 @@
 import type { SaveLocations, Torrent } from '../api/qbittorrent'
 import { categoryFolder, sameFolder } from './folders'
+import { isUnder } from './freeUpSpace'
 
 /**
  * What qBittorrent does with a torrent's files when its category changes (`TorrentImpl::setCategory`
@@ -51,5 +52,43 @@ export function withCategory(torrent: Torrent, category: string, change: Categor
   // Where the files are afterwards: the new folder of a move, else the one they're in.
   if (change.folder) next.save_path = change.folder
   if (change.kind === 'toManual') next.auto_tmm = false
+  return next
+}
+
+/**
+ * What turning automatic management on does with a torrent's files (`TorrentImpl::setAutoTMMEnabled`,
+ * checked on 4.6.0 and 5.3.1): qBittorrent moves them to the category's folder at once, whatever its
+ * preferences say about category changes.
+ * - `move`: they go to `folder`, empty when it can't be known (qBittorrent's default save path didn't
+ *   load);
+ * - `stay`: `folder` is the one they're in already;
+ * - `incomplete`: an incomplete torrent whose category keeps incomplete downloads in a folder of
+ *   their own goes there now (4.6 puts it in that folder itself, 5.3 in a subfolder named after the
+ *   category), and to `folder` once it's complete.
+ */
+export type AutoManagementOn = { kind: 'move' | 'stay' | 'incomplete'; folder: string }
+
+/** What turning automatic management on does with `torrent`'s files. */
+export function autoManagementOn(
+  torrent: Pick<Torrent, 'category' | 'save_path' | 'progress' | 'content_path'>,
+  locations: SaveLocations,
+): AutoManagementOn {
+  const { category } = torrent
+  const folder = category ? categoryFolder(category, locations) : locations.defaultPath
+  if (torrent.progress < 1 && keepsIncomplete(category, locations)) return { kind: 'incomplete', folder }
+  // An incomplete torrent may keep its files in a download path of its own, which automatic
+  // management drops: its content path then isn't under its save path, and the files move.
+  const there = !torrent.content_path || isUnder(torrent.content_path, torrent.save_path)
+  if (folder && there && sameFolder(folder) === sameFolder(torrent.save_path)) return { kind: 'stay', folder: torrent.save_path }
+  return { kind: 'move', folder }
+}
+
+/**
+ * The torrent as qBittorrent reports it once it took automatic management on or off: on, with the
+ * category's folder as its save path when that's known.
+ */
+export function withAutoManagement(torrent: Torrent, on: boolean, target?: AutoManagementOn): Torrent {
+  const next = { ...torrent, auto_tmm: on }
+  if (on && target?.folder) next.save_path = target.folder
   return next
 }

@@ -316,6 +316,15 @@ export async function setCategory(hashes: string[], category: string): Promise<v
   await request('/torrents/setCategory', { method: 'POST', params: { hashes: hashes.join('|'), category } })
 }
 
+/**
+ * Turns automatic management on or off for torrents: it sets the value rather than flipping it
+ * (checked on 4.6.0 and 5.3.1). Turned on, qBittorrent moves the files to the category's folder at
+ * once (`autoManagementOn`); turned off, they stay where they are.
+ */
+export async function setAutoManagement(hashes: string[], enable: boolean): Promise<void> {
+  await request('/torrents/setAutoManagement', { method: 'POST', params: { hashes: hashes.join('|'), enable: String(enable) } })
+}
+
 /** Rechecks torrents' downloaded data against their hashes; qBittorrent shows them as checking meanwhile. */
 export async function recheckTorrents(hashes: string[]): Promise<void> {
   await request('/torrents/recheck', { method: 'POST', params: { hashes: hashes.join('|') } })
