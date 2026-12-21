@@ -48,9 +48,7 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
     onClose()
   }
   const saves = useSaves<Partial<GlobalSpeedLimits>>(SPEED_SAVES, (outcome, sent) => {
-    // Only while it shows the limits, where a failure has its place, so one opened again whose
-    // limits didn't load leaves the outcome to the toast.
-    if (!open || !shown) return false
+    if (!open) return false
     if (outcome.ok) close()
     else setFailure({ sent, error: outcome.error })
     return true
@@ -115,11 +113,12 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
               {t(unreachableText(unreachable(limits.error)) === 'kinopeer' ? 'common.qbtFailed_kinopeer' : 'speed.loadFailed')}
             </Banner>
           )}
+          {/* Above the fields, so it's in sight rather than under the pinned Save, and whether or not
+              the limits came: a save sent before the sheet was opened again may fail meanwhile. */}
+          {failure && <Banner tone="error">{t('speed.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
           {limits.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('speed.loading')} />}
           {shown && values && (
             <>
-              {/* First, so it's in sight above the fields rather than under the pinned Save. */}
-              {failure && <Banner tone="error">{t('speed.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
               {GROUPS.map((group) => (
                 <SpeedGroup
                   key={group.key}

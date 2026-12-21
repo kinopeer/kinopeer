@@ -163,7 +163,26 @@ describe('SpeedQueueSheet', () => {
     expect(setLimits).toHaveBeenCalledOnce()
   })
 
-  it('says a failed save in a toast when opened again while it was on its way and the limits didn’t load', async () => {
+  it('keeps a save that fails while the sheet opened again loads, and shows it once the limits come', async () => {
+    const save = held()
+    setLimits.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Regular' })
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+
+    const load = held<GlobalSpeedLimits>()
+    getLimits.mockReturnValue(load.promise)
+    await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
+    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    await act(async () => save.reject(new Error('500')))
+    await act(async () => load.resolve({ ...DEFAULTS }))
+    expect(await within(again).findByRole('alert', { name: saying(/^Couldn’t save the speed limits\./) })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(FAILED_CLOSED) })).not.toBeInTheDocument()
+  })
+
+  it('says a failed save in the sheet opened again while it was on its way, beside the load’s failure', async () => {
     const save = held()
     setLimits.mockReturnValue(save.promise)
     const sheet = await openSheet()
@@ -175,10 +194,10 @@ describe('SpeedQueueSheet', () => {
     getLimits.mockRejectedValue(new Error('500'))
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
     const again = screen.getByRole('dialog', { name: 'Speed limits' })
-    expect(await within(again).findByRole('alert')).toBeInTheDocument()
+    expect(await within(again).findByRole('alert', { name: saying(/^qBittorrent didn’t send its speed limits/) })).toBeInTheDocument()
     await act(async () => save.reject(new Error('500')))
-    // Over the sheet, which stays open with the load's failure.
-    expect(await within(again).findByRole('status', { name: saying(FAILED_CLOSED) })).toBeInTheDocument()
+    expect(await within(again).findByRole('alert', { name: saying(/^Couldn’t save the speed limits\./) })).toBeInTheDocument()
+    expect(within(again).getByRole('alert', { name: saying(/^qBittorrent didn’t send its speed limits/) })).toBeInTheDocument()
   })
 
   it('keeps a failure in the sheet, then sends a field it sent again even once put back as it was', async () => {
