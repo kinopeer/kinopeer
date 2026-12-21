@@ -290,7 +290,8 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * /torrents/delete takes the torrents off the list and records the call in `deleted`,
  * /torrents/setLocation moves torrents to `location`, every one for `all` (409 under /unmakeable, a
  * folder it can't create; from 4.5.2 qBittorrent takes an existing folder it can't write to),
- * /app/setPreferences takes a new `save_path`, which /app/defaultSavePath and /app/preferences then
+ * /app/setPreferences takes a new `save_path` and `auto_tmm_enabled` (both read and written as such from
+ * 4.6.0, Kinopeer's minimum, as far back as checked), which /app/defaultSavePath and /app/preferences then
  * answer, and a new `web_ui_password` for its admin login, refused 400 under 6 characters as 5.2 and
  * later do, the sessions it has staying signed in (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
  * a category's `savePath` (404 for one it doesn't have; qBittorrent before 5.3 also drops a download
@@ -349,6 +350,7 @@ export async function fakeQbittorrent({
   let logins = 0
   let password = 'pass word'
   let savePath = '/downloads'
+  let autoTmm = PREFERENCES.auto_tmm_enabled
   // A copy, so editing never changes the fixtures.
   const categories: Record<string, { name: string; savePath: string }> = structuredClone(CATEGORIES)
   const base = await listen(async (request, response) => {
@@ -391,14 +393,15 @@ export async function fakeQbittorrent({
       case '/api/v2/torrents/categories':
         return json(response, categories)
       case '/api/v2/app/preferences':
-        return json(response, { ...PREFERENCES, save_path: savePath })
+        return json(response, { ...PREFERENCES, save_path: savePath, auto_tmm_enabled: autoTmm })
       case '/api/v2/app/setPreferences': {
-        const preferences = JSON.parse(params.get('json') ?? '{}') as { save_path?: string; web_ui_password?: string }
+        const preferences = JSON.parse(params.get('json') ?? '{}') as { save_path?: string; auto_tmm_enabled?: boolean; web_ui_password?: string }
         if (preferences.web_ui_password !== undefined && preferences.web_ui_password.length < 6) {
           return text(response, 'WebUI password must be at least 6 characters long', 400)
         }
         if (preferences.web_ui_password !== undefined) password = preferences.web_ui_password
         if (preferences.save_path !== undefined) savePath = preferences.save_path
+        if (preferences.auto_tmm_enabled !== undefined) autoTmm = preferences.auto_tmm_enabled
         return text(response, '')
       }
       case '/api/v2/torrents/editCategory': {

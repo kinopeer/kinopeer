@@ -56,8 +56,10 @@ services:
     # qBittorrent as root; the image then hands the folder itself to that user.
     # On its first start, qBittorrent also gets settings that let Kinopeer's address alone in without
     # a password, so Kinopeer connects without the temporary password qBittorrent makes up on every
-    # start until one is set. The rest is what the image writes itself when it starts without
-    # settings. Settings that exist are left alone. ($$ is Compose's way of writing $.)
+    # start until one is set, and new torrents under automatic management, so a category's folder is
+    # used (qBittorrent's own default saves every torrent in the default folder). The rest is what the
+    # image writes itself when it starts without settings. Settings that exist are left alone. ($$ is
+    # Compose's way of writing $.)
     entrypoint:
       - /sbin/tini
       - -g
@@ -78,6 +80,7 @@ services:
           printf '%s\n' \
             '[BitTorrent]' \
             'Session\DefaultSavePath=/downloads' \
+            'Session\DisableAutoTMMByDefault=false' \
             'Session\Port=6881' \
             'Session\TempPath=/downloads/temp' \
             'Session\TempPathEnabled=true' \

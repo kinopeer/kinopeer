@@ -183,6 +183,10 @@ export interface Folders extends SaveLocations {
   relocateOnDefaultPathChange: boolean
   /** "When Category Save Path changed", the same for a category's folder and its torrents. */
   relocateOnCategoryPathChange: boolean
+  /** New torrents are under automatic management by default, so they go to their category's folder. */
+  autoTmm: boolean
+  /** qBittorrent 4.4+'s "Use Category paths in Manual Mode": a category's folder is used without automatic management too. */
+  categoryPathsInManualMode: boolean
 }
 
 /** 0: skip, 1: normal, 6: high, 7: maximum. */
