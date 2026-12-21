@@ -13,6 +13,11 @@ import { throttledText } from '../logic/throttledText'
 export interface QbittorrentPasswordFormProps {
   /** qBittorrent's username, for the browser's password manager to file the new password under. */
   username?: string
+  /**
+   * The current password, when the page still holds the one just typed (onboarding, right after the
+   * login): sent as it is, so the form doesn't ask for it again. Without it the server build asks.
+   */
+  knownCurrent?: string
   /** Under the button: onboarding's Skip. */
   secondary?: ReactNode
   /** qBittorrent took the password, and on the server Kinopeer keeps it as its login. */
@@ -42,9 +47,11 @@ type FormError =
  * against the saved login's, in the WebUI build with the browser's session. Warns that anything else
  * signing in with the old one stops connecting.
  */
-export function QbittorrentPasswordForm({ username, secondary, onChanged, onLoginNeeded }: QbittorrentPasswordFormProps) {
+export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onChanged, onLoginNeeded }: QbittorrentPasswordFormProps) {
   const { t } = useTranslation()
-  const [current, setCurrent] = useState('')
+  const [current, setCurrent] = useState(knownCurrent ?? '')
+  // The server build asks for the current password unless it was handed one, and asks after all when that one is refused.
+  const [asksCurrent, setAsksCurrent] = useState(!__WEBUI__ && knownCurrent === undefined)
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -57,7 +64,7 @@ export function QbittorrentPasswordForm({ username, secondary, onChanged, onLogi
     event.preventDefault()
     if (submitting) return
     setWaitMs(0)
-    if (!__WEBUI__ && !current) return setError('no-current')
+    if (asksCurrent && !current) return setError('no-current')
     if (password.length < MIN_QBITTORRENT_PASSWORD_LENGTH) return setError('too-short')
     if (repeat !== password) return setError('mismatch')
     setSubmitting(true)
@@ -71,7 +78,11 @@ export function QbittorrentPasswordForm({ username, secondary, onChanged, onLogi
       // Only the server's: in the WebUI build a session that ended says so through the poll, which brings qBittorrent's login back.
       if (code === 'not-kept' || code === 'login-rejected') return onLoginNeeded(code)
       setWaitMs(e instanceof SettingsError ? (e.retryAfterMs ?? 0) : 0)
-      if (code === 'invalid-password') setError('invalid')
+      if (code === 'invalid-password') {
+        if (!asksCurrent) setCurrent('')
+        setAsksCurrent(true)
+        setError('invalid')
+      }
       else if (code === 'too-short' || code === 'throttled' || code === 'no-saved-login' || code === 'auth-off' || code === 'not-taken') setError(code)
       else if (code === 'unreachable') {
         // The server reached no qBittorrent, and says why where it could tell.
@@ -112,7 +123,7 @@ export function QbittorrentPasswordForm({ username, secondary, onChanged, onLogi
 
       {/* For the browser's password manager: whose password this is. */}
       {username && <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />}
-      {!__WEBUI__ && (
+      {asksCurrent && (
         <Input
           label={t('qbtPassword.current')}
           name="current-password"
@@ -139,8 +150,8 @@ export function QbittorrentPasswordForm({ username, secondary, onChanged, onLogi
           setPassword(event.target.value)
           fieldChanged()
         }}
-        help={t('signIn.passwordHelp', { count: MIN_QBITTORRENT_PASSWORD_LENGTH })}
-        error={error === 'too-short' && t('signIn.passwordHelp', { count: MIN_QBITTORRENT_PASSWORD_LENGTH })}
+        help={t('qbtPassword.lengthHelp', { count: MIN_QBITTORRENT_PASSWORD_LENGTH })}
+        error={error === 'too-short' && t('qbtPassword.lengthHelp', { count: MIN_QBITTORRENT_PASSWORD_LENGTH })}
       />
       <Input
         label={t('signIn.repeatPassword')}

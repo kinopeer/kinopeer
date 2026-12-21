@@ -16,7 +16,7 @@ import App from './App'
 import { stubDesktop } from './lib/stubDesktop'
 import { forgetTabPlaces } from './lib/tabPlaces'
 import { markReloadedFor } from './pwa/updates'
-import { resetSettings } from './settings/settings'
+import { getSettings, resetSettings } from './settings/settings'
 import { captureUsage } from './telemetry/usage'
 import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
@@ -58,7 +58,7 @@ vi.mock('./api/prowlarr', async (importOriginal) => ({
 
 vi.mock('./api/settings', async (importOriginal) => {
   const actual = await importOriginal<typeof serverSettings>()
-  return { ...actual, getServerSettings: vi.fn(), saveTmdbKey: vi.fn(), saveProwlarrKey: vi.fn(), saveQbittorrentLogin: vi.fn() }
+  return { ...actual, getServerSettings: vi.fn(), saveTmdbKey: vi.fn(), saveProwlarrKey: vi.fn(), saveQbittorrentLogin: vi.fn(), setQbittorrentPassword: vi.fn() }
 })
 
 vi.mock('./telemetry/usage', async (importOriginal) => ({
@@ -901,7 +901,7 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
   })
 
-  it('offers a permanent password after a login typed on the connect screen, and not where the server’s environment sets the login (#800)', async () => {
+  it('offers a permanent password once, after a login typed on the connect screen, with the password just typed as the current one (#800)', async () => {
     const saved: serverSettings.ServerSettings = {
       tmdb: { configured: true, source: 'saved', fallback: null },
       prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
@@ -909,31 +909,85 @@ describe('App', () => {
       downloads: null,
       auth: { enabled: true, source: 'saved' },
     }
-    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
     vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
-    const { unmount } = renderApp()
+    vi.mocked(serverSettings.setQbittorrentPassword).mockResolvedValue()
+    const signInTyped = async () => {
+      getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+      const rendered = renderApp()
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+      await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+      await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+      return rendered
+    }
 
+    const first = await signInTyped()
+    expect(serverSettings.saveQbittorrentLogin).toHaveBeenCalledWith('admin', 'tmpPass1', undefined)
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    // The page holds the password just typed: it isn't asked again.
+    expect(screen.queryByLabelText('Current qBittorrent password')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('New password'), 'battery staple')
+    await userEvent.type(screen.getByLabelText('Repeat the password'), 'battery staple')
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(serverSettings.setQbittorrentPassword).toHaveBeenCalledExactlyOnceWith('tmpPass1', 'battery staple')
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    first.unmount()
+
+    // A later login in this browser: Kinopeer can't tell a temporary password from a permanent one, so it doesn't ask again.
+    const later = await signInTyped()
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
+    later.unmount()
+  })
+
+  it('offers a permanent password no more once it showed, answered or not (#800)', async () => {
+    const saved: serverSettings.ServerSettings = {
+      tmdb: { configured: true, source: 'saved', fallback: null },
+      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+      qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
+      downloads: null,
+      auth: { enabled: true, source: 'saved' },
+    }
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    const { unmount } = renderApp()
     await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
     await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
-    expect(serverSettings.saveQbittorrentLogin).toHaveBeenCalledWith('admin', 'tmpPass1', undefined)
     expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Current qBittorrent password')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'It’s permanent already' }))
-    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    // Closed with the offer on the screen, unanswered.
     unmount()
 
-    // The server's environment sets the login: a password set here would leave it wrong.
-    const fromEnv = { ...saved, qbittorrent: { ...saved.qbittorrent, source: 'env' as const } }
     getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
-    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(fromEnv)
     renderApp()
     await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
     await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
+  })
+
+  it('offers no password where the server’s environment sets qBittorrent’s login (#800)', async () => {
+    // A password set here would leave the environment's login wrong.
+    const fromEnv: serverSettings.ServerSettings = {
+      tmdb: { configured: true, source: 'saved', fallback: null },
+      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+      qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
+      downloads: null,
+      auth: { enabled: true, source: 'saved' },
+    }
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromEnv)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(fromEnv)
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    renderApp()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+    await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
+    // Not counted as shown: it would still be offered once the login is one saved from the app.
+    expect(getSettings().passwordOfferAnswered).toBe(false)
   })
 
   it('says in the WebUI build when qBittorrent doesn’t answer the session check, and when it’s too old for that build', async () => {

@@ -22,12 +22,11 @@ beforeEach(() => {
 function renderScreen() {
   const onDone = vi.fn()
   const signIn = vi.fn(async (): Promise<ServerSettings> => SERVER_SETTINGS)
-  render(<QbittorrentPasswordScreen username="admin" signIn={signIn} onDone={onDone} />, { wrapper: ToastProvider })
+  render(<QbittorrentPasswordScreen username="admin" password="tmpPass1" signIn={signIn} onDone={onDone} />, { wrapper: ToastProvider })
   return { onDone, signIn }
 }
 
 async function setPassword() {
-  await userEvent.type(screen.getByLabelText('Current qBittorrent password'), 'tmpPass1')
   await userEvent.type(screen.getByLabelText('New password'), 'battery staple')
   await userEvent.type(screen.getByLabelText('Repeat the password'), 'battery staple')
   await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
@@ -45,7 +44,10 @@ describe('QbittorrentPasswordScreen', () => {
 
   it('says the password is set and goes on', async () => {
     const { onDone } = renderScreen()
+    // The password just signed in with is the current one, sent without asking.
+    expect(screen.queryByLabelText('Current qBittorrent password')).not.toBeInTheDocument()
     await setPassword()
+    expect(setQbittorrentPassword).toHaveBeenCalledExactlyOnceWith('tmpPass1', 'battery staple')
     expect(await findToastOnPage('qBittorrent’s password is set. Kinopeer signs in with it from now on.')).toBeInTheDocument()
     expect(onDone).toHaveBeenCalledOnce()
   })

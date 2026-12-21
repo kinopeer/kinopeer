@@ -140,6 +140,25 @@ describe('QbittorrentPasswordForm', () => {
   })
 })
 
+describe('QbittorrentPasswordForm with the current password it was handed', () => {
+  it('sends it without asking, and asks for it once the server refuses it', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(422, 'invalid-password')).mockResolvedValueOnce()
+    const { onChanged } = renderForm({ knownCurrent: 'tmpPass1' })
+    expect(screen.queryByLabelText('Current qBittorrent password')).not.toBeInTheDocument()
+    await set('', 'battery staple')
+    expect(setQbittorrentPassword).toHaveBeenLastCalledWith('tmpPass1', 'battery staple')
+
+    // Another login was saved meanwhile: the field comes, empty, with the refusal.
+    const field = await screen.findByLabelText('Current qBittorrent password')
+    expect(field).toHaveValue('')
+    expect(field).toHaveAccessibleDescription(/Wrong password/)
+    await userEvent.type(field, 'other-pass')
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(setQbittorrentPassword).toHaveBeenLastCalledWith('other-pass', 'battery staple')
+    expect(onChanged).toHaveBeenCalledOnce()
+  })
+})
+
 namesTheFailedLink('Setting qBittorrent’s password', {
   service: 'qbittorrent',
   show: async (error) => {

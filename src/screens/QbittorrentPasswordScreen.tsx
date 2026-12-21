@@ -11,6 +11,8 @@ import './ConnectScreen.css'
 export interface QbittorrentPasswordScreenProps {
   /** The username just signed in with, for the browser's password manager. */
   username: string
+  /** The password just signed in with, sent as the current one, so it isn't asked again. */
+  password: string
   /** Saves qBittorrent's login on the server (`useQbitSession`'s `signIn`), for a password Kinopeer didn't keep. */
   signIn: (username: string, password: string) => Promise<ServerSettings>
   /** Set, skipped, or signed in again: the app goes on. */
@@ -21,7 +23,7 @@ export interface QbittorrentPasswordScreenProps {
  * Onboarding's offer right after a login typed in Kinopeer (#800): Kinopeer can't tell qBittorrent's
  * temporary password from a permanent one, so the text says when it's needed, and It's permanent already goes on.
  */
-export function QbittorrentPasswordScreen({ username, signIn, onDone }: QbittorrentPasswordScreenProps) {
+export function QbittorrentPasswordScreen({ username, password, signIn, onDone }: QbittorrentPasswordScreenProps) {
   const { t } = useTranslation()
   const toast = useToast()
   // qBittorrent took the password, or refused Kinopeer's login, and the server has no login that works now.
@@ -38,7 +40,7 @@ export function QbittorrentPasswordScreen({ username, signIn, onDone }: Qbittorr
               <Banner tone="error">{t(loginNeeded === 'not-kept' ? 'qbtPassword.notKept' : 'qbtPassword.loginRejected')}</Banner>
             </div>
           }
-          onSubmit={(name, password) => signIn(name, password)}
+          onSubmit={(name, typed) => signIn(name, typed)}
           onSaved={onDone}
           onEnvAddress={onDone}
         />
@@ -54,6 +56,7 @@ export function QbittorrentPasswordScreen({ username, signIn, onDone }: Qbittorr
         </div>
         <QbittorrentPasswordForm
           username={username}
+          knownCurrent={password}
           onChanged={() => {
             toast.show(t(__WEBUI__ ? 'webui.passwordChanged' : 'qbtPassword.changed'), { icon: 'check' })
             onDone()

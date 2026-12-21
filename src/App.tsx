@@ -69,11 +69,18 @@ function SignedIn() {
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
   // A login with a password typed on the connect screen, perhaps qBittorrent's temporary one (#800):
-  // its username while the offer to set a permanent password shows, before onboarding's steps.
-  const [passwordOffer, setPasswordOffer] = useState<string>()
+  // the login while the offer to set a permanent password shows, before onboarding's steps. Kinopeer
+  // can't tell a temporary password from a permanent one, so the offer shows once in this browser,
+  // answered or not, and Settings has it after that.
+  const [passwordOffer, setPasswordOffer] = useState<{ username: string; password: string }>()
+  const offerPassword = (username: string, password: string) => {
+    if (!username.trim() || !password || getSettings().passwordOfferAnswered) return
+    updateSettings({ passwordOfferAnswered: true })
+    setPasswordOffer({ username: username.trim(), password })
+  }
   const signInFromConnect = (username: string, password: string, url?: string) =>
     signIn(username, password, url, (settings) => {
-      if (username.trim() && password && canSetQbittorrentPassword(settings)) setPasswordOffer(username.trim())
+      if (canSetQbittorrentPassword(settings)) offerPassword(username, password)
     })
   const screensShowing = session.status === 'connected' && setup.step === 'done' && passwordOffer === undefined
   usePageviews(location.pathname, screensShowing)
@@ -96,13 +103,10 @@ function SignedIn() {
       if (setup.step === 'checking') return connecting
       if (passwordOffer !== undefined) return (
           <QbittorrentPasswordScreen
-            username={passwordOffer}
+            username={passwordOffer.username}
+            password={passwordOffer.password}
             signIn={signIn}
-            onDone={() => {
-              // qBittorrent's login comes back with every session there, so the offer follows only until it's answered.
-              if (__WEBUI__) updateSettings({ passwordOfferAnswered: true })
-              setPasswordOffer(undefined)
-            }}
+            onDone={() => setPasswordOffer(undefined)}
           />
         )
       if (setup.step === 'tmdb') return <TmdbKeyScreen onDone={() => setup.finish('tmdb')} onSkip={() => setup.finish('tmdb')} />
@@ -168,7 +172,7 @@ function SignedIn() {
             unsupported={session.status === 'unsupported' ? session.version : undefined}
             onRetry={() => void recheck()}
             onSignedIn={(username, password) => {
-              if (username.trim() && password && !getSettings().passwordOfferAnswered) setPasswordOffer(username.trim())
+              offerPassword(username, password)
               void recheck()
             }}
           />
