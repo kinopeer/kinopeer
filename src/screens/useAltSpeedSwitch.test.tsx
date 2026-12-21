@@ -52,7 +52,10 @@ describe('useAltSpeedSwitch', () => {
     expect(screen.queryByRole('status', { name: saying(ON) })).not.toBeInTheDocument()
     const on = { ...off, data: { ...off.data!, server: { use_alt_speed_limits: true, dl_rate_limit: 10_240, up_rate_limit: 0 } }, requestedAt: Date.now() + 1 }
     rerender(on)
-    expect(await screen.findByRole('status', { name: saying(ON) })).toBeInTheDocument()
+    const toast = await screen.findByRole('status', { name: saying(ON) })
+    // Each arrow kept with its value by a no-break space, so a line breaks between the two speeds.
+    expect(toast.textContent).toContain('↓\u00a010.2')
+    expect(toast.textContent).toContain('↑\u00a0no limit')
     expect(screen.getAllByRole('status', { name: saying(ON) })).toHaveLength(1)
     // Said once: a later poll with other limits says nothing more.
     rerender({ ...on, data: { ...on.data!, server: { ...on.data!.server, up_rate_limit: 20_480 } }, requestedAt: Date.now() + 2 })

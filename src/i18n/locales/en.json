@@ -229,7 +229,7 @@
     "alt": "Alternative speed limits",
     "short": "Alt. speed limits",
     "failed": "Couldn’t switch the speed limits. Try again.",
-    "inForce": "Alternative speed limits: ↓ {{download}} ↑ {{upload}}",
+    "inForce": "Alternative speed limits: ↓ {{download}} ↑ {{upload}}",
     "none": "no limit"
   },
   "search": {
