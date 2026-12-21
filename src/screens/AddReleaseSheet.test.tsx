@@ -1175,6 +1175,19 @@ describe('AddReleaseSheet’s new categories', () => {
     expect(await screen.findByRole('status', { name: saying('qBittorrent couldn’t create /root/anime.') })).toBeInTheDocument()
   })
 
+  it('says a create that failed after the add sheet itself went in a toast', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const { takeAway } = renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    takeAway()
+    await act(async () => save.reject(new qbt.QbittorrentError('qBittorrent responded 500', 500)))
+    expect(await screen.findByRole('status', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+  })
+
   it('leaves a series without a category when only the one for movies was created', async () => {
     vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
     createCategory.mockResolvedValueOnce().mockRejectedValueOnce(new qbt.QbittorrentError('qBittorrent responded 500', 500))
