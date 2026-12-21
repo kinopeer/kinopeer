@@ -164,7 +164,7 @@ function SpeedGroup({ group, text, values, readOnly, onChange }: SpeedGroupProps
       <h3 id={`${id}-title`} className="t-label">
         {t(group.title)}
       </h3>
-      <div className="speed-pair">
+      <div className="ks-field-pair">
         {(['download', 'upload'] as const).map((direction) => {
           const key = group[direction]
           return (
