@@ -4,6 +4,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Added
+
+- A category's folder now takes effect: Settings → qBittorrent folders has Save to the category's folder, which turns on qBittorrent's automatic management for new downloads; while it's off, it says new downloads go to the default folder instead. A new Docker Compose install has it on from the start; an existing one keeps its settings. Downloads already there stay where they are. ([#794](https://github.com/kinopeer/kinopeer/issues/794))
+
 ### Changed
 
 - A sheet whose content changes while it's open, such as Name for a media server once its list of files has loaded, glides to its new height instead of jumping, on a phone and on desktop. With reduced motion turned on in your system, it still changes at once. ([#789](https://github.com/kinopeer/kinopeer/pull/789))

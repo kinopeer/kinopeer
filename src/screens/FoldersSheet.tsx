@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getFolders, prepareFolder, setCategoryFolder, setDefaultSavePath, unreachable, type Category, type Folders } from '../api/qbittorrent'
+import { getFolders, prepareFolder, setAutoTmm, setCategoryFolder, setDefaultSavePath, unreachable, type Category, type Folders } from '../api/qbittorrent'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
-import { unreachableText } from '../lib/unreachable'
+import { Toggle } from '../components/Toggle'
+import { qbtFailedText, unreachableText } from '../lib/unreachable'
 import { useRequest } from '../lib/useRequest'
 import { useSaves } from '../lib/useSaves'
 import { categoryFolder, isAbsolute, knownFolders, sameFolder } from '../torrents/folders'
@@ -28,6 +29,9 @@ function keyOf(category?: Category): string {
 
 /** The saves of qBittorrent's folders (`useSaves`), by `keyOf`, with the folder sent. */
 const FOLDER_SAVES = 'folder'
+/** The save of automatic management for new torrents (`useSaves`), its one target, with the value sent. */
+const AUTO_TMM_SAVES = 'autoTmm'
+const AUTO_TMM = 'qbittorrent'
 
 /** Saves a folder, made first, and says why qBittorrent didn't take it, if it didn't. */
 async function saveFolder(category: Category | undefined, folder: string): Promise<FolderFailure | undefined> {
@@ -60,7 +64,9 @@ export interface FoldersSheetProps {
 export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
-  const folders = useRequest(open ? 'qbt|folders' : null, (signal) => getFolders(signal))
+  // Opened again, it shows nothing from before until qBittorrent answers: a change that settled
+  // while it was closed would otherwise show as it was.
+  const folders = useRequest(open ? 'qbt|folders' : null, (signal) => getFolders(signal), { forgetOnLeave: true })
   const [editing, setEditing] = useState<Editing | null>(null)
   // The last save's failure, said while its folder is shown: any move in the sheet clears it.
   const [failure, setFailure] = useState<FolderFailure>()
@@ -94,6 +100,28 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
     return false
   })
 
+  // What a save of automatic management settled to, over the folders it was saved on: the list
+  // stays as it is rather than loading again, and the next load says what qBittorrent has.
+  const [autoTmmSaved, setAutoTmmSaved] = useState<{ on: boolean; over: Folders }>()
+  const loaded = useRef(folders.data)
+  useEffect(() => {
+    loaded.current = folders.data
+  })
+  const autoTmmSaving = useSaves<boolean>(AUTO_TMM_SAVES, (outcome, on) => {
+    // Settled while the folders load, it may be newer than their answer: they're asked again
+    // (closed, nothing is: opened again, they load anew).
+    if (outcome.ok) {
+      if (loaded.current) setAutoTmmSaved({ on, over: loaded.current })
+      else folders.retry()
+    }
+    // A switch has no place to say a failure: its caller says it in a toast.
+    return false
+  })
+  const switchAutoTmm = async (on: boolean) => {
+    const settled = await autoTmmSaving.send(AUTO_TMM, on, () => setAutoTmm(on))
+    if (settled && !settled.ok) toast.show(qbtFailedText(t, settled.error), { icon: 'alert' })
+  }
+
   const show = (next: Editing | null) => {
     setEditing(next)
     setFailure(undefined)
@@ -126,6 +154,10 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
 
   const data = folders.data
   const key = editing ? keyOf(editing.category) : LIST
+  const sendingAutoTmm = autoTmmSaving.pending(AUTO_TMM)
+  const autoTmm = sendingAutoTmm ?? (autoTmmSaved && autoTmmSaved.over === data ? autoTmmSaved.on : data?.autoTmm)
+  // qBittorrent puts new torrents in the default folder whatever their category's says.
+  const unused = !!data && data.categories.length > 0 && !autoTmm && !data.categoryPathsInManualMode
   return (
     <SheetPresence>
       <Sheet
@@ -150,6 +182,7 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
               </Banner>
             )}
             {folders.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('folders.loading')} />}
+            {data && <AutoTmmSwitch on={!!autoTmm} unused={unused} busy={sendingAutoTmm !== undefined} onChange={(on) => void switchAutoTmm(on)} />}
             {data && (
               <ul className="folders-list">
                 <FolderRow label={t('folders.default')} folder={data.defaultPath} onClick={() => show({})} />
@@ -167,6 +200,27 @@ export function FoldersSheet({ open, onClose }: FoldersSheetProps) {
         )}
       </Sheet>
     </SheetPresence>
+  )
+}
+
+/**
+ * qBittorrent's automatic management for new torrents, in words of what it does: their category's
+ * folder. First in the sheet, since it decides what the folders under it do; while categories'
+ * folders go unused, its hint says so.
+ */
+function AutoTmmSwitch({ on, unused, busy, onChange }: { on: boolean; unused: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation()
+  const hintId = useId()
+  return (
+    <div className="folders-toggle">
+      <span className="folders-toggle-text">
+        <span className="t-body">{t('folders.autoTmm')}</span>
+        <span id={hintId} className={unused ? 't-cap c-warn' : 't-cap c3'}>
+          {t(unused ? 'folders.unused' : 'folders.autoTmmHint')}
+        </span>
+      </span>
+      <Toggle label={t('folders.autoTmm')} checked={on} disabled={busy} aria-describedby={hintId} onChange={onChange} />
+    </div>
   )
 }
 

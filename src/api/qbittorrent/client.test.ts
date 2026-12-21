@@ -30,6 +30,7 @@ import {
   recheckTorrents,
   setCategory,
   setCategoryFolder,
+  setAutoTmm,
   setDefaultSavePath,
   setFilePriority,
   setSpeedLimits,
@@ -406,6 +407,14 @@ describe('the folders Settings changes', () => {
     expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: '{"save_path":"/media/downloads"}' }).toString())
   })
 
+  it.each([true, false])('sets automatic management for new torrents to %s as the only preference sent', async (enabled) => {
+    respond('')
+    await setAutoTmm(enabled)
+    expect(lastCall().url).toBe('/qbt/api/v2/app/setPreferences')
+    expect(lastCall().init.method).toBe('POST')
+    expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: JSON.stringify({ auto_tmm_enabled: enabled }) }).toString())
+  })
+
   it.each([
     ['its own incomplete folder', '/downloads/incomplete', { downloadPathEnabled: 'true', downloadPath: '/downloads/incomplete' }],
     ['qBittorrent’s default incomplete folder', '', { downloadPathEnabled: 'true', downloadPath: '' }],
@@ -445,8 +454,15 @@ describe('getFolders', () => {
       downloadPath: false,
       relocateOnDefaultPathChange: true,
       relocateOnCategoryPathChange: false,
+      autoTmm: true,
+      categoryPathsInManualMode: false,
     })
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/defaultSavePath')
+  })
+
+  it('reads new torrents as in manual mode unless qBittorrent says otherwise, its default', async () => {
+    fetchMock.mockImplementation(answer('{"save_path":"/downloads","use_category_paths_in_manual_mode":true}'))
+    expect(await getFolders()).toMatchObject({ autoTmm: false, categoryPaths: true, categoryPathsInManualMode: true })
   })
 
   it('switches torrents to manual mode on a change unless qBittorrent says it relocates them, its default', async () => {
