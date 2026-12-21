@@ -7,11 +7,13 @@ import { sharedRequests } from '../logic/sharedRequests'
 import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
+  forgetCategoryDefaults,
   getSettings,
   initSettingsSync,
   loadServerSettings,
   resetSettings,
   updateAndShareSettings,
+  updateSettings,
   useSettings,
   useTmdbLanguage,
 } from './settings'
@@ -234,6 +236,46 @@ describe('download defaults on the server', () => {
     // Nothing to send, nothing to say.
     await expect(updateAndShareSettings({ downloadsView: 'grid' })).resolves.toBeUndefined()
     expect(api.saveDownloadDefaults).toHaveBeenCalledTimes(3)
+  })
+
+  describe('forgetCategoryDefaults', () => {
+    it('puts back to Automatic each type’s default that names a deleted category, kept for every device', async () => {
+      vi.mocked(api.saveDownloadDefaults).mockResolvedValue(server(null))
+      updateSettings({ movieCategory: 'Movies/HD', tvCategory: 'Series' })
+      vi.mocked(api.saveDownloadDefaults).mockClear()
+      await expect(forgetCategoryDefaults(['Movies', 'Movies/HD'])).resolves.toBeUndefined()
+      expect(getSettings()).toMatchObject({ movieCategory: undefined, tvCategory: 'Series' })
+      expect(api.saveDownloadDefaults).toHaveBeenCalledWith({ movieCategory: null })
+      await forgetCategoryDefaults(['Series'])
+      expect(getSettings().tvCategory).toBeUndefined()
+    })
+
+    it('changes nothing and sends nothing when no default names a deleted category', async () => {
+      updateSettings({ movieCategory: 'Movies' })
+      vi.mocked(api.saveDownloadDefaults).mockClear()
+      await expect(forgetCategoryDefaults(['Anime'])).resolves.toBeUndefined()
+      expect(getSettings().movieCategory).toBe('Movies')
+      expect(api.saveDownloadDefaults).not.toHaveBeenCalled()
+    })
+
+    it('settles without waiting for the server to save the change, so a delete isn’t held by it', async () => {
+      updateSettings({ movieCategory: 'Movies' })
+      vi.mocked(api.saveDownloadDefaults).mockReturnValue(new Promise(() => {}))
+      const settled = vi.fn()
+      void forgetCategoryDefaults(['Movies']).then(settled)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(settled).toHaveBeenCalledWith(undefined)
+      expect(api.saveDownloadDefaults).toHaveBeenCalledWith({ movieCategory: null })
+    })
+
+    it("answers that the WebUI build's qBittorrent had no room for the change", async () => {
+      vi.stubGlobal('__WEBUI__', true)
+      updateSettings({ movieCategory: 'Movies' })
+      vi.mocked(api.saveDownloadDefaults).mockRejectedValueOnce(new api.SettingsError(409, 'store-full'))
+      await expect(forgetCategoryDefaults(['Movies'])).resolves.toBe('store-full')
+      expect(getSettings().movieCategory).toBeUndefined()
+    })
   })
 
   it("brings back the default qBittorrent keeps on the next page load, after a change its store had no room for, as the toast says it may", async () => {
