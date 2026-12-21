@@ -811,6 +811,61 @@ describe('FoldersSheet’s categories', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
+  it('offers no categories for movies and series while qBittorrent has some', async () => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('button', { name: 'New category' })
+    expect(within(sheet).queryByRole('button', { name: 'Categories for movies and series' })).not.toBeInTheDocument()
+  })
+
+  it('offers the categories for movies and series while qBittorrent has none, and creates them in one step', async () => {
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [] })
+    createCategory.mockResolvedValue()
+    const changed = vi.fn()
+    const sheet = await openSheet(changed)
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Categories for movies and series' }))
+    expect(within(sheet).getByRole('heading', { name: 'Categories for movies and series' })).toBeInTheDocument()
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [{ name: 'Movies', savePath: '' }, { name: 'Series', savePath: '' }] })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(createCategory.mock.calls).toEqual([
+      ['Movies', ''],
+      ['Series', ''],
+    ])
+    expect(await screen.findByRole('status', { name: saying('Categories created') })).toBeInTheDocument()
+    expect(await within(sheet).findByRole('button', { name: /^Series/ })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Categories for movies and series' })).not.toBeInTheDocument()
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the categories for movies and series with the failure when qBittorrent created neither', async () => {
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [] })
+    prepareFolder.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 409', 409))
+    const sheet = await openSheet()
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Categories for movies and series' }))
+    await userEvent.type(within(within(sheet).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Folder' }), '/root/movies')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(await within(sheet).findByRole('alert', { name: saying('qBittorrent couldn’t create that folder.') })).toBeInTheDocument()
+    expect(createCategory).not.toHaveBeenCalled()
+    expect(screen.queryByRole('status', { name: saying(/created/) })).not.toBeInTheDocument()
+    // Gone with a move in the sheet.
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Categories for movies and series' }))
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says the categories for movies and series in a toast once the list is shown again', async () => {
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [] })
+    const save = held()
+    createCategory.mockReturnValueOnce(save.promise).mockResolvedValue()
+    const sheet = await openSheet()
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Categories for movies and series' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(within(within(sheet).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })).toHaveAttribute('readonly')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await act(async () => save.resolve())
+    expect(await screen.findByRole('status', { name: saying('Categories created') })).toBeInTheDocument()
+    expect(getFolders).toHaveBeenCalledTimes(2)
+  })
+
   it('says a name the list has already at the field before anything is sent', async () => {
     const sheet = await openSheet()
     const form = await newCategory(sheet)

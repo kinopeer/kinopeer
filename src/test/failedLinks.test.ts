@@ -55,6 +55,8 @@ const PLACES: Record<string, string> = {
   // Move files and the folders' saves say it; Move files' check runs it, and the folders' checks too.
   'src/screens/folderFailure.ts': 'src/screens/useMoveTorrent.test.tsx',
   'src/screens/FoldersSheet.tsx': 'src/screens/FoldersSheet.test.tsx',
+  // The new category's forms, in Settings and over the add sheet; the add sheet's check runs them.
+  'src/screens/NewCategory.tsx': 'src/screens/AddReleaseSheet.test.tsx',
   'src/screens/FreeUpSpace.tsx': 'src/screens/FreeUpSpace.test.tsx',
   // Downloads and the torrent's page show it; Downloads' check runs it through the poll.
   'src/screens/OfflineBanner.tsx': 'src/screens/DownloadsScreen.test.tsx',
