@@ -7,6 +7,7 @@ import type {
   NotifyLanguage,
   ProwlarrKeyBody,
   QbittorrentLoginBody,
+  QbittorrentPasswordBody,
   ServerSettings,
   SettingsErrorBody,
   TelemetryBody,
@@ -22,6 +23,8 @@ import { knownFailure } from '../connectionFailure'
 import { isContainerHint, isSourceAddress } from '../containerHints'
 import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
+import { QbittorrentError } from '../qbittorrent/errors'
+import { setWebuiPassword } from '../qbittorrent/webui'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { dismissTelemetryLine, holdTelemetry, takeTelemetry, telemetryDismissed, telemetryEpoch, telemetryKeptTold, telemetryStatus, telemetryTold } from './telemetryState'
 import {
@@ -190,6 +193,28 @@ export function forgetProwlarrKey(): Promise<ServerSettings> {
  */
 export function saveQbittorrentLogin(username: string, password: string, url?: string): Promise<ServerSettings> {
   return send<QbittorrentLoginBody>('PUT', 'qbittorrent', { username, password, url })
+}
+
+/**
+ * Sets qBittorrent's own Web UI password (#800). On the server, which checks `current` against the
+ * saved login's first and then keeps the new one as that login's, so it keeps connecting after
+ * qBittorrent restarts: rejects with a SettingsError, code 'invalid-password' (and 'throttled', with
+ * `retryAfterMs`), 'too-short', 'auth-off', 'no-saved-login', 'login-rejected', 'unreachable',
+ * 'not-taken', or 'not-kept' when qBittorrent took it but the server didn't save it. In the WebUI
+ * build the page sends it to qBittorrent itself, with the browser's session, and `current` isn't
+ * asked: that session can change any of qBittorrent's preferences already. There qBittorrent's 400
+ * is 'too-short', and anything else rejects as qBittorrent's client does.
+ */
+export async function setQbittorrentPassword(current: string, password: string): Promise<void> {
+  if (!__WEBUI__) {
+    await send<QbittorrentPasswordBody>('PUT', 'qbittorrent/password', { current, password })
+    return
+  }
+  try {
+    await setWebuiPassword(password)
+  } catch (error) {
+    throw error instanceof QbittorrentError && error.status === 400 ? new SettingsError(400, 'too-short') : error
+  }
 }
 
 /**

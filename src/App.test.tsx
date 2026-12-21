@@ -105,6 +105,8 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear()
+  // The preferences' copy in memory too, such as an answered offer of a permanent password.
+  resetSettings()
 })
 
 const duneDetails = {
@@ -870,7 +872,68 @@ describe('App', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'secret')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(webui.logIn).toHaveBeenCalledWith('admin', 'secret')
+    // A login typed here may be qBittorrent's temporary password: the offer comes first (#800).
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'It’s permanent already' }))
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+  })
+
+  it('offers a permanent password after qBittorrent’s login in the WebUI build only until it’s answered in this browser (#800)', async () => {
+    vi.stubGlobal('__WEBUI__', true)
+    vi.mocked(webui.logIn).mockResolvedValue('ok')
+    getAppVersion.mockReset().mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValueOnce('5.3.0').mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValue('5.3.0')
+    getMainData.mockResolvedValueOnce({ rid: 1, full_update: true, torrents: {}, server_state: {} }).mockRejectedValueOnce(new api.UnauthorizedError())
+    renderApp()
+
+    const signIn = async () => {
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+      await userEvent.type(screen.getByLabelText('Password'), 'secret')
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    }
+    await signIn()
+    await userEvent.click(await screen.findByRole('button', { name: 'It’s permanent already' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+
+    // qBittorrent's session ends while polling: its login comes back, and the offer doesn't.
+    expect(await screen.findByRole('heading', { name: 'Sign in to qBittorrent' })).toBeInTheDocument()
+    await signIn()
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
+  })
+
+  it('offers a permanent password after a login typed on the connect screen, and not where the server’s environment sets the login (#800)', async () => {
+    const saved: serverSettings.ServerSettings = {
+      tmdb: { configured: true, source: 'saved', fallback: null },
+      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+      qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
+      downloads: null,
+      auth: { enabled: true, source: 'saved' },
+    }
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
+    const { unmount } = renderApp()
+
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+    await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(serverSettings.saveQbittorrentLogin).toHaveBeenCalledWith('admin', 'tmpPass1', undefined)
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Current qBittorrent password')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'It’s permanent already' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    unmount()
+
+    // The server's environment sets the login: a password set here would leave it wrong.
+    const fromEnv = { ...saved, qbittorrent: { ...saved.qbittorrent, source: 'env' as const } }
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(fromEnv)
+    renderApp()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+    await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
   })
 
   it('says in the WebUI build when qBittorrent doesn’t answer the session check, and when it’s too old for that build', async () => {

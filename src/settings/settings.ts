@@ -56,6 +56,12 @@ export interface Settings {
   releaseFilters: RememberedFilters
   /** How releases are ordered. */
   releaseSort: Sort
+  /**
+   * The WebUI build's offer to set a permanent qBittorrent password was answered in this browser (#800):
+   * a password set or It's permanent already. qBittorrent's login there comes back whenever its session
+   * ends, so without this the offer would follow every login.
+   */
+  passwordOfferAnswered: boolean
 }
 
 export const SETTINGS_STORAGE_KEY = 'kinopeer.settings'
@@ -76,6 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   freeUpSortDescending: DEFAULT_FREE_UP_ORDER.descending,
   releaseFilters: NO_REMEMBERED_FILTERS,
   releaseSort: DEFAULT_SORT,
+  passwordOfferAnswered: false,
 }
 
 type ServerKey = keyof DownloadDefaults

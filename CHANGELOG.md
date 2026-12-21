@@ -4,6 +4,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Added
+
+- Set qBittorrent's permanent password from Kinopeer. qBittorrent 4.6.1 and later make up a temporary password on every start until one is set: sign in with the one from qBittorrent's log, and Kinopeer offers right after to set your own and keeps it as its login, so the connection survives qBittorrent's next restart. It's also in Settings → Connections → qBittorrent, and as qBittorrent's Alternative WebUI in Settings → Sign-in → Change password, where it's the password you sign in with and your browser's password manager is offered it. Anything else that signs in to qBittorrent with the old password needs the new one. ([#800](https://github.com/kinopeer/kinopeer/issues/800))
+
 ### Changed
 
 - A sheet whose content changes while it's open, such as Name for a media server once its list of files has loaded, glides to its new height instead of jumping, on a phone and on desktop. With reduced motion turned on in your system, it still changes at once. ([#789](https://github.com/kinopeer/kinopeer/pull/789))

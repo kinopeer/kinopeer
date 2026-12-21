@@ -291,7 +291,8 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * /torrents/setLocation moves torrents to `location`, every one for `all` (409 under /unmakeable, a
  * folder it can't create; from 4.5.2 qBittorrent takes an existing folder it can't write to),
  * /app/setPreferences takes a new `save_path`, which /app/defaultSavePath and /app/preferences then
- * answer (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
+ * answer, and a new `web_ui_password` for its admin login, refused 400 under 6 characters as 5.2 and
+ * later do, the sessions it has staying signed in (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
  * a category's `savePath` (404 for one it doesn't have; qBittorrent before 5.3 also drops a download
  * path not sent with it, which the fake doesn't model),
  * /torrents/setCategory sets the category (409 for one not in CATEGORIES) and, for a torrent under
@@ -346,6 +347,7 @@ export async function fakeQbittorrent({
   const pendingAdded: Torrent[] = []
   const pendingRemoved: string[] = []
   let logins = 0
+  let password = 'pass word'
   let savePath = '/downloads'
   // A copy, so editing never changes the fixtures.
   const categories: Record<string, { name: string; savePath: string }> = structuredClone(CATEGORIES)
@@ -360,7 +362,7 @@ export async function fakeQbittorrent({
       logins++
       const params = new URLSearchParams(body)
       if (params.get('username') === 'banned') return text(response, 'Forbidden', 403)
-      if (params.get('username') !== 'admin' || params.get('password') !== 'pass word') {
+      if (params.get('username') !== 'admin' || params.get('password') !== password) {
         if (legacy) return response.end('Fails.')
         return text(response, 'Unauthorized', 401)
       }
@@ -391,7 +393,11 @@ export async function fakeQbittorrent({
       case '/api/v2/app/preferences':
         return json(response, { ...PREFERENCES, save_path: savePath })
       case '/api/v2/app/setPreferences': {
-        const preferences = JSON.parse(params.get('json') ?? '{}') as { save_path?: string }
+        const preferences = JSON.parse(params.get('json') ?? '{}') as { save_path?: string; web_ui_password?: string }
+        if (preferences.web_ui_password !== undefined && preferences.web_ui_password.length < 6) {
+          return text(response, 'WebUI password must be at least 6 characters long', 400)
+        }
+        if (preferences.web_ui_password !== undefined) password = preferences.web_ui_password
         if (preferences.save_path !== undefined) savePath = preferences.save_path
         return text(response, '')
       }
@@ -526,7 +532,7 @@ export async function fakeQbittorrent({
         return text(response, 'Not Found', 404)
     }
   })
-  return { base, seen, sessions, added, deleted, files, exports, categories, torrents: listing, savePath: () => savePath, logins: () => logins }
+  return { base, seen, sessions, added, deleted, files, exports, categories, torrents: listing, savePath: () => savePath, password: () => password, logins: () => logins }
 }
 
 /** A torrent's tags, which qBittorrent lists as one string joined with ", ". */

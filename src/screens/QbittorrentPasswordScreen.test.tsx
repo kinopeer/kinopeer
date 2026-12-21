@@ -1,0 +1,70 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as settings from '../api/settings'
+import { SettingsError, type ServerSettings } from '../api/settings'
+import { ToastProvider } from '../components/Toast'
+import { SERVER_SETTINGS } from '../test/fixtures'
+import { findToastOnPage, saying } from '../test/render'
+import { QbittorrentPasswordScreen } from './QbittorrentPasswordScreen'
+
+vi.mock('../api/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof settings>()),
+  setQbittorrentPassword: vi.fn(),
+}))
+
+const setQbittorrentPassword = vi.mocked(settings.setQbittorrentPassword)
+
+beforeEach(() => {
+  setQbittorrentPassword.mockResolvedValue()
+})
+
+function renderScreen() {
+  const onDone = vi.fn()
+  const signIn = vi.fn(async (): Promise<ServerSettings> => SERVER_SETTINGS)
+  render(<QbittorrentPasswordScreen username="admin" signIn={signIn} onDone={onDone} />, { wrapper: ToastProvider })
+  return { onDone, signIn }
+}
+
+async function setPassword() {
+  await userEvent.type(screen.getByLabelText('Current qBittorrent password'), 'tmpPass1')
+  await userEvent.type(screen.getByLabelText('New password'), 'battery staple')
+  await userEvent.type(screen.getByLabelText('Repeat the password'), 'battery staple')
+  await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+}
+
+describe('QbittorrentPasswordScreen', () => {
+  it('says when the password is needed, and goes on at It’s permanent already without setting one', async () => {
+    const { onDone } = renderScreen()
+    expect(screen.getByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    expect(screen.getByText(/temporary password from qBittorrent’s log/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'It’s permanent already' }))
+    expect(onDone).toHaveBeenCalledOnce()
+    expect(setQbittorrentPassword).not.toHaveBeenCalled()
+  })
+
+  it('says the password is set and goes on', async () => {
+    const { onDone } = renderScreen()
+    await setPassword()
+    expect(await findToastOnPage('qBittorrent’s password is set. Kinopeer signs in with it from now on.')).toBeInTheDocument()
+    expect(onDone).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['not-kept', /qBittorrent took the new password, but Kinopeer couldn’t keep it/],
+    ['login-rejected', /qBittorrent didn’t accept the login Kinopeer has/],
+  ] as const)('asks for qBittorrent’s login again when the server answers %s, and goes on once it’s saved', async (code, text) => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(code === 'not-kept' ? 500 : 409, code))
+    const { onDone, signIn } = renderScreen()
+    await setPassword()
+
+    expect(await screen.findByRole('heading', { name: 'Connect qBittorrent' })).toBeInTheDocument()
+    expect(screen.getByRole('alert', { name: saying(text) })).toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Username' }), 'admin')
+    await userEvent.type(screen.getByLabelText('Password'), 'battery staple')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(signIn).toHaveBeenCalledWith('admin', 'battery staple')
+    expect(onDone).toHaveBeenCalledOnce()
+  })
+})

@@ -15,6 +15,8 @@ import { DownloadsWithDrawer } from './screens/DownloadsWithDrawer'
 import { ErrorBoundary } from './screens/ErrorBoundary'
 import { PollRing } from './screens/PollRing'
 import { ProwlarrSetupScreen } from './screens/ProwlarrSetupScreen'
+import { canSetQbittorrentPassword } from './screens/qbittorrentPassword'
+import { QbittorrentPasswordScreen } from './screens/QbittorrentPasswordScreen'
 import { SearchScreen } from './screens/SearchScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SignInScreen } from './screens/SignInScreen'
@@ -31,6 +33,7 @@ import { downloadStatus } from './torrents/status'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
+import { getSettings, updateSettings } from './settings/settings'
 import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
 import { useTitleOpens } from './telemetry/useTitleOpens'
@@ -65,7 +68,14 @@ function SignedIn() {
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
-  const screensShowing = session.status === 'connected' && setup.step === 'done'
+  // A login with a password typed on the connect screen, perhaps qBittorrent's temporary one (#800):
+  // its username while the offer to set a permanent password shows, before onboarding's steps.
+  const [passwordOffer, setPasswordOffer] = useState<string>()
+  const signInFromConnect = (username: string, password: string, url?: string) =>
+    signIn(username, password, url, (settings) => {
+      if (username.trim() && password && canSetQbittorrentPassword(settings)) setPasswordOffer(username.trim())
+    })
+  const screensShowing = session.status === 'connected' && setup.step === 'done' && passwordOffer === undefined
   usePageviews(location.pathname, screensShowing)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
@@ -84,6 +94,17 @@ function SignedIn() {
       return connecting
     case 'connected': {
       if (setup.step === 'checking') return connecting
+      if (passwordOffer !== undefined) return (
+          <QbittorrentPasswordScreen
+            username={passwordOffer}
+            signIn={signIn}
+            onDone={() => {
+              // qBittorrent's login comes back with every session there, so the offer follows only until it's answered.
+              if (__WEBUI__) updateSettings({ passwordOfferAnswered: true })
+              setPasswordOffer(undefined)
+            }}
+          />
+        )
       if (setup.step === 'tmdb') return <TmdbKeyScreen onDone={() => setup.finish('tmdb')} onSkip={() => setup.finish('tmdb')} />
       if (setup.step === 'prowlarr') return <ProwlarrSetupScreen onDone={() => setup.finish('prowlarr')} onSkip={() => setup.finish('prowlarr')} />
       const tabs: TabBarItem[] = [
@@ -146,6 +167,10 @@ function SignedIn() {
             unreachable={session.status === 'unreachable' ? session.who : undefined}
             unsupported={session.status === 'unsupported' ? session.version : undefined}
             onRetry={() => void recheck()}
+            onSignedIn={(username, password) => {
+              if (username.trim() && password && !getSettings().passwordOfferAnswered) setPasswordOffer(username.trim())
+              void recheck()
+            }}
           />
         )
       }
@@ -157,7 +182,7 @@ function SignedIn() {
           noAddress={session.status === 'no-address'}
           source={session.status === 'signed-out' ? session.source : undefined}
           onRetry={() => void recheck()}
-          onSignIn={signIn}
+          onSignIn={signInFromConnect}
         />
       )
   }

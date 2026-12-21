@@ -19,8 +19,10 @@ export interface WebuiConnectScreenProps {
   unreachable?: Unreachable
   /** The version of a qBittorrent older than the WebUI build works with: said in place of the form. */
   unsupported?: string
-  /** Checks the session again: Retry, and what a login that went through does next. */
+  /** Checks the session again: Retry. */
   onRetry: () => void
+  /** A login went through, with what was typed for it: the app checks the session again and may offer to set a permanent password (#800). */
+  onSignedIn: (username: string, password: string) => void
 }
 
 /**
@@ -28,7 +30,7 @@ export interface WebuiConnectScreenProps {
  * the browser keeps a session of (`logIn`), and nothing about an address or Kinopeer's server, which
  * this build has none of. Shown again when qBittorrent's session ends (an hour unused by default).
  */
-export function WebuiConnectScreen({ unreachable, unsupported, onRetry }: WebuiConnectScreenProps) {
+export function WebuiConnectScreen({ unreachable, unsupported, onRetry, onSignedIn }: WebuiConnectScreenProps) {
   const notice =
     unsupported !== undefined ? (
       <UnsupportedQbittorrent version={unsupported} onRetry={onRetry} />
@@ -37,7 +39,7 @@ export function WebuiConnectScreen({ unreachable, unsupported, onRetry }: WebuiC
     )
   return (
     <main className="screen connect">
-      {notice ? <section className="connect-form connect-unreachable">{notice}</section> : <QbittorrentSignInForm onSignedIn={onRetry} />}
+      {notice ? <section className="connect-form connect-unreachable">{notice}</section> : <QbittorrentSignInForm onSignedIn={onSignedIn} />}
       <Preferences />
       <TelemetryNote />
     </main>
@@ -51,7 +53,7 @@ type FormError = 'invalid' | 'banned' | 'unreachable' | 'failed' | null
  * qBittorrent's login, sent from the browser: a real form with a username and a current password,
  * so the browser's password manager offers and saves them.
  */
-function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: () => void }) {
+function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: (username: string, password: string) => void }) {
   const { t } = useTranslation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -69,7 +71,7 @@ function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: () => void }) {
       if (result === 'ok') {
         // Signed in under the line about telemetry: the install has been told, so Downloads needs no line about it (`dismissTelemetry`).
         dismissTelemetry().catch(() => {})
-        return onSignedIn()
+        return onSignedIn(username, password)
       }
       setError(result)
     } catch (e) {

@@ -20,6 +20,7 @@ import type { Container } from './container.ts'
 import type { FindSystem } from './find.ts'
 import { NO_NETWORKS } from './test/integration.ts'
 import { RefusedHosts, allowedHosts } from './hostCheck.ts'
+import { FAILURES_PER_LOCK, FIRST_LOCK_MS, LoginThrottle } from './loginThrottle.ts'
 import { NOTIFY_DEVICE, NOTIFY_TOKEN, fakeNotifyApp, OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, sendWithHost, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 let dir: string
@@ -202,6 +203,138 @@ describe('settingsMiddleware: qBittorrent login', () => {
     const response = await putLogin(app, { username: '', password: '' })
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
     expect(await settlesWithin(qbittorrent.closed, 1000)).toBe(true)
+  })
+})
+
+describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
+  const TEMPORARY = 'tmp9Pq2x'
+  const CHOSEN = 'chosen pass'
+
+  /** Kinopeer behind its own login with a saved qBittorrent login, and what reached qBittorrent's preferences. */
+  async function withSavedLogin(answer: () => Promise<Response> | Response = () => new Response(''), config: Partial<SettingsConfig> = {}) {
+    const store = new SettingsStore(dir)
+    await store.update({ qbittorrentUsername: 'admin', qbittorrentPassword: TEMPORARY })
+    const sent: string[] = []
+    const app = await serve(
+      settingsMiddleware({
+        store,
+        auth: () => ({ enabled: true, source: 'saved' }),
+        qbittorrentPassword: {
+          post: async (path, form) => {
+            sent.push(`${path} ${form.toString()}`)
+            return answer()
+          },
+          throttle: new LoginThrottle(),
+        },
+        ...config,
+      }),
+    )
+    return { store, app, sent }
+  }
+
+  const putPassword = (app: string, body: unknown) => fetch(`${app}/api/settings/qbittorrent/password`, saving(body))
+
+  it('sets it in qBittorrent, keeps it as the login, and says neither password', async () => {
+    const warn = vi.spyOn(console, 'warn')
+    const { store, app, sent } = await withSavedLogin()
+
+    const response = await putPassword(app, { current: TEMPORARY, password: CHOSEN })
+
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: null } })
+    expect(text).not.toContain(CHOSEN)
+    expect(text).not.toContain(TEMPORARY)
+    expect(sent).toEqual([`/api/v2/app/setPreferences ${new URLSearchParams({ json: JSON.stringify({ web_ui_password: CHOSEN }) })}`])
+    expect(qbittorrentCredentials(store, undefined)).toEqual({ username: 'admin', password: CHOSEN })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('asks for the saved password first, and holds back an address that keeps guessing it', async () => {
+    const { store, app, sent } = await withSavedLogin()
+
+    const wrong = await putPassword(app, { current: 'not it', password: CHOSEN })
+    expect([wrong.status, await wrong.json()]).toEqual([422, { error: 'invalid-password' }])
+    for (let i = 1; i < FAILURES_PER_LOCK - 1; i++) await putPassword(app, { current: 'not it', password: CHOSEN })
+    const locking = await putPassword(app, { current: 'not it', password: CHOSEN })
+    expect([locking.status, await locking.json()]).toEqual([422, { error: 'invalid-password', retryAfterMs: FIRST_LOCK_MS }])
+    // Locked: not even the right one is checked now.
+    const held = await putPassword(app, { current: TEMPORARY, password: CHOSEN })
+    expect(held.status).toBe(429)
+    expect(await held.json()).toMatchObject({ error: 'throttled', retryAfterMs: expect.any(Number) })
+
+    expect(sent).toEqual([])
+    expect(store.current.qbittorrentPassword).toBe(TEMPORARY)
+  })
+
+  it('takes a password as short as qBittorrent 5.2 and later do, counted as they count it', async () => {
+    const { app, sent } = await withSavedLogin()
+    const short = await putPassword(app, { current: TEMPORARY, password: 'five5' })
+    expect([short.status, await short.json()]).toEqual([400, { error: 'too-short' }])
+    expect(sent).toEqual([])
+    // Two emoji are four UTF-16 units, as qBittorrent's QString counts them.
+    expect((await putPassword(app, { current: TEMPORARY, password: 'ab😀😀' })).status).toBe(200)
+  })
+
+  it('isn’t offered with the login off, or for a login the app didn’t save', async () => {
+    const off = await withSavedLogin(undefined, { auth: () => ({ enabled: false }) })
+    const refused = await putPassword(off.app, { current: TEMPORARY, password: CHOSEN })
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'auth-off' }])
+
+    const store = new SettingsStore(dir + '-env')
+    await mkdir(dir + '-env')
+    const env = await serve(
+      settingsMiddleware({
+        store,
+        auth: () => ({ enabled: true, source: 'saved' }),
+        envQbittorrentUrl: 'http://qbittorrent:8080',
+        envQbittorrent: { username: 'admin', password: TEMPORARY },
+        qbittorrentPassword: { post: () => Promise.reject(new Error('not sent')), throttle: new LoginThrottle() },
+      }),
+    )
+    const fromEnv = await putPassword(env, { current: TEMPORARY, password: CHOSEN })
+    expect([fromEnv.status, await fromEnv.json()]).toEqual([409, { error: 'no-saved-login' }])
+    await rm(dir + '-env', { recursive: true, force: true })
+
+    expect((await putPassword(off.app, { current: TEMPORARY })).status).toBe(400)
+    expect(off.sent).toEqual([])
+  })
+
+  it('keeps the login it has when qBittorrent doesn’t take the password', async () => {
+    const rejected = await withSavedLogin(() => new Response('Forbidden', { status: 403 }))
+    const login = await putPassword(rejected.app, { current: TEMPORARY, password: CHOSEN })
+    expect([login.status, await login.json()]).toEqual([409, { error: 'login-rejected' }])
+    expect(rejected.store.current.qbittorrentPassword).toBe(TEMPORARY)
+
+    const other = await withSavedLogin(() => new Response('', { status: 500 }))
+    const failed = await putPassword(other.app, { current: TEMPORARY, password: CHOSEN })
+    expect([failed.status, await failed.json()]).toEqual([502, { error: 'not-taken' }])
+
+    const refusedConnection = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) })
+    const gone = await withSavedLogin(() => Promise.reject(refusedConnection))
+    const unreachable = await putPassword(gone.app, { current: TEMPORARY, password: CHOSEN })
+    expect([unreachable.status, await unreachable.json()]).toEqual([502, { error: 'unreachable', failure: 'refused' }])
+    expect(gone.store.current.qbittorrentPassword).toBe(TEMPORARY)
+  })
+
+  it('says when qBittorrent took it but Kinopeer didn’t keep it, and logs no password', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { store, app } = await withSavedLogin()
+    vi.spyOn(store, 'updateQbittorrentPassword').mockRejectedValueOnce(new Error('EACCES'))
+    const unwritten = await putPassword(app, { current: TEMPORARY, password: CHOSEN })
+    expect([unwritten.status, await unwritten.json()]).toEqual([500, { error: 'not-kept' }])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(CHOSEN)
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(TEMPORARY)
+
+    // Another device saved another login while qBittorrent was asked: that one stands.
+    const raced = await withSavedLogin(async () => {
+      await raced.store.update({ qbittorrentUsername: 'someone', qbittorrentPassword: 'theirs!' })
+      return new Response('')
+    })
+    const overtaken = await putPassword(raced.app, { current: TEMPORARY, password: CHOSEN })
+    expect([overtaken.status, await overtaken.json()]).toEqual([500, { error: 'not-kept' }])
+    expect(qbittorrentCredentials(raced.store, undefined)).toEqual({ username: 'someone', password: 'theirs!' })
   })
 })
 

@@ -8,6 +8,8 @@ import {
   loadClientData,
   logIn,
   storeClientData,
+  getWebuiUsername,
+  setWebuiPassword,
   turnOffAlternativeWebui,
 } from './webui'
 
@@ -196,5 +198,35 @@ describe('turnOffAlternativeWebui', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('setWebuiPassword', () => {
+  it("sets qBittorrent's own Web UI password alone, in a form's json, with the page's session", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+    await setWebuiPassword('p&ss=word')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('api/v2/app/setPreferences')
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' })
+    expect(JSON.parse(new URLSearchParams(String(init!.body)).get('json')!)).toEqual({ web_ui_password: 'p&ss=word' })
+  })
+
+  it("throws qBittorrent's refusal of a short one with its status", async () => {
+    // qBittorrent 5.2 and later: "WebUI password must be at least 6 characters long".
+    fetchMock.mockResolvedValueOnce(new Response('WebUI password must be at least 6 characters long', { status: 400 }))
+    await expect(setWebuiPassword('12345')).rejects.toMatchObject({ status: 400 })
+  })
+})
+
+describe('getWebuiUsername', () => {
+  it("reads the username qBittorrent's login takes from its preferences", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ web_ui_username: 'admin', save_path: '/downloads' }))
+    await expect(getWebuiUsername()).resolves.toBe('admin')
+    expect(String(fetchMock.mock.calls[0][0])).toBe('api/v2/app/preferences')
+  })
+
+  it.each([[{}], [{ web_ui_username: '' }], [{ web_ui_username: 7 }]])('answers none for %j', async (answer) => {
+    fetchMock.mockResolvedValueOnce(Response.json(answer))
+    await expect(getWebuiUsername()).resolves.toBeUndefined()
   })
 })
