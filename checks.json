@@ -32,6 +32,8 @@
     "accessibilityTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
     "accessibility": {
       "downloads": {
+        "desktop-list-past-queue-dark-ru": {},
+        "past-queue-actions-dark-ru": {},
         "alt-speed-on-dark-ru": {},
         "desktop-alt-speed-on-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-card-hover-dark-ru": { "label-content-name-mismatch": 0 },

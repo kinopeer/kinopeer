@@ -3,6 +3,10 @@ import { expect, test } from './test.ts'
 import { DESKTOP, DESKTOP_RAIL, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
 import { TITLES } from './fixtures.ts'
+import { TORRENTS } from '../src/test/fixtures.ts'
+
+/** The fixture torrents with Dune started past the queue (qBittorrent's force start). */
+const DUNE_FORCED = TORRENTS.map((torrent, index) => (index === 0 ? { ...torrent, state: 'forcedDL' as const, force_start: true } : torrent))
 
 /** The titles of the tagged fixture torrents, in the given language. */
 const titles = (lang: 'ru' | 'en') => TITLES.slice(0, 8).map((title) => title[lang])
@@ -160,6 +164,15 @@ test.describe('downloads, phone', () => {
     await openDownloads(page, { altSpeedLimits: true })
     await expect(page.getByRole('button', { name: 'Альтернативные лимиты скорости', pressed: true })).toBeVisible()
     await expect(page).toHaveScreenshot('alt-speed-on-dark-ru.png')
+  })
+
+  test('a torrent started past the queue, marked on its status, and its menu', async ({ page }) => {
+    await openDownloads(page, { torrents: DUNE_FORCED })
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await expect(page.getByRole('button', { name: 'Вернуть в очередь' })).toBeVisible()
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('past-queue-actions-dark-ru.png')
   })
 
   test('actions sheet from the grid', async ({ page }) => {
@@ -413,6 +426,12 @@ test.describe('downloads, desktop', () => {
     await openDownloads(page, { downloadsView: 'list' })
     await expect(page.getByRole('table', { name: 'Загрузки' })).toBeVisible()
     await expect(page).toHaveScreenshot('desktop-list-dark-ru.png')
+  })
+
+  test('a torrent started past the queue, marked beside its speed and limits in the table', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'list', torrents: DUNE_FORCED })
+    await expect(page.getByRole('table', { name: 'Загрузки' }).getByRole('img', { name: 'Вне очереди' })).toBeVisible()
+    await expect(page).toHaveScreenshot('desktop-list-past-queue-dark-ru.png')
   })
 
   // The install card left open where it doesn't show (an installed app, Firefox) takes no room: the
