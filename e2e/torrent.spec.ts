@@ -21,15 +21,15 @@ test('with notifications set up, the switch in Download, dark, Russian', async (
 })
 
 // A category too long for its row is cut, and the Category label beside it stays whole (#803).
-test('a long category on a 320px phone, light, English', async ({ page }) => {
+test('a long category on a 320px phone, dark, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   const category = 'Documentaries and concert recordings from festivals'
   const torrents = TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, category } : torrent))
-  await openApp(page, '/torrent/a2', { torrents, theme: 'light', lang: 'en' })
-  const row = page.getByRole('button', { name: new RegExp(`^Category: ${category}`) })
+  await openApp(page, '/torrent/a2', { torrents })
+  const row = page.getByRole('button', { name: `Категория: ${category}` })
   await row.scrollIntoViewIfNeeded()
   await settle(page)
-  await expect(page.getByRole('region', { name: 'Download' })).toHaveScreenshot('long-category-320-light-en.png')
+  await expect(row).toHaveScreenshot('long-category-320-dark-ru.png')
 })
 
 test('title guessed from the release name, dark, Russian', async ({ page }) => {

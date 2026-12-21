@@ -13,6 +13,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 - A sheet whose content changes while it's open, such as Name for a media server once its list of files has loaded, glides to its new height instead of jumping, on a phone and on desktop. With reduced motion turned on in your system, it still changes at once. ([#789](https://github.com/kinopeer/kinopeer/pull/789))
 
+### Fixed
+
+- On a torrent's page, a category too long for its row is cut with an ellipsis, and the Category label beside it stays whole, rather than the name being drawn over it. ([#803](https://github.com/kinopeer/kinopeer/issues/803))
+
 ## 1.5.0 - 2026-12-18
 
 On a phone, sheets are made for one hand and open over the sheet they came from, which a cancel comes back to. Kinopeer opens at a name of your own, such as a Tailscale name or a reverse proxy's domain, allowed from Settings → Allowed addresses.
@@ -29,7 +33,6 @@ On a phone, sheets are made for one hand and open over the sheet they came from,
 
 ### Fixed
 
-- On a torrent's page, a category too long for its row is cut with an ellipsis, and the Category label beside it stays whole, rather than the name being drawn over it. ([#803](https://github.com/kinopeer/kinopeer/issues/803))
 - Choosing files of a release that doesn't fit: the count of selected files stays on one line, with Not enough free space under it when the two don't fit beside Free up space, which now looks like a button. In Free up space, the count of what's selected is no longer squeezed: the free space moves under it when the two don't fit on a line. ([#762](https://github.com/kinopeer/kinopeer/issues/762))
 
 ## 1.4.0 - 2026-12-10
