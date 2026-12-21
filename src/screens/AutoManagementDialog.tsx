@@ -31,12 +31,16 @@ export function AutoManagementDialog({ torrent, busy, offline, failure, onConfir
   const where = useRequest('qbt|save-locations', (signal) => getSaveLocations(signal))
   const target = where.data && autoManagementOn(torrent, where.data)
   const loading = !where.data && !where.error
+  // Without a category qBittorrent keeps the files in its default save path, which the texts name.
+  const context = torrent.category ? undefined : 'default'
+  // Nothing moves when the files are there already, so neither the title nor the button says so.
+  const stays = target?.kind === 'stay'
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={t('autoManagement.confirmTitle')}
+      title={t(stays ? 'autoManagement.keepTitle' : 'autoManagement.confirmTitle', { context })}
       icon="folder"
       actions={
         <>
@@ -44,27 +48,28 @@ export function AutoManagementDialog({ torrent, busy, offline, failure, onConfir
             {t('common.cancel')}
           </Button>
           <Button variant="primary" block loading={busy} disabled={busy || loading || offline} onClick={() => onConfirm(target)}>
-            {t('autoManagement.confirm')}
+            {stays ? t('push.turnOn') : t('autoManagement.confirm')}
           </Button>
         </>
       }
     >
       <p className="t-body c2">
-        {loading ? t('folders.loading') : whereTo(target, t)}
+        {loading ? t('folders.loading') : whereTo(target, context, t)}
       </p>
       {failure && <Banner tone="error">{qbtFailedText(t, failure.error)}</Banner>}
     </Dialog>
   )
 }
 
-function whereTo(target: AutoManagementOn | undefined, t: TFunction): string {
-  if (!target?.folder) return t('autoManagement.movesToCategory')
+function whereTo(target: AutoManagementOn | undefined, context: 'default' | undefined, t: TFunction): string {
+  if (!target?.folder) return t('autoManagement.movesToCategory', { context })
+  const folder = target.folder
   switch (target.kind) {
     case 'move':
-      return t('autoManagement.moves', { folder: target.folder })
+      return t('autoManagement.moves', { folder, context })
     case 'stay':
-      return t('autoManagement.stays', { folder: target.folder })
+      return t('autoManagement.stays', { folder, context })
     case 'incomplete':
-      return t('autoManagement.movesWhenComplete', { folder: target.folder })
+      return t('autoManagement.movesWhenComplete', { folder, context })
   }
 }

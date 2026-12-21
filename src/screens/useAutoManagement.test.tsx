@@ -76,7 +76,8 @@ function renderAuto(props: { torrents?: Record<string, Torrent>; offline?: boole
   const tap = (hash = 'dune') => userEvent.click(screen.getByRole('switch', { name: `Auto ${hash}` }))
   const confirm = async () => {
     await tap()
-    return screen.getByRole('alertdialog', { name: TITLE })
+    // Its title says what happens, which it knows once qBittorrent's folders have loaded.
+    return screen.getByRole('alertdialog')
   }
   const rerender = (next: { torrents?: Record<string, Torrent>; offline?: boolean }) => view.rerender(<Harness {...props} {...next} />)
   return { tap, confirm, rerender }
@@ -119,13 +120,33 @@ describe('useAutoManagement', () => {
     ).toBeInTheDocument()
   })
 
-  it('says the files are there already, and moves nothing in its toast', async () => {
+  it('says the files are there already, asks to keep them there, and moves nothing in its toast', async () => {
     const { confirm } = renderAuto({ torrents: { dune: { ...DUNE, save_path: '/downloads/movies', content_path: '/downloads/movies/Dune' } } })
     const dialog = await confirm()
     expect(await within(dialog).findByText('The files are in the category’s folder already, /downloads/movies. From then on qBittorrent will keep them there.')).toBeInTheDocument()
-    await turnOn(dialog)
+    // Nothing moves, so neither the title nor the button says it does.
+    expect(dialog).toHaveAccessibleName('Keep in the category’s folder?')
+    expect(within(dialog).queryByRole('button', { name: 'Move' })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }))
     expect(setAutoManagement).toHaveBeenCalledWith(['dune'], true)
     expect(screen.queryByRole('status', { name: saying(/Moving files/) })).not.toBeInTheDocument()
+  })
+
+  it('names the default folder for a torrent without a category', async () => {
+    const { confirm } = renderAuto({ torrents: { dune: { ...DUNE, category: '' } } })
+    const dialog = await confirm()
+    expect(await within(dialog).findByText('qBittorrent will move the files to /downloads, the default folder, and from then on keep them there.')).toBeInTheDocument()
+    expect(dialog).toHaveAccessibleName('Move to the default folder?')
+    await turnOn(dialog)
+    expect(setAutoManagement).toHaveBeenCalledWith(['dune'], true)
+  })
+
+  it('says the files are in the default folder already, for a torrent without a category there', async () => {
+    const { confirm } = renderAuto({ torrents: { dune: { ...DUNE, category: '', save_path: '/downloads', content_path: '/downloads/Dune' } } })
+    const dialog = await confirm()
+    expect(await within(dialog).findByText('The files are in the default folder already, /downloads. From then on qBittorrent will keep them there.')).toBeInTheDocument()
+    expect(dialog).toHaveAccessibleName('Keep in the default folder?')
+    expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeEnabled()
   })
 
   it('holds Move while the folders load, and says the move without a folder when they don’t', async () => {

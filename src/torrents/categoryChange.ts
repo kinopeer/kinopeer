@@ -78,7 +78,7 @@ export function autoManagementOn(
   if (torrent.progress < 1 && keepsIncomplete(category, locations)) return { kind: 'incomplete', folder }
   // An incomplete torrent may keep its files in a download path of its own, which automatic
   // management drops: its content path then isn't under its save path, and the files move.
-  const there = torrent.progress === 1 || !torrent.content_path || isUnder(torrent.content_path, torrent.save_path)
+  const there = !torrent.content_path || isUnder(torrent.content_path, torrent.save_path)
   if (folder && there && sameFolder(folder) === sameFolder(torrent.save_path)) return { kind: 'stay', folder: torrent.save_path }
   return { kind: 'move', folder }
 }
