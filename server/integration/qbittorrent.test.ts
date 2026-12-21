@@ -54,6 +54,8 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   prepareFolder: () => client.prepareFolder('/downloads/new'),
   setDefaultSavePath: () => client.setDefaultSavePath('/downloads/new'),
   setAutoTmm: () => client.setAutoTmm(true),
+  createCategory: () => client.createCategory('Anime', '/downloads/anime'),
+  removeCategories: () => client.removeCategories(['Movies']),
   setCategoryFolder: () => client.setCategoryFolder({ name: 'Movies', savePath: '/downloads/movies', download_path: '/downloads/incomplete' }, '/downloads/films'),
   getTorrentTrackers: () => client.getTorrentTrackers('a1'),
   toggleSpeedLimitsMode: () => client.toggleSpeedLimitsMode(),
@@ -196,6 +198,14 @@ describe('qBittorrent client through /qbt', () => {
     await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: true, categoryPaths: true })
     await client.setAutoTmm(false)
     await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: false, categoryPaths: false })
+  })
+
+  it('creates and deletes categories, and passes on the refusal of a taken name', async () => {
+    await startKinopeer()
+    await client.createCategory('Anime', '/downloads/anime')
+    await expect(client.createCategory('Anime', '')).rejects.toMatchObject({ status: 409 })
+    await client.removeCategories(['Movies', 'TV Shows'])
+    await expect(client.getFolders()).resolves.toMatchObject({ categories: [{ name: 'Anime', savePath: '/downloads/anime' }] })
   })
 
   it('has qBittorrent create a folder, moving no torrent, and says when it can’t', async () => {

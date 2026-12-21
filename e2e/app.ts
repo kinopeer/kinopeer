@@ -181,6 +181,11 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
           'TV Shows': { name: 'TV Shows', savePath: '/downloads/tv' },
         })
       }
+      // A name qBittorrent doesn't allow is refused, as qBittorrent refuses it.
+      if (pathname === '/qbt/api/v2/torrents/createCategory') {
+        const name = new URLSearchParams(route.request().postData() ?? '').get('category')
+        if (name?.includes('//')) return route.fulfill({ status: 409, headers: BRIDGE_HEADERS, body: 'Unable to create category' })
+      }
       if (pathname === '/qbt/api/v2/torrents/files') {
         // The Dune movie's files for its torrent, which naming for a media server renames; the Shōgun series' for the rest.
         return json(route, new URL(route.request().url()).searchParams.get('hash') === DUNE.hash ? duneNow : torrentFiles())
