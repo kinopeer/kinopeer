@@ -154,6 +154,8 @@ describe('TorrentActionsSheet on desktop', () => {
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
     expect(items[1]).toHaveAccessibleName('Download now')
     expect(iconOf(items[1])).toBe(ICONS['move-top'])
+    // Why it runs past the limits is said only for a torrent already past them.
+    expect(items[1]).toHaveAccessibleDescription('')
     await userEvent.click(items[1])
     expect(api.setForceStart).toHaveBeenCalledWith(['b1'], true)
     expect(handlers.onClose).toHaveBeenCalled()
@@ -332,6 +334,7 @@ describe('TorrentActionsSheet on desktop', () => {
   it.each([
     { item: 'Resume', torrent: TORRENT, call: api.startTorrents },
     { item: 'Reannounce', torrent: { ...TORRENT, state: 'uploading' } as const, call: api.reannounceTorrents },
+    { item: 'Download now', torrent: { ...TORRENT, state: 'queuedDL', force_start: false } as const, call: api.setForceStart },
   ])('drops the failure it shows when $item is sent again', async ({ item, torrent, call }) => {
     vi.mocked(call).mockRejectedValueOnce(new Error('500')).mockReturnValueOnce(new Promise(() => {}))
     renderActions({ torrent })
@@ -432,6 +435,17 @@ describe('TorrentActionsSheet on a phone', () => {
     const back = screen.getByRole('button', { name: 'Back to the queue' })
     expect(back).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
     expect(iconOf(back)).toBe(ICONS.list)
+  })
+
+  it('turns Download now off on a phone while qBittorrent is unreachable, and while it’s sent', async () => {
+    vi.mocked(api.setForceStart).mockReturnValue(new Promise(() => {}))
+    const queued = { ...TORRENT, state: 'queuedDL', force_start: false } as Torrent
+    const { unmount } = renderActions({ torrent: queued, offline: true })
+    expect(screen.getByRole('button', { name: 'Download now' })).toBeDisabled()
+    unmount()
+    renderActions({ torrent: queued })
+    await userEvent.click(screen.getByRole('button', { name: 'Download now' }))
+    expect(screen.getByRole('button', { name: 'Download now' })).toBeDisabled()
   })
 
   it('marks a torrent started past the queue on the status in its header, on a phone', () => {
