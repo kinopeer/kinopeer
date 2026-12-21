@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,7 +52,8 @@ async function type(input: HTMLElement, text: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  getLimits.mockResolvedValue(DEFAULTS)
+  // A new answer each time, as qBittorrent's are.
+  getLimits.mockImplementation(async () => ({ ...DEFAULTS }))
   setLimits.mockResolvedValue()
 })
 
@@ -94,6 +95,7 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
 
     expect(setLimits).toHaveBeenCalledWith({ download: 2_500_000, upload: 0, altUpload: 1_000_000 })
+    expect(Object.keys(setLimits.mock.calls[0][0])).toEqual(['download', 'upload', 'altUpload'])
     expect(await screen.findByRole('status', { name: saying('Speed limits saved') })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
   })
@@ -193,14 +195,17 @@ describe('SpeedQueueSheet', () => {
     expect(await findToastOnPage('Speed limits saved')).toBeInTheDocument()
   })
 
-  it('loads anew when opened again, so it shows what qBittorrent has now', async () => {
+  it('loads anew when opened again, showing nothing from before until qBittorrent answers', async () => {
     const sheet = await openSheet()
     await within(sheet).findByRole('group', { name: 'Speed limits' })
     await type(field(sheet, 'Speed limits', 'Download, MB/s'), '9')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
-    getLimits.mockResolvedValue({ ...DEFAULTS, download: 2_000_000 })
+    const load = held<GlobalSpeedLimits>()
+    getLimits.mockReturnValue(load.promise)
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
     const again = screen.getByRole('dialog', { name: 'Speed and queue' })
+    expect(within(again).queryByRole('group', { name: 'Speed limits' })).not.toBeInTheDocument()
+    await act(async () => load.resolve({ ...DEFAULTS, download: 2_000_000 }))
     await within(again).findByRole('group', { name: 'Speed limits' })
     expect(field(again, 'Speed limits', 'Download, MB/s')).toHaveValue('2')
     expect(getLimits).toHaveBeenCalledTimes(2)

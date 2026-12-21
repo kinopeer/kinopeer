@@ -438,10 +438,9 @@ export async function getGlobalSpeedLimits(signal?: AbortSignal): Promise<Global
  * a limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024).
  */
 export async function setGlobalSpeedLimits(change: Partial<GlobalSpeedLimits>): Promise<void> {
+  // A limit not given is left out: JSON has no undefined.
   const preferences = Object.fromEntries(
-    (Object.keys(SPEED_LIMIT_KEYS) as (keyof GlobalSpeedLimits)[])
-      .filter((key) => change[key] !== undefined)
-      .map((key) => [SPEED_LIMIT_KEYS[key], change[key]]),
+    (Object.keys(change) as (keyof GlobalSpeedLimits)[]).map((key) => [SPEED_LIMIT_KEYS[key], change[key]]),
   )
   await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify(preferences) } })
 }
