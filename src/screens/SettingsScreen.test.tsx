@@ -253,6 +253,8 @@ describe('SettingsScreen', () => {
     expect(qbt.getGlobalSpeedLimits).toHaveBeenCalledTimes(1)
     const sheet = screen.getByRole('dialog', { name: 'Speed limits' })
     expect(await within(sheet).findByRole('group', { name: 'Alternative' })).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Speed limits' })).not.toBeInTheDocument()
   })
 
   it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {

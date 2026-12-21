@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -217,6 +217,53 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Try again' }))
     expect(await within(sheet).findByRole('group', { name: 'Regular' })).toBeInTheDocument()
     expect(getLimits).toHaveBeenCalledTimes(2)
+  })
+
+  // Enter in a field doesn't submit while Save is off, so the form is submitted as a whole here.
+  it('keeps the page where it is on submit, and sends nothing while a field is wrong or a save is on its way', async () => {
+    const save = held()
+    setLimits.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Regular' })
+    const form = field(sheet, 'Regular', 'Download, MB/s').closest('form')!
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '5000')
+    expect(fireEvent.submit(form)).toBe(false)
+    expect(setLimits).not.toHaveBeenCalled()
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
+    await act(async () => {
+      fireEvent.submit(form)
+    })
+    await act(async () => {
+      fireEvent.submit(form)
+    })
+    expect(setLimits).toHaveBeenCalledOnce()
+  })
+
+  it('drops a failure once the save is sent again', async () => {
+    setLimits.mockRejectedValueOnce(new Error('500'))
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Regular' })
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(await within(sheet).findByRole('alert')).toBeInTheDocument()
+    setLimits.mockReturnValue(held().promise)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    // Gone while the save is on its way, not only once it went through.
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows no failure from before when opened again', async () => {
+    setLimits.mockRejectedValueOnce(new Error('500'))
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Regular' })
+    await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(await within(sheet).findByRole('alert')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
+    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    await within(again).findByRole('group', { name: 'Regular' })
+    expect(within(again).queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 

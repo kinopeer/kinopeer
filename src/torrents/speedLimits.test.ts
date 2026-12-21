@@ -79,6 +79,8 @@ describe('globalLimitToField', () => {
     [1024, '0.001', 'qBittorrent’s smallest limit, kept for 0.001 MB/s'],
     [10_240, '0.01', 'qBittorrent’s default alternative limit, which no MB/s rounds to'],
     [2_146_999_296, '2147', 'what the field’s maximum is kept as'],
+    [1_249_280, '1.25', 'what 1.25 MB/s is kept as, which three decimals read as 1.249'],
+    [2_147_999_744, '2147', 'what 2148 MB/s, set elsewhere, is kept as: the field’s maximum, as for a torrent’s own'],
   ])('reads %i B/s as %s, %s', (bytes, text) => {
     expect(globalLimitToField(bytes, 'en')).toBe(text)
   })
@@ -87,6 +89,7 @@ describe('globalLimitToField', () => {
     expect(globalLimitToField(1_499_136, 'ru')).toBe('1,5')
     expect(globalLimitToField(0, 'en')).toBe('')
     expect(globalLimitToField(undefined, 'en')).toBe('')
+    expect(globalLimitToField(-1, 'en')).toBe('')
   })
 })
 

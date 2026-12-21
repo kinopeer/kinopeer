@@ -31,9 +31,9 @@ function keptGlobally(bytes: number): number {
  * so 5 MB/s, kept as 4 999 168 B/s, reads 5 again rather than 4.999; else as `limitToField`.
  */
 export function globalLimitToField(bytes: number | undefined, language: string): string {
-  if (bytes === undefined || !(bytes > 0)) return ''
-  for (let digits = 0; digits <= 3; digits++) {
-    const value = Math.round((bytes / MB) * 10 ** digits) / 10 ** digits
+  // Three decimals, no limit and a limit past the field's maximum are `limitToField`'s own.
+  for (const digits of [0, 1, 2]) {
+    const value = Math.round(((bytes ?? 0) / MB) * 10 ** digits) / 10 ** digits
     if (value > 0 && value <= MAX_MB && keptGlobally(Math.round(value * MB)) === bytes) {
       return value.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false })
     }

@@ -432,8 +432,8 @@ describe('the folders Settings changes', () => {
     expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: JSON.stringify({ auto_tmm_enabled: enabled }) }).toString())
   })
 
-  it('reads the speed limits from the preferences, no limit (0 or -1, or none sent) as 0', async () => {
-    respond(JSON.stringify({ dl_limit: 2_000_000, up_limit: -1, alt_dl_limit: 10_240, web_ui_username: 'admin' }))
+  it('reads the speed limits from the preferences, no limit (0 or -1, none sent or not a number) as 0', async () => {
+    respond(JSON.stringify({ dl_limit: 2_000_000, up_limit: -1, alt_dl_limit: 10_240, alt_up_limit: '5', web_ui_username: 'admin' }))
     await expect(getGlobalSpeedLimits()).resolves.toEqual({ download: 2_000_000, upload: 0, altDownload: 10_240, altUpload: 0 })
     expect(lastCall().url).toBe('/qbt/api/v2/app/preferences')
   })

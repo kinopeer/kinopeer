@@ -74,7 +74,8 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
     const text = pending ? { ...initial, ...fieldsOf(pending, language) } : initial
     setFields({ over: data, initial, text })
   }
-  const shown = data && fields?.over === data ? fields : undefined
+  // A new answer's fields are set in the same render, which React runs again before showing it.
+  const shown = data ? fields : undefined
   const saving = pending !== undefined
   // A field a failed save sent goes out again even when its text is back as it was, since
   // qBittorrent may have taken it.
@@ -83,7 +84,8 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!values || !valid || saving) return
+    // Sent again while one is on its way, `saves` sends nothing and answers nothing.
+    if (!values || !valid) return
     const change = Object.fromEntries(LIMITS.filter((key) => values[key] !== undefined).map((key) => [key, values[key]]))
     if (Object.keys(change).length === 0) return close()
     void save(change)
