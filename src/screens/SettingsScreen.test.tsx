@@ -1454,12 +1454,11 @@ describe('SettingsScreen', () => {
       })
 
       it('says when qBittorrent refused Kinopeer’s login on the way, and forgets it once the sheet opens again', async () => {
-        const settings = fromApp()
-        settings.qbittorrent.address = { source: 'env' }
-        vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings)
+        vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
         vi.mocked(serverSettings.setQbittorrentPassword).mockRejectedValue(new serverSettings.SettingsError(409, 'login-rejected'))
         renderScreen()
-        await userEvent.click(await within(connection('qBittorrent')).findByRole('button', { name: setPassword }))
+        await userEvent.click(await within(connection('qBittorrent')).findByRole('button', { name: changeQbittorrent }))
+        await userEvent.click(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByRole('button', { name: 'Set a permanent password' }))
         await fill(screen.getByRole('dialog', { name: passwordSheet }))
 
         const sheet = await screen.findByRole('dialog', { name: qbittorrentSheet })
@@ -1467,9 +1466,11 @@ describe('SettingsScreen', () => {
         await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
         await waitFor(() => expect(screen.queryByRole('dialog', { name: qbittorrentSheet })).not.toBeInTheDocument())
 
-        await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: setPassword }))
-        expect(screen.getByRole('dialog', { name: passwordSheet })).toBeInTheDocument()
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        // Opened again: the login as it is, the offer back, the refusal gone with the sheet.
+        await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: changeQbittorrent }))
+        const again = screen.getByRole('dialog', { name: qbittorrentSheet })
+        expect(within(again).queryByRole('alert')).not.toBeInTheDocument()
+        expect(within(again).getByRole('button', { name: 'Set a permanent password' })).toBeInTheDocument()
       })
 
       it.each([

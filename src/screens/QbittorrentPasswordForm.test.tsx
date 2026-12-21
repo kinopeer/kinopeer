@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QbittorrentError } from '../api/qbittorrent'
@@ -34,7 +34,7 @@ async function set(current: string, password: string, repeat = password) {
 }
 
 describe('QbittorrentPasswordForm', () => {
-  it('sets the password after the current one, and warns first that anything else with the old one stops connecting', async () => {
+  it('sets the password after the current one, saying it changes for whatever else signs in to qBittorrent', async () => {
     const { onChanged } = renderForm({ username: 'admin' })
     // Under the fields, as a hint: whatever else signs in to qBittorrent takes the new one.
     expect(screen.getByLabelText('Repeat the password')).toHaveAccessibleDescription(/changes in qBittorrent itself: its Web UI and other apps will sign in with the new one/)
@@ -121,14 +121,22 @@ describe('QbittorrentPasswordForm', () => {
     expect(screen.getByRole('alert', { name: saying(/didn’t take the new password/) })).toBeInTheDocument()
   })
 
-  it('takes the field of the password signed in with back as it’s typed in', async () => {
-    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(422, 'invalid-password'))
+  it('takes the field of the password signed in with back as it’s typed in, and says the wait where that refusal locked it', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(422, 'invalid-password', undefined, { retryAfterMs: 15 * 60_000 }))
     renderForm({ knownCurrent: 'tmpPass1' })
     await set('', 'battery staple')
     const current = await screen.findByLabelText('Current qBittorrent password')
     expect(current).toHaveAccessibleDescription(/The password you signed in with no longer works/)
+    expect(screen.getByRole('alert', { name: saying('Too many wrong passwords. Try again in 15 minutes.') })).toBeInTheDocument()
     await userEvent.type(current, 'n')
     expect(current).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('keeps the browser from sending the form itself, which would put the passwords in the address', () => {
+    renderForm()
+    const form = screen.getByRole('button', { name: 'Set password' }).closest('form')!
+    // dispatchEvent answers false once the submit's default was prevented.
+    expect(fireEvent.submit(form)).toBe(false)
   })
 
   it('sends once while a send is on its way, busy, without the last try’s banner', async () => {

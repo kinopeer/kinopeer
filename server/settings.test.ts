@@ -364,8 +364,8 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
     expect([overtaken.status, await overtaken.json()]).toEqual([500, { error: 'not-kept' }])
     expect(qbittorrentCredentials(raced.store, undefined)).toEqual({ username: 'someone', password: 'theirs!' })
 
-    // The same username with another password, or at another address, is another login too.
-    for (const meanwhile of [{ qbittorrentPassword: 'theirs!' }, { qbittorrentUrl: 'http://qbittorrent.test:8080' }]) {
+    // Each part changed alone is another login too: the username, the password, the address.
+    for (const meanwhile of [{ qbittorrentUsername: 'someone' }, { qbittorrentPassword: 'theirs!' }, { qbittorrentUrl: 'http://qbittorrent.test:8080' }]) {
       const same = await withSavedLogin(async () => {
         await same.store.update(meanwhile)
         return new Response('')
