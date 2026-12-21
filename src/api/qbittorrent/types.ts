@@ -192,6 +192,11 @@ export interface Folders extends SaveLocations {
   autoTmm: boolean
   /** qBittorrent 4.4+'s "Use Category paths in Manual Mode": a category's folder is used without automatic management too. */
   categoryPathsInManualMode: boolean
+  /**
+   * qBittorrent's subcategories are on: a category named `a/b` is a subcategory of `a`, and goes
+   * when `a` is deleted (on in 5.2+, which no longer reports it; off by default up to 5.1).
+   */
+  subcategoryTree: boolean
 }
 
 /** 0: skip, 1: normal, 6: high, 7: maximum. */
