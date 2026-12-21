@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as settings from '../api/settings'
-import { UnauthorizedError } from '../api/qbittorrent/errors'
+import { QbittorrentError, UnauthorizedError } from '../api/qbittorrent/errors'
 import { SettingsError, type ServerSettings } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
 import { SERVER_SETTINGS } from '../test/fixtures'
@@ -90,6 +90,15 @@ describe('QbittorrentPasswordScreen', () => {
       await setPassword()
       await vi.waitFor(() => expect(onSessionEnded).toHaveBeenCalledOnce())
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(onDone).not.toHaveBeenCalled()
+    })
+
+    it('says another refusal of qBittorrent’s on the step, with the session left as it is', async () => {
+      setQbittorrentPassword.mockRejectedValueOnce(new QbittorrentError(500))
+      const { onDone, onSessionEnded } = renderScreen()
+      await setPassword()
+      expect(await screen.findByRole('alert')).toHaveTextContent('qBittorrent didn’t take the new password. Try again.')
+      expect(onSessionEnded).not.toHaveBeenCalled()
       expect(onDone).not.toHaveBeenCalled()
     })
   })
