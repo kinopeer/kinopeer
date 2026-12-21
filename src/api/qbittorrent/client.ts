@@ -182,6 +182,7 @@ export async function getFolders(signal?: AbortSignal): Promise<Folders> {
     relocateOnCategoryPathChange: preferences.category_changed_tmm_enabled === true,
     autoTmm: preferences.auto_tmm_enabled === true,
     categoryPathsInManualMode: preferences.use_category_paths_in_manual_mode === true,
+    subcategoryTree: preferences.use_subcategories ?? true,
   }
 }
 
@@ -366,7 +367,8 @@ export async function createCategory(name: string, savePath: string): Promise<vo
 
 /**
  * Deletes categories. Their torrents stay, without a category, and those under automatic management
- * move to the default save path, files and all (checked on qBittorrent 4.6.0 and 5.3.1).
+ * move to the default save path, files and all; with subcategories on, a category's subcategories
+ * go with it (checked on qBittorrent 4.6.0, the setting off and on, and 5.3.1).
  */
 export async function removeCategories(names: string[]): Promise<void> {
   await request('/torrents/removeCategories', { method: 'POST', params: { categories: names.join('\n') } })

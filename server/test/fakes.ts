@@ -295,9 +295,9 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * a category's `savePath` (404 for one it doesn't have; qBittorrent before 5.3 also drops a download
  * path not sent with it, which the fake doesn't model), /torrents/createCategory adds one (409 for a
  * name it has, or one that is empty, starts or ends with `/` or has `//`, as 4.6.0 and 5.3.1 answer),
- * /torrents/removeCategories deletes the names it's sent, one a line (5.3 also deletes their
- * subcategories and moves the files of their torrents under automatic management, which the fake
- * doesn't model),
+ * /torrents/removeCategories deletes the names it's sent, one a line (qBittorrent also deletes their
+ * subcategories while subcategories are on, always from 5.2, and moves the files of their torrents
+ * under automatic management, which the fake doesn't model),
  * /torrents/setCategory sets the category (409 for one not in CATEGORIES) and, for a torrent under
  * automatic management, its save path to the category's folder (qBittorrent 5.3 reports the new
  * category and folder in the next poll, with the state `moving` until the files are there, which

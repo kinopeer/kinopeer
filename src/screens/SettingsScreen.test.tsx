@@ -222,6 +222,7 @@ describe('SettingsScreen', () => {
       relocateOnCategoryPathChange: false,
       autoTmm: false,
       categoryPathsInManualMode: false,
+      subcategoryTree: true,
     })
     renderScreen()
     // The page has loaded all it asks for when it opens: the categories, after qBittorrent's check.
@@ -239,7 +240,7 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('dialog', { name: 'qBittorrent folders' })).not.toBeInTheDocument()
   })
 
-  it('lists a category created in qBittorrent’s folders in the download defaults', async () => {
+  it('lists each category created in qBittorrent’s folders in the download defaults', async () => {
     vi.mocked(qbt.getFolders).mockResolvedValue({
       defaultPath: '/downloads',
       categories: [],
@@ -251,6 +252,7 @@ describe('SettingsScreen', () => {
       relocateOnCategoryPathChange: false,
       autoTmm: true,
       categoryPathsInManualMode: false,
+      subcategoryTree: true,
     })
     vi.mocked(qbt.createCategory).mockResolvedValue()
     renderScreen()
@@ -263,6 +265,13 @@ describe('SettingsScreen', () => {
     await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Films')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
     expect(await within(screen.getByRole('combobox', { name: 'Movies category', hidden: true })).findByRole('option', { name: 'Films', hidden: true })).toBeInTheDocument()
+
+    // And again for the next one.
+    vi.mocked(qbt.getCategories).mockResolvedValue([{ name: 'Anime', savePath: '' }, { name: 'Films', savePath: '' }, { name: 'Cartoons', savePath: '' }])
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Cartoons')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(await within(screen.getByRole('combobox', { name: 'Movies category', hidden: true })).findByRole('option', { name: 'Cartoons', hidden: true })).toBeInTheDocument()
   })
 
   it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {

@@ -89,16 +89,20 @@ async function saveNewCategory({ name, folder }: NewCategory): Promise<CreateFai
 }
 
 /**
- * Deletes a category with its subcategories, all named, since qBittorrent 5.3 deletes them with it
- * and 4.6 leaves them; then the download defaults that named one go back to Automatic.
+ * Deletes a category with its subcategories, which qBittorrent deletes with it while subcategories
+ * are on; then the download defaults that named one go back to Automatic.
  */
 async function deleteCategories(names: string[]): Promise<SharedOutcome> {
   await removeCategories(names)
   return forgetCategoryDefaults(names)
 }
 
-/** The category and its subcategories, as qBittorrent lists them. */
+/**
+ * The category and its subcategories, as qBittorrent lists them; with subcategories off (up to
+ * 5.1), `a/b` is a category of its own, which stays.
+ */
 function withSubcategories(name: string, folders: Folders): string[] {
+  if (!folders.subcategoryTree) return [name]
   return [name, ...folders.categories.map((category) => category.name).filter((other) => other.startsWith(`${name}/`))]
 }
 
@@ -148,10 +152,6 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
   useEffect(() => {
     shown.current = open ? shownOf(editing) : CLOSED
   }, [open, editing])
-  const changed = useRef(onCategoriesChanged)
-  useEffect(() => {
-    changed.current = onCategoriesChanged
-  })
   // A save settled while another folder was shown: the list asks again when it's back.
   const stale = useRef(false)
 
@@ -206,7 +206,7 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     const where = shown.current
     if (where === LIST) folders.retry()
     else if (where !== CLOSED) stale.current = true
-    changed.current?.()
+    onCategoriesChanged?.()
   }
   const creating = useSaves<NewCategory>(CREATE_SAVES, (outcome) => {
     const said = outcome.ok ? (outcome.result as CreateFailure | undefined) : 'common.qbtFailed'
@@ -218,7 +218,7 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
       stale.current = false
       setEditing(null)
       folders.retry()
-      changed.current?.()
+      onCategoriesChanged?.()
       return true
     }
     if (said === undefined) categoriesChanged()
@@ -238,15 +238,17 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
 
   const deleting = useSaves<string[]>(DELETE_SAVES, (outcome, _names, key) => {
     if (shown.current === key) {
+      // Said in the confirmation, open again if it was closed meanwhile.
       if (!outcome.ok) {
         setDeleteFailure(outcome.error)
+        setConfirming(true)
         return true
       }
       stale.current = false
       setConfirming(false)
       setEditing(null)
       folders.retry()
-      changed.current?.()
+      onCategoriesChanged?.()
       return true
     }
     if (outcome.ok) categoriesChanged()
@@ -267,7 +269,6 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     setEditing(next)
     setFailure(undefined)
     setConfirming(false)
-    setDeleteFailure(undefined)
   }
   const back = () => {
     show(null)
@@ -412,7 +413,7 @@ interface FolderFormProps {
   /** The folder being saved for it, while it's sent. */
   sending?: string
   /** While the category is being deleted. */
-  deleting?: boolean
+  deleting: boolean
   failure?: FolderFailure
   onSave: (folder: string) => void
   /** Asks to delete the category; none for the default save path. */
@@ -420,7 +421,7 @@ interface FolderFormProps {
 }
 
 /** One folder, typed in full or picked from the ones qBittorrent knows, and saved to qBittorrent. */
-function FolderForm({ folders, category, sending, deleting = false, failure, onSave, onDelete }: FolderFormProps) {
+function FolderForm({ folders, category, sending, deleting, failure, onSave, onDelete }: FolderFormProps) {
   const { t } = useTranslation()
   const current = category ? categoryFolder(category.name, folders) : folders.defaultPath
   // Where the category's torrents go without a folder of its own.
@@ -465,7 +466,7 @@ function FolderForm({ folders, category, sending, deleting = false, failure, onS
           </Button>
         )}
         {category && onDelete && (
-          <Button type="button" variant="danger-ghost" size="lg" block disabled={busy} onClick={onDelete}>
+          <Button type="button" variant="danger-ghost" size="lg" block loading={deleting} disabled={busy} onClick={onDelete}>
             {t('folders.delete')}
           </Button>
         )}
@@ -497,6 +498,8 @@ function NewCategoryForm({ folders, sending, failure, onCreate }: NewCategoryFor
   }
   const busy = sending !== undefined
   const target = { name: name.trim(), folder: folder.trim() }
+  // Said before anything is sent, so no folder is made for it.
+  const taken = folders.categories.some((category) => category.name === target.name)
   const inDefault = target.name ? categoryFolder(target.name, folders) : ''
   return (
     <form
@@ -509,7 +512,7 @@ function NewCategoryForm({ folders, sending, failure, onCreate }: NewCategoryFor
       <Input
         label={t('fields.name')}
         value={name}
-        error={said === 'folders.nameRefused' ? t(said) : undefined}
+        error={taken ? t('folders.nameTaken') : said === 'folders.nameRefused' ? t(said) : undefined}
         autoCapitalize="words"
         readOnly={busy}
         onChange={(event) => {
@@ -530,7 +533,7 @@ function NewCategoryForm({ folders, sending, failure, onCreate }: NewCategoryFor
       {inDefault && !target.folder && <p className="t-cap c3">{t('folders.inDefaultNote', { folder: inDefault })}</p>}
       {said && said !== 'folders.nameRefused' && <Banner tone="error">{t(said)}</Banner>}
       <div className="folders-actions">
-        <Button type="submit" size="lg" block loading={busy} disabled={!target.name || (!!target.folder && !isAbsolute(target.folder)) || busy}>
+        <Button type="submit" size="lg" block loading={busy} disabled={!target.name || taken || (!!target.folder && !isAbsolute(target.folder)) || busy}>
           {t('folders.create')}
         </Button>
       </div>

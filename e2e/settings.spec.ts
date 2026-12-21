@@ -254,7 +254,7 @@ test('a new category whose name qBittorrent refused, light, English', async ({ p
   await page.getByRole('button', { name: /^qBittorrent folders/ }).click()
   await page.getByRole('dialog', { name: 'qBittorrent folders' }).getByRole('button', { name: 'New category' }).click()
   const sheet = page.getByRole('dialog', { name: 'New category' })
-  await sheet.getByRole('textbox', { name: 'Name' }).fill('Movies')
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Films//HD')
   await sheet.getByRole('button', { name: 'Create' }).click()
   await expect(sheet.getByText(/^qBittorrent didn’t take this name/)).toBeVisible()
   await settle(page)
