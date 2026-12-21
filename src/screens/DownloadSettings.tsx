@@ -15,15 +15,18 @@ export interface DownloadSettingsProps {
   categoryBusy: boolean
   /** Opens the Category sheet. */
   onCategory: () => void
+  /** Automatic management's switch: what it shows, whether it's busy, and turning it on or off. */
+  autoManagement: { on: boolean; busy: boolean; onChange: (on: boolean) => void }
 }
 
 /**
- * The torrent page's Download section, always open: the category, which opens its sheet, and, until
+ * The torrent page's Download section, always open: the category, which opens its sheet, automatic
+ * management, under which the category decides the torrent's folder, and, until
  * the torrent is complete, sequential download and first and last pieces first, which only change
  * how the rest downloads, and the notification when it finishes, while Kinopeer's server has a
  * channel to send it through.
  */
-export function DownloadSettings({ torrent, disabled, categoryBusy, onCategory }: DownloadSettingsProps) {
+export function DownloadSettings({ torrent, disabled, categoryBusy, onCategory, autoManagement }: DownloadSettingsProps) {
   const { t } = useTranslation()
   const headingId = useId()
   const sequential = useDownloadToggle('seq_dl')
@@ -41,7 +44,7 @@ export function DownloadSettings({ torrent, disabled, categoryBusy, onCategory }
         type="button"
         className="ks-row-btn torrent-download-row"
         aria-label={t('torrent.categoryValue', { category })}
-        disabled={disabled || categoryBusy}
+        disabled={disabled || categoryBusy || autoManagement.busy}
         onClick={onCategory}
       >
         <span className="torrent-download-label">{t('category.title')}</span>
@@ -50,6 +53,16 @@ export function DownloadSettings({ torrent, disabled, categoryBusy, onCategory }
         <span className="t-label ks-trunc">{category}</span>
         <Icon name="chevron-right" size={18} className="c3" />
       </button>
+      <div className="torrent-download-row">
+        <span className="torrent-download-label">{t('autoManagement.title')}</span>
+        {/* A category change may turn it off too, so it waits for one in flight. */}
+        <Toggle
+          label={t('autoManagement.title')}
+          checked={autoManagement.on}
+          disabled={disabled || categoryBusy || autoManagement.busy}
+          onChange={autoManagement.onChange}
+        />
+      </div>
       {torrent.progress < 1 &&
         [
           { toggle: sequential, label: t('add.sequential') },

@@ -16,6 +16,8 @@ export const TOAST_KEYS = {
   title: 'title-failed',
   /** A torrent's category: the category sheet, opened from any screen. */
   category: 'category-failed',
+  /** Automatic management: the switch on the torrent's page and drawer, and its confirmation. */
+  autoManagement: 'auto-management-failed',
   /** A file's priority: the file list in the torrent's details. */
   filePriority: 'file-priority-failed',
   /** Sequential download: the switch on the torrent's page and drawer. */
