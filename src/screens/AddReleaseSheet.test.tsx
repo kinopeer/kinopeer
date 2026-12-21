@@ -1214,6 +1214,7 @@ describe('AddReleaseSheet’s new categories', () => {
     const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
     const movies = within(form).getByRole('group', { name: 'For movies' })
     const series = within(form).getByRole('group', { name: 'For series' })
+    expect(within(form).getByText(/^qBittorrent has no categories yet\. These two are named so Kinopeer picks them/)).toBeInTheDocument()
     expect(within(movies).getByRole('textbox', { name: 'Name' })).toHaveValue('Movies')
     expect(within(series).getByRole('textbox', { name: 'Name' })).toHaveValue('Series')
     expect(movies).toHaveTextContent('Without a folder of its own, the category keeps its torrents in /data/Movies.')
