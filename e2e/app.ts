@@ -48,6 +48,8 @@ export interface AppOptions {
   altSpeedLimits?: boolean
   /** qBittorrent's automatic management is off for new torrents, its own default, so categories' folders aren't used. */
   autoTmmOff?: boolean
+  /** qBittorrent has no categories, as on a fresh install. */
+  noCategories?: boolean
   /** The server rejects the login sent from the connect screen as a wrong login or password. */
   wrongLogin?: boolean
   /**
@@ -175,6 +177,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       // Automatic management on unless asked, so new torrents go to their category's folder, as the add sheet shows.
       if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads' })
       if (pathname === '/qbt/api/v2/torrents/categories') {
+        if (options.noCategories) return json(route, {})
         return json(route, {
           Movies: { name: 'Movies', savePath: '/downloads/movies' },
           'TV Shows': { name: 'TV Shows', savePath: '/downloads/tv' },

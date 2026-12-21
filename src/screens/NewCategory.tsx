@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { QbittorrentError, createCategory, prepareFolder, type SaveLocations } from '../api/qbittorrent'
@@ -88,8 +88,9 @@ export function NewCategoryForm({ folders, sending, failure, onCreate }: NewCate
         onCreate(target)
       }}
     >
-      <CategoryFields folders={folders} value={category} said={said} busy={busy} onChange={setCategory} />
-      <p className="t-cap c3">{t('folders.creates')}</p>
+      <CategoryFields folders={folders} value={category} said={said} busy={busy} onChange={setCategory}>
+        <p className="t-cap c3">{t('folders.creates')}</p>
+      </CategoryFields>
       {said && said !== 'folders.nameRefused' && <Banner tone="error">{t(said)}</Banner>}
       <div className="folders-actions">
         <Button type="submit" size="lg" block loading={busy} disabled={!creatable(target, folders) || busy}>
@@ -184,10 +185,12 @@ interface CategoryFieldsProps {
   said?: CreateFailure
   busy: boolean
   onChange: (value: NewCategory) => void
+  /** Said about the folder, before where the category keeps its torrents without one. */
+  children?: ReactNode
 }
 
 /** A category's name and folder, with where it keeps its torrents without a folder of its own. */
-function CategoryFields({ folders, value, said, busy, onChange }: CategoryFieldsProps) {
+function CategoryFields({ folders, value, said, busy, onChange, children }: CategoryFieldsProps) {
   const { t } = useTranslation()
   const target = trimmed(value)
   const inDefault = target.name ? categoryFolder(target.name, folders) : ''
@@ -202,6 +205,7 @@ function CategoryFields({ folders, value, said, busy, onChange }: CategoryFields
         onChange={(event) => onChange({ ...value, name: event.target.value })}
       />
       <FolderField value={value.folder} onChange={(folder) => onChange({ ...value, folder })} folders={knownFolders(folders)} readOnly={busy} />
+      {children}
       {inDefault && !target.folder && <p className="t-cap c3">{t('folders.inDefaultNote', { folder: inDefault })}</p>}
     </>
   )
