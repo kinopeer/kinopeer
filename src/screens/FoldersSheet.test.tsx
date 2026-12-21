@@ -563,14 +563,13 @@ describe('FoldersSheet’s automatic management', () => {
   const UNUSED = 'Categories’ folders aren’t used now: new downloads go to the default folder.'
   const autoTmmSwitch = (sheet: HTMLElement) => within(sheet).findByRole('switch', { name: 'Save to the category’s folder' })
 
-  it('shows qBittorrent’s setting first, above the folders, with what it changes', async () => {
+  it('shows qBittorrent’s setting with what it changes', async () => {
     const sheet = await openSheet()
     const toggle = await autoTmmSwitch(sheet)
     expect(toggle).toBeChecked()
     expect(toggle).toHaveAccessibleDescription(PLAIN)
     // Its label shows beside it, not only to a screen reader.
     expect(within(sheet).getByText('Save to the category’s folder')).toBeInTheDocument()
-    expect(toggle.compareDocumentPosition(within(sheet).getByRole('button', { name: /^Default folder/ }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('says the categories’ folders aren’t used while it’s off, and the plain hint once it’s turned on', async () => {

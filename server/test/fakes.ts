@@ -290,8 +290,8 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * /torrents/delete takes the torrents off the list and records the call in `deleted`,
  * /torrents/setLocation moves torrents to `location`, every one for `all` (409 under /unmakeable, a
  * folder it can't create; from 4.5.2 qBittorrent takes an existing folder it can't write to),
- * /app/setPreferences takes a new `save_path` and `auto_tmm_enabled`, which /app/defaultSavePath and
- * /app/preferences then answer (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
+ * /app/setPreferences takes a new `save_path` and `auto_tmm_enabled` (both read and written as such from
+ * 4.6.0, Kinopeer's minimum, as far back as checked), which /app/defaultSavePath and /app/preferences then answer (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
  * a category's `savePath` (404 for one it doesn't have; qBittorrent before 5.3 also drops a download
  * path not sent with it, which the fake doesn't model),
  * /torrents/setCategory sets the category (409 for one not in CATEGORIES) and, for a torrent under
