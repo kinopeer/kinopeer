@@ -20,6 +20,16 @@ test('with notifications set up, the switch in Download, dark, Russian', async (
   await expect(page).toHaveScreenshot('series-notify-dark-ru.png')
 })
 
+// Its status in words, which on a 320px phone leaves the size no room beside it, so the size goes under.
+test('started past the queue, said in its status, on a 320px phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const torrents = TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, state: 'forcedDL' as const, force_start: true } : torrent))
+  await openApp(page, '/torrent/a2', { torrents })
+  await expect(page.getByText('Загружается · вне очереди')).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('past-queue-320-dark-ru.png')
+})
+
 test('title guessed from the release name, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/b1', { torrents: [...TORRENTS, GUESSED] })
   await expect(page.getByRole('heading', { level: 1, name: 'Начало' })).toBeVisible()

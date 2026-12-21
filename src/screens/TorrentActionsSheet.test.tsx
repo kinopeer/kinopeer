@@ -15,6 +15,10 @@ import { usePauseResume } from './usePauseResume'
 import { useReannounce } from './useReannounce'
 import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { SheetPresence } from '../components/Sheet'
+import { ICONS } from '../components/Icon/icons'
+
+/** The icon an item draws, by its path. */
+const iconOf = (item: HTMLElement) => item.querySelector('path')?.getAttribute('d')
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -149,6 +153,7 @@ describe('TorrentActionsSheet on desktop', () => {
     const handlers = renderActions({ torrent: { ...TORRENT, state: 'queuedDL', force_start: false } })
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
     expect(items[1]).toHaveAccessibleName('Download now')
+    expect(iconOf(items[1])).toBe(ICONS['move-top'])
     await userEvent.click(items[1])
     expect(api.setForceStart).toHaveBeenCalledWith(['b1'], true)
     expect(handlers.onClose).toHaveBeenCalled()
@@ -164,6 +169,8 @@ describe('TorrentActionsSheet on desktop', () => {
     renderActions({ torrent: { ...TORRENT, state: 'forcedUP', progress: 1, force_start: true } })
     const item = screen.getByRole('menuitem', { name: 'Back to the queue' })
     expect(item).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
+    // Down into the queue, not the arrow up Download now draws.
+    expect(iconOf(item)).toBe(ICONS['move-bottom'])
     await userEvent.click(item)
     expect(api.setForceStart).toHaveBeenCalledWith(['b1'], false)
   })
@@ -422,7 +429,9 @@ describe('TorrentActionsSheet on a phone', () => {
     expect(api.setForceStart).toHaveBeenCalledWith(['b1'], true)
     unmount()
     renderActions({ torrent: { ...TORRENT, state: 'forcedDL', force_start: true } })
-    expect(screen.getByRole('button', { name: 'Back to the queue' })).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
+    const back = screen.getByRole('button', { name: 'Back to the queue' })
+    expect(back).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
+    expect(iconOf(back)).toBe(ICONS['move-bottom'])
   })
 
   it('marks a torrent started past the queue on the status in its header, on a phone', () => {

@@ -14,4 +14,14 @@ describe('StatusChip', () => {
     rerender(<StatusChip status="downloading">Downloading</StatusChip>)
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
+
+  it('only draws the mark where the label says it in words', () => {
+    const { container } = render(
+      <StatusChip status="downloading" pastQueue="Past the queue" pastQueueSaid>
+        Downloading · past the queue
+      </StatusChip>,
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(container.querySelector('svg')).toBeInTheDocument()
+  })
 })

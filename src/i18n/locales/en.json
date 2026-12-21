@@ -135,7 +135,8 @@
     "queued": "Queued",
     "checking": "Checking",
     "error": "Error",
-    "pastQueue": "Past the queue"
+    "pastQueue": "Past the queue",
+    "withPastQueue": "{{status}} · past the queue"
   },
   "downloads": {
     "search": "Filter by name",

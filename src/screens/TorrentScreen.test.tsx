@@ -142,11 +142,12 @@ describe('TorrentScreen', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
   })
 
-  it('marks a torrent started past the queue on its status', async () => {
+  it('says a torrent started past the queue in words on its status, the mark beside them only drawn', async () => {
     getMainData.mockResolvedValue(snapshot({ state: 'forcedDL', force_start: true }))
     renderScreen()
-    expect(await screen.findByRole('img', { name: 'Past the queue' })).toBeInTheDocument()
-    expect(screen.getByText('Downloading')).toContainElement(screen.getByRole('img', { name: 'Past the queue' }))
+    const chip = await screen.findByText('Downloading · past the queue')
+    expect(chip.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByRole('img', { name: 'Past the queue' })).not.toBeInTheDocument()
   })
 
   it('falls back to the release name before a TMDB match', async () => {

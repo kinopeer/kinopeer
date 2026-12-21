@@ -122,6 +122,8 @@ export function TorrentActionsSheet({
   const queue = queueAction(torrent)
   const queueLabel = queue === 'unforce' ? t('torrent.backToQueue') : queue === 'seed' ? t('torrent.seedNow') : t('torrent.downloadNow')
   const queueHint = queue === 'unforce' ? t('torrent.pastQueueHint') : undefined
+  // Back into the queue goes down, the opposite of starting past it.
+  const queueIcon = queue === 'unforce' ? 'move-bottom' : 'move-top'
   const force = () => {
     setFailure(undefined)
     void forceStart.set(torrent, queue !== 'unforce')
@@ -154,7 +156,7 @@ export function TorrentActionsSheet({
           {running ? t('torrent.pause') : t('torrent.resume')}
         </MenuItem>
         {queue && (
-          <MenuItem icon="move-top" disabled={offline || busy} hint={queueHint} onClick={force}>
+          <MenuItem icon={queueIcon} disabled={offline || busy} hint={queueHint} onClick={force}>
             {queueLabel}
           </MenuItem>
         )}
@@ -222,7 +224,7 @@ export function TorrentActionsSheet({
               aria-describedby={queueHint ? `${hintId}-queue` : undefined}
               onClick={force}
             >
-              <Icon name="move-top" />
+              <Icon name={queueIcon} />
               <RowText id={`${hintId}-queue`} hint={queueHint}>
                 {queueLabel}
               </RowText>

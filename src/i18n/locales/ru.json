@@ -135,7 +135,8 @@
     "queued": "В очереди",
     "checking": "Проверка",
     "error": "Ошибка",
-    "pastQueue": "Вне очереди"
+    "pastQueue": "Вне очереди",
+    "withPastQueue": "{{status}} · вне очереди"
   },
   "downloads": {
     "search": "Фильтр по названию",
