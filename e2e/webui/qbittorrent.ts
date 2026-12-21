@@ -105,12 +105,16 @@ export async function alternativeWebui(): Promise<{ enabled: unknown; path: unkn
 
 /**
  * Puts qBittorrent.conf's password back after a journey changed it to `changed`, for the journeys
- * after it, which share this qBittorrent. Nothing to do when the change didn't go through.
+ * after it, which share this qBittorrent, and signs in with it to see it back: a put-back that
+ * failed fails the journey that changed it, not the next one. Nothing to put back when the change
+ * didn't go through.
  */
 export async function putPasswordBack(changed: string): Promise<void> {
   const cookie = await signIn(changed).catch(() => undefined)
-  if (!cookie) return
-  await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ web_ui_password: LOGIN.password }) }) })
+  if (cookie) await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ web_ui_password: LOGIN.password }) }) })
+  await signIn().catch((error: unknown) => {
+    throw new Error(`qBittorrent.conf's password isn't back after the journey changed it: ${String(error)}`)
+  })
 }
 
 /** Turns qBittorrent's Alternative WebUI back on, as qBittorrent.conf has it, for the journeys after one that turned it off. */
