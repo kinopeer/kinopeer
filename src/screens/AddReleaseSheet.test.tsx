@@ -16,11 +16,13 @@ import { captureUsage } from '../telemetry/usage'
 import { MainDataContext, createMainDataStore, type MainDataStore } from '../torrents/useMainData'
 import { AddReleaseSheet, type AddReleaseSheetProps } from './AddReleaseSheet'
 import { namesTheFailedLink } from '../test/failedLinks'
+import { held } from '../test/held'
 import { torrent } from '../test/fixtures'
 import { ROUTER_OPTIONS } from '../lib/routerOptions'
 import { Opened, opened, qbittorrentDown, saying } from '../test/render'
 import { stubSlide } from '../test/slide'
 import { SheetPresence } from '../components/Sheet'
+import { ToastProvider } from '../components/Toast'
 
 vi.mock('../api/prowlarr', async (importOriginal) => ({
   ...(await importOriginal<typeof prowlarr>()),
@@ -31,6 +33,8 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getSaveLocations: vi.fn(),
   getMainData: vi.fn(),
   getTorrents: vi.fn(),
+  createCategory: vi.fn(),
+  prepareFolder: vi.fn(),
 }))
 vi.mock('../releases/addRelease', async (importOriginal) => ({ ...(await importOriginal<typeof adding>()), addRelease: vi.fn() }))
 vi.mock('../telemetry/usage', () => ({ captureUsage: vi.fn() }))
@@ -122,15 +126,19 @@ function renderSheet(release = RELEASE, store?: MainDataStore, title: AddRelease
     </MemoryRouter>
   )
   const { rerender, unmount } = render(page(title), {
-    wrapper:
-      store &&
-      (({ children }: { children: ReactNode }) => (
-        <MainDataContext value={store}>
-          <Profiler id="sheet" onRender={commits}>
-            {children}
-          </Profiler>
-        </MainDataContext>
-      )),
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <ToastProvider>
+        {store ? (
+          <MainDataContext value={store}>
+            <Profiler id="sheet" onRender={commits}>
+              {children}
+            </Profiler>
+          </MainDataContext>
+        ) : (
+          children
+        )}
+      </ToastProvider>
+    ),
   })
   /** The sheet shown for another title, as the same sheet. */
   const retitle = (shown: AddReleaseSheetProps['title']) => rerender(page(shown))
@@ -388,7 +396,9 @@ describe('AddReleaseSheet', () => {
     expect(within(sheet).queryByText(/→/)).not.toBeInTheDocument()
 
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Options' }))
-    expect(within(sheet).queryByRole('group', { name: 'Category' })).not.toBeInTheDocument()
+    // With none, the categories for movies and series are offered, beside a new one.
+    const group = within(sheet).getByRole('group', { name: 'Category' })
+    expect(within(group).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['No category', 'Categories for movies and series', 'New category'])
     expect(within(sheet).getByLabelText('Folder')).toHaveAttribute('placeholder', '')
 
     await userEvent.click(files)
@@ -972,6 +982,21 @@ namesTheFailedLink('The add sheet, when the add fails', {
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
 })
 
+namesTheFailedLink('The add sheet, when a new category isn’t created', {
+  service: 'qbittorrent',
+  show: async (error) => {
+    vi.mocked(qbt.createCategory).mockRejectedValue(error)
+    renderSheet()
+    await userEvent.click(await screen.findByRole('button', { name: 'Options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    return within(form).findByRole('alert')
+  },
+  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
+})
+
 describe('AddReleaseSheet in usage statistics', () => {
   const added = () => vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'release_added').map(([, properties]) => properties)
 
@@ -1029,5 +1054,398 @@ describe('AddReleaseSheet in usage statistics', () => {
     renderSheet()
     await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
     await waitFor(() => expect(added()).toMatchObject([{ outcome }]))
+  })
+})
+
+describe('AddReleaseSheet’s new categories', () => {
+  const createCategory = vi.mocked(qbt.createCategory)
+  const NONE = { categories: [], defaultPath: '/data', categoryPaths: true, subcategories: false, relocateOnCategoryChange: true, downloadPath: false }
+
+  async function options() {
+    const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Options' }))
+    return within(sheet).getByRole('group', { name: 'Category' })
+  }
+
+  async function download() {
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add to downloads' })).getByRole('button', { name: /^Download/ }))
+    return addRelease.mock.calls[0][1]
+  }
+
+  it('creates a category over the sheet and picks it once created', async () => {
+    createCategory.mockResolvedValue()
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    const group = await options()
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Movies', savePath: '/data/movies' }, { name: 'Anime', savePath: '' }] })
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+
+    expect(createCategory).toHaveBeenCalledWith('Anime', '')
+    expect(await screen.findByRole('status', { name: saying('Category created') })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New category' })).not.toBeInTheDocument())
+    const anime = await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Anime' })
+    expect(anime).toHaveAttribute('aria-pressed', 'true')
+    // Asked once again, for the list with it.
+    expect(qbt.getSaveLocations).toHaveBeenCalledTimes(2)
+    expect(await download()).toMatchObject({ category: 'Anime', savePath: undefined })
+  })
+
+  it('keeps the categories and the folder shown while they load again after a create', async () => {
+    createCategory.mockResolvedValue()
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    const group = await options()
+    vi.mocked(qbt.getSaveLocations).mockReturnValue(new Promise(() => {}))
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await screen.findByRole('status', { name: saying('Category created') })
+    const shown = within(screen.getByRole('dialog', { name: 'Add to downloads' })).getByRole('group', { name: 'Category' })
+    expect(within(shown).getByRole('button', { name: 'Movies' })).toBeInTheDocument()
+    // Picked already, its folder named before qBittorrent's list has it.
+    expect(within(screen.getByRole('dialog', { name: 'Add to downloads' })).getByText('Anime → /data/Anime')).toBeInTheDocument()
+  })
+
+  it('says a name qBittorrent refused at the field and creates nothing more', async () => {
+    createCategory.mockRejectedValue(new qbt.QbittorrentError('qBittorrent responded 409', 409))
+    renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    const name = within(form).getByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, 'a//b')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(name).toHaveAccessibleDescription(/^qBittorrent didn’t take this name/))
+    // Nor in a toast.
+    expect(screen.queryByRole('status', { name: saying(/created|a\/\/b/) })).not.toBeInTheDocument()
+    // Nothing to list: qBittorrent isn't asked again.
+    expect(qbt.getSaveLocations).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts each new category afresh', async () => {
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New category' })).not.toBeInTheDocument())
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    expect(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('textbox', { name: 'Name' })).toHaveValue('')
+  })
+
+  it.each([
+    ['the categories for movies and series', 'Categories for movies and series'],
+    ['a new category', 'New category'],
+  ])('shows %s opened again while its create is on its way, busy with what’s sent, and sends nothing more', async (_, chip) => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: chip }))
+    let form = screen.getByRole('dialog', { name: chip })
+    const name = () =>
+      within(chip === 'New category' ? form : within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
+    if (chip === 'New category') await userEvent.type(name(), 'Docs')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: chip }))
+    form = await screen.findByRole('dialog', { name: chip })
+    expect(name()).toHaveValue(chip === 'New category' ? 'Docs' : 'Movies')
+    expect(name()).toHaveAttribute('readonly')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+    expect(createCategory).toHaveBeenCalledTimes(1)
+    // Its outcome, the sheet open again, picks and closes it.
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: chip === 'New category' ? 'Docs' : 'Movies', savePath: '' }] })
+    createCategory.mockResolvedValue()
+    await act(async () => save.resolve())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: chip })).not.toBeInTheDocument())
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: chip === 'New category' ? 'Docs' : 'Movies' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it.each([
+    ['the categories for movies and series', 'Categories for movies and series', 'New category'],
+    ['a new category', 'New category', 'Categories for movies and series'],
+  ])('shows %s busy with what’s sent when opened again after the other form', async (_, chip, other) => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: chip }))
+    let form = screen.getByRole('dialog', { name: chip })
+    if (chip === 'New category') await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Docs')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: other }))
+    const between = await screen.findByRole('dialog', { name: other })
+    expect(within(between).getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(within(between).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: chip }))
+    form = await screen.findByRole('dialog', { name: chip })
+    const name = within(chip === 'New category' ? form : within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
+    expect(name).toHaveValue(chip === 'New category' ? 'Docs' : 'Movies')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+    expect(createCategory).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a new category open when the categories for movies and series settle meanwhile', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    const pair = held()
+    createCategory.mockReturnValueOnce(pair.promise).mockResolvedValue()
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'Categories for movies and series' }))
+    const starters = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    await userEvent.click(within(starters).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(starters).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = await screen.findByRole('dialog', { name: 'New category' })
+    await act(async () => pair.resolve())
+    expect(await screen.findByRole('status', { name: saying('Categories created') })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'New category' })).toBe(form)
+    expect(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'No category' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('lists a category created from an add sheet that went in the one shown since, which takes its outcome while it shows the form', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const { takeAway, retitle } = renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    await userEvent.click(within(await options()).getByRole('button', { name: 'New category' }))
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Create' }))
+    takeAway()
+    retitle(TV_TITLE)
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = await screen.findByRole('dialog', { name: 'New category' })
+    expect(within(form).getByRole('textbox', { name: 'Name' })).toHaveValue('Anime')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Anime', savePath: '' }] })
+    await act(async () => save.resolve())
+    expect(await screen.findByRole('status', { name: saying('Category created') })).toBeInTheDocument()
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Anime' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('starts a new category afresh when opened again after its create settled', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockRejectedValueOnce(new qbt.QbittorrentError('qBittorrent responded 500', 500))
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Docs')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(await within(form).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const again = await screen.findByRole('dialog', { name: 'New category' })
+    expect(within(again).getByRole('textbox', { name: 'Name' })).toHaveValue('')
+    expect(within(again).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(again).getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('keeps the categories for movies and series busy when an earlier new category settles meanwhile', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    const first = held()
+    createCategory.mockReturnValueOnce(first.promise).mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const one = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(one).getByRole('textbox', { name: 'Name' }), 'Docs')
+    await userEvent.click(within(one).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(one).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'Categories for movies and series' }))
+    const pair = await screen.findByRole('dialog', { name: 'Categories for movies and series' })
+    await userEvent.click(within(pair).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(pair).getByRole('button', { name: 'Back' }))
+    await act(async () => first.resolve())
+    await userEvent.click(within(group).getByRole('button', { name: 'Categories for movies and series' }))
+    const again = await screen.findByRole('dialog', { name: 'Categories for movies and series' })
+    expect(within(again).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('sends the categories for movies and series once when Create is pressed twice', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    const create = within(screen.getByRole('dialog', { name: 'Categories for movies and series' })).getByRole('button', { name: 'Create' })
+    await userEvent.click(create)
+    create.focus()
+    await userEvent.keyboard('{Enter}')
+    await act(async () => {})
+    expect(createCategory).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the other form while a create is on its way, each starting afresh', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('textbox', { name: 'Name' }), 'Docs')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = await screen.findByRole('dialog', { name: 'Categories for movies and series' })
+    expect(within(within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })).toHaveValue('Movies')
+    expect(within(form).getByRole('button', { name: 'Create' })).toBeEnabled()
+  })
+
+  it('lists a category created after its sheet was closed, without picking it over what was picked meanwhile', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('textbox', { name: 'Name' }), '4K')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New category' })).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'TV' }))
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: '4K', savePath: '' }, { name: 'TV', savePath: '/data/tv' }] })
+    await act(async () => save.resolve())
+    expect(await screen.findByRole('status', { name: saying('Category created') })).toBeInTheDocument()
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: '4K' })).toHaveAttribute('aria-pressed', 'false')
+    expect(await download()).toMatchObject({ category: 'TV' })
+  })
+
+  it('says a create that failed after its sheet was closed in a toast, naming it', async () => {
+    const save = held()
+    vi.mocked(qbt.prepareFolder).mockReturnValue(save.promise)
+    renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Folder' }), '/root/anime')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    await act(async () => save.reject(new qbt.QbittorrentError('qBittorrent responded 409', 409)))
+    expect(await screen.findByRole('status', { name: saying('qBittorrent couldn’t create /root/anime.') })).toBeInTheDocument()
+  })
+
+  it('says a create that failed after the add sheet itself went in a toast', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const { takeAway } = renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    takeAway()
+    await act(async () => save.reject(new qbt.QbittorrentError('qBittorrent responded 500', 500)))
+    expect(await screen.findByRole('status', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+  })
+
+  it('leaves a series without a category when only the one for movies was created', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockResolvedValueOnce().mockRejectedValueOnce(new qbt.QbittorrentError('qBittorrent responded 500', 500))
+    renderSheet(RELEASE, undefined, TV_TITLE)
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Movies', savePath: '' }] })
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Categories for movies and series' })).getByRole('button', { name: 'Create' }))
+    await screen.findByRole('status', { name: saying(/^Category “Movies” created/) })
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Movies' })).toHaveAttribute('aria-pressed', 'false')
+    expect(await download()).toMatchObject({ category: undefined })
+  })
+
+  it('offers the categories for movies and series only while qBittorrent has none', async () => {
+    renderSheet()
+    expect(within(await options()).queryByRole('button', { name: 'Categories for movies and series' })).not.toBeInTheDocument()
+  })
+
+  it('creates the categories for movies and series in one step and picks the one for the title', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockResolvedValue()
+    renderSheet(RELEASE, undefined, TV_TITLE)
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    const movies = within(form).getByRole('group', { name: 'For movies' })
+    const series = within(form).getByRole('group', { name: 'For series' })
+    expect(within(form).getByText(/^qBittorrent has no categories yet\. These two are named so Kinopeer picks them/)).toBeInTheDocument()
+    expect(within(movies).getByRole('textbox', { name: 'Name' })).toHaveValue('Movies')
+    expect(within(series).getByRole('textbox', { name: 'Name' })).toHaveValue('Series')
+    expect(movies).toHaveTextContent('Without a folder of its own, the category keeps its torrents in /data/Movies.')
+    expect(createCategory).not.toHaveBeenCalled()
+    await userEvent.type(within(series).getByRole('textbox', { name: 'Folder' }), '/media/series')
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Movies', savePath: '' }, { name: 'Series', savePath: '/media/series' }] })
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+
+    expect(createCategory.mock.calls).toEqual([
+      ['Movies', ''],
+      ['Series', '/media/series'],
+    ])
+    expect(qbt.prepareFolder).toHaveBeenCalledWith('/media/series')
+    expect(await screen.findByRole('status', { name: saying('Categories created') })).toBeInTheDocument()
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Series' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(screen.getByRole('group', { name: 'Category' })).queryByRole('button', { name: 'Categories for movies and series' })).not.toBeInTheDocument()
+    expect(await download()).toMatchObject({ category: 'Series' })
+  })
+
+  it('picks the one for movies for a movie, by its place, whatever it was renamed to', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockResolvedValue()
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    const movies = within(within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
+    await userEvent.clear(movies)
+    await userEvent.type(movies, 'Big screen')
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Big screen', savePath: '' }, { name: 'Series', savePath: '' }] })
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Big screen' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('says which of the two qBittorrent created when the second fails, and picks the one it has', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockResolvedValueOnce().mockRejectedValueOnce(new qbt.QbittorrentError('qBittorrent responded 500', 500))
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Movies', savePath: '' }] })
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(
+      await screen.findByRole('status', { name: saying('Category “Movies” created, “Series” not. Couldn’t reach qBittorrent. Try again.') }),
+    ).toBeInTheDocument()
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Movies' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('creates neither when the first fails, and says why at its field', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockRejectedValue(new qbt.QbittorrentError('qBittorrent responded 409', 409))
+    renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    const movies = within(within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
+    await waitFor(() => expect(movies).toHaveAccessibleDescription(/^qBittorrent didn’t take this name/))
+    expect(within(within(form).getByRole('group', { name: 'For series' })).getByRole('textbox', { name: 'Name' })).not.toHaveAccessibleDescription()
+    expect(within(form).queryByRole('alert')).not.toBeInTheDocument()
+    expect(createCategory).toHaveBeenCalledTimes(1)
+    // Free to change and send again; sent, the failure goes while it's on its way.
+    expect(movies).not.toHaveAttribute('readonly')
+    expect(within(form).getByRole('button', { name: 'Create' })).toBeEnabled()
+    createCategory.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(movies).not.toHaveAccessibleDescription()
+    expect(movies).toHaveAttribute('readonly')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('status', { name: saying(/created/) })).not.toBeInTheDocument()
+  })
+
+  it('creates nothing while the two share a name, or one has none', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    renderSheet()
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    const series = within(within(form).getByRole('group', { name: 'For series' })).getByRole('textbox', { name: 'Name' })
+    await userEvent.clear(series)
+    await userEvent.type(series, 'Movies')
+    expect(within(form).getByRole('button', { name: 'Create' })).toBeDisabled()
+    await userEvent.clear(series)
+    expect(within(form).getByRole('button', { name: 'Create' })).toBeDisabled()
   })
 })

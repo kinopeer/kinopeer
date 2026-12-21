@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  QbittorrentError,
-  createCategory,
   getFolders,
   prepareFolder,
   removeCategories,
@@ -17,7 +15,6 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
-import { Input } from '../components/Input'
 import { IconButton } from '../components/IconButton'
 import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
@@ -29,18 +26,30 @@ import { forgetCategoryDefaults, type SharedOutcome } from '../settings/settings
 import { categoryFolder, isAbsolute, knownFolders, sameFolder } from '../torrents/folders'
 import { FolderField } from './FolderField'
 import { categoryFailure, folderFailure, type FolderFailure } from './folderFailure'
+import {
+  NewCategoryForm,
+  StarterCategoriesForm,
+  createFailedText,
+  saveNewCategory,
+  saveStarterCategories,
+  startersCreatedText,
+  type CreateFailure,
+  type NewCategory,
+  type StartersOutcome,
+} from './NewCategory'
 import './FoldersSheet.css'
 
 /**
  * What the sheet shows past its list: the folder being changed, qBittorrent's default save path or
  * a category's, as the list had it, or the form of a new category.
  */
-type Editing = { category?: Category; creating?: boolean }
+type Editing = { category?: Category; creating?: boolean; starters?: boolean }
 
 /** What the sheet shows: the list, a folder by its `keyOf`, the new category's form, or nothing while it's closed. */
 const LIST = 'list'
 const CLOSED = 'closed'
 const NEW = 'new'
+const STARTERS = 'starters'
 
 function keyOf(category?: Category): string {
   return category ? `category:${category.name}` : 'default'
@@ -48,6 +57,7 @@ function keyOf(category?: Category): string {
 
 function shownOf(editing: Editing | null): string {
   if (!editing) return LIST
+  if (editing.starters) return STARTERS
   return editing.creating ? NEW : keyOf(editing.category)
 }
 
@@ -58,35 +68,10 @@ const AUTO_TMM_SAVES = 'autoTmm'
 const AUTO_TMM = 'qbittorrent'
 /** The save of a new category (`useSaves`), its one target `NEW`, with its name and folder. */
 const CREATE_SAVES = 'createCategory'
+/** The save of the categories for movies and series (`useSaves`), its one target `STARTERS`, with both. */
+const STARTERS_SAVES = 'starterCategories'
 /** The deletes of categories (`useSaves`), by the category's `keyOf`, with every name sent. */
 const DELETE_SAVES = 'deleteCategory'
-
-/** Why qBittorrent didn't create a category: its name, refused at the field, or as for a folder. */
-type CreateFailure = 'folders.nameRefused' | FolderFailure
-
-interface NewCategory {
-  name: string
-  folder: string
-}
-
-/** Creates a category, its folder made first, and says why qBittorrent didn't, if it didn't. */
-async function saveNewCategory({ name, folder }: NewCategory): Promise<CreateFailure | undefined> {
-  try {
-    // An empty folder is the default save path and the name, which qBittorrent makes itself.
-    if (folder) await prepareFolder(folder)
-  } catch (error) {
-    return folderFailure(error)
-  }
-  try {
-    await createCategory(name, folder)
-    return undefined
-  } catch (error) {
-    // qBittorrent answers 409 to a name it has and to one it doesn't allow (`a//b`), and says which
-    // only in a text Kinopeer doesn't read.
-    if (folderFailure(error) !== 'common.qbtFailed_kinopeer' && error instanceof QbittorrentError && error.status === 409) return 'folders.nameRefused'
-    return folderFailure(error)
-  }
-}
 
 /**
  * Deletes a category with its subcategories, which qBittorrent deletes with it while subcategories
@@ -231,9 +216,34 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     const said = settled.ok ? settled.result : 'common.qbtFailed'
     if (said === undefined) toast.show(t('folders.created'), { icon: 'folder' })
     else if (settled.taken) return
-    else if (said === 'folders.nameRefused') toast.show(t('folders.nameRefusedNamed', { name: category.name }), { icon: 'alert' })
-    else if (said === 'move.cantCreate') toast.show(t('folders.cantCreateNamed', { folder: category.folder }), { icon: 'alert' })
-    else toast.show(t(said), { icon: 'alert' })
+    else toast.show(createFailedText(t, { ...category, said }), { icon: 'alert' })
+  }
+
+  // The categories for movies and series: shown, created ones close the form, none says why at the field.
+  const [startersFailure, setStartersFailure] = useState<StartersOutcome['failed']>()
+  const creatingStarters = useSaves<NewCategory[]>(STARTERS_SAVES, (outcome, starters) => {
+    const result = outcome.ok ? (outcome.result as StartersOutcome) : { created: [], failed: { ...starters[0], said: 'common.qbtFailed' as const } }
+    if (shown.current === STARTERS) {
+      if (result.created.length === 0) {
+        setStartersFailure(result.failed)
+        return true
+      }
+      stale.current = false
+      setEditing(null)
+      folders.retry()
+      onCategoriesChanged?.()
+      return true
+    }
+    if (result.created.length > 0) categoriesChanged()
+    return false
+  })
+  const createStarters = async (starters: NewCategory[]) => {
+    setStartersFailure(undefined)
+    const settled = await creatingStarters.send(STARTERS, starters, () => saveStarterCategories(starters))
+    if (!settled) return
+    const result = settled.ok ? settled.result : { created: [], failed: { ...starters[0], said: 'common.qbtFailed' as const } }
+    if (result.created.length > 0) toast.show(startersCreatedText(t, result), { icon: result.failed ? 'alert' : 'folder' })
+    else if (!settled.taken && result.failed) toast.show(createFailedText(t, result.failed), { icon: 'alert' })
   }
 
   const deleting = useSaves<string[]>(DELETE_SAVES, (outcome, _names, key) => {
@@ -268,6 +278,7 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
   const show = (next: Editing | null) => {
     setEditing(next)
     setFailure(undefined)
+    setStartersFailure(undefined)
     setConfirming(false)
   }
   const back = () => {
@@ -307,10 +318,17 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
       <Sheet
         open={open}
         onClose={close}
-        title={editing ? (editing.creating ? t('folders.newCategory') : (editing.category?.name ?? t('folders.default'))) : t('move.known')}
+        title={editing ? (editing.starters ? t('folders.starters') : editing.creating ? t('folders.newCategory') : (editing.category?.name ?? t('folders.default'))) : t('move.known')}
         leading={editing && <IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={back} />}
       >
-        {editing?.creating && data ? (
+        {editing?.starters && data ? (
+          <StarterCategoriesForm
+            folders={data}
+            sending={creatingStarters.pending(STARTERS)}
+            failure={startersFailure}
+            onCreate={(starters) => void createStarters(starters)}
+          />
+        ) : editing?.creating && data ? (
           <NewCategoryForm folders={data} sending={creating.pending(NEW)} failure={failure} onCreate={(category) => void create(category)} />
         ) : editing && data ? (
           <FolderForm
@@ -345,6 +363,14 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
                     onClick={() => show({ category })}
                   />
                 ))}
+                {data.categories.length === 0 && (
+                  <li>
+                    <button type="button" className="ks-row-btn folders-row" onClick={() => show({ starters: true })}>
+                      <Icon name="plus" className="c2" />
+                      <span className="ks-row-text folders-row-text">{t('folders.starters')}</span>
+                    </button>
+                  </li>
+                )}
                 <li>
                   <button type="button" className="ks-row-btn folders-row" onClick={() => show({ creating: true })}>
                     <Icon name="plus" className="c2" />
@@ -470,72 +496,6 @@ function FolderForm({ folders, category, sending, deleting, failure, onSave, onD
             {t('folders.delete')}
           </Button>
         )}
-      </div>
-    </form>
-  )
-}
-
-interface NewCategoryFormProps {
-  folders: Folders
-  /** The category being created, while it's sent. */
-  sending?: NewCategory
-  failure?: CreateFailure
-  onCreate: (category: NewCategory) => void
-}
-
-/** A new category: its name, and a folder of its own or none, which keeps it in the default one. */
-function NewCategoryForm({ folders, sending, failure, onCreate }: NewCategoryFormProps) {
-  const { t } = useTranslation()
-  // Opened again while it's on its way, it starts from what's sent.
-  const [name, setName] = useState(sending?.name ?? '')
-  const [folder, setFolder] = useState(sending?.folder ?? '')
-  // The failure is said until either field changes.
-  const [said, setSaid] = useState(failure)
-  const [lastFailure, setLastFailure] = useState(failure)
-  if (lastFailure !== failure) {
-    setLastFailure(failure)
-    setSaid(failure)
-  }
-  const busy = sending !== undefined
-  const target = { name: name.trim(), folder: folder.trim() }
-  // Said before anything is sent, so no folder is made for it; qBittorrent tells names apart by case.
-  const taken = folders.categories.some((category) => category.name === target.name)
-  const inDefault = target.name ? categoryFolder(target.name, folders) : ''
-  return (
-    <form
-      className="folders-body"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onCreate(target)
-      }}
-    >
-      <Input
-        label={t('fields.name')}
-        value={name}
-        error={taken ? t('folders.nameTaken', { name: target.name }) : said === 'folders.nameRefused' ? t(said) : undefined}
-        autoCapitalize="words"
-        readOnly={busy}
-        onChange={(event) => {
-          setName(event.target.value)
-          setSaid(undefined)
-        }}
-      />
-      <FolderField
-        value={folder}
-        onChange={(next) => {
-          setFolder(next)
-          setSaid(undefined)
-        }}
-        folders={knownFolders(folders)}
-        readOnly={busy}
-      />
-      <p className="t-cap c3">{t('folders.creates')}</p>
-      {inDefault && !target.folder && <p className="t-cap c3">{t('folders.inDefaultNote', { folder: inDefault })}</p>}
-      {said && said !== 'folders.nameRefused' && <Banner tone="error">{t(said)}</Banner>}
-      <div className="folders-actions">
-        <Button type="submit" size="lg" block loading={busy} disabled={!target.name || taken || (!!target.folder && !isAbsolute(target.folder)) || busy}>
-          {t('folders.create')}
-        </Button>
       </div>
     </form>
   )

@@ -191,6 +191,28 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('add-files-dark-ru.png')
   })
 
+  // A fresh install: the categories for movies and series offered among the options, then their form.
+  test('adding a release where qBittorrent has no categories', async ({ page }) => {
+    await openReleases(page, { noCategories: true })
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    await page.getByRole('button', { name: 'Параметры' }).click()
+    const starters = page.getByRole('button', { name: 'Категории для фильмов и сериалов' })
+    // Into the middle of the sheet, clear of its footer.
+    await starters.evaluate((chip) => chip.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-no-categories-dark-ru.png')
+
+    await starters.click()
+    await expect(page.getByRole('group', { name: 'Для сериалов' })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-starters-dark-ru.png')
+
+    // Its end: the group for series, the note under each folder and Create.
+    await page.getByRole('button', { name: 'Создать' }).evaluate((button) => button.scrollIntoView({ block: 'end' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-starters-end-dark-ru.png')
+  })
+
   test('adding a release larger than the free space', async ({ page }) => {
     await openReleases(page, { freeSpace: 48 * GB })
     await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()

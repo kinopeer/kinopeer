@@ -37,6 +37,7 @@ import { FilePicker } from './FilePicker'
 import { FreeUpSpace } from './FreeUpSpace'
 import { IndexerLink } from './IndexerLink'
 import { notNamedText } from './notNamedText'
+import { CategorySheet, useCategoriesCreated } from './NewCategory'
 import { useNotificationsAvailable } from './useNotificationsAvailable'
 import './AddReleaseSheet.css'
 
@@ -131,6 +132,9 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   const [pickerFolders, setPickerFolders] = useState<ReadonlySet<string>>()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [chosenCategory, setChosenCategory] = useState<string>()
+  // A new category, or the categories for movies and series, over the sheet, whether it's open, and
+  // which opening it is, so each is a sheet of its own, with its own create.
+  const [categorySheet, setCategorySheet] = useState<{ starters: boolean; open: boolean; opening: number }>()
   const [savePath, setSavePath] = useState('')
   const [settings] = useSettings()
   // The defaults from Settings until the user flips them, so defaults the server sends late still apply.
@@ -164,7 +168,16 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   const namable = namesPlan?.named === true
   const mediaNames = namable && (chosenNames ?? settings.mediaNames)
 
-  const categories = where.data?.categories ?? []
+  // The last locations loaded, kept while they load again after a category is created, so the
+  // categories and the folder don't go meanwhile.
+  const [loadedWhere, setLoadedWhere] = useState(where.data)
+  if (where.data !== undefined && where.data !== loadedWhere) setLoadedWhere(where.data)
+  const locations = where.data ?? loadedWhere
+  const categories = locations?.categories ?? []
+  // A category created over this sheet or one gone since is listed here.
+  useCategoriesCreated(where.retry)
+  const openCategorySheet = (starters: boolean) =>
+    setCategorySheet((last) => ({ starters, open: true, opening: (last?.opening ?? 0) + 1 }))
   // Until the user picks one: the default from Settings if qBittorrent still has it, else the first
   // category named like the title's type ("Movies", "TV").
   const preferred = title.type === 'movie' ? settings.movieCategory : settings.tvCategory
@@ -173,7 +186,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
     categories.find((candidate) => candidate.name === preferred)?.name ??
     categories.find((candidate) => categoryType(candidate.name) === title.type)?.name ??
     ''
-  const defaultPath = where.data ? addFolder(category, where.data) : ''
+  const defaultPath = locations ? addFolder(category, locations) : ''
   const destination = savePath.trim() || defaultPath
 
   const selectedSize = useMemo(
@@ -405,7 +418,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
             open={optionsOpen}
             onOpenChange={setOptionsOpen}
           >
-            {categories.length > 0 && (
+            {locations && (
               <div role="group" aria-label={t('category.title')} className="add-field">
                 <span className="ks-label">{t('category.title')}</span>
                 <div className="add-categories">
@@ -418,6 +431,14 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
                       {option.name || t('category.none')}
                     </FilterChip>
                   ))}
+                  {categories.length === 0 && (
+                    <FilterChip icon="plus" onClick={() => openCategorySheet(true)}>
+                      {t('folders.starters')}
+                    </FilterChip>
+                  )}
+                  <FilterChip icon="plus" onClick={() => openCategorySheet(false)}>
+                    {t('folders.newCategory')}
+                  </FilterChip>
                 </div>
               </div>
             )}
@@ -475,6 +496,23 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       )}
     </SheetPresence>
     {freeUpSheet}
+    <SheetPresence>
+      {categorySheet && locations && (
+        <CategorySheet
+          key={categorySheet.opening}
+          open={categorySheet.open}
+          starters={categorySheet.starters}
+          folders={locations}
+          onCreated={(created, sent) => {
+            // Of the two for movies and series, the one for the title's type, if it was created.
+            const wanted = categorySheet.starters ? sent[title.type === 'movie' ? 0 : 1] : sent[0]
+            if (created.includes(wanted)) setChosenCategory(wanted)
+            setCategorySheet({ ...categorySheet, open: false })
+          }}
+          onClose={() => setCategorySheet({ ...categorySheet, open: false })}
+        />
+      )}
+    </SheetPresence>
     </>
   )
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import en from '../i18n/locales/en.json'
+import ru from '../i18n/locales/ru.json'
 import { title } from '../test/fixtures'
 import { GUESS_VERSION, categoryType, known, knownTitle, lookupFor, pickBest, sameTitle, titleType } from './titleLookup'
 
@@ -105,6 +107,15 @@ describe('sameTitle', () => {
 })
 
 describe('categoryType', () => {
+  // So Automatic in the download defaults picks them by itself, in either language.
+  it.each([
+    ['English', en],
+    ['Russian', ru],
+  ])('reads the categories for movies and series the folders offer in %s as their types', (_, texts) => {
+    expect(categoryType(texts.folders.starterMovies)).toBe('movie')
+    expect(categoryType(texts.folders.starterSeries)).toBe('tv')
+  })
+
   it('reads common category names', () => {
     expect(categoryType('Movies')).toBe('movie')
     expect(categoryType('Фильмы')).toBe('movie')
