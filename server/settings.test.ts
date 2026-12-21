@@ -224,7 +224,8 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
             sent.push(`${path} ${form.toString()}`)
             return answer()
           },
-          throttle: new LoginThrottle(),
+          // A clock that stands still, so the lock's wait is exact however long the requests take.
+          throttle: new LoginThrottle(() => 0),
         },
         ...config,
       }),
@@ -261,7 +262,7 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
     // Locked: not even the right one is checked now.
     const held = await putPassword(app, { current: TEMPORARY, password: CHOSEN })
     expect(held.status).toBe(429)
-    expect(await held.json()).toMatchObject({ error: 'throttled', retryAfterMs: expect.any(Number) })
+    expect(await held.json()).toEqual({ error: 'throttled', retryAfterMs: FIRST_LOCK_MS })
 
     expect(sent).toEqual([])
     expect(store.current.qbittorrentPassword).toBe(TEMPORARY)
