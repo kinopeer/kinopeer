@@ -108,7 +108,7 @@ describe('withCategory', () => {
 })
 
 describe('autoManagementOn', () => {
-  const MANUAL = torrent('manual', { category: 'Movies', save_path: '/media' })
+  const MANUAL = torrent('manual', { category: 'Movies', save_path: '/media', content_path: '/media/Dune' })
 
   it('moves the files to the category’s folder', () => {
     expect(autoManagementOn(MANUAL, LOCATIONS)).toEqual({ kind: 'move', folder: '/downloads/movies' })
@@ -171,7 +171,7 @@ describe('autoManagementOn', () => {
 })
 
 describe('withAutoManagement', () => {
-  const MANUAL = torrent('manual', { category: 'Movies', save_path: '/media' })
+  const MANUAL = torrent('manual', { category: 'Movies', save_path: '/media', content_path: '/media/Dune' })
 
   it('turns it on with the folder the files go to', () => {
     expect(withAutoManagement(MANUAL, true, { kind: 'move', folder: '/downloads/movies' })).toMatchObject({

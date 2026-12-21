@@ -31,7 +31,7 @@ const LOCATIONS: SaveLocations = {
   relocateOnCategoryChange: true,
   downloadPath: false,
 }
-const DUNE = torrent('dune', { name: 'Dune.Part.Two', category: 'Movies', save_path: '/media', auto_tmm: false, added_on: 1 })
+const DUNE = torrent('dune', { name: 'Dune.Part.Two', category: 'Movies', save_path: '/media', content_path: '/media/Dune', auto_tmm: false, added_on: 1 })
 const FAILED = 'Couldn’t reach qBittorrent. Try again.'
 const TITLE = 'Move to the category’s folder?'
 
