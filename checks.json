@@ -209,7 +209,6 @@
       },
       "torrent": {
         "auto-management-dark-ru": {},
-        "past-queue-320-dark-ru": {},
         "category-dark-ru": {},
         "change-title-dark-ru": {},
         "change-title-scrolled-dark-ru": {},
@@ -221,11 +220,13 @@
         "desktop-names-restore-light-en": {},
         "error-dark-ru": { "label-content-name-mismatch": 0 },
         "guess-dark-ru": { "label-content-name-mismatch": 0 },
+        "long-category-320-dark-ru": {},
         "names-dark-ru": {},
         "names-series-light-en": { "scrollable-region-focusable": 0 },
         "no-title-dark-ru": { "label-content-name-mismatch": 0 },
         "no-title-light-ru": { "label-content-name-mismatch": 0 },
         "no-title-menu-dark-ru": {},
+        "past-queue-320-dark-ru": {},
         "series-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 },
         "series-notify-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 }
       }

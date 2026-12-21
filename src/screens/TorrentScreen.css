@@ -167,9 +167,10 @@
   border-radius: var(--r-sm);
 }
 
+/* No `min-width: 0`: a label shrinks no narrower than its longest word, so a category too long for
+   its row is what's cut, not the Category label beside it (#803). */
 .torrent-download-label {
   flex: 1;
-  min-width: 0;
   font: var(--t-label);
   font-weight: 400;
   color: var(--text2);
