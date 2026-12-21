@@ -145,7 +145,7 @@ test.describe('a sheet’s new height', () => {
       while (dialog.getAnimations().length > 0) frames.push(await drawn())
       const to = await drawn()
       window.removeEventListener('error', onError)
-      return { from, frames, to, errors }
+      return { from, frames, to, errors, set: heights.length }
     }, heights)
   }
 
@@ -156,7 +156,7 @@ test.describe('a sheet’s new height', () => {
    * which starts from where it got, brings it straight back, never back and forth. Where that glide
    * starts is `sheetResize.test.ts`'s to check.
    */
-  function expectGlide({ from, frames, to, errors }: Awaited<ReturnType<typeof resize>>, { retargeted = false } = {}) {
+  function expectGlide({ from, frames, to, errors, set }: Awaited<ReturnType<typeof resize>>, { retargeted = false } = {}) {
     expect(Math.abs(to.top - from.top)).toBeGreaterThan(50)
     // Drawn first where it was, give or take the pixel a half one rounds to, and through places between.
     expect(Math.abs(frames[0].top - from.top)).toBeLessThanOrEqual(1)
@@ -164,8 +164,10 @@ test.describe('a sheet’s new height', () => {
     expect(between.length).toBeGreaterThan(0)
     const way = Math.sign(to.top - from.top)
     const tops = [from, ...frames, to].map(({ top }) => (top - from.top) * way)
-    // Where it went furthest: the last place, unless a change mid-glide carried it past.
-    const turn = retargeted ? tops.indexOf(Math.max(...tops)) : tops.length - 1
+    // Where it turns: the last place, or the frame drawn once the last height was set, if a change
+    // mid-glide carried it past the end by then. Nowhere else: not after it arrived, nor frames later.
+    const last = tops.length - 1
+    const turn = retargeted && tops[set] > tops[last] + 1 ? set : last
     const steps = tops.slice(1).map((top, index) => (top - tops[index]) * (index < turn ? 1 : -1))
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1)
     // No "ResizeObserver loop" error, which the error reports would send.
