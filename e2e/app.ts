@@ -172,8 +172,9 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       }
       if (pathname === '/qbt/api/v2/torrents/add' && options.addsTorrent) torrents = [options.addsTorrent, ...torrents]
       if (pathname === '/qbt/api/v2/app/defaultSavePath') return route.fulfill({ body: '/downloads' })
-      // Automatic management on unless asked, so new torrents go to their category's folder, as the add sheet shows.
-      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads' })
+      // Automatic management on unless asked, so new torrents go to their category's folder, as the add sheet shows;
+      // a download limit, and qBittorrent's default alternative ones.
+      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240 })
       if (pathname === '/qbt/api/v2/torrents/categories') {
         return json(route, {
           Movies: { name: 'Movies', savePath: '/downloads/movies' },

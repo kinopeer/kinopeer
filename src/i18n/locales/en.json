@@ -235,10 +235,26 @@
     "connected": "qBittorrent {{version}}",
     "freeSpace": "Free space"
   },
+  "speed": {
+    "hint": "qBittorrent’s regular and alternative speed limits",
+    "loading": "Loading the speed limits",
+    "loadFailed": "qBittorrent didn’t send its speed limits. Try again.",
+    "download": "Download, MB/s",
+    "upload": "Upload, MB/s",
+    "regular": "Regular",
+    "alternative": "Alternative",
+    "altHint": "In force instead of the regular ones while the alternative speed limits are on (the turtle)",
+    "saved": "Speed limits saved",
+    "failed": "Couldn’t save the speed limits. Check the connection to qBittorrent and try again.",
+    "failed_kinopeer": "Couldn’t save the speed limits. Check that Kinopeer is running and try again.",
+    "failedClosed": "Couldn’t save qBittorrent’s speed limits. Open them again to check."
+  },
   "speedLimits": {
     "alt": "Alternative speed limits",
     "short": "Alt. speed limits",
-    "failed": "Couldn’t switch the speed limits. Try again."
+    "failed": "Couldn’t switch the speed limits. Try again.",
+    "inForce": "Alternative speed limits: ↓ {{download}} ↑ {{upload}}",
+    "none": "no limit"
   },
   "search": {
     "placeholder": "Movies and series",

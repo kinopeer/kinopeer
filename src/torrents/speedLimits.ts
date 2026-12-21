@@ -20,6 +20,30 @@ export function limitToField(bytes: number | undefined, language: string): strin
   return value.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false })
 }
 
+/**
+ * qBittorrent keeps its global limits in whole KiB/s, rounded down. It keeps at least 1 KiB/s too, which
+ * no number of MB/s tried here comes under: the smallest is 0.01.
+ */
+const KIB = 1024
+function keptGlobally(bytes: number): number {
+  return Math.floor(bytes / KIB) * KIB
+}
+
+/**
+ * A global limit as the field's text: the shortest number of MB/s qBittorrent keeps as this limit,
+ * so 5 MB/s, kept as 4 999 168 B/s, reads 5 again rather than 4.999; else as `limitToField`.
+ */
+export function globalLimitToField(bytes: number | undefined, language: string): string {
+  // Three decimals, no limit and a limit past the field's maximum are `limitToField`'s own.
+  for (const digits of [0, 1, 2]) {
+    const value = Math.round(((bytes ?? 0) / MB) * 10 ** digits) / 10 ** digits
+    if (value > 0 && value <= MAX_MB && keptGlobally(Math.round(value * MB)) === bytes) {
+      return value.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false })
+    }
+  }
+  return limitToField(bytes, language)
+}
+
 /** A lone decimal separator: the start of a decimal like `,5`, not a number yet but no mistake either. */
 export function isUnfinished(text: string): boolean {
   return /^[.,]$/.test(text.trim())

@@ -259,6 +259,15 @@ test('qBittorrent’s folders unused, automatic management off, light, English',
   await expect(page).toHaveScreenshot('folders-unused-light-en.png')
 })
 
+test('qBittorrent’s speed limits, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings')
+  await page.getByRole('button', { name: /^Лимиты скорости/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+  await expect(sheet.getByRole('group', { name: 'Обычные', exact: true }).getByRole('textbox', { name: 'Загрузка, МБ/с' })).toHaveValue('25')
+  await settle(page)
+  await expect(page).toHaveScreenshot('speed-dark-ru.png')
+})
+
 test('a new category whose name qBittorrent refused, light, English', async ({ page }) => {
   await openApp(page, '/settings', { theme: 'light', lang: 'en' })
   await page.getByRole('button', { name: /^qBittorrent folders/ }).click()

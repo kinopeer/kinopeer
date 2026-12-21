@@ -86,6 +86,15 @@ describe('useAltSpeedLimits', () => {
     expect(result.current).toMatchObject({ on: false, disabled: false })
   })
 
+  it('takes the word of the poll the switch asks for itself, sent in the same millisecond qBittorrent took it', async () => {
+    toggleMock.mockResolvedValue()
+    const { result, rerender } = renderAlt(main(false))
+    act(() => result.current.toggle())
+    await waitFor(() => expect(refresh).toHaveBeenCalled())
+    rerender(main(false, { requestedAt: NOW }))
+    expect(result.current).toMatchObject({ on: false, disabled: false })
+  })
+
   it('goes back to the polled state and says so when the request fails', async () => {
     toggleMock.mockRejectedValue(new Error('down'))
     const { result } = renderAlt(main(false))
