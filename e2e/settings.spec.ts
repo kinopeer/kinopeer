@@ -249,6 +249,15 @@ test('qBittorrent’s folders unused, automatic management off, light, English',
   await expect(page).toHaveScreenshot('folders-unused-light-en.png')
 })
 
+test('qBittorrent’s speed limits, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings')
+  await page.getByRole('button', { name: /^Скорость и очередь/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Скорость и очередь' })
+  await expect(sheet.getByRole('group', { name: 'Лимиты скорости', exact: true }).getByRole('textbox', { name: 'Загрузка, МБ/с' })).toHaveValue('25')
+  await settle(page)
+  await expect(page).toHaveScreenshot('speed-dark-ru.png')
+})
+
 test('changing qBittorrent’s and Prowlarr’s addresses saved from the app, dark, Russian', async ({ page }) => {
   await openApp(page, '/settings', { auth: { enabled: true, source: 'saved' }, addressesFromApp: true })
   await page.getByRole('button', { name: 'Изменить адрес и логин qBittorrent' }).click()

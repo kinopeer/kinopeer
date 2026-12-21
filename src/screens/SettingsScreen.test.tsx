@@ -27,6 +27,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getAppVersion: vi.fn(),
   getCategories: vi.fn(),
   getFolders: vi.fn(),
+  getGlobalSpeedLimits: vi.fn(),
 }))
 vi.mock('../api/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof auth>()),
@@ -236,6 +237,22 @@ describe('SettingsScreen', () => {
 
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog', { name: 'qBittorrent folders' })).not.toBeInTheDocument()
+  })
+
+  it('opens qBittorrent’s speed limits from the row under its folders, asking for them only then', async () => {
+    vi.mocked(qbt.getGlobalSpeedLimits).mockResolvedValue({ download: 0, upload: 0, altDownload: 10_240, altUpload: 10_240 })
+    renderScreen()
+    expect(await within(screen.getByRole('combobox', { name: 'Movies category' })).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
+    expect(qbt.getGlobalSpeedLimits).not.toHaveBeenCalled()
+    const rows = within(screen.getByRole('region', { name: 'Download defaults' })).getAllByRole('button', { name: /^(qBittorrent folders|Speed and queue)/ })
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'qBittorrent foldersWhere qBittorrent saves downloads, and each category’s folder',
+      'Speed and queueqBittorrent’s speed limits, the alternative ones too',
+    ])
+    await userEvent.click(rows[1])
+    expect(qbt.getGlobalSpeedLimits).toHaveBeenCalledTimes(1)
+    const sheet = screen.getByRole('dialog', { name: 'Speed and queue' })
+    expect(await within(sheet).findByRole('group', { name: 'Alternative speed limits' })).toBeInTheDocument()
   })
 
   it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {
