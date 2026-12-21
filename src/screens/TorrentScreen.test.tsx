@@ -303,7 +303,8 @@ describe('TorrentScreen', () => {
     renderScreen()
     const download = await screen.findByRole('region', { name: 'Download' })
     const toggles = within(download).getAllByRole('switch')
-    expect(toggles.map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Keep in the category’s folder'])
+    expect(toggles).toHaveLength(1)
+    expect(toggles[0]).toHaveAccessibleName('Keep in the category’s folder')
     expect(toggles[0]).toBeChecked()
   })
 

@@ -57,6 +57,9 @@ function Elsewhere({ torrent = TORRENT }: { torrent?: Torrent }) {
       >
         Recheck elsewhere
       </button>
+      <button type="button" onClick={() => void requests.send(REQUEST_KINDS.autoManagement, torrent, true, () => new Promise(() => {}))}>
+        Keep in the category’s folder elsewhere
+      </button>
     </>
   )
 }
@@ -308,6 +311,13 @@ describe('TorrentActionsSheet on desktop', () => {
     expect(handlers.onMove).toHaveBeenCalled()
   })
 
+  it('waits with Move files while automatic management is on its way, which would undo the move', async () => {
+    renderActions()
+    expect(screen.getByRole('menuitem', { name: 'Move files…' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep in the category’s folder elsewhere' }))
+    expect(screen.getByRole('menuitem', { name: 'Move files…' })).toBeDisabled()
+  })
+
   it('needs qBittorrent to move files', () => {
     renderActions({ offline: true })
     expect(screen.getByRole('menuitem', { name: 'Move files…' })).toBeDisabled()
@@ -418,6 +428,12 @@ describe('TorrentActionsSheet on a phone', () => {
   it('needs qBittorrent to name files for a media server on a phone too', () => {
     renderActions({ offline: true, onMediaNames: vi.fn() })
     expect(screen.getByRole('button', { name: 'Name for a media server' })).toBeDisabled()
+  })
+
+  it('waits with Move files while automatic management is on its way, on a phone too', async () => {
+    renderActions()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep in the category’s folder elsewhere' }))
+    expect(screen.getByRole('button', { name: 'Move files…' })).toBeDisabled()
   })
 
   it('needs qBittorrent to move files on a phone too', () => {
