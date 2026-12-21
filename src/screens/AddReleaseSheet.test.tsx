@@ -1087,6 +1087,8 @@ describe('AddReleaseSheet’s new categories', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New category' })).not.toBeInTheDocument())
     const anime = await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Anime' })
     expect(anime).toHaveAttribute('aria-pressed', 'true')
+    // Asked once again, for the list with it.
+    expect(qbt.getSaveLocations).toHaveBeenCalledTimes(2)
     expect(await download()).toMatchObject({ category: 'Anime', savePath: undefined })
   })
 
@@ -1115,7 +1117,8 @@ describe('AddReleaseSheet’s new categories', () => {
     await userEvent.type(name, 'a//b')
     await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(name).toHaveAccessibleDescription(/^qBittorrent didn’t take this name/))
-    expect(screen.queryByRole('status', { name: saying(/created/) })).not.toBeInTheDocument()
+    // Nor in a toast.
+    expect(screen.queryByRole('status', { name: saying(/created|a\/\/b/) })).not.toBeInTheDocument()
   })
 
   it('starts each new category afresh', async () => {
@@ -1140,7 +1143,8 @@ describe('AddReleaseSheet’s new categories', () => {
     const group = await options()
     await userEvent.click(within(group).getByRole('button', { name: chip }))
     let form = screen.getByRole('dialog', { name: chip })
-    const name = () => within(form).getAllByRole('textbox', { name: 'Name' })[0]
+    const name = () =>
+      within(chip === 'New category' ? form : within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
     if (chip === 'New category') await userEvent.type(name(), 'Docs')
     await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
     await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
@@ -1156,6 +1160,67 @@ describe('AddReleaseSheet’s new categories', () => {
     await act(async () => save.resolve())
     await waitFor(() => expect(screen.queryByRole('dialog', { name: chip })).not.toBeInTheDocument())
     expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: chip === 'New category' ? 'Docs' : 'Movies' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it.each([
+    ['the categories for movies and series', 'Categories for movies and series', 'New category'],
+    ['a new category', 'New category', 'Categories for movies and series'],
+  ])('shows %s busy with what’s sent when opened again after the other form', async (_, chip, other) => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: chip }))
+    let form = screen.getByRole('dialog', { name: chip })
+    if (chip === 'New category') await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Docs')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: other }))
+    const between = await screen.findByRole('dialog', { name: other })
+    expect(within(between).getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(within(between).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: chip }))
+    form = await screen.findByRole('dialog', { name: chip })
+    const name = within(chip === 'New category' ? form : within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
+    expect(name).toHaveValue(chip === 'New category' ? 'Docs' : 'Movies')
+    expect(within(form).getByRole('button', { name: 'Create' })).toHaveAttribute('aria-busy', 'true')
+    expect(createCategory).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a new category open when the categories for movies and series settle meanwhile', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    const pair = held()
+    createCategory.mockReturnValueOnce(pair.promise).mockResolvedValue()
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'Categories for movies and series' }))
+    const starters = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    await userEvent.click(within(starters).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(starters).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = await screen.findByRole('dialog', { name: 'New category' })
+    await act(async () => pair.resolve())
+    expect(await screen.findByRole('status', { name: saying('Categories created') })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'New category' })).toBe(form)
+    expect(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'No category' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('starts a new category afresh when opened again after its create settled', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockRejectedValueOnce(new qbt.QbittorrentError('qBittorrent responded 500', 500))
+    renderSheet()
+    const group = await options()
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const form = screen.getByRole('dialog', { name: 'New category' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Docs')
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(await within(form).findByRole('alert')).toBeInTheDocument()
+    await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
+    const again = await screen.findByRole('dialog', { name: 'New category' })
+    expect(within(again).getByRole('textbox', { name: 'Name' })).toHaveValue('')
+    expect(within(again).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(again).getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy', 'true')
   })
 
   it('keeps the categories for movies and series busy when an earlier new category settles meanwhile', async () => {

@@ -8,6 +8,7 @@ import { IconButton } from '../components/IconButton'
 import { Input } from '../components/Input'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
+import { useSaves, type SaveOutcome } from '../lib/useSaves'
 import { categoryFolder, isAbsolute, knownFolders } from '../torrents/folders'
 import { FolderField } from './FolderField'
 import { folderFailure, type FolderFailure } from './folderFailure'
@@ -226,6 +227,9 @@ function CategoryFields({ folders, value, said, busy, onChange, children }: Cate
   )
 }
 
+/** The creates over the add sheet (`useSaves`), by the form, with what each sends. */
+export const ADD_SHEET_CATEGORY_SAVES = 'addSheetCategory'
+
 export interface CategorySheetProps {
   open: boolean
   /** A new category, or the categories for movies and series. */
@@ -233,56 +237,52 @@ export interface CategorySheetProps {
   folders: SaveLocations
   /**
    * The categories qBittorrent created, in the order sent, and what was sent, while the sheet is
-   * still open: its caller picks one and closes it.
+   * open: its caller picks one and closes it.
    */
   onCreated: (created: string[], sent: string[]) => void
-  /** Some were created after the sheet was closed: listed, but nothing picked over what was since. */
+  /** Some were created while no sheet of this form was open: listed, but nothing picked. */
   onListed: () => void
-  /** Whether its create is on its way, so the same form opened again is this sheet. */
-  onSending: (sending: boolean) => void
   onClose: () => void
 }
 
 /**
  * A new category, or the categories for movies and series, over the add sheet, a new one for each
- * opening. The create is the sheet's: closed on its way, qBittorrent still creates it, the add sheet
- * lists it without picking it, and a failure is said in a toast.
+ * opening. Each form's create outlives the sheet (`useSaves`, by the form): the same form opened
+ * again while it's on its way is busy with what's sent and takes its outcome; with no sheet of that
+ * form open, qBittorrent still creates it, the add sheet lists it without picking it, and a failure
+ * is said in a toast.
  */
-export function CategorySheet({ open, starters, folders, onCreated, onListed, onSending, onClose }: CategorySheetProps) {
+export function CategorySheet({ open, starters, folders, onCreated, onListed, onClose }: CategorySheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
-  const [sending, setSending] = useState<NewCategory[]>()
+  const target = starters ? 'starters' : 'new'
   const [failure, setFailure] = useState<CreateFailed>()
-  // Whether the outcome still has the sheet to say it in, as it settles.
+  // Whether the outcome has this sheet to say it in, as it settles.
   const shown = useRef(open)
   useEffect(() => {
     shown.current = open
   })
-  useEffect(
-    () => () => {
-      shown.current = false
-    },
-    [],
-  )
-  const create = async (categories: NewCategory[]) => {
-    setSending(categories)
-    setFailure(undefined)
-    onSending(true)
-    const outcome = await saveStarterCategories(categories)
-    setSending(undefined)
-    onSending(false)
-    if (outcome.created.length === 0) {
-      if (shown.current) setFailure(outcome.failed)
-      else if (outcome.failed) toast.show(createFailedText(t, outcome.failed), { icon: 'alert' })
-      return
-    }
-    toast.show(starters ? startersCreatedText(t, outcome) : t('folders.created'), { icon: outcome.failed ? 'alert' : 'folder' })
-    if (shown.current)
+  const creating = useSaves<NewCategory[]>(ADD_SHEET_CATEGORY_SAVES, (outcome, sent, settledFor) => {
+    if (settledFor !== target || !shown.current) return false
+    const result = outcomeOf(outcome, sent)
+    if (result.created.length === 0) setFailure(result.failed)
+    else
       onCreated(
-        outcome.created,
-        categories.map((category) => category.name),
+        result.created,
+        sent.map((category) => category.name),
       )
-    else onListed()
+    return true
+  })
+  const sending = creating.pending(target)
+  const create = async (categories: NewCategory[]) => {
+    setFailure(undefined)
+    const settled = await creating.send(target, categories, () => saveStarterCategories(categories))
+    if (!settled) return
+    const result = outcomeOf(settled, categories)
+    if (result.created.length > 0) {
+      toast.show(starters ? startersCreatedText(t, result) : t('folders.created'), { icon: result.failed ? 'alert' : 'folder' })
+      if (!settled.taken) onListed()
+    } else if (!settled.taken && result.failed) toast.show(createFailedText(t, result.failed), { icon: 'alert' })
   }
   return (
     <Sheet
@@ -298,4 +298,9 @@ export function CategorySheet({ open, starters, folders, onCreated, onListed, on
       )}
     </Sheet>
   )
+}
+
+/** What a create over the add sheet settled to: none created when the request itself threw. */
+function outcomeOf(outcome: SaveOutcome, sent: NewCategory[]): StartersOutcome {
+  return outcome.ok ? (outcome.result as StartersOutcome) : { created: [], failed: { ...sent[0], said: 'common.qbtFailed' } }
 }
