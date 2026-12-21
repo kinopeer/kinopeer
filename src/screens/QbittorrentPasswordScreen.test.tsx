@@ -97,7 +97,7 @@ describe('QbittorrentPasswordScreen', () => {
       setQbittorrentPassword.mockRejectedValueOnce(new QbittorrentError('qBittorrent responded 500', 500))
       const { onDone, onSessionEnded } = renderScreen()
       await setPassword()
-      expect(await screen.findByRole('alert')).toHaveTextContent('qBittorrent didn’t take the new password. Try again.')
+      expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t take the new password. Try again.') })).toBeInTheDocument()
       expect(onSessionEnded).not.toHaveBeenCalled()
       expect(onDone).not.toHaveBeenCalled()
     })

@@ -480,8 +480,9 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     qbittorrent: {
       ...status(stored.qbittorrentUsername, config.envQbittorrent?.username),
       address: addressStatus(stored.qbittorrentUrl, config.envQbittorrentUrl),
-      // As saved, trimmed: a username of spaces is no login (`status`).
-      ...(stored.qbittorrentUsername?.trim() && { username: stored.qbittorrentUsername }),
+      // For the password form, offered only behind Kinopeer's login; as saved, and none for a
+      // username of spaces, which is no login (`status`).
+      ...(config.auth?.().enabled && stored.qbittorrentUsername?.trim() && { username: stored.qbittorrentUsername }),
     },
     downloads: stored.downloads ?? null,
     auth: config.auth?.() ?? { enabled: false },
@@ -667,21 +668,30 @@ async function setQbittorrentPassword(config: SettingsConfig, request: IncomingM
   if (!body) return
   const { current, password } = body
   if (typeof current !== 'string' || typeof password !== 'string') return fail(response, 400, 'bad-request')
-  const turn = (passwordChanges.get(config.store) ?? Promise.resolve()).then(() => changeQbittorrentPassword(config, request, response, current, password))
+  // Refusals that read nothing of the saved login answer at once, not behind a change on its way.
+  // As an address: with the login off, nothing tells who sent it.
+  if (!config.auth?.().enabled) return fail(response, 409, 'auth-off')
+  if (password.length < MIN_QBITTORRENT_PASSWORD_LENGTH) return fail(response, 400, 'too-short')
+  if (!config.qbittorrentPassword) return fail(response, 503, 'not-configured')
+  const { post, throttle } = config.qbittorrentPassword
+  const turn = (passwordChanges.get(config.store) ?? Promise.resolve()).then(() => changeQbittorrentPassword(config, post, throttle, request, response, current, password))
   passwordChanges.set(config.store, turn.catch(() => {}))
   return turn
 }
 
-async function changeQbittorrentPassword(config: SettingsConfig, request: IncomingMessage, response: ServerResponse, current: string, password: string) {
-  // As an address: with the login off, nothing tells who sent it.
-  if (!config.auth?.().enabled) return fail(response, 409, 'auth-off')
+async function changeQbittorrentPassword(
+  config: SettingsConfig,
+  post: QbittorrentBridge['post'],
+  throttle: LoginThrottle,
+  request: IncomingMessage,
+  response: ServerResponse,
+  current: string,
+  password: string,
+) {
   // Only a login the app saved, which it can save again: the environment's would then be wrong.
   const { qbittorrentUsername, qbittorrentPassword, qbittorrentUrl } = config.store.current
   const login: SavedQbittorrentLogin = { qbittorrentUsername, qbittorrentPassword, qbittorrentUrl }
   if (!qbittorrentUsername?.trim()) return fail(response, 409, 'no-saved-login')
-  if (password.length < MIN_QBITTORRENT_PASSWORD_LENGTH) return fail(response, 400, 'too-short')
-  if (!config.qbittorrentPassword) return fail(response, 503, 'not-configured')
-  const { post, throttle } = config.qbittorrentPassword
   // The current password, which a session of Kinopeer's alone doesn't know: one taken from a browser
   // can't set a password it knows, and the route can't be used to guess the saved one.
   const key = clientKey(request.socket.remoteAddress)

@@ -133,7 +133,8 @@ describe('settingsMiddleware: qBittorrent login', () => {
   it('says no username for a login of spaces, which is none', async () => {
     const store = new SettingsStore(dir)
     await store.update({ qbittorrentUsername: '   ', qbittorrentPassword: 'secret' })
-    const app = await kinopeer(store, {})
+    // Behind Kinopeer's login, where a saved one's username is sent.
+    const app = await kinopeer(store, { auth: () => ({ enabled: true, source: 'saved' }) })
     expect(((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).qbittorrent).toEqual({ configured: false, source: null, address: { source: null } })
   })
 
@@ -147,8 +148,9 @@ describe('settingsMiddleware: qBittorrent login', () => {
 
     expect(response.status).toBe(200)
     const text = await response.text()
-    // The username as saved, no secret, for Settings' password form; never the environment's (above).
-    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: 'env' }, username: 'admin' })
+    // No username with Kinopeer's own login off, where no password form is offered (with it on: › saves
+    // qBittorrent’s address with the login it checked there…), and never the environment's (above).
+    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: 'env' } })
     expect(text).not.toContain('pass word')
     expect(qbittorrentCredentials(store, undefined)).toEqual({ username: 'admin', password: 'pass word' })
   })
@@ -313,15 +315,21 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
   })
 
   it('takes the next change after one that broke off', async () => {
-    let broken = true
-    const auth = () => {
-      if (broken) throw new Error('auth.json unreadable')
-      return { enabled: true, source: 'saved' as const }
-    }
-    const { app } = await withSavedLogin(undefined, { auth })
+    // qBittorrent's answer breaks off as it's read, inside the change's turn.
+    const brokenAnswer = () => new Response(new ReadableStream({ cancel: () => { throw new Error('broke off') } }))
+    const answers = [brokenAnswer, () => new Response('')]
+    const { app } = await withSavedLogin(() => answers.shift()!())
     expect((await putPassword(app, { current: TEMPORARY, password: CHOSEN })).status).toBe(500)
-    broken = false
     expect((await putPassword(app, { current: TEMPORARY, password: CHOSEN })).status).toBe(200)
+  })
+
+  it('refuses at once what reads nothing of the saved login, while a change waits for qBittorrent', async () => {
+    const { app, sent } = await withSavedLogin(() => new Promise<Response>(() => {}))
+    // Never answered: the server's close at the test's end breaks it off.
+    void putPassword(app, { current: TEMPORARY, password: CHOSEN }).catch(() => undefined)
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    const short = await putPassword(app, { current: TEMPORARY, password: 'short' })
+    expect([short.status, await short.json()]).toEqual([400, { error: 'too-short' }])
   })
 
   it('counts the guesses again from none once the right password came', async () => {

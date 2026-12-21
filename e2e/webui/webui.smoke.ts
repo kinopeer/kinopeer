@@ -132,8 +132,11 @@ test("qBittorrent's password changed from Settings, which the next login takes",
     await sheet.getByRole('button', { name: 'Задать пароль' }).click()
     await expect(page.getByText('Пароль изменён. Теперь входите в qBittorrent с ним.')).toBeVisible()
 
-    // Still signed in: the poll's calls with the same session list the torrent.
+    // Still signed in: a poll sent after the change, with the page's same session, is answered.
+    // Not the list itself, which the page kept from before the change.
+    const nextPoll = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/api/v2/sync/maindata'))
     await page.getByRole('link', { name: 'Загрузки' }).click()
+    expect((await (await nextPoll).response())?.status()).toBe(200)
     await expect(page.getByText(SEEDED_NAME).first()).toBeVisible()
 
     const other = await (await newContext()).newPage()

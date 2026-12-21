@@ -22,7 +22,8 @@ export interface QbittorrentStatus extends SecretStatus {
   address: AddressStatus
   /**
    * The username of a login saved from the app, which is no secret: Settings' password form files
-   * qBittorrent's new password under it for the browser's password manager (#800). The environment's isn't sent.
+   * qBittorrent's new password under it for the browser's password manager (#800). Sent only while
+   * Kinopeer's own login is on, where that form is offered; the environment's never.
    */
   username?: string
 }
