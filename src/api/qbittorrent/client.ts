@@ -180,6 +180,8 @@ export async function getFolders(signal?: AbortSignal): Promise<Folders> {
     ...saveLocations(categories, preferences.save_path ?? '', preferences, version),
     relocateOnDefaultPathChange: preferences.save_path_changed_tmm_enabled === true,
     relocateOnCategoryPathChange: preferences.category_changed_tmm_enabled === true,
+    autoTmm: preferences.auto_tmm_enabled === true,
+    categoryPathsInManualMode: preferences.use_category_paths_in_manual_mode === true,
   }
 }
 
@@ -358,9 +360,18 @@ export async function prepareFolder(location: string): Promise<void> {
   await setTorrentLocation([], location)
 }
 
-/** Sets qBittorrent's default save path: the one preference Kinopeer's server lets through. */
+/** Sets qBittorrent's default save path. */
 export async function setDefaultSavePath(path: string): Promise<void> {
   await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify({ save_path: path }) } })
+}
+
+/**
+ * Turns qBittorrent's automatic torrent management for new torrents on or off ("Default Torrent
+ * Management Mode"), which decides whether a category's folder is used. Torrents already there keep
+ * their mode.
+ */
+export async function setAutoTmm(enabled: boolean): Promise<void> {
+  await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify({ auto_tmm_enabled: enabled }) } })
 }
 
 /**

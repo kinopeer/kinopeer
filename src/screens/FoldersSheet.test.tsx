@@ -16,12 +16,14 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   prepareFolder: vi.fn(),
   setDefaultSavePath: vi.fn(),
   setCategoryFolder: vi.fn(),
+  setAutoTmm: vi.fn(),
 }))
 
 const getFolders = vi.mocked(api.getFolders)
 const prepareFolder = vi.mocked(api.prepareFolder)
 const setDefaultSavePath = vi.mocked(api.setDefaultSavePath)
 const setCategoryFolder = vi.mocked(api.setCategoryFolder)
+const setAutoTmm = vi.mocked(api.setAutoTmm)
 
 const MOVIES = { name: 'Movies', savePath: '/media/movies', download_path: '/downloads/incomplete' }
 const TV = { name: 'TV', savePath: '' }
@@ -34,6 +36,8 @@ const FOLDERS: Folders = {
   downloadPath: false,
   relocateOnDefaultPathChange: false,
   relocateOnCategoryPathChange: false,
+  autoTmm: true,
+  categoryPathsInManualMode: false,
 }
 
 /** Settings' row and the sheet it opens. */
@@ -84,6 +88,7 @@ beforeEach(() => {
   prepareFolder.mockResolvedValue()
   setDefaultSavePath.mockResolvedValue()
   setCategoryFolder.mockResolvedValue()
+  setAutoTmm.mockResolvedValue()
 })
 
 describe('FoldersSheet', () => {
@@ -552,6 +557,137 @@ describe('FoldersSheet', () => {
   })
 })
 
+describe('FoldersSheet’s automatic management', () => {
+  const OFF: Folders = { ...FOLDERS, autoTmm: false, categoryPaths: false }
+  const PLAIN = 'For new downloads: those already added stay where they are.'
+  const UNUSED = 'Categories’ folders aren’t used now: new downloads go to the default folder.'
+  const autoTmmSwitch = (sheet: HTMLElement) => within(sheet).findByRole('switch', { name: 'Save to the category’s folder' })
+
+  it('shows qBittorrent’s setting with what it changes', async () => {
+    const sheet = await openSheet()
+    const toggle = await autoTmmSwitch(sheet)
+    expect(toggle).toBeChecked()
+    expect(toggle).toHaveAccessibleDescription(PLAIN)
+    // Its label shows beside it, not only to a screen reader.
+    expect(within(sheet).getByText('Save to the category’s folder')).toBeInTheDocument()
+  })
+
+  it('says the categories’ folders aren’t used while it’s off, and the plain hint once it’s turned on', async () => {
+    getFolders.mockResolvedValue(OFF)
+    const sheet = await openSheet()
+    const toggle = await autoTmmSwitch(sheet)
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toHaveAccessibleDescription(UNUSED)
+
+    await userEvent.click(toggle)
+    expect(setAutoTmm).toHaveBeenCalledWith(true)
+    expect(await autoTmmSwitch(sheet)).toBeChecked()
+    expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(PLAIN)
+    // The list stays as it is: nothing is asked again, and nothing is said.
+    expect(getFolders).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(screen.queryByRole('status', { name: saying(/Try again/) })).not.toBeInTheDocument()
+  })
+
+  it('shows what qBittorrent says once the folders load again after a change', async () => {
+    // Each load answers anew, as qBittorrent does.
+    getFolders.mockImplementation(async () => ({ ...OFF }))
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    expect(await autoTmmSwitch(sheet)).toBeChecked()
+
+    // Turned off meanwhile elsewhere; a folder's save loads the list again.
+    await type(await edit(sheet, /^Default folder/), '/media/downloads')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+    expect(getFolders).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['without categories', { ...OFF, categories: [] }],
+    ['while qBittorrent uses category folders in manual mode', { ...OFF, categoryPaths: true, categoryPathsInManualMode: true }],
+  ])('gives the plain hint while it’s off %s', async (_, folders) => {
+    getFolders.mockResolvedValue(folders)
+    const sheet = await openSheet()
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+    expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(PLAIN)
+  })
+
+  it('turns it off, saying the folders aren’t used then', async () => {
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    expect(setAutoTmm).toHaveBeenCalledWith(false)
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+    expect(await autoTmmSwitch(sheet)).toHaveAccessibleDescription(UNUSED)
+  })
+
+  it('shows the value sent, and takes nothing more, while qBittorrent hasn’t answered, also when opened again', async () => {
+    const answer = held<void>()
+    setAutoTmm.mockReturnValue(answer.promise)
+    render(<Leaving />, { wrapper: ToastProvider })
+    let sheet = screen.getByRole('dialog', { name: 'qBittorrent folders' })
+    await userEvent.click(await autoTmmSwitch(sheet))
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+    expect(await autoTmmSwitch(sheet)).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Come back' }))
+    sheet = screen.getByRole('dialog', { name: 'qBittorrent folders' })
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+    expect(await autoTmmSwitch(sheet)).toBeDisabled()
+    expect(setAutoTmm).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer.resolve())
+    expect(await autoTmmSwitch(sheet)).toBeEnabled()
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+  })
+
+  it('shows nothing from before when opened again after a change settled while it was closed, until qBittorrent answers', async () => {
+    getFolders.mockResolvedValueOnce({ ...FOLDERS })
+    const save = held<void>()
+    setAutoTmm.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await act(async () => save.resolve())
+
+    const answer = held<Folders>()
+    getFolders.mockReturnValue(answer.promise)
+    await userEvent.click(screen.getByRole('button', { name: 'Folders' }))
+    expect(within(sheet).queryByRole('switch')).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('status', { name: 'Loading folders' })).toBeInTheDocument()
+
+    await act(async () => answer.resolve(OFF))
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+  })
+
+  it('asks for the folders again when a change settles while they load', async () => {
+    const save = held<void>()
+    setAutoTmm.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    // A folder's save loads the list again; the change settles while it loads, from before it maybe.
+    const reload = held<Folders>()
+    getFolders.mockReturnValueOnce(reload.promise)
+    getFolders.mockResolvedValue(OFF)
+    await type(await edit(sheet, /^Default folder/), '/media/downloads')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await act(async () => save.resolve())
+    await act(async () => reload.resolve({ ...FOLDERS }))
+    expect(getFolders).toHaveBeenCalledTimes(3)
+    expect(await autoTmmSwitch(sheet)).not.toBeChecked()
+  })
+
+  it('puts back what qBittorrent has when it didn’t take the change, and says so', async () => {
+    setAutoTmm.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 500', 500))
+    const sheet = await openSheet()
+    await userEvent.click(await autoTmmSwitch(sheet))
+    expect(await screen.findByRole('status', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+    expect(await autoTmmSwitch(sheet)).toBeChecked()
+    expect(await autoTmmSwitch(sheet)).toBeEnabled()
+  })
+})
+
 namesTheFailedLink('qBittorrent folders, when they can’t be loaded', {
   service: 'qbittorrent',
   show: async (error) => {
@@ -582,6 +718,17 @@ namesTheFailedLink('qBittorrent folders, when a category’s save fails', {
     await type(await edit(sheet, /^Movies/), '/media/films')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     return within(sheet).findByRole('alert')
+  },
+  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
+})
+
+namesTheFailedLink('qBittorrent folders, when automatic management’s save fails', {
+  service: 'qbittorrent',
+  show: async (error) => {
+    setAutoTmm.mockRejectedValue(error)
+    const sheet = await openSheet()
+    await userEvent.click(await within(sheet).findByRole('switch', { name: 'Save to the category’s folder' }))
+    return screen.findByRole('status', { name: saying(/Try again/) })
   },
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
 })

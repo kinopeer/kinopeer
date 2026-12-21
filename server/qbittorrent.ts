@@ -186,14 +186,14 @@ export const SOURCE_HEADER = 'x-kinopeer-source'
 /**
  * What src/api/qbittorrent/client.ts calls, with its method: the only requests the bridge sends on,
  * so nothing reaches qBittorrent's logins or anything else Kinopeer doesn't use, and of its
- * preferences only the default save path (BODY_FILTERS).
+ * preferences only those it changes (BODY_FILTERS).
  * server/integration/qbittorrent.test.ts checks that every call of the client gets through.
  */
 const ENDPOINTS = new Map<string, 'GET' | 'POST'>([
   ['/api/v2/app/version', 'GET'],
   ['/api/v2/app/defaultSavePath', 'GET'],
   ['/api/v2/app/preferences', 'GET'],
-  // Only the default save path: BODY_FILTERS.
+  // Only the preferences Kinopeer changes: BODY_FILTERS.
   ['/api/v2/app/setPreferences', 'POST'],
   ['/api/v2/sync/maindata', 'GET'],
   ['/api/v2/torrents/info', 'GET'],
@@ -227,7 +227,7 @@ const ENDPOINTS = new Map<string, 'GET' | 'POST'>([
   ['/api/v2/transfer/toggleSpeedLimitsMode', 'POST'],
 ])
 const MAX_BODY_BYTES = 50 * 1024 * 1024
-/** A save path, with room to spare: what `onlySavePath` reads at most. */
+/** The allowed preferences, with room to spare: what `onlyAllowedPreferences` reads at most. */
 const MAX_PREFERENCES_BYTES = 16 * 1024
 const FORM = 'application/x-www-form-urlencoded'
 
@@ -235,12 +235,25 @@ const FORM = 'application/x-www-form-urlencoded'
 class RefusedBodyError extends Error {}
 
 /**
+ * The preferences src/api/qbittorrent/client.ts changes, each with the check its value passes. A
+ * new one goes here with its check: everything else qBittorrent's preferences hold (its login, its
+ * web UI's settings, the programs it runs) never gets through.
+ */
+const PREFERENCES = new Map<string, (value: unknown) => boolean>([
+  // The default save path.
+  ['save_path', (value) => typeof value === 'string'],
+  // New torrents under automatic management, so a category's folder takes effect (#794).
+  ['auto_tmm_enabled', (value) => typeof value === 'boolean'],
+])
+
+/**
  * qBittorrent's preferences hold its own login, its web UI's settings and everything else, so of
  * `app/setPreferences` the bridge sends on only one shape: a form with a single `json`, an object
- * with nothing but `save_path`, a string. It writes that form anew rather than passing the body on,
- * so nothing it didn't read (a second `json`, which qBittorrent might take instead) gets through.
+ * of at least one of `PREFERENCES`' keys and no other, each value passing its key's check. It
+ * writes that form anew rather than passing the body on, so nothing it didn't read (a second
+ * `json`, which qBittorrent might take instead) gets through.
  */
-function onlySavePath(body: Buffer, contentType: string | undefined): Buffer {
+function onlyAllowedPreferences(body: Buffer, contentType: string | undefined): Buffer {
   if (contentType?.split(';', 1)[0].trim().toLowerCase() !== FORM) throw new RefusedBodyError()
   const fields = [...new URLSearchParams(body.toString())]
   if (fields.length !== 1 || fields[0][0] !== 'json') throw new RefusedBodyError()
@@ -248,18 +261,20 @@ function onlySavePath(body: Buffer, contentType: string | undefined): Buffer {
   try {
     preferences = JSON.parse(fields[0][1])
   } catch {
-    // Not JSON: refused below, as nothing with a save path.
+    // Not JSON: refused below, as nothing with a key.
   }
-  // One key, and `save_path` a string: that key is `save_path`. Anything but an object (null, an
-  // array, a string, a number) has no `save_path`, or no key, or a key of another name.
-  const savePath = (preferences as { save_path?: unknown } | null)?.save_path
-  if (Object.keys(preferences ?? {}).length !== 1 || typeof savePath !== 'string') throw new RefusedBodyError()
-  return Buffer.from(new URLSearchParams({ json: JSON.stringify({ save_path: savePath }) }).toString())
+  // Nothing (null, or not JSON) has no key; a number or a boolean has none, and an array's and a
+  // string's are their indexes, which no preference is named.
+  const entries = Object.entries((preferences ?? {}) as object)
+  if (entries.length === 0) throw new RefusedBodyError()
+  // A Map, so a key such as `__proto__` or `constructor` is no allowed preference.
+  for (const [key, value] of entries) if (!PREFERENCES.get(key)?.(value)) throw new RefusedBodyError()
+  return Buffer.from(new URLSearchParams({ json: JSON.stringify(Object.fromEntries(entries)) }).toString())
 }
 
 /** Calls whose body the bridge reads and writes anew before sending it on, with the most it reads. */
-const BODY_FILTERS = new Map<string, { filter: typeof onlySavePath; maxBytes: number }>([
-  ['/api/v2/app/setPreferences', { filter: onlySavePath, maxBytes: MAX_PREFERENCES_BYTES }],
+const BODY_FILTERS = new Map<string, { filter: typeof onlyAllowedPreferences; maxBytes: number }>([
+  ['/api/v2/app/setPreferences', { filter: onlyAllowedPreferences, maxBytes: MAX_PREFERENCES_BYTES }],
 ])
 /** After qBittorrent refuses a login (e.g. the IP is banned), wait before trying again. */
 const LOGIN_RETRY_MS = 30_000
@@ -477,7 +492,7 @@ export function qbittorrentBridge(config: QbittorrentConfig): QbittorrentBridge 
     forward(base, currentSession(base), request, response, target, config.container).catch((error: unknown) => {
       if (response.headersSent) return void response.end()
       if (error instanceof BodyTooLargeError) fail(413, 'Request body too large')
-      else if (error instanceof RefusedBodyError) fail(400, 'Kinopeer changes no preference but the default save path')
+      else if (error instanceof RefusedBodyError) fail(400, 'Kinopeer changes no preference but the ones it uses')
       else {
         const failure = connectionFailure(error)
         if (failure) response.setHeader(FAILURE_HEADER, failure)

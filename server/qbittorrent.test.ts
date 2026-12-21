@@ -295,8 +295,30 @@ describe('qbittorrentMiddleware', () => {
     expect(qbt.savePath()).toBe('/downloads/new folder')
   })
 
+  it.each([
+    ['automatic management', { auto_tmm_enabled: true }],
+    ['automatic management off', { auto_tmm_enabled: false }],
+    ['the save path and automatic management together', { save_path: '/a', auto_tmm_enabled: true }],
+  ])('sends on a change of %s, written anew', async (_, preferences) => {
+    const qbt = await fakeQbittorrent()
+    const base = await kinopeer({ url: qbt.base, credentials: () => ({ username: 'admin', password: 'pass word' }) })
+
+    const response = await call(`${base}/qbt/api/v2/app/setPreferences`, {
+      method: 'POST',
+      body: new URLSearchParams({ json: JSON.stringify(preferences, null, 1) }),
+    })
+    expect(response.status).toBe(200)
+    expect(qbt.seen).toEqual([
+      expect.objectContaining({
+        method: 'POST',
+        url: '/api/v2/app/setPreferences',
+        body: new URLSearchParams({ json: JSON.stringify(preferences) }).toString(),
+      }),
+    ])
+  })
+
   // qBittorrent's preferences hold its own login and web UI's settings: the bridge sends on only the
-  // default save path, the one shape src/api/qbittorrent/client.ts sends.
+  // preferences src/api/qbittorrent/client.ts changes, each with a value of its kind.
   it.each<[string, RequestInit['body'], string?]>([
     ['another preference', new URLSearchParams({ json: '{"web_ui_password":"x"}' })],
     ['another preference beside the save path', new URLSearchParams({ json: '{"save_path":"/a","web_ui_username":"x"}' })],
@@ -304,6 +326,11 @@ describe('qbittorrentMiddleware', () => {
     ['another field beside json', new URLSearchParams({ json: '{"save_path":"/a"}', web_ui_password: 'x' })],
     ['the save path in a field of another name', new URLSearchParams({ preferences: '{"save_path":"/a"}' })],
     ['a save path that isn’t a string', new URLSearchParams({ json: '{"save_path":["/a"]}' })],
+    ['automatic management that isn’t a boolean', new URLSearchParams({ json: '{"auto_tmm_enabled":"true"}' })],
+    ['automatic management beside another preference', new URLSearchParams({ json: '{"auto_tmm_enabled":true,"autorun_enabled":true}' })],
+    ['no preference at all', new URLSearchParams({ json: '{}' })],
+    ['a key of the object’s prototype', new URLSearchParams({ json: '{"__proto__":{"save_path":"/a"}}' })],
+    ['a key no preference has', new URLSearchParams({ json: '{"constructor":"/a"}' })],
     ['an array', new URLSearchParams({ json: '[{"save_path":"/a"}]' })],
     ['null', new URLSearchParams({ json: 'null' })],
     ['a string', new URLSearchParams({ json: '"/a"' })],
