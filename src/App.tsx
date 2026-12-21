@@ -74,7 +74,8 @@ function SignedIn() {
   // answered or not, and Settings has it after that.
   const [passwordOffer, setPasswordOffer] = useState<{ username: string; password: string }>()
   const offerPassword = (username: string, password: string) => {
-    if (!username.trim() || !password || getSettings().passwordOfferAnswered) return
+    // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
+    if (!password || getSettings().passwordOfferAnswered) return
     updateSettings({ passwordOfferAnswered: true })
     setPasswordOffer({ username: username.trim(), password })
   }

@@ -968,6 +968,41 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
   })
 
+  it('offers it under the username as saved, counting no screen while it shows, and not for a login without a password (#800)', async () => {
+    const saved: serverSettings.ServerSettings = {
+      tmdb: { configured: true, source: 'saved', fallback: null },
+      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+      qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
+      downloads: null,
+      auth: { enabled: true, source: 'saved' },
+    }
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
+
+    // qBittorrent's auth bypass: no login, so no password qBittorrent made up.
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    const bypass = renderApp()
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
+    expect(getSettings().passwordOfferAnswered).toBe(false)
+    bypass.unmount()
+
+    vi.mocked(captureUsage).mockClear()
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    const { container } = renderApp()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), ' admin ')
+    await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    // The password manager files the new one under the username the server saved, without its spaces.
+    expect(container.querySelector('input[autocomplete="username"]')).toHaveValue('admin')
+    expect(captureUsage).not.toHaveBeenCalledWith('$pageview', expect.anything())
+    await userEvent.click(screen.getByRole('button', { name: 'It’s permanent already' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(captureUsage).toHaveBeenCalledWith('$pageview', expect.objectContaining({ $pathname: '/' }))
+  })
+
   it('offers no password where the server’s environment sets qBittorrent’s login (#800)', async () => {
     // A password set here would leave the environment's login wrong.
     const fromEnv: serverSettings.ServerSettings = {

@@ -1406,7 +1406,10 @@ describe('SettingsScreen', () => {
 
         const sheet = screen.getByRole('dialog', { name: passwordSheet })
         await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
-        await userEvent.click(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByRole('button', { name: 'Set a permanent password' }))
+        const login = screen.getByRole('dialog', { name: qbittorrentSheet })
+        // The login is the sheet's first view: nothing to go back to.
+        expect(within(login).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+        await userEvent.click(within(login).getByRole('button', { name: 'Set a permanent password' }))
         await fill(screen.getByRole('dialog', { name: passwordSheet }))
 
         expect(serverSettings.setQbittorrentPassword).toHaveBeenCalledExactlyOnceWith('tmpPass1', 'battery staple')
@@ -1448,6 +1451,25 @@ describe('SettingsScreen', () => {
         await userEvent.click(within(sheet).getByRole('button', { name: 'Connect' }))
         expect(serverSettings.saveQbittorrentLogin).toHaveBeenCalledWith('admin', 'battery staple')
         expect(await findToastOnPage('qBittorrent connection saved')).toBeInTheDocument()
+      })
+
+      it('says when qBittorrent refused Kinopeer’s login on the way, and forgets it once the sheet opens again', async () => {
+        const settings = fromApp()
+        settings.qbittorrent.address = { source: 'env' }
+        vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings)
+        vi.mocked(serverSettings.setQbittorrentPassword).mockRejectedValue(new serverSettings.SettingsError(409, 'login-rejected'))
+        renderScreen()
+        await userEvent.click(await within(connection('qBittorrent')).findByRole('button', { name: setPassword }))
+        await fill(screen.getByRole('dialog', { name: passwordSheet }))
+
+        const sheet = await screen.findByRole('dialog', { name: qbittorrentSheet })
+        expect(within(sheet).getByRole('alert', { name: saying(/didn’t accept the login Kinopeer has, so the password wasn’t changed/) })).toBeInTheDocument()
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: qbittorrentSheet })).not.toBeInTheDocument())
+
+        await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: setPassword }))
+        expect(screen.getByRole('dialog', { name: passwordSheet })).toBeInTheDocument()
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       })
 
       it.each([
@@ -2216,7 +2238,10 @@ describe('SettingsScreen in the WebUI build', () => {
     await userEvent.type(within(sheet).getByLabelText('Repeat the password'), 'battery staple')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Set password' }))
     expect(serverSettings.setQbittorrentPassword).toHaveBeenCalledExactlyOnceWith('', 'battery staple')
+    expect(await findToastOnPage('Password changed. Sign in to qBittorrent with it from now on.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Change password' })).not.toBeInTheDocument()
+    // Here, not on qBittorrent's card, which has no login of Kinopeer's to change.
+    expect(within(connection('qBittorrent')).queryByRole('button', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
   })
 
   it("changes Prowlarr's address with its key, which qBittorrent keeps", async () => {

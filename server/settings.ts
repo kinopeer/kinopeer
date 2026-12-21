@@ -189,13 +189,17 @@ export class SettingsStore extends JsonFile<StoredSettings> {
   }
 
   /**
-   * Saves `password` as the saved login's, only while that login is still `username`'s: another
-   * device may have saved another one meanwhile, which stands. Says whether it was written.
+   * Saves `password` as the saved login's, only while the login is still `login`, the one the change
+   * was checked against (its username, password and address): another device, or another change, may
+   * have saved another one meanwhile, which stands. Says whether it was written.
    */
-  async updateQbittorrentPassword(username: string, password: string): Promise<boolean> {
+  async updateQbittorrentPassword(login: SavedQbittorrentLogin, password: string): Promise<boolean> {
     let written = false
     await this.change((current) => {
-      written = current.qbittorrentUsername?.trim() === username
+      written =
+        current.qbittorrentUsername === login.qbittorrentUsername &&
+        current.qbittorrentPassword === login.qbittorrentPassword &&
+        current.qbittorrentUrl === login.qbittorrentUrl
       return written ? { ...current, qbittorrentPassword: password } : current
     })
     return written
@@ -640,6 +644,9 @@ async function saveQbittorrentLogin(config: SettingsConfig, request: IncomingMes
  */
 export const MIN_QBITTORRENT_PASSWORD_LENGTH = 6
 
+/** The saved login a change of qBittorrent's password was checked against, as `settings.json` has it. */
+type SavedQbittorrentLogin = Pick<StoredSettings, 'qbittorrentUsername' | 'qbittorrentPassword' | 'qbittorrentUrl'>
+
 /** Whether two secrets are the same, in a time that doesn't tell how much of them matched. */
 function sameSecret(a: string, b: string): boolean {
   const digest = (value: string) => createHash('sha256').update(value).digest()
@@ -654,8 +661,9 @@ async function setQbittorrentPassword(config: SettingsConfig, request: IncomingM
   // As an address: with the login off, nothing tells who sent it.
   if (!config.auth?.().enabled) return fail(response, 409, 'auth-off')
   // Only a login the app saved, which it can save again: the environment's would then be wrong.
-  const username = config.store.current.qbittorrentUsername?.trim()
-  if (!username) return fail(response, 409, 'no-saved-login')
+  const { qbittorrentUsername, qbittorrentPassword, qbittorrentUrl } = config.store.current
+  const login: SavedQbittorrentLogin = { qbittorrentUsername, qbittorrentPassword, qbittorrentUrl }
+  if (!qbittorrentUsername?.trim()) return fail(response, 409, 'no-saved-login')
   if (password.length < MIN_QBITTORRENT_PASSWORD_LENGTH) return fail(response, 400, 'too-short')
   if (!config.qbittorrentPassword) return fail(response, 503, 'not-configured')
   const { post, throttle } = config.qbittorrentPassword
@@ -665,7 +673,7 @@ async function setQbittorrentPassword(config: SettingsConfig, request: IncomingM
   const wait = throttle.retryAfter(key)
   if (wait > 0) return fail(response, 429, 'throttled', { retryAfterMs: wait })
   throttle.attempt(key)
-  if (!sameSecret(current, config.store.current.qbittorrentPassword ?? '')) {
+  if (!sameSecret(current, qbittorrentPassword ?? '')) {
     const next = throttle.retryAfter(key)
     return fail(response, 422, 'invalid-password', { retryAfterMs: next > 0 ? next : undefined })
   }
@@ -685,12 +693,13 @@ async function setQbittorrentPassword(config: SettingsConfig, request: IncomingM
   if (!answer.ok) return fail(response, 502, 'not-taken')
   let written: boolean
   try {
-    written = await config.store.updateQbittorrentPassword(username, password)
+    written = await config.store.updateQbittorrentPassword(login, password)
   } catch {
     console.warn('[kinopeer] qBittorrent took the new password, but settings.json could not be written; is the data directory writable?')
     return fail(response, 500, 'not-kept')
   }
-  // Another login saved meanwhile stands, though qBittorrent's password changed: the app asks for one.
+  // Another login saved meanwhile stands, though qBittorrent's password changed, as does another
+  // change's: the app asks for a login.
   if (!written) return fail(response, 500, 'not-kept')
   sendJson(response, 200, await snapshot(config.store.current, config))
 }

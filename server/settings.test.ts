@@ -267,6 +267,34 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
     expect(store.current.qbittorrentPassword).toBe(TEMPORARY)
   })
 
+  it('refuses a body without both passwords, a login of spaces, and a server that can’t reach qBittorrent’s preferences', async () => {
+    const { app, store, sent } = await withSavedLogin()
+    for (const body of [{ password: CHOSEN }, { current: 7, password: CHOSEN }, { current: TEMPORARY }]) {
+      const refused = await putPassword(app, body)
+      expect([refused.status, await refused.json()]).toEqual([400, { error: 'bad-request' }])
+    }
+    await store.update({ qbittorrentUsername: '   ' })
+    const spaces = await putPassword(app, { current: TEMPORARY, password: CHOSEN })
+    expect([spaces.status, await spaces.json()]).toEqual([409, { error: 'no-saved-login' }])
+    expect(sent).toEqual([])
+
+    const unwired = await withSavedLogin(undefined, { qbittorrentPassword: undefined })
+    const notConfigured = await putPassword(unwired.app, { current: TEMPORARY, password: CHOSEN })
+    expect([notConfigured.status, await notConfigured.json()]).toEqual([503, { error: 'not-configured' }])
+  })
+
+  it('counts the guesses again from none once the right password came', async () => {
+    const { app } = await withSavedLogin(() => new Response('', { status: 400 }))
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < FAILURES_PER_LOCK - 1; i++) {
+        const wrong = await putPassword(app, { current: 'not it', password: CHOSEN })
+        expect([wrong.status, await wrong.json()]).toEqual([422, { error: 'invalid-password' }])
+      }
+      // Right, though qBittorrent refuses the new one: the guesses before it are forgiven.
+      expect((await putPassword(app, { current: TEMPORARY, password: CHOSEN })).status).toBe(502)
+    }
+  })
+
   it('takes a password as short as qBittorrent 5.2 and later do, counted as they count it', async () => {
     const { app, sent } = await withSavedLogin()
     const short = await putPassword(app, { current: TEMPORARY, password: 'five5' })
@@ -335,6 +363,17 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
     const overtaken = await putPassword(raced.app, { current: TEMPORARY, password: CHOSEN })
     expect([overtaken.status, await overtaken.json()]).toEqual([500, { error: 'not-kept' }])
     expect(qbittorrentCredentials(raced.store, undefined)).toEqual({ username: 'someone', password: 'theirs!' })
+
+    // The same username with another password, or at another address, is another login too.
+    for (const meanwhile of [{ qbittorrentPassword: 'theirs!' }, { qbittorrentUrl: 'http://qbittorrent.test:8080' }]) {
+      const same = await withSavedLogin(async () => {
+        await same.store.update(meanwhile)
+        return new Response('')
+      })
+      const kept = await putPassword(same.app, { current: TEMPORARY, password: CHOSEN })
+      expect([kept.status, await kept.json()]).toEqual([500, { error: 'not-kept' }])
+      expect(same.store.current).toMatchObject({ qbittorrentUsername: 'admin', qbittorrentPassword: TEMPORARY, ...meanwhile })
+    }
   })
 })
 

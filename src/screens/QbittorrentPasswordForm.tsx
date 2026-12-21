@@ -64,7 +64,6 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (submitting) return
-    setWaitMs(0)
     if (asksCurrent && !current) return setError('no-current')
     if (password.length < MIN_QBITTORRENT_PASSWORD_LENGTH) return setError('too-short')
     if (repeat !== password) return setError('mismatch')
@@ -92,8 +91,10 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
         setError('unreachable')
       } else if (e instanceof SettingsError) {
         // No code: something in front of Kinopeer's server answered for it. Another code: a refusal this form has no words for.
-        if (code === undefined) setNoAnswer(t('noAnswer.qbittorrent_kinopeer'))
-        setError(code === undefined ? 'unreachable' : 'failed')
+        if (code === undefined) {
+          setNoAnswer(t('noAnswer.qbittorrent_kinopeer'))
+          setError('unreachable')
+        } else setError('failed')
       } else {
         // Nothing answered, or in the WebUI build qBittorrent itself answered the page's call.
         const who = unreachableText(unreachable(e))

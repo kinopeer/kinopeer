@@ -79,6 +79,75 @@ describe('QbittorrentPasswordForm', () => {
     expect(await screen.findByRole('alert', { name: saying('Too many wrong passwords. Try again in 15 minutes.') })).toBeInTheDocument()
   })
 
+  it('shows no error before a try, and takes a field’s back as that field is typed in', async () => {
+    renderForm()
+    for (const label of ['Current qBittorrent password', 'New password', 'Repeat the password'])
+      expect(screen.getByLabelText(label)).not.toHaveAttribute('aria-invalid', 'true')
+
+    const current = screen.getByLabelText('Current qBittorrent password')
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(current).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.type(current, 'w')
+    expect(current).not.toHaveAttribute('aria-invalid', 'true')
+
+    const password = screen.getByLabelText('New password')
+    await userEvent.type(password, '12345')
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(password).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.type(password, '6')
+    expect(password).not.toHaveAttribute('aria-invalid', 'true')
+
+    const repeat = screen.getByLabelText('Repeat the password')
+    await userEvent.type(repeat, '12345')
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(repeat).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.type(repeat, '6')
+    expect(repeat).not.toHaveAttribute('aria-invalid', 'true')
+
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(422, 'invalid-password', undefined, { retryAfterMs: 15 * 60_000 }))
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(await screen.findByRole('alert', { name: saying(/Try again in 15 minutes/) })).toBeInTheDocument()
+    expect(current).toHaveAttribute('aria-invalid', 'true')
+    // Another password typed: the refusal and its wait were for the one before.
+    await userEvent.type(current, 'x')
+    expect(current).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    // A banner is about the server, not a field: typing keeps it.
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(502, 'not-taken'))
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    await screen.findByRole('alert', { name: saying(/didn’t take the new password/) })
+    await userEvent.type(password, '7')
+    expect(screen.getByRole('alert', { name: saying(/didn’t take the new password/) })).toBeInTheDocument()
+  })
+
+  it('takes the field of the password signed in with back as it’s typed in', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(422, 'invalid-password'))
+    renderForm({ knownCurrent: 'tmpPass1' })
+    await set('', 'battery staple')
+    const current = await screen.findByLabelText('Current qBittorrent password')
+    expect(current).toHaveAccessibleDescription(/The password you signed in with no longer works/)
+    await userEvent.type(current, 'n')
+    expect(current).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('sends once while a send is on its way, busy, without the last try’s banner', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(502, 'not-taken'))
+    renderForm()
+    await set('tmpPass1', 'battery staple')
+    await screen.findByRole('alert')
+
+    let settle = () => {}
+    setQbittorrentPassword.mockReturnValueOnce(new Promise<void>((resolve) => (settle = resolve)))
+    const button = screen.getByRole('button', { name: 'Set password' })
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.click(button)
+    expect(setQbittorrentPassword).toHaveBeenCalledTimes(2)
+    settle()
+  })
+
   it.each([
     [new SettingsError(429, 'throttled', undefined, { retryAfterMs: 60 * 60_000 }), 'Too many wrong passwords. Try again in 1 hour.'],
     [new SettingsError(409, 'no-saved-login'), /login set on its server now/],

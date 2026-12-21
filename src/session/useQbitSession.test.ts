@@ -101,9 +101,11 @@ describe('useQbitSession', () => {
     const { result } = renderHook(() => useQbitSession())
     await waitFor(() => expect(result.current.session.status).toBe('signed-out'))
 
-    await act(() => result.current.signIn('admin', 'secret'))
+    const saved = vi.fn()
+    await act(() => result.current.signIn('admin', 'secret', undefined, saved))
     expect(login).toHaveBeenCalledWith('admin', 'secret', undefined)
     expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    expect(saved).toHaveBeenCalledExactlyOnceWith(SAVED)
   })
 
   it('says when qBittorrent is older than Kinopeer works with (#359)', async () => {
@@ -134,8 +136,11 @@ describe('useQbitSession', () => {
     const { result } = renderHook(() => useQbitSession())
     await waitFor(() => expect(result.current.session.status).toBe('signed-out'))
 
-    await act(() => result.current.signIn('admin', 'secret'))
+    const saved = vi.fn()
+    await act(() => result.current.signIn('admin', 'secret', undefined, saved))
     expect(result.current.session).toEqual({ status: 'unsupported', version: '4.4.3' })
+    // The caller's next step is for a connected qBittorrent, which this isn't.
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('stays signed out when the server took the login but qBittorrent still refuses it', async () => {
@@ -144,8 +149,10 @@ describe('useQbitSession', () => {
     const { result } = renderHook(() => useQbitSession())
     await waitFor(() => expect(result.current.session.status).toBe('signed-out'))
 
-    await expect(act(() => result.current.signIn('admin', 'secret'))).rejects.toBeInstanceOf(api.UnauthorizedError)
+    const saved = vi.fn()
+    await expect(act(() => result.current.signIn('admin', 'secret', undefined, saved))).rejects.toBeInstanceOf(api.UnauthorizedError)
     expect(result.current.session).toEqual({ status: 'signed-out' })
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('passes login errors through and stays signed out', async () => {

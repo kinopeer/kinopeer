@@ -64,13 +64,14 @@ export function useQbitSession() {
    * SettingsError so the form can show why; resolves with the server's settings once qBittorrent
    * answers, also when its version is too old, which the app then says. Settings saves through it
    * too, so the app's session follows a new address: its version, or that it's too old. `saved` gets
-   * the settings just before the session changes.
+   * the settings just before the session changes, only when qBittorrent connects.
    */
   const signIn = useCallback(async (username: string, password: string, url?: string, saved?: (settings: ServerSettings) => void): Promise<ServerSettings> => {
     const settings = await saveQbittorrentLogin(username, password, url)
     const next = await probe()
-    // Before the session changes, so what the caller decides from the settings renders with it.
-    saved?.(settings)
+    // Before the session changes, so what the caller decides from the settings renders with it; only
+    // for a qBittorrent the app goes on with, not one too old or still refusing the login.
+    if (next.status === 'connected') saved?.(settings)
     setSession(next)
     if (next.status !== 'connected' && next.status !== 'unsupported') throw new UnauthorizedError()
     return settings

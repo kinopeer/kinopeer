@@ -285,7 +285,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const qbittorrentFromApp = fromApp(server?.qbittorrent.address)
   // qBittorrent's own password is set from here where Kinopeer signs in with a login saved from the
   // app, behind its own login (#800); in the WebUI build from the Sign-in section.
-  const qbittorrentPassword = !__WEBUI__ && auth?.enabled === true && server !== undefined && canSetQbittorrentPassword(server)
+  const qbittorrentPassword = !__WEBUI__ && canSetQbittorrentPassword(server)
   const editQbittorrent = (view: 'login' | 'password') => {
     setQbittorrentView(view)
     setLoginNeeded(undefined)
