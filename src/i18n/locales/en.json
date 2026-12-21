@@ -123,6 +123,28 @@
     "saveFailed": "Couldn’t save the qBittorrent connection. Try again.",
     "changeAddress": "Change qBittorrent address"
   },
+  "qbtPassword": {
+    "title": "qBittorrent password",
+    "offer": "Set a permanent password",
+    "edit": "Set qBittorrent’s password",
+    "stepTitle": "Set qBittorrent’s password",
+    "body": "Needed if you signed in with the temporary password from qBittorrent’s log: qBittorrent makes up a new one each time it starts.",
+    "everywhere": "The password changes in qBittorrent itself: its Web UI and other apps will sign in with the new one.",
+    "lengthHelp_one": "At least {{count}} character: qBittorrent won’t take a shorter one",
+    "lengthHelp_other": "At least {{count}} characters: qBittorrent won’t take a shorter one",
+    "current": "Current qBittorrent password",
+    "stale": "The password you signed in with no longer works. Enter qBittorrent’s current password.",
+    "currentHelp": "The one Kinopeer signs in with now. A temporary one is in qBittorrent’s log.",
+    "notNeeded": "It’s permanent already",
+    "set": "Set password",
+    "changed": "qBittorrent’s password is set. Kinopeer signs in with it from now on.",
+    "notKept": "qBittorrent took the new password, but Kinopeer couldn’t keep it. Sign in with the new password, so Kinopeer keeps connecting.",
+    "loginRejected": "qBittorrent didn’t accept the login Kinopeer has, so the password wasn’t changed. Sign in to qBittorrent again.",
+    "noSavedLogin": "Kinopeer signs in to qBittorrent with a login set on its server now, so the password can’t be changed here.",
+    "authOff": "Kinopeer’s own sign-in was turned off on the server, so qBittorrent’s password can’t be changed here.",
+    "notTaken": "qBittorrent didn’t take the new password. Try again.",
+    "failed": "Couldn’t set the password. Try again."
+  },
   "unsupported": {
     "title": "qBittorrent {{version}} is too old",
     "body": "Kinopeer works with qBittorrent {{min}} or later. Update qBittorrent, then try again."

@@ -65,6 +65,16 @@ test('changing the password, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('change-password-dark-ru.png')
 })
 
+// #800: where Kinopeer signs in with a login saved from the app, the card sets qBittorrent's own password.
+test('setting qBittorrent’s password, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings', { auth: { enabled: true, source: 'saved' } })
+  await page.getByRole('button', { name: 'Задать пароль qBittorrent' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Пароль qBittorrent' })
+  await expect(sheet.getByLabel('Текущий пароль qBittorrent')).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('qbittorrent-password-dark-ru.png')
+})
+
 // The server's heartbeat as Settings' view of what is sent shows it (#652): sent an hour before the
 // frozen clock, under the fixtures' install ID, with a fixed version, so a release doesn't change it.
 async function openDataSent(page: Page, options: AppOptions = {}) {
@@ -394,6 +404,17 @@ test.describe('desktop', () => {
     const row = page.getByRole('button', { name: /^Папки qBittorrent/ })
     await row.hover()
     await expect(page.getByRole('list').filter({ has: row })).toHaveScreenshot('desktop-row-hover-dark-ru.png')
+  })
+
+  // #800: from the connection's sheet, its Back to the address and login.
+  test('setting qBittorrent’s password from its connection, dark, Russian', async ({ page }) => {
+    await openSettings(page, { auth: { enabled: true, source: 'saved' }, addressesFromApp: true })
+    await page.getByRole('button', { name: 'Изменить адрес и логин qBittorrent' }).click()
+    await page.getByRole('dialog', { name: 'Подключение к qBittorrent' }).getByRole('button', { name: 'Задать постоянный пароль' }).click()
+    await expect(page.getByRole('dialog', { name: 'Пароль qBittorrent' }).getByRole('button', { name: 'Назад' })).toBeVisible()
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('desktop-qbittorrent-password-dark-ru.png', { mask: [versionValue(page)] })
   })
 
   test('changing qBittorrent’s address saved from the app, dark, Russian', async ({ page }) => {

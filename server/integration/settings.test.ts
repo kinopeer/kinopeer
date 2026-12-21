@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SettingsError, changeAllowedHosts, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, saveTmdbKey, saveUpdateCheck } from '../../src/api/settings/client.ts'
+import { SettingsError, changeAllowedHosts, findAddresses, forgetInstallId, getServerSettings, saveDownloadDefaults, forgetProwlarrKey, forgetTmdbKey, dismissTelemetry, noticeTelemetry, saveProwlarrKey, saveQbittorrentLogin, saveTelemetry, setQbittorrentPassword, saveTmdbKey, saveUpdateCheck } from '../../src/api/settings/client.ts'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { resetTelemetry } from '../../src/api/settings/telemetryState.ts'
 import { getProwlarrStatus } from '../../src/api/prowlarr/client.ts'
 import { NoAddressError, getAppVersion } from '../../src/api/qbittorrent/client.ts'
+import { MIN_QBITTORRENT_PASSWORD_LENGTH } from '../../src/api/settings/types.ts'
+import { MIN_QBITTORRENT_PASSWORD_LENGTH as SERVER_MIN_QBITTORRENT_PASSWORD_LENGTH } from '../settings.ts'
 import { fakeProwlarr, fakeQbittorrent } from '../test/fakes.ts'
 import { NO_NETWORKS, startKinopeer, stopKinopeer } from '../test/integration.ts'
 
@@ -83,6 +85,26 @@ describe('settings client through /api/settings', () => {
 
     await startKinopeer({ env: { QBITTORRENT_URL: undefined } })
     await expect(saveQbittorrentLogin('admin', 'x')).rejects.toMatchObject({ status: 503, code: 'not-configured' })
+  })
+
+  it('sets qBittorrent’s own password, so the server still signs in once qBittorrent restarts (#800)', async () => {
+    const { qbittorrent, stores, responses } = await startKinopeer({ env: { KINOPEER_AUTH: undefined, QBITTORRENT_USERNAME: undefined, QBITTORRENT_PASSWORD: undefined } })
+    await setUpPassword('correct horse')
+    await saveQbittorrentLogin('admin', 'pass word')
+    expect(MIN_QBITTORRENT_PASSWORD_LENGTH).toBe(SERVER_MIN_QBITTORRENT_PASSWORD_LENGTH)
+
+    await expect(setQbittorrentPassword('pass word', 'x'.repeat(MIN_QBITTORRENT_PASSWORD_LENGTH - 1))).rejects.toMatchObject({ status: 400, code: 'too-short' })
+    await expect(setQbittorrentPassword('wrong', 'chosen pass')).rejects.toMatchObject({ status: 422, code: 'invalid-password' })
+    await setQbittorrentPassword('pass word', 'chosen pass')
+    expect(qbittorrent.password()).toBe('chosen pass')
+    expect(stores.settings.current.qbittorrentPassword).toBe('chosen pass')
+    expect(await responses.at(-1)!.text()).not.toContain('chosen pass')
+
+    // qBittorrent restarted: its sessions are gone, and the server signs in with the new password.
+    qbittorrent.sessions.clear()
+    const logins = qbittorrent.logins()
+    await expect(getAppVersion()).resolves.toBe('5.2.4')
+    expect(qbittorrent.logins()).toBe(logins + 1)
   })
 
   it('says when qBittorrent refuses the address’s port, and saves nothing (#508)', async () => {

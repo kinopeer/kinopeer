@@ -123,6 +123,30 @@
     "saveFailed": "Не удалось сохранить подключение к qBittorrent. Попробуйте ещё раз.",
     "changeAddress": "Изменить адрес qBittorrent"
   },
+  "qbtPassword": {
+    "title": "Пароль qBittorrent",
+    "offer": "Задать постоянный пароль",
+    "edit": "Задать пароль qBittorrent",
+    "stepTitle": "Задайте пароль qBittorrent",
+    "body": "Нужно, если вы вошли с временным паролем из журнала qBittorrent: при каждом запуске qBittorrent придумывает новый.",
+    "everywhere": "Пароль сменится в самом qBittorrent: его веб-интерфейс и другие программы будут входить с новым.",
+    "lengthHelp_one": "Не меньше {{count}} символа: более короткий qBittorrent не примет",
+    "lengthHelp_few": "Не меньше {{count}} символов: более короткий qBittorrent не примет",
+    "lengthHelp_many": "Не меньше {{count}} символов: более короткий qBittorrent не примет",
+    "lengthHelp_other": "Не меньше {{count}} символа: более короткий qBittorrent не примет",
+    "current": "Текущий пароль qBittorrent",
+    "stale": "Пароль, с которым вы вошли, уже не подходит. Введите текущий пароль qBittorrent.",
+    "currentHelp": "Тот, с которым Kinopeer входит сейчас. Временный — в журнале qBittorrent.",
+    "notNeeded": "Он уже постоянный",
+    "set": "Задать пароль",
+    "changed": "Пароль qBittorrent задан. Теперь Kinopeer входит с ним.",
+    "notKept": "qBittorrent принял новый пароль, но Kinopeer не смог его сохранить. Войдите с новым паролем, чтобы Kinopeer не потерял подключение.",
+    "loginRejected": "qBittorrent не принял логин, который есть у Kinopeer, и пароль не изменился. Войдите в qBittorrent снова.",
+    "noSavedLogin": "Теперь Kinopeer входит в qBittorrent с логином из настроек сервера, поэтому пароль здесь не изменить.",
+    "authOff": "Вход в Kinopeer отключили на сервере, поэтому пароль qBittorrent здесь не изменить.",
+    "notTaken": "qBittorrent не принял новый пароль. Попробуйте ещё раз.",
+    "failed": "Не удалось задать пароль. Попробуйте ещё раз."
+  },
   "unsupported": {
     "title": "qBittorrent {{version}} слишком старый",
     "body": "Kinopeer работает с qBittorrent {{min}} и новее. Обновите qBittorrent и попробуйте снова."

@@ -15,6 +15,8 @@ import { DownloadsWithDrawer } from './screens/DownloadsWithDrawer'
 import { ErrorBoundary } from './screens/ErrorBoundary'
 import { PollRing } from './screens/PollRing'
 import { ProwlarrSetupScreen } from './screens/ProwlarrSetupScreen'
+import { canSetQbittorrentPassword } from './screens/qbittorrentPassword'
+import { QbittorrentPasswordScreen } from './screens/QbittorrentPasswordScreen'
 import { SearchScreen } from './screens/SearchScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SignInScreen } from './screens/SignInScreen'
@@ -31,6 +33,7 @@ import { downloadStatus } from './torrents/status'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
+import { getSettings, updateSettings } from './settings/settings'
 import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
 import { useTitleOpens } from './telemetry/useTitleOpens'
@@ -65,7 +68,22 @@ function SignedIn() {
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
-  const screensShowing = session.status === 'connected' && setup.step === 'done'
+  // A login with a password typed on the connect screen, perhaps qBittorrent's temporary one (#800):
+  // the login while the offer to set a permanent password shows, before onboarding's steps. Kinopeer
+  // can't tell a temporary password from a permanent one, so the offer shows once in this browser,
+  // answered or not, and Settings has it after that.
+  const [passwordOffer, setPasswordOffer] = useState<{ username: string; password: string }>()
+  const offerPassword = (username: string, password: string) => {
+    // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
+    if (!password || getSettings().passwordOfferAnswered) return
+    updateSettings({ passwordOfferAnswered: true })
+    setPasswordOffer({ username: username.trim(), password })
+  }
+  const signInFromConnect = (username: string, password: string, url?: string) =>
+    signIn(username, password, url, (settings) => {
+      if (canSetQbittorrentPassword(settings)) offerPassword(username, password)
+    })
+  const screensShowing = session.status === 'connected' && setup.step === 'done' && passwordOffer === undefined
   usePageviews(location.pathname, screensShowing)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
@@ -84,6 +102,16 @@ function SignedIn() {
       return connecting
     case 'connected': {
       if (setup.step === 'checking') return connecting
+      if (passwordOffer !== undefined) return (
+          <QbittorrentPasswordScreen
+            username={passwordOffer.username}
+            password={passwordOffer.password}
+            signIn={signIn}
+            onDone={() => setPasswordOffer(undefined)}
+            // The step stays as it is under qBittorrent's login, and shows again after it.
+            onSessionEnded={() => void recheck()}
+          />
+        )
       if (setup.step === 'tmdb') return <TmdbKeyScreen onDone={() => setup.finish('tmdb')} onSkip={() => setup.finish('tmdb')} />
       if (setup.step === 'prowlarr') return <ProwlarrSetupScreen onDone={() => setup.finish('prowlarr')} onSkip={() => setup.finish('prowlarr')} />
       const tabs: TabBarItem[] = [
@@ -146,6 +174,10 @@ function SignedIn() {
             unreachable={session.status === 'unreachable' ? session.who : undefined}
             unsupported={session.status === 'unsupported' ? session.version : undefined}
             onRetry={() => void recheck()}
+            onSignedIn={(username, password) => {
+              offerPassword(username, password)
+              void recheck()
+            }}
           />
         )
       }
@@ -157,7 +189,7 @@ function SignedIn() {
           noAddress={session.status === 'no-address'}
           source={session.status === 'signed-out' ? session.source : undefined}
           onRetry={() => void recheck()}
-          onSignIn={signIn}
+          onSignIn={signInFromConnect}
         />
       )
   }

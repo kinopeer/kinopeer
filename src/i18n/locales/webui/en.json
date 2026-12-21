@@ -19,6 +19,8 @@
     "prowlarrKeySeenTitle": "This browser sees the key",
     "prowlarrKeySeen": "Without a Kinopeer server, the browser calls Prowlarr with its key, so anyone with qBittorrent’s login, a browser extension or a release’s link can see it. Keep Prowlarr on your home network, on HTTPS where you can.",
     "prowlarrMixedContent": "qBittorrent is open over HTTPS, so the browser won’t call Prowlarr over HTTP. Enter Prowlarr’s HTTPS address.",
+    "passwordHint": "The one you sign in to qBittorrent with, on every device",
+    "passwordChanged": "Password changed. Sign in to qBittorrent with it from now on.",
     "switchInterface": "Switch to qBittorrent’s interface",
     "switchInterfaceHint": "Turns Kinopeer off in qBittorrent, on every device",
     "switchInterfaceTitle": "Switch to qBittorrent’s interface?",
