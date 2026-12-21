@@ -11,6 +11,15 @@ async function signIn(page: Page, password = LOGIN.password): Promise<void> {
   await page.getByRole('button', { name: 'Войти' }).click()
 }
 
+/**
+ * Answers the offer of a permanent password, which qBittorrent's login brings once in each browser
+ * (#800): every journey's browser is new, and the fixture's password stays as it is.
+ */
+async function keepPassword(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1, name: 'Задайте пароль qBittorrent' })).toBeVisible()
+  await page.getByRole('button', { name: 'Он уже постоянный' }).click()
+}
+
 /** Skips onboarding's Prowlarr step, which every journey meets: no address is kept for it. */
 async function skipProwlarr(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Подключите Prowlarr' })).toBeVisible()
@@ -31,6 +40,7 @@ async function skipProwlarr(page: Page): Promise<void> {
 test('the TMDB key and a match kept in qBittorrent, read back by another browser', async ({ page, tmdbCalls, newContext }) => {
   await page.goto('/')
   await signIn(page)
+  await keepPassword(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
   await page.getByLabel('Ключ API или токен доступа').fill(TMDB_KEY)
   await page.getByRole('button', { name: 'Сохранить' }).click()
@@ -47,6 +57,7 @@ test('the TMDB key and a match kept in qBittorrent, read back by another browser
   const other = await (await newContext()).newPage()
   await other.goto('/')
   await signIn(other)
+  await keepPassword(other)
   // The key came from qBittorrent: no TMDB step, straight to Prowlarr's.
   await skipProwlarr(other)
   await expect(other.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
@@ -78,6 +89,7 @@ test('the login, then Downloads', async ({ page, tmdbCalls }) => {
   await signIn(page, 'wrong password')
   await expect(page.getByText('Неверный логин или пароль')).toBeVisible()
   await signIn(page)
+  await keepPassword(page)
 
   // No key of the user's own and no proxy in this build: onboarding asks for TMDB, then Prowlarr.
   await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
@@ -103,6 +115,7 @@ test("Settings switch to qBittorrent's own interface", async ({ page }) => {
   try {
     await page.goto('/')
     await signIn(page)
+    await keepPassword(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
     await page.getByRole('button', { name: 'Пропустить' }).click()
     await skipProwlarr(page)
