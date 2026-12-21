@@ -1214,7 +1214,7 @@ describe('AddReleaseSheet’s new categories', () => {
     const form = screen.getByRole('dialog', { name: 'New category' })
     await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Docs')
     await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
-    expect(await within(form).findByRole('alert')).toBeInTheDocument()
+    expect(await within(form).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
     await userEvent.click(within(form).getByRole('button', { name: 'Back' }))
     await userEvent.click(within(group).getByRole('button', { name: 'New category' }))
     const again = await screen.findByRole('dialog', { name: 'New category' })
