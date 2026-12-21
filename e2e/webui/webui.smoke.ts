@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { alternativeWebui, clientData, enableAlternativeWebui, LOGIN, SEEDED_HASH, SEEDED_NAME } from './qbittorrent.ts'
+import { alternativeWebui, clientData, enableAlternativeWebui, LOGIN, putPasswordBack, SEEDED_HASH, SEEDED_NAME } from './qbittorrent.ts'
 import { expect, SHOGUN, test } from './test.ts'
 
 /** The key the first device saves; the fake TMDB takes any. */
@@ -103,6 +103,49 @@ test('the login, then Downloads', async ({ page, tmdbCalls }) => {
   await matchesLoaded
   await page.waitForTimeout(2_000)
   expect(tmdbCalls).toEqual([])
+})
+
+/**
+ * qBittorrent's own password changed from the page (#800): Settings → Sign-in → Change password
+ * posts it with the page's session, which stays signed in after it, and the next login, from a
+ * browser with nothing of this one's, takes the new password and no longer the old. The fixture's
+ * password is put back from Node, since the journeys share one qBittorrent.
+ */
+test("qBittorrent's password changed from Settings, which the next login takes", async ({ page, newContext }) => {
+  const changed = 'chosen pass'
+  try {
+    await page.goto('/')
+    await signIn(page)
+    await keepPassword(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
+    await page.getByRole('button', { name: 'Пропустить' }).click()
+    await skipProwlarr(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Настройки' }).click()
+    await page.getByRole('region', { name: 'Вход' }).getByRole('button', { name: /Сменить пароль/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Сменить пароль' })
+    // The username read from qBittorrent's preferences, for the browser's password manager.
+    await expect(sheet.locator('input[autocomplete="username"]')).toHaveValue(LOGIN.username)
+    await sheet.getByLabel('Новый пароль').fill(changed)
+    await sheet.getByLabel('Повторите пароль').fill(changed)
+    await sheet.getByRole('button', { name: 'Задать пароль' }).click()
+    await expect(page.getByText('Пароль изменён. Теперь входите в qBittorrent с ним.')).toBeVisible()
+
+    // Still signed in: the poll's calls with the same session list the torrent.
+    await page.getByRole('link', { name: 'Загрузки' }).click()
+    await expect(page.getByText(SEEDED_NAME).first()).toBeVisible()
+
+    const other = await (await newContext()).newPage()
+    await other.goto('/')
+    await signIn(other)
+    await expect(other.getByText('Неверный логин или пароль')).toBeVisible()
+    await signIn(other, changed)
+    await keepPassword(other)
+    await expect(other.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
+  } finally {
+    await putPasswordBack(changed)
+  }
 })
 
 /**
