@@ -36,7 +36,8 @@ async function set(current: string, password: string, repeat = password) {
 describe('QbittorrentPasswordForm', () => {
   it('sets the password after the current one, and warns first that anything else with the old one stops connecting', async () => {
     const { onChanged } = renderForm({ username: 'admin' })
-    expect(screen.getByText(/stops connecting until you give it the new one/)).toBeInTheDocument()
+    // Under the fields, as a hint: whatever else signs in to qBittorrent takes the new one.
+    expect(screen.getByLabelText('Repeat the password')).toHaveAccessibleDescription(/changes in qBittorrent itself: its Web UI and other apps will sign in with the new one/)
     // Filed under the username by the browser's password manager, the new one as a new password.
     expect(document.querySelector('input[autocomplete="username"]')).toHaveValue('admin')
     expect(screen.getByLabelText('New password')).toHaveAttribute('autocomplete', 'new-password')
@@ -148,10 +149,11 @@ describe('QbittorrentPasswordForm with the current password it was handed', () =
     await set('', 'battery staple')
     expect(setQbittorrentPassword).toHaveBeenLastCalledWith('tmpPass1', 'battery staple')
 
-    // Another login was saved meanwhile: the field comes, empty, with the refusal.
+    // Another login was saved meanwhile: the field comes, empty, saying why it came.
     const field = await screen.findByLabelText('Current qBittorrent password')
     expect(field).toHaveValue('')
-    expect(field).toHaveAccessibleDescription(/Wrong password/)
+    expect(field).toHaveAccessibleDescription(/The password you signed in with no longer works/)
+    expect(field).not.toHaveAccessibleDescription(/Wrong password/)
     await userEvent.type(field, 'other-pass')
     await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
     expect(setQbittorrentPassword).toHaveBeenLastCalledWith('other-pass', 'battery staple')

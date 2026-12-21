@@ -878,7 +878,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
   })
 
-  it('offers a permanent password after qBittorrent’s login in the WebUI build only until it’s answered in this browser (#800)', async () => {
+  it('offers a permanent password after qBittorrent’s login in the WebUI build once in this browser, though that login comes back with every session (#800)', async () => {
     vi.stubGlobal('__WEBUI__', true)
     vi.mocked(webui.logIn).mockResolvedValue('ok')
     getAppVersion.mockReset().mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValueOnce('5.3.0').mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValue('5.3.0')

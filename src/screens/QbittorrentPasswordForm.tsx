@@ -32,6 +32,7 @@ export interface QbittorrentPasswordFormProps {
 type FormError =
   | 'no-current'
   | 'invalid'
+  | 'stale'
   | 'too-short'
   | 'mismatch'
   | 'throttled'
@@ -44,8 +45,8 @@ type FormError =
 
 /**
  * Sets qBittorrent's own Web UI password: on the server after the current one, which it checks
- * against the saved login's, in the WebUI build with the browser's session. Warns that anything else
- * signing in with the old one stops connecting.
+ * against the saved login's, in the WebUI build with the browser's session. Says under the fields
+ * that the password changes in qBittorrent itself, for whatever else signs in to it.
  */
 export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onChanged, onLoginNeeded }: QbittorrentPasswordFormProps) {
   const { t } = useTranslation()
@@ -79,9 +80,10 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
       if (code === 'not-kept' || code === 'login-rejected') return onLoginNeeded(code)
       setWaitMs(e instanceof SettingsError ? (e.retryAfterMs ?? 0) : 0)
       if (code === 'invalid-password') {
+        // The password signed in with no longer works: the field comes, saying why.
         if (!asksCurrent) setCurrent('')
         setAsksCurrent(true)
-        setError('invalid')
+        setError(asksCurrent ? 'invalid' : 'stale')
       }
       else if (code === 'too-short' || code === 'throttled' || code === 'no-saved-login' || code === 'auth-off' || code === 'not-taken') setError(code)
       else if (code === 'unreachable') {
@@ -105,16 +107,13 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
   }
 
   const fieldChanged = () => {
-    if (error === 'no-current' || error === 'invalid' || error === 'too-short' || error === 'mismatch') setError(null)
+    if (error === 'no-current' || error === 'invalid' || error === 'stale' || error === 'too-short' || error === 'mismatch') setError(null)
   }
 
   return (
     <form className="key-form" onSubmit={handleSubmit} noValidate>
       <p className="t-body c2">{t('qbtPassword.body')}</p>
-      <Banner tone="warning" icon="alert" live={false}>
-        {t('qbtPassword.othersStop')}
-      </Banner>
-      {(error === 'throttled' || (error === 'invalid' && waitMs > 0)) && <Banner tone="error">{throttledText(t, waitMs)}</Banner>}
+      {(error === 'throttled' || ((error === 'invalid' || error === 'stale') && waitMs > 0)) && <Banner tone="error">{throttledText(t, waitMs)}</Banner>}
       {error === 'no-saved-login' && <Banner tone="error">{t('qbtPassword.noSavedLogin')}</Banner>}
       {error === 'auth-off' && <Banner tone="error">{t('qbtPassword.authOff')}</Banner>}
       {error === 'unreachable' && <Banner tone="error">{noAnswer}</Banner>}
@@ -136,7 +135,7 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
             fieldChanged()
           }}
           help={t('qbtPassword.currentHelp')}
-          error={(error === 'no-current' && t('settings.currentPasswordMissing')) || (error === 'invalid' && t('signIn.invalid'))}
+          error={(error === 'no-current' && t('settings.currentPasswordMissing')) || (error === 'invalid' && t('signIn.invalid')) || (error === 'stale' && t('qbtPassword.stale'))}
         />
       )}
       <Input
@@ -164,6 +163,7 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
           setRepeat(event.target.value)
           fieldChanged()
         }}
+        help={t('qbtPassword.everywhere')}
         error={error === 'mismatch' && t('signIn.mismatch')}
       />
 
