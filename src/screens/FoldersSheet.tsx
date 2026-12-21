@@ -498,7 +498,7 @@ function NewCategoryForm({ folders, sending, failure, onCreate }: NewCategoryFor
   }
   const busy = sending !== undefined
   const target = { name: name.trim(), folder: folder.trim() }
-  // Said before anything is sent, so no folder is made for it.
+  // Said before anything is sent, so no folder is made for it; qBittorrent tells names apart by case.
   const taken = folders.categories.some((category) => category.name === target.name)
   const inDefault = target.name ? categoryFolder(target.name, folders) : ''
   return (
@@ -512,7 +512,7 @@ function NewCategoryForm({ folders, sending, failure, onCreate }: NewCategoryFor
       <Input
         label={t('fields.name')}
         value={name}
-        error={taken ? t('folders.nameTaken') : said === 'folders.nameRefused' ? t(said) : undefined}
+        error={taken ? t('folders.nameTaken', { name: target.name }) : said === 'folders.nameRefused' ? t(said) : undefined}
         autoCapitalize="words"
         readOnly={busy}
         onChange={(event) => {

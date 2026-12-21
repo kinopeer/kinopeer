@@ -610,7 +610,7 @@
     "newCategory": "New category",
     "create": "Create",
     "created": "Category created",
-    "nameTaken": "There’s a category with this name already.",
+    "nameTaken": "There’s a category “{{name}}” already.",
     "nameRefused": "qBittorrent didn’t take this name: there’s a category with it already, or it has characters qBittorrent doesn’t allow.",
     "nameRefusedNamed": "qBittorrent didn’t take the name {{name}} for a category.",
     "delete": "Delete category",

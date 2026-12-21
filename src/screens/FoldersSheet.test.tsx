@@ -815,10 +815,15 @@ describe('FoldersSheet’s categories', () => {
     const sheet = await openSheet()
     const form = await newCategory(sheet)
     await userEvent.type(form.name, 'TV')
-    expect(form.name).toHaveAccessibleDescription('There’s a category with this name already.')
+    expect(form.name).toHaveAccessibleDescription('There’s a category “TV” already.')
     expect(form.create).toBeDisabled()
     await userEvent.type(form.name, ' Shows')
-    expect(form.name).not.toHaveAccessibleDescription('There’s a category with this name already.')
+    expect(form.name).not.toHaveAccessibleDescription()
+    expect(form.create).toBeEnabled()
+    // qBittorrent tells names apart by case (4.6.0 and 5.3.1 both keep `TV` and `tv`).
+    await userEvent.clear(form.name)
+    await userEvent.type(form.name, 'tv')
+    expect(form.name).not.toHaveAccessibleDescription()
     expect(form.create).toBeEnabled()
   })
 
