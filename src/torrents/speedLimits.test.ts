@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '../i18n'
 import { createFormatters } from '../lib/format'
-import { changedLimit, describeLimits, fieldToLimit, isUnfinished, limitToField, ownLimits } from './speedLimits'
+import { changedLimit, describeLimits, fieldToLimit, globalLimitToField, isUnfinished, limitToField, ownLimits } from './speedLimits'
 
 describe('limitToField and fieldToLimit', () => {
   it('shows a limit in MB/s and no limit as an empty field', () => {
@@ -67,6 +67,29 @@ describe('limitToField and fieldToLimit', () => {
     expect(limitToField(2_147_483_647, 'en')).toBe('2147')
     expect(limitToField(2_147_000_600, 'en')).toBe('2147')
     expect(fieldToLimit(limitToField(2_147_483_647, 'en'))).toBe(2_147_000_000)
+  })
+})
+
+describe('globalLimitToField', () => {
+  // qBittorrent 4.6 and 5.3 keep a global limit in whole KiB/s, rounded down, and at least 1 KiB/s.
+  it.each([
+    [4_999_168, '5', 'what 5 MB/s is kept as'],
+    [1_999_872, '2', 'what 2 MB/s is kept as'],
+    [1_499_136, '1.5', 'what 1.5 MB/s is kept as'],
+    [1024, '0.001', 'qBittorrent’s smallest limit, kept for 0.001 MB/s'],
+    [10_240, '0.01', 'qBittorrent’s default alternative limit, which no MB/s rounds to'],
+    [2_146_999_296, '2147', 'what the field’s maximum is kept as'],
+    [1_249_280, '1.25', 'what 1.25 MB/s is kept as, which three decimals read as 1.249'],
+    [2_147_999_744, '2147', 'what 2148 MB/s, set elsewhere, is kept as: the field’s maximum, as for a torrent’s own'],
+  ])('reads %i B/s as %s, %s', (bytes, text) => {
+    expect(globalLimitToField(bytes, 'en')).toBe(text)
+  })
+
+  it('reads the language’s decimal separator, and nothing for no limit', () => {
+    expect(globalLimitToField(1_499_136, 'ru')).toBe('1,5')
+    expect(globalLimitToField(0, 'en')).toBe('')
+    expect(globalLimitToField(undefined, 'en')).toBe('')
+    expect(globalLimitToField(-1, 'en')).toBe('')
   })
 })
 

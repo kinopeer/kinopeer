@@ -34,6 +34,8 @@ import {
   setCategory,
   setCategoryFolder,
   setAutoTmm,
+  getGlobalSpeedLimits,
+  setGlobalSpeedLimits,
   setDefaultSavePath,
   setFilePriority,
   setForceStart,
@@ -462,6 +464,24 @@ describe('the folders Settings changes', () => {
     expect(lastCall().url).toBe('/qbt/api/v2/app/setPreferences')
     expect(lastCall().init.method).toBe('POST')
     expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: JSON.stringify({ auto_tmm_enabled: enabled }) }).toString())
+  })
+
+  it('reads the speed limits from the preferences, no limit (0 or -1, none sent or not a number) as 0', async () => {
+    respond(JSON.stringify({ dl_limit: 2_000_000, up_limit: -1, alt_dl_limit: 10_240, alt_up_limit: '5', web_ui_username: 'admin' }))
+    await expect(getGlobalSpeedLimits()).resolves.toEqual({ download: 2_000_000, upload: 0, altDownload: 10_240, altUpload: 0 })
+    expect(lastCall().url).toBe('/qbt/api/v2/app/preferences')
+  })
+
+  it('sets only the speed limits given, in one call', async () => {
+    respond('')
+    await setGlobalSpeedLimits({ upload: 0, altDownload: 5_000_000 })
+    expect(lastCall().url).toBe('/qbt/api/v2/app/setPreferences')
+    expect(lastCall().init.method).toBe('POST')
+    expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: '{"up_limit":0,"alt_dl_limit":5000000}' }).toString())
+    // Each limit under its own preference.
+    respond('')
+    await setGlobalSpeedLimits({ download: 1, upload: 2, altDownload: 3, altUpload: 4 })
+    expect(JSON.parse(new URLSearchParams(String(lastCall().init.body)).get('json') ?? '')).toEqual({ dl_limit: 1, up_limit: 2, alt_dl_limit: 3, alt_up_limit: 4 })
   })
 
   it.each([

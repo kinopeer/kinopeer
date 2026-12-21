@@ -299,6 +299,7 @@ describe('qbittorrentMiddleware', () => {
     ['automatic management', { auto_tmm_enabled: true }],
     ['automatic management off', { auto_tmm_enabled: false }],
     ['the save path and automatic management together', { save_path: '/a', auto_tmm_enabled: true }],
+    ['the speed limits', { dl_limit: 2_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 2_147_483_647 }],
   ])('sends on a change of %s, written anew', async (_, preferences) => {
     const qbt = await fakeQbittorrent()
     const base = await kinopeer({ url: qbt.base, credentials: () => ({ username: 'admin', password: 'pass word' }) })
@@ -328,6 +329,11 @@ describe('qbittorrentMiddleware', () => {
     ['a save path that isn’t a string', new URLSearchParams({ json: '{"save_path":["/a"]}' })],
     ['automatic management that isn’t a boolean', new URLSearchParams({ json: '{"auto_tmm_enabled":"true"}' })],
     ['automatic management beside another preference', new URLSearchParams({ json: '{"auto_tmm_enabled":true,"autorun_enabled":true}' })],
+    ['a speed limit that isn’t a number', new URLSearchParams({ json: '{"dl_limit":"1000"}' })],
+    ['a speed limit below 0', new URLSearchParams({ json: '{"up_limit":-1}' })],
+    ['a speed limit that isn’t whole', new URLSearchParams({ json: '{"alt_dl_limit":1000.5}' })],
+    ['a speed limit past qBittorrent’s int', new URLSearchParams({ json: '{"alt_up_limit":2147483648}' })],
+    ['a speed limit beside another preference', new URLSearchParams({ json: '{"dl_limit":1000,"web_ui_password":"x"}' })],
     ['no preference at all', new URLSearchParams({ json: '{}' })],
     ['a key of the object’s prototype', new URLSearchParams({ json: '{"__proto__":{"save_path":"/a"}}' })],
     ['a key no preference has', new URLSearchParams({ json: '{"constructor":"/a"}' })],

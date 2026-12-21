@@ -237,6 +237,11 @@ const FORM = 'application/x-www-form-urlencoded'
 /** A body the bridge doesn't send on, as it is or at all: answered 400. */
 class RefusedBodyError extends Error {}
 
+/** A speed limit in bytes/s within the int qBittorrent keeps it in, 0 for none. */
+function isSpeedLimit(value: unknown): boolean {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 2_147_483_647
+}
+
 /**
  * The preferences src/api/qbittorrent/client.ts changes, each with the check its value passes. A
  * new one goes here with its check: everything else qBittorrent's preferences hold (its login, its
@@ -247,6 +252,11 @@ const PREFERENCES = new Map<string, (value: unknown) => boolean>([
   ['save_path', (value) => typeof value === 'string'],
   // New torrents under automatic management, so a category's folder takes effect (#794).
   ['auto_tmm_enabled', (value) => typeof value === 'boolean'],
+  // The global and alternative speed limits, in bytes/s, 0 for none (#796).
+  ['dl_limit', isSpeedLimit],
+  ['up_limit', isSpeedLimit],
+  ['alt_dl_limit', isSpeedLimit],
+  ['alt_up_limit', isSpeedLimit],
 ])
 
 /**

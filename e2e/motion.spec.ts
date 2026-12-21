@@ -145,19 +145,30 @@ test.describe('a sheet’s new height', () => {
       while (dialog.getAnimations().length > 0) frames.push(await drawn())
       const to = await drawn()
       window.removeEventListener('error', onError)
-      return { from, frames, to, errors }
+      return { from, frames, to, errors, set: heights.length }
     }, heights)
   }
 
-  /** Each frame's top goes from the first place to the last, never back nor past it. */
-  function expectGlide({ from, frames, to, errors }: Awaited<ReturnType<typeof resize>>) {
+  /**
+   * Each frame's top goes from the first place to the last, never back nor past it. With `retargeted`,
+   * the content changed mid-glide to a height short of where the glide was headed: by that frame the
+   * sheet may be past the new end already (further the longer the frame took), once, and the next glide,
+   * which starts from where it got, brings it straight back, never back and forth. Where that glide
+   * starts is `sheetResize.test.ts`'s to check.
+   */
+  function expectGlide({ from, frames, to, errors, set }: Awaited<ReturnType<typeof resize>>, { retargeted = false } = {}) {
     expect(Math.abs(to.top - from.top)).toBeGreaterThan(50)
     // Drawn first where it was, give or take the pixel a half one rounds to, and through places between.
     expect(Math.abs(frames[0].top - from.top)).toBeLessThanOrEqual(1)
     const between = frames.filter(({ top }) => Math.abs(top - from.top) > 1 && Math.abs(top - to.top) > 1)
     expect(between.length).toBeGreaterThan(0)
     const way = Math.sign(to.top - from.top)
-    const steps = [...frames, to].map(({ top }, index) => (top - (index ? frames[index - 1].top : from.top)) * way)
+    const tops = [from, ...frames, to].map(({ top }) => (top - from.top) * way)
+    // Where it turns: the last place, or the frame drawn once the last height was set, if a change
+    // mid-glide carried it past the end by then. Nowhere else: not after it arrived, nor frames later.
+    const last = tops.length - 1
+    const turn = retargeted && tops[set] > tops[last] + 1 ? set : last
+    const steps = tops.slice(1).map((top, index) => (top - tops[index]) * (index < turn ? 1 : -1))
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1)
     // No "ResizeObserver loop" error, which the error reports would send.
     expect(errors).toEqual([])
@@ -234,7 +245,7 @@ test.describe('a sheet’s new height', () => {
         expectGlide(await resize(sheet, 'auto'))
         // Changed on the way from what needs one: the lines wrap anew as it goes, at the end, and the sheet stays put.
         await resize(sheet, 1)
-        expectGlide(await resize(sheet, 3000, 'auto'))
+        expectGlide(await resize(sheet, 3000, 'auto'), { retargeted: true })
       })
 
       test('moves along with content that changes on every frame, rather than once it stops', async ({ page }) => {

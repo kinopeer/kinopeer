@@ -57,6 +57,7 @@ const PLACES: Record<string, string> = {
   'src/screens/FoldersSheet.tsx': 'src/screens/FoldersSheet.test.tsx',
   // The new category's forms, in Settings and over the add sheet; the add sheet's check runs them.
   'src/screens/NewCategory.tsx': 'src/screens/AddReleaseSheet.test.tsx',
+  'src/screens/SpeedQueueSheet.tsx': 'src/screens/SpeedQueueSheet.test.tsx',
   'src/screens/FreeUpSpace.tsx': 'src/screens/FreeUpSpace.test.tsx',
   // Downloads and the torrent's page show it; Downloads' check runs it through the poll.
   'src/screens/OfflineBanner.tsx': 'src/screens/DownloadsScreen.test.tsx',

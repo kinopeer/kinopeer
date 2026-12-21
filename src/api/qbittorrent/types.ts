@@ -110,6 +110,10 @@ export interface ServerState {
   connection_status: 'connected' | 'firewalled' | 'disconnected'
   /** qBittorrent applies its alternative speed limits instead of the global ones. */
   use_alt_speed_limits: boolean
+  /** The download limit in force, the alternative one while those apply; 0 for none (4.6.0, 5.3.1). */
+  dl_rate_limit: number
+  /** The upload limit in force, as `dl_rate_limit`. */
+  up_rate_limit: number
 }
 
 /**

@@ -617,7 +617,8 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
 }
 
 /**
- * The phone's alternative speed limits switch in the title row, with a toast when a switch fails.
+ * The phone's alternative speed limits switch in the title row, with a toast when a switch fails and one
+ * that says the limits in force once they're on.
  * Rendered only on phones, so it owns the switch there; on desktop the sidebar's card does.
  */
 function AltSpeedButton({ main }: { main: MainDataState }) {

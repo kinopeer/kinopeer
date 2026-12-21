@@ -424,6 +424,53 @@ export async function getTorrentTrackers(hash: string, signal?: AbortSignal): Pr
   return (await response.json()) as TorrentTracker[]
 }
 
+/**
+ * qBittorrent's global speed limits and its alternative ones, in bytes/s, 0 for no limit, which
+ * the alternative speed limits switch puts in force in place of the global ones.
+ */
+export interface GlobalSpeedLimits {
+  download: number
+  upload: number
+  altDownload: number
+  altUpload: number
+}
+
+/** Each limit's preference. */
+const SPEED_LIMIT_KEYS = {
+  download: 'dl_limit',
+  upload: 'up_limit',
+  altDownload: 'alt_dl_limit',
+  altUpload: 'alt_up_limit',
+} as const satisfies Record<keyof GlobalSpeedLimits, string>
+
+/** A limit as qBittorrent reports it: none (0, or -1, which it takes too) as 0. */
+function limitOf(value: unknown): number {
+  return typeof value === 'number' && value > 0 ? value : 0
+}
+
+/** qBittorrent's speed limits, from its preferences. */
+export async function getGlobalSpeedLimits(signal?: AbortSignal): Promise<GlobalSpeedLimits> {
+  const preferences = (await (await request('/app/preferences', { signal })).json()) as Record<string, unknown>
+  return {
+    download: limitOf(preferences.dl_limit),
+    upload: limitOf(preferences.up_limit),
+    altDownload: limitOf(preferences.alt_dl_limit),
+    altUpload: limitOf(preferences.alt_up_limit),
+  }
+}
+
+/**
+ * Sets the limits given, in one call, leaving the rest as they are. qBittorrent 4.6 and 5.3 keep
+ * a limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024).
+ */
+export async function setGlobalSpeedLimits(change: Partial<GlobalSpeedLimits>): Promise<void> {
+  // A limit not given is left out: JSON has no undefined.
+  const preferences = Object.fromEntries(
+    (Object.keys(change) as (keyof GlobalSpeedLimits)[]).map((key) => [SPEED_LIMIT_KEYS[key], change[key]]),
+  )
+  await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify(preferences) } })
+}
+
 /** Switches between qBittorrent's global and alternative speed limits; `use_alt_speed_limits` shows which apply. */
 export async function toggleSpeedLimitsMode(): Promise<void> {
   await request('/transfer/toggleSpeedLimitsMode', { method: 'POST' })
