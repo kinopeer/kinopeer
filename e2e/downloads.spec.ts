@@ -170,6 +170,7 @@ test.describe('downloads, phone', () => {
     await openDownloads(page, { torrents: DUNE_FORCED })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
     await expect(page.getByRole('button', { name: 'Вернуть в очередь' })).toBeVisible()
+    // The sheet opens under the pointer that opened it, which would hover one of its rows.
     await page.mouse.move(0, 0)
     await settle(page)
     await expect(page).toHaveScreenshot('past-queue-actions-dark-ru.png')

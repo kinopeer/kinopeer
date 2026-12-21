@@ -244,11 +244,12 @@ describe('TitleScreen', () => {
     const dune = (fields: Partial<Torrent> = {}) =>
       download('dune', 'Dune.Part.Two.2024.2160p.WEB-DL', { tags: 'tmdb:movie:693134', ...fields })
 
-    it('marks a torrent started past the queue on its status', async () => {
+    it('marks a torrent started past the queue on its status, and names it so on its card, whose name is all screen readers hear', async () => {
       torrents(download('e1', 'Shogun.S01E01-E05.2160p.DSNP.WEB-DL', { state: 'forcedDL', force_start: true }))
       renderAt('/title/tv/126308')
       const block = await screen.findByRole('region', { name: /^In downloads/ })
       expect(within(block).getByRole('img', { name: 'Past the queue' })).toBeInTheDocument()
+      expect(within(block).getByRole('link', { name: /, Downloading, Past the queue, / })).toBeInTheDocument()
     })
 
     it("lists the title's torrents, newest first, each opening its torrent screen", async () => {

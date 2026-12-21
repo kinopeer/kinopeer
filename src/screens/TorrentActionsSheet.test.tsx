@@ -148,10 +148,11 @@ describe('TorrentActionsSheet on desktop', () => {
     expect(handlers.onClose).toHaveBeenCalled()
   })
 
-  it('offers Download now for a queued download, right after Resume, which starts it past the queue and closes', async () => {
+  it('offers Download now for a queued download, right after Pause, which starts it past the queue and closes', async () => {
     vi.mocked(api.setForceStart).mockResolvedValue()
     const handlers = renderActions({ torrent: { ...TORRENT, state: 'queuedDL', force_start: false } })
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    expect(items[0]).toHaveAccessibleName('Pause')
     expect(items[1]).toHaveAccessibleName('Download now')
     expect(iconOf(items[1])).toBe(ICONS['move-top'])
     // Why it runs past the limits is said only for a torrent already past them.
@@ -428,7 +429,9 @@ describe('TorrentActionsSheet on a phone', () => {
   it('offers Download now on a phone too, and Back to the queue with why under it', async () => {
     vi.mocked(api.setForceStart).mockResolvedValue()
     const { unmount } = renderActions({ torrent: { ...TORRENT, state: 'queuedDL', force_start: false } })
-    await userEvent.click(screen.getByRole('button', { name: 'Download now' }))
+    const now = screen.getByRole('button', { name: 'Download now' })
+    expect(iconOf(now)).toBe(ICONS['move-top'])
+    await userEvent.click(now)
     expect(api.setForceStart).toHaveBeenCalledWith(['b1'], true)
     unmount()
     renderActions({ torrent: { ...TORRENT, state: 'forcedDL', force_start: true } })

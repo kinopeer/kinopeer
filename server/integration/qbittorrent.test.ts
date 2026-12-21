@@ -161,6 +161,14 @@ describe('qBittorrent client through /qbt', () => {
     expect(qbittorrent.torrents[0]).toMatchObject({ seq_dl: false, f_l_piece_prio: true })
   })
 
+  it('starts a torrent past the queue, and puts it back under it', async () => {
+    const { qbittorrent } = await startKinopeer({ qbittorrent: { torrents: [torrent('a', { state: 'queuedDL' })] } })
+    await client.setForceStart(['a'], true)
+    expect(qbittorrent.torrents[0].force_start).toBe(true)
+    await client.setForceStart(['a'], false)
+    expect(qbittorrent.torrents[0].force_start).toBe(false)
+  })
+
   it('moves a torrent’s files', async () => {
     const { qbittorrent } = await startKinopeer()
     await setTorrentLocation([TORRENTS[0].hash], '/media/movies')

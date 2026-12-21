@@ -5,16 +5,18 @@ import { useToast } from '../components/Toast'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { readRefreshInterval, stateLag } from '../torrents/stateLag'
 import { downloadStatus, isRunning, withRunning } from '../torrents/status'
-import type { Settled } from '../torrents/torrentRequests'
+import { requestKey, type Settled } from '../torrents/torrentRequests'
+import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { qbtFailedText } from '../lib/unreachable'
 import { TOAST_KEYS } from './toastKeys'
 import { useTorrentAction, type ActionWatcher } from './useTorrentAction'
 
 export interface PauseResume {
-  /** Whether a pause or resume is in flight for the torrent, sent from anywhere. */
+  /** Whether a pause or resume, or a force start, is in flight for the torrent, sent from anywhere. */
   busy: (hash: string) => boolean
   /**
-   * Pauses the torrents, or resumes them, in one request, without those with one in flight. Once
+   * Pauses the torrents, or resumes them, in one request, without those with one in flight or a
+   * force start on its way, which, either way, starts a stopped torrent and could undo it. Once
    * qBittorrent took it they show their new state until it reports theirs (`stateLag`); a failure
    * nothing showing them took is a toast.
    */
@@ -32,10 +34,19 @@ export interface PauseResume {
 export function usePauseResume(watcher?: ActionWatcher): PauseResume {
   const { t } = useTranslation()
   const toast = useToast()
-  const { busy, send } = useTorrentAction(REQUEST_KINDS.pauseResume, watcher)
+  const { busy: sending, send } = useTorrentAction(REQUEST_KINDS.pauseResume, watcher)
+  // Download now and Back to the queue start a stopped torrent: one at a time with them, as the
+  // More menu has it, since nothing orders two requests on their way to qBittorrent.
+  const forcing = useTorrentAction(REQUEST_KINDS.forceStart).busy
+  const busy = (hash: string) => sending(hash) || forcing(hash)
+  // Read from the store when sent, so `set` and `toggle` stay the same from render to render.
+  const requests = useTorrentRequests()
 
   const set = useCallback(
-    async (targets: readonly Torrent[], running: boolean) => {
+    async (all: readonly Torrent[], running: boolean) => {
+      const inFlight = requests.getSnapshot()
+      const targets = all.filter((torrent) => !inFlight.has(requestKey(REQUEST_KINDS.forceStart, torrent.hash)))
+      if (targets.length === 0) return undefined
       toast.dismiss(TOAST_KEYS.pauseResume)
       // Alongside the request, so qBittorrent's interval is usually known by the time it answers;
       // if not, its default holds this one.
@@ -53,7 +64,7 @@ export function usePauseResume(watcher?: ActionWatcher): PauseResume {
       }
       return settled
     },
-    [send, toast, t],
+    [send, requests, toast, t],
   )
 
   // The same function from render to render, so Downloads' memoized rows can take it.

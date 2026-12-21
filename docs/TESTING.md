@@ -272,8 +272,8 @@ milliseconds, fails with a precise message, and it's the one the layer above lea
   outcome. Each place that pauses or resumes gets one test that it goes through the shared requests
   (busy from a request sent elsewhere, or left out of a bulk one), and `App.test.tsx` one step that
   `App` links the requests to its poll. A kind of its own (reannounce, recheck, delete, the download
-  order's switches) has its hook's test for the same (`useReannounce.test.tsx`, `useRecheck.test.tsx`,
-  `useDeleteTorrents.test.tsx`, `useDownloadToggle.test.tsx`, the state it expects included) and a wiring test per place, as
+  order's switches, the force start) has its hook's test for the same (`useReannounce.test.tsx`, `useRecheck.test.tsx`,
+  `useDeleteTorrents.test.tsx`, `useDownloadToggle.test.tsx`, `useForceStart.test.tsx`, the state it expects included) and a wiring test per place, as
   above. File priorities keep their state against the files poll instead, so
   `useFilePriorities.test.tsx` owns when it gives way to that poll, besides busy per file and where
   a failure goes.
