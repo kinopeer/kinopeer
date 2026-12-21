@@ -119,6 +119,14 @@ describe('DownloadRow', () => {
     expect(within(paused.cells[4]).getByRole('img', { name: 'Speed limit: download up to 5.0\u00a0MB/s' })).toBeInTheDocument()
   })
 
+  it('marks a torrent started past the queue in the speed cell, the status cell having no room for it', () => {
+    const { cells } = renderRow({}, { ...DUNE_TORRENT, state: 'forcedDL', force_start: true })
+    expect(within(cells[5]).getByRole('img', { name: 'Past the queue' })).toBeInTheDocument()
+    expect(within(cells[4]).queryByRole('img')).not.toBeInTheDocument()
+    const plain = renderRow({}, { ...DUNE_TORRENT, hash: 'alien' })
+    expect(within(plain.row).queryByRole('img', { name: 'Past the queue' })).not.toBeInTheDocument()
+  })
+
   it('pauses a running torrent and resumes a stopped one from its own button, unless disabled', async () => {
     const running = renderRow({ match: DUNE_MATCH })
     await userEvent.click(within(running.row).getByRole('button', { name: 'Pause: Dune: Part Two' }))

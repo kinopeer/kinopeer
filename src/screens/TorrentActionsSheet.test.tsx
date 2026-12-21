@@ -425,6 +425,11 @@ describe('TorrentActionsSheet on a phone', () => {
     expect(screen.getByRole('button', { name: 'Back to the queue' })).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
   })
 
+  it('marks a torrent started past the queue on the status in its header, on a phone', () => {
+    renderActions({ torrent: { ...TORRENT, state: 'forcedDL', force_start: true } })
+    expect(screen.getByRole('img', { name: 'Past the queue' })).toBeInTheDocument()
+  })
+
   it('turns off everything that sends something for a torrent being deleted on a phone too', async () => {
     const { unmount } = renderActions({ torrent: { ...TORRENT, state: 'stalledDL' } })
     await userEvent.click(screen.getByRole('button', { name: 'Delete elsewhere' }))
