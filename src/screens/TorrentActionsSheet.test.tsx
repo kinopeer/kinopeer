@@ -169,8 +169,8 @@ describe('TorrentActionsSheet on desktop', () => {
     renderActions({ torrent: { ...TORRENT, state: 'forcedUP', progress: 1, force_start: true } })
     const item = screen.getByRole('menuitem', { name: 'Back to the queue' })
     expect(item).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
-    // Down into the queue, not the arrow up Download now draws.
-    expect(iconOf(item)).toBe(ICONS['move-bottom'])
+    // The queue's list, not an arrow like Download now's.
+    expect(iconOf(item)).toBe(ICONS.list)
     await userEvent.click(item)
     expect(api.setForceStart).toHaveBeenCalledWith(['b1'], false)
   })
@@ -431,7 +431,7 @@ describe('TorrentActionsSheet on a phone', () => {
     renderActions({ torrent: { ...TORRENT, state: 'forcedDL', force_start: true } })
     const back = screen.getByRole('button', { name: 'Back to the queue' })
     expect(back).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
-    expect(iconOf(back)).toBe(ICONS['move-bottom'])
+    expect(iconOf(back)).toBe(ICONS.list)
   })
 
   it('marks a torrent started past the queue on the status in its header, on a phone', () => {

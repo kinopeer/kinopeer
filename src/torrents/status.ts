@@ -51,13 +51,15 @@ export function isRunning(status: DownloadStatus): boolean {
 /**
  * The torrent as qBittorrent will report it once it took a pause (stopped) or a resume (started),
  * by whether it's finished, with nothing moving either way; unchanged when it already is that way,
- * so a qBittorrent 4.x `pausedDL` stays itself.
+ * so a qBittorrent 4.x `pausedDL` stays itself. A pause ends a force start (qBittorrent 4.6 and 5.3
+ * report a stopped torrent unforced, and putting one back under the queue would start it again), and
+ * a torrent resumed from a pause wasn't forced.
  */
 export function withRunning(torrent: Torrent, running: boolean): Torrent {
   if (isRunning(downloadStatus(torrent)) === running) return torrent
   const finished = torrent.progress >= 1
   const state: TorrentState = running ? (finished ? 'stalledUP' : 'stalledDL') : finished ? 'stoppedUP' : 'stoppedDL'
-  return { ...torrent, state, dlspeed: 0, upspeed: 0 }
+  return { ...torrent, state, dlspeed: 0, upspeed: 0, force_start: false }
 }
 
 /**

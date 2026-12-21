@@ -122,8 +122,8 @@ export function TorrentActionsSheet({
   const queue = queueAction(torrent)
   const queueLabel = queue === 'unforce' ? t('torrent.backToQueue') : queue === 'seed' ? t('torrent.seedNow') : t('torrent.downloadNow')
   const queueHint = queue === 'unforce' ? t('torrent.pastQueueHint') : undefined
-  // Back into the queue goes down, the opposite of starting past it.
-  const queueIcon = queue === 'unforce' ? 'move-bottom' : 'move-top'
+  // Back into the queue is the list again, not an arrow: an arrow down reads as Download.
+  const queueIcon = queue === 'unforce' ? 'list' : 'move-top'
   const force = () => {
     setFailure(undefined)
     void forceStart.set(torrent, queue !== 'unforce')

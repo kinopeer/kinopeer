@@ -85,6 +85,12 @@ describe('compareByQueue', () => {
 describe('withRunning', () => {
   const make = (state: TorrentState, progress: number) => ({ hash: 'dune', state, progress }) as Torrent
 
+  it('ends a force start along with the pause, as qBittorrent does, so nothing offers to put it back under the queue', () => {
+    const forced = { ...make('forcedDL', 0.5), force_start: true }
+    expect(withRunning(forced, false)).toMatchObject({ state: 'stoppedDL', force_start: false })
+    expect(queueAction(withRunning(forced, false))).toBeUndefined()
+  })
+
   it('stops a running torrent, as Paused or, once finished, Completed', () => {
     expect(withRunning(make('downloading', 0.5), false).state).toBe('stoppedDL')
     expect(withRunning(make('queuedDL', 0.5), false).state).toBe('stoppedDL')
