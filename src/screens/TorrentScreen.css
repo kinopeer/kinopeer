@@ -164,22 +164,13 @@
   border-radius: var(--r-sm);
 }
 
+/* No `min-width: 0`: a label shrinks no narrower than its longest word, so a category too long for
+   its row is what's cut, not the Category label beside it (#803). */
 .torrent-download-label {
   flex: 1;
-  min-width: 0;
   font: var(--t-label);
   font-weight: 400;
   color: var(--text2);
-}
-
-/* The Category label stays whole, and the category's name beside it is what's cut (#803). */
-.torrent-download-key {
-  flex: none;
-}
-
-.torrent-download-value {
-  flex: 1;
-  text-align: end;
 }
 
 /* Details and Files: one list of sections, with a line above, between and below them. */
