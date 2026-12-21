@@ -357,6 +357,22 @@ export async function setDefaultSavePath(path: string): Promise<void> {
 }
 
 /**
+ * Creates a category with a folder, or none: the default save path and its name. qBittorrent
+ * answers 409 both for a name that's taken and for one it can't take (`a//b`), and makes no folder.
+ */
+export async function createCategory(name: string, savePath: string): Promise<void> {
+  await request('/torrents/createCategory', { method: 'POST', params: { category: name, savePath } })
+}
+
+/**
+ * Deletes categories. Their torrents stay, without a category, and those under automatic management
+ * move to the default save path, files and all (checked on qBittorrent 4.6.0 and 5.3.1).
+ */
+export async function removeCategories(names: string[]): Promise<void> {
+  await request('/torrents/removeCategories', { method: 'POST', params: { categories: names.join('\n') } })
+}
+
+/**
  * Turns qBittorrent's automatic torrent management for new torrents on or off ("Default Torrent
  * Management Mode"), which decides whether a category's folder is used. Torrents already there keep
  * their mode.

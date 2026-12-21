@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { Folders } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
+import * as settings from '../settings/settings'
 import { FoldersSheet } from './FoldersSheet'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { held } from '../test/held'
@@ -17,6 +18,13 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   setDefaultSavePath: vi.fn(),
   setCategoryFolder: vi.fn(),
   setAutoTmm: vi.fn(),
+  createCategory: vi.fn(),
+  removeCategories: vi.fn(),
+}))
+
+vi.mock('../settings/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof settings>()),
+  forgetCategoryDefaults: vi.fn(),
 }))
 
 const getFolders = vi.mocked(api.getFolders)
@@ -24,6 +32,9 @@ const prepareFolder = vi.mocked(api.prepareFolder)
 const setDefaultSavePath = vi.mocked(api.setDefaultSavePath)
 const setCategoryFolder = vi.mocked(api.setCategoryFolder)
 const setAutoTmm = vi.mocked(api.setAutoTmm)
+const createCategory = vi.mocked(api.createCategory)
+const removeCategories = vi.mocked(api.removeCategories)
+const forgetCategoryDefaults = vi.mocked(settings.forgetCategoryDefaults)
 
 const MOVIES = { name: 'Movies', savePath: '/media/movies', download_path: '/downloads/incomplete' }
 const TV = { name: 'TV', savePath: '' }
@@ -41,14 +52,14 @@ const FOLDERS: Folders = {
 }
 
 /** Settings' row and the sheet it opens. */
-function Harness() {
+function Harness({ onCategoriesChanged }: { onCategoriesChanged?: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
         Folders
       </button>
-      <FoldersSheet open={open} onClose={() => setOpen(false)} />
+      <FoldersSheet open={open} onClose={() => setOpen(false)} onCategoriesChanged={onCategoriesChanged} />
     </>
   )
 }
@@ -66,8 +77,8 @@ function Leaving() {
   )
 }
 
-async function openSheet() {
-  render(<Harness />, { wrapper: ToastProvider })
+async function openSheet(onCategoriesChanged?: () => void) {
+  render(<Harness onCategoriesChanged={onCategoriesChanged} />, { wrapper: ToastProvider })
   await userEvent.click(screen.getByRole('button', { name: 'Folders' }))
   return screen.getByRole('dialog', { name: 'qBittorrent folders' })
 }
@@ -89,6 +100,9 @@ beforeEach(() => {
   setDefaultSavePath.mockResolvedValue()
   setCategoryFolder.mockResolvedValue()
   setAutoTmm.mockResolvedValue()
+  createCategory.mockResolvedValue()
+  removeCategories.mockResolvedValue()
+  forgetCategoryDefaults.mockResolvedValue(undefined)
 })
 
 describe('FoldersSheet', () => {
@@ -686,6 +700,246 @@ describe('FoldersSheet’s automatic management', () => {
     expect(await autoTmmSwitch(sheet)).toBeChecked()
     expect(await autoTmmSwitch(sheet)).toBeEnabled()
   })
+})
+
+describe('FoldersSheet’s categories', () => {
+  const ANIME = { name: 'Anime', savePath: '/media/anime' }
+  const HD = { name: 'Movies/HD', savePath: '' }
+
+  async function newCategory(sheet: HTMLElement) {
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    return {
+      name: within(sheet).getByRole('textbox', { name: 'Name' }),
+      folder: within(sheet).getByRole('textbox', { name: 'Folder' }),
+      create: within(sheet).getByRole('button', { name: 'Create' }),
+    }
+  }
+
+  async function deleteMovies(sheet: HTMLElement) {
+    await userEvent.click(await within(sheet).findByRole('button', { name: /^Movies\/media/ }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Delete category' }))
+    return screen.getByRole('alertdialog', { name: 'Delete category?' })
+  }
+
+  it('creates a category in a folder it has qBittorrent make first, and shows the list as it is now', async () => {
+    const changed = vi.fn()
+    const sheet = await openSheet(changed)
+    const form = await newCategory(sheet)
+    expect(within(sheet).getByRole('heading', { name: 'New category' })).toBeInTheDocument()
+    await userEvent.type(form.name, ' Anime ')
+    await userEvent.type(form.folder, '/media/anime')
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [...FOLDERS.categories, ANIME] })
+    await userEvent.click(form.create)
+    expect(prepareFolder).toHaveBeenCalledWith('/media/anime')
+    expect(createCategory).toHaveBeenCalledWith('Anime', '/media/anime')
+    expect(prepareFolder.mock.invocationCallOrder[0]).toBeLessThan(createCategory.mock.invocationCallOrder[0])
+    expect(await within(sheet).findByRole('button', { name: 'Anime/media/anime' })).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: saying('Category created') })).toBeInTheDocument()
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates a category without a folder of its own, making none, and says where its torrents go then', async () => {
+    const sheet = await openSheet()
+    const form = await newCategory(sheet)
+    await userEvent.type(form.name, 'Anime')
+    expect(within(sheet).getByText('Without a folder of its own, the category keeps its torrents in /downloads/Anime.')).toBeInTheDocument()
+    await userEvent.click(form.create)
+    expect(createCategory).toHaveBeenCalledWith('Anime', '')
+    expect(prepareFolder).not.toHaveBeenCalled()
+  })
+
+  it('creates nothing without a name, or with a folder that isn’t a full path', async () => {
+    const sheet = await openSheet()
+    const form = await newCategory(sheet)
+    expect(form.create).toBeDisabled()
+    await userEvent.type(form.name, '  ')
+    expect(form.create).toBeDisabled()
+    await userEvent.type(form.name, 'Anime')
+    expect(form.create).toBeEnabled()
+    await userEvent.type(form.folder, 'anime')
+    expect(form.create).toBeDisabled()
+  })
+
+  it('says a name qBittorrent refused at the field, with no toast, until the name changes', async () => {
+    createCategory.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 409', 409))
+    const sheet = await openSheet()
+    const form = await newCategory(sheet)
+    await userEvent.type(form.name, 'Movies')
+    await userEvent.click(form.create)
+    const refused = 'qBittorrent didn’t take this name: there’s a category with it already, or it has characters qBittorrent doesn’t allow.'
+    expect(await within(sheet).findByText(refused)).toBeInTheDocument()
+    expect(form.name).toHaveAccessibleDescription(refused)
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
+    await userEvent.type(form.name, '2')
+    expect(within(sheet).queryByText(refused)).not.toBeInTheDocument()
+  })
+
+  it('says in the sheet when qBittorrent can’t make the folder, and creates no category', async () => {
+    prepareFolder.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 409', 409))
+    const sheet = await openSheet()
+    const form = await newCategory(sheet)
+    await userEvent.type(form.name, 'Anime')
+    await userEvent.type(form.folder, '/root/anime')
+    await userEvent.click(form.create)
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('qBittorrent couldn’t create that folder.')
+    expect(createCategory).not.toHaveBeenCalled()
+  })
+
+  it('holds the new category while it’s sent, also when opened again, and sends it once', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    const form = await newCategory(sheet)
+    await userEvent.type(form.name, 'Anime')
+    await userEvent.click(form.create)
+    expect(form.name).toHaveAttribute('readonly')
+    expect(within(sheet).getByRole('button', { name: 'Create' })).toBeDisabled()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    const again = await newCategory(sheet)
+    expect(again.name).toHaveValue('Anime')
+    expect(again.create).toBeDisabled()
+    await act(async () => save.resolve())
+    expect(await within(sheet).findByRole('button', { name: 'New category' })).toBeInTheDocument()
+    expect(createCategory).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a category created while the list is shown there, and tells Settings', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    const changed = vi.fn()
+    const sheet = await openSheet(changed)
+    const form = await newCategory(sheet)
+    await userEvent.type(form.name, 'Anime')
+    await userEvent.click(form.create)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [...FOLDERS.categories, ANIME] })
+    await act(async () => save.resolve())
+    expect(await within(sheet).findByRole('button', { name: 'Anime/media/anime' })).toBeInTheDocument()
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a category deleted while another folder is shown in the list once back', async () => {
+    const save = held()
+    removeCategories.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    await userEvent.click(within(await deleteMovies(sheet)).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Delete category' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await edit(sheet, /^Default folder/)
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [TV] })
+    await act(async () => save.resolve())
+    expect(within(sheet).getByRole('textbox', { name: 'Folder' })).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    expect(await within(sheet).findByRole('button', { name: /^TV/ })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: /^Movies/ })).not.toBeInTheDocument()
+  })
+
+  it('says a refused name in a toast, naming it, once Settings has gone with the sheet open', async () => {
+    const save = held()
+    createCategory.mockReturnValue(save.promise)
+    render(<Leaving />, { wrapper: ToastProvider })
+    const form = await newCategory(screen.getByRole('dialog', { name: 'qBittorrent folders' }))
+    await userEvent.type(form.name, 'Movies')
+    await userEvent.click(form.create)
+    await userEvent.click(screen.getByRole('button', { name: 'Leave', hidden: true }))
+    save.reject(new api.QbittorrentError('qBittorrent responded 409', 409))
+    expect(await findToastOnPage('qBittorrent didn’t take the name Movies for a category.')).toBeInTheDocument()
+  })
+
+  it('asks before deleting a category, naming its subcategories, and deletes nothing on Cancel', async () => {
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [MOVIES, HD, TV] })
+    const sheet = await openSheet()
+    const dialog = await deleteMovies(sheet)
+    expect(dialog).toHaveTextContent(
+      '“Movies” will be removed from qBittorrent. Its torrents stay, without a category, and those saved to the category’s folder move with their files to the default folder.',
+    )
+    expect(dialog).toHaveTextContent('Its subcategories go with it: Movies/HD.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(removeCategories).not.toHaveBeenCalled()
+  })
+
+  it('deletes a category with its subcategories, puts back the defaults that named one, and shows the list as it is now', async () => {
+    const changed = vi.fn()
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [MOVIES, HD, TV] })
+    const sheet = await openSheet(changed)
+    const dialog = await deleteMovies(sheet)
+    getFolders.mockResolvedValue({ ...FOLDERS, categories: [TV] })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(removeCategories).toHaveBeenCalledWith(['Movies', 'Movies/HD'])
+    expect(forgetCategoryDefaults).toHaveBeenCalledWith(['Movies', 'Movies/HD'])
+    expect(await screen.findByRole('status', { name: saying('Category deleted') })).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: /^Movies/ })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: /^TV/ })).toBeInTheDocument()
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the defaults stayed in this browser when qBittorrent had no room to put them back', async () => {
+    forgetCategoryDefaults.mockResolvedValue('store-full')
+    const sheet = await openSheet()
+    await userEvent.click(within(await deleteMovies(sheet)).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByRole('status', { name: saying(/^Saved in this browser, not in qBittorrent/) })).toBeInTheDocument()
+  })
+
+  it('keeps the confirmation open with the failure when qBittorrent didn’t delete it, and puts back no default', async () => {
+    removeCategories.mockRejectedValue(new api.QbittorrentError('qBittorrent responded 500', 500))
+    const sheet = await openSheet()
+    const dialog = await deleteMovies(sheet)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t reach qBittorrent')
+    expect(forgetCategoryDefaults).not.toHaveBeenCalled()
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled()
+  })
+
+  it('holds the category while it’s deleted', async () => {
+    const save = held()
+    removeCategories.mockReturnValue(save.promise)
+    const sheet = await openSheet()
+    const dialog = await deleteMovies(sheet)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeDisabled()
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await act(async () => save.resolve())
+    expect(removeCategories).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no delete for the default folder', async () => {
+    const sheet = await openSheet()
+    await edit(sheet, /^Default folder/)
+    expect(within(sheet).queryByRole('button', { name: 'Delete category' })).not.toBeInTheDocument()
+  })
+})
+
+namesTheFailedLink('qBittorrent folders, when a category isn’t deleted', {
+  service: 'qbittorrent',
+  show: async (error) => {
+    removeCategories.mockRejectedValue(error)
+    const dialog = await (async () => {
+      const sheet = await openSheet()
+      await userEvent.click(await within(sheet).findByRole('button', { name: /^Movies\/media/ }))
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Delete category' }))
+      return screen.getByRole('alertdialog', { name: 'Delete category?' })
+    })()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    return within(dialog).findByRole('alert')
+  },
+  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
+})
+
+namesTheFailedLink('qBittorrent folders, when a new category’s folder fails', {
+  service: 'qbittorrent',
+  show: async (error) => {
+    createCategory.mockRejectedValue(error)
+    const sheet = await openSheet()
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Anime')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    return within(sheet).findByRole('alert')
+  },
+  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
 })
 
 namesTheFailedLink('qBittorrent folders, when they can’t be loaded', {

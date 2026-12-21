@@ -646,7 +646,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
       <InstallSheet platform={installSteps} onClose={() => setInstallSteps(null)} />
       {/* The build reads first, so the server's leaves the dialog out. */}
       {__WEBUI__ && switchingInterface && <QbittorrentInterfaceDialog onClose={() => setSwitchingInterface(false)} />}
-      <FoldersSheet open={editingFolders} onClose={() => setEditingFolders(false)} />
+      <FoldersSheet open={editingFolders} onClose={() => setEditingFolders(false)} onCategoriesChanged={() => setCategoriesLoad((n) => n + 1)} />
       <SheetPresence>
         <Sheet open={editingKey} onClose={() => setEditingKey(false)} title={t('tmdbKey.sheetTitle')}>
           <TmdbKeyForm

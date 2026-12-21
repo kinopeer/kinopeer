@@ -606,7 +606,17 @@
     "cantCreateNamed": "qBittorrent couldn’t create {{folder}}.",
     "categoryGoneNamed": "qBittorrent no longer has the category {{name}}.",
     "useDefault": "Use the default",
-    "saved": "Folder saved"
+    "saved": "Folder saved",
+    "newCategory": "New category",
+    "create": "Create",
+    "created": "Category created",
+    "nameRefused": "qBittorrent didn’t take this name: there’s a category with it already, or it has characters qBittorrent doesn’t allow.",
+    "nameRefusedNamed": "qBittorrent didn’t take the name {{name}} for a category.",
+    "delete": "Delete category",
+    "deleteTitle": "Delete category?",
+    "deleteBody": "“{{name}}” will be removed from qBittorrent. Its torrents stay, without a category, and those saved to the category’s folder move with their files to the default folder.",
+    "deleteSubcategories": "Its subcategories go with it: {{names}}.",
+    "deleted": "Category deleted"
   },
   "category": {
     "title": "Category",

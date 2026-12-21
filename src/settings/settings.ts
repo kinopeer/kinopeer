@@ -243,6 +243,22 @@ export async function updateAndShareSettings(changes: Partial<Settings>): Promis
   return undefined
 }
 
+/**
+ * Sets the categories' download defaults that name one of `deleted` back to Automatic, kept for
+ * every device as a change in Settings is: once qBittorrent no longer has a category, a default
+ * naming it would come back if one of that name were created again.
+ */
+export async function forgetCategoryDefaults(deleted: string[]): Promise<SharedOutcome> {
+  const settings = getSettings()
+  const changes: Partial<Settings> = {}
+  if (settings.movieCategory && deleted.includes(settings.movieCategory)) changes.movieCategory = undefined
+  if (settings.tvCategory && deleted.includes(settings.tvCategory)) changes.tvCategory = undefined
+  // No change sends nothing.
+  if (__WEBUI__) return updateAndShareSettings(changes)
+  updateSettings(changes)
+  return undefined
+}
+
 /** For tests. */
 export function resetSettings(): void {
   current = undefined

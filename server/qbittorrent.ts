@@ -217,6 +217,8 @@ const ENDPOINTS = new Map<string, 'GET' | 'POST'>([
   ['/api/v2/torrents/toggleFirstLastPiecePrio', 'POST'],
   ['/api/v2/torrents/setCategory', 'POST'],
   ['/api/v2/torrents/editCategory', 'POST'],
+  ['/api/v2/torrents/createCategory', 'POST'],
+  ['/api/v2/torrents/removeCategories', 'POST'],
   ['/api/v2/torrents/recheck', 'POST'],
   ['/api/v2/torrents/reannounce', 'POST'],
   ['/api/v2/torrents/setLocation', 'POST'],

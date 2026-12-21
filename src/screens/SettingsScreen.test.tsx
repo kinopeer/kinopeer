@@ -27,6 +27,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getAppVersion: vi.fn(),
   getCategories: vi.fn(),
   getFolders: vi.fn(),
+  createCategory: vi.fn(),
 }))
 vi.mock('../api/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof auth>()),
@@ -236,6 +237,32 @@ describe('SettingsScreen', () => {
 
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog', { name: 'qBittorrent folders' })).not.toBeInTheDocument()
+  })
+
+  it('lists a category created in qBittorrent’s folders in the download defaults', async () => {
+    vi.mocked(qbt.getFolders).mockResolvedValue({
+      defaultPath: '/downloads',
+      categories: [],
+      categoryPaths: false,
+      subcategories: true,
+      relocateOnCategoryChange: true,
+      downloadPath: false,
+      relocateOnDefaultPathChange: false,
+      relocateOnCategoryPathChange: false,
+      autoTmm: true,
+      categoryPathsInManualMode: false,
+    })
+    vi.mocked(qbt.createCategory).mockResolvedValue()
+    renderScreen()
+    const movies = screen.getByRole('combobox', { name: 'Movies category' })
+    expect(await within(movies).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
+    vi.mocked(qbt.getCategories).mockResolvedValue([{ name: 'Anime', savePath: '' }, { name: 'Films', savePath: '' }])
+    await userEvent.click(screen.getByRole('button', { name: /^qBittorrent folders/ }))
+    const sheet = screen.getByRole('dialog', { name: 'qBittorrent folders' })
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'New category' }))
+    await userEvent.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Films')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(await within(screen.getByRole('combobox', { name: 'Movies category', hidden: true })).findByRole('option', { name: 'Films', hidden: true })).toBeInTheDocument()
   })
 
   it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {

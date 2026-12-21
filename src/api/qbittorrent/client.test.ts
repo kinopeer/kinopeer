@@ -17,6 +17,7 @@ import {
   deleteTorrents,
   getAppVersion,
   getCategories,
+  createCategory,
   getDefaultSavePath,
   getFolders,
   getMainData,
@@ -27,6 +28,7 @@ import {
   getTorrents,
   prepareFolder,
   reannounceTorrents,
+  removeCategories,
   recheckTorrents,
   setCategory,
   setCategoryFolder,
@@ -397,6 +399,24 @@ describe('the folders Settings changes', () => {
   it('reports a folder qBittorrent can’t create as its 409', async () => {
     respond('Cannot make save path', 409)
     await expect(prepareFolder('/root/new')).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('creates a category with its folder, and passes on qBittorrent’s refusal of its name', async () => {
+    respond('')
+    await createCategory('Anime', '/downloads/anime')
+    expect(lastCall().url).toBe('/qbt/api/v2/torrents/createCategory')
+    expect(lastCall().init.method).toBe('POST')
+    expect(Object.fromEntries(new URLSearchParams(String(lastCall().init.body)))).toEqual({ category: 'Anime', savePath: '/downloads/anime' })
+    respond('Unable to create category', 409)
+    await expect(createCategory('Anime', '')).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('deletes categories in one call, a name a line', async () => {
+    respond('')
+    await removeCategories(['Movies', 'Movies/HD'])
+    expect(lastCall().url).toBe('/qbt/api/v2/torrents/removeCategories')
+    expect(lastCall().init.method).toBe('POST')
+    expect(new URLSearchParams(String(lastCall().init.body)).get('categories')).toBe('Movies\nMovies/HD')
   })
 
   it('sets the default save path as the only preference sent', async () => {
