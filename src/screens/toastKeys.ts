@@ -27,5 +27,5 @@ export const TOAST_KEYS = {
   /** The notification when it finishes: the switch on the torrent's page and drawer. */
   notify: 'notify-failed',
   /** Switching the alternative speed limits. */
-  altSpeed: 'alt-speed-failed',
+  altSpeed: 'alt-speed',
 } as const

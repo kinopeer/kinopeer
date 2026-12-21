@@ -19,8 +19,8 @@ const QBITTORRENT = 'qbittorrent'
 type Limit = keyof GlobalSpeedLimits
 /** The groups in the sheet's order, each with its download and upload limit. */
 const GROUPS = [
-  { key: 'global', title: 'limits.title', hint: 'limits.hint', download: 'download', upload: 'upload' },
-  { key: 'alt', title: 'speedLimits.alt', hint: 'speed.altHint', download: 'altDownload', upload: 'altUpload' },
+  { key: 'global', title: 'speed.regular', hint: 'limits.hint', download: 'download', upload: 'upload' },
+  { key: 'alt', title: 'speed.alternative', hint: 'speed.altHint', download: 'altDownload', upload: 'altUpload' },
 ] as const satisfies { key: string; title: string; hint: string; download: Limit; upload: Limit }[]
 const LIMITS: Limit[] = ['download', 'upload', 'altDownload', 'altUpload']
 
@@ -94,7 +94,7 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
       <Sheet
         open={open}
         onClose={close}
-        title={t('speed.title')}
+        title={t('limits.title')}
         // Pinned under the fields, as the torrent's limits have it.
         footer={
           shown && (

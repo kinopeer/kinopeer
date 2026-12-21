@@ -445,6 +445,7 @@ describe('the folders Settings changes', () => {
     expect(lastCall().init.method).toBe('POST')
     expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: '{"up_limit":0,"alt_dl_limit":5000000}' }).toString())
     // Each limit under its own preference.
+    respond('')
     await setGlobalSpeedLimits({ download: 1, upload: 2, altDownload: 3, altUpload: 4 })
     expect(JSON.parse(new URLSearchParams(String(lastCall().init.body)).get('json') ?? '')).toEqual({ dl_limit: 1, up_limit: 2, alt_dl_limit: 3, alt_up_limit: 4 })
   })

@@ -38,4 +38,46 @@ describe('useAltSpeedSwitch', () => {
     act(() => result.current.toggle())
     expect(screen.queryByRole('status', { name: saying(FAILED) })).not.toBeInTheDocument()
   })
+
+  // qBittorrent reports the limits in force in its server state, the alternative ones while they're on
+  // (4.6.0 and 5.3.1), so the toast says what the turtle did without asking for the preferences.
+  it('says the alternative limits in force once the poll after the switch shows them on, no limit for 0, and nothing on turning them off', async () => {
+    toggle.mockResolvedValue()
+    const off = { ...MAIN, requestedAt: 1 }
+    const { result, rerender } = renderHook((main: MainDataState) => useAltSpeedSwitch(main), { wrapper: ToastProvider, initialProps: off })
+    await act(async () => result.current.toggle())
+    const ON = 'Alternative speed limits: ↓ 10.2 KB/s ↑ no limit'
+    // A poll sent before qBittorrent took the switch has no word on it.
+    rerender({ ...off, data: { ...off.data!, server: { use_alt_speed_limits: false, dl_rate_limit: 0, up_rate_limit: 0 } }, requestedAt: 2 })
+    expect(screen.queryByRole('status', { name: saying(ON) })).not.toBeInTheDocument()
+    const on = { ...off, data: { ...off.data!, server: { use_alt_speed_limits: true, dl_rate_limit: 10_240, up_rate_limit: 0 } }, requestedAt: Date.now() + 1 }
+    rerender(on)
+    expect(await screen.findByRole('status', { name: saying(ON) })).toBeInTheDocument()
+    expect(screen.getAllByRole('status', { name: saying(ON) })).toHaveLength(1)
+    // Said once: a later poll with other limits says nothing more.
+    rerender({ ...on, data: { ...on.data!, server: { ...on.data!.server, up_rate_limit: 20_480 } }, requestedAt: Date.now() + 2 })
+    expect(screen.queryByRole('status', { name: saying('Alternative speed limits: ↓ 10.2 KB/s ↑ 20.5 KB/s') })).not.toBeInTheDocument()
+    // Turning them off takes it back and says nothing.
+    await act(async () => result.current.toggle())
+    expect(screen.queryByRole('status', { name: saying(ON) })).not.toBeInTheDocument()
+    rerender({ ...on, data: { ...on.data!, server: { use_alt_speed_limits: false, dl_rate_limit: 0, up_rate_limit: 0 } }, requestedAt: Date.now() + 2 })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('says nothing when the poll after the switch shows qBittorrent kept them off', async () => {
+    toggle.mockResolvedValue()
+    const { result, rerender } = renderHook((main: MainDataState) => useAltSpeedSwitch(main), { wrapper: ToastProvider, initialProps: MAIN })
+    await act(async () => result.current.toggle())
+    rerender({ ...MAIN, data: { ...MAIN.data!, server: { use_alt_speed_limits: false, dl_rate_limit: 0, up_rate_limit: 0 } }, requestedAt: Date.now() + 1 })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('says nothing when turned off though the poll after shows them still on', async () => {
+    toggle.mockResolvedValue()
+    const on = { ...MAIN, data: { ...MAIN.data!, server: { use_alt_speed_limits: true, dl_rate_limit: 10_240, up_rate_limit: 10_240 } } }
+    const { result, rerender } = renderHook((main: MainDataState) => useAltSpeedSwitch(main), { wrapper: ToastProvider, initialProps: on })
+    await act(async () => result.current.toggle())
+    rerender({ ...on, requestedAt: Date.now() + 1 })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
 })

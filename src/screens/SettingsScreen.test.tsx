@@ -244,15 +244,15 @@ describe('SettingsScreen', () => {
     renderScreen()
     expect(await within(screen.getByRole('combobox', { name: 'Movies category' })).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
     expect(qbt.getGlobalSpeedLimits).not.toHaveBeenCalled()
-    const rows = within(screen.getByRole('region', { name: 'Download defaults' })).getAllByRole('button', { name: /^(qBittorrent folders|Speed and queue)/ })
+    const rows = within(screen.getByRole('region', { name: 'Download defaults' })).getAllByRole('button', { name: /^(qBittorrent folders|Speed limits)/ })
     expect(rows.map((row) => row.textContent)).toEqual([
       'qBittorrent foldersWhere qBittorrent saves downloads, and each category’s folder',
-      'Speed and queueqBittorrent’s speed limits, the alternative ones too',
+      'Speed limitsqBittorrent’s regular and alternative speed limits',
     ])
     await userEvent.click(rows[1])
     expect(qbt.getGlobalSpeedLimits).toHaveBeenCalledTimes(1)
-    const sheet = screen.getByRole('dialog', { name: 'Speed and queue' })
-    expect(await within(sheet).findByRole('group', { name: 'Alternative speed limits' })).toBeInTheDocument()
+    const sheet = screen.getByRole('dialog', { name: 'Speed limits' })
+    expect(await within(sheet).findByRole('group', { name: 'Alternative' })).toBeInTheDocument()
   })
 
   it('comes back through the Settings tab to where the tab was left at once with the server’s settings fresh, without waiting for its checks', () => {
