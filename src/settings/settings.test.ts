@@ -239,10 +239,6 @@ describe('download defaults on the server', () => {
   })
 
   describe('forgetCategoryDefaults', () => {
-    afterEach(() => {
-      vi.unstubAllGlobals()
-    })
-
     it('puts back to Automatic each type’s default that names a deleted category, kept for every device', async () => {
       vi.mocked(api.saveDownloadDefaults).mockResolvedValue(server(null))
       updateSettings({ movieCategory: 'Movies/HD', tvCategory: 'Series' })
