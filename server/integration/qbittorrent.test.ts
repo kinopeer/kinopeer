@@ -48,6 +48,7 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   setAutoManagement: () => client.setAutoManagement(['a1'], true),
   recheckTorrents: () => client.recheckTorrents(['a1']),
   reannounceTorrents: () => client.reannounceTorrents(['a1']),
+  setForceStart: () => client.setForceStart(['a1'], true),
   deleteTorrents: () => client.deleteTorrents(['a1'], false),
   setTorrentLocation: () => client.setTorrentLocation(['a1'], '/downloads/other'),
   getFolders: () => client.getFolders(),
@@ -162,6 +163,14 @@ describe('qBittorrent client through /qbt', () => {
     await toggleSequentialDownload(['a'])
     await toggleFirstLastPiecePrio(['a'])
     expect(qbittorrent.torrents[0]).toMatchObject({ seq_dl: false, f_l_piece_prio: true })
+  })
+
+  it('starts a torrent past the queue, and puts it back under it', async () => {
+    const { qbittorrent } = await startKinopeer({ qbittorrent: { torrents: [torrent('a', { state: 'queuedDL' })] } })
+    await client.setForceStart(['a'], true)
+    expect(qbittorrent.torrents[0].force_start).toBe(true)
+    await client.setForceStart(['a'], false)
+    expect(qbittorrent.torrents[0].force_start).toBe(false)
   })
 
   it('moves a torrent’s files', async () => {

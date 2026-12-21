@@ -336,6 +336,14 @@ export async function reannounceTorrents(hashes: string[]): Promise<void> {
   await request('/torrents/reannounce', { method: 'POST', params: { hashes: hashes.join('|') } })
 }
 
+/**
+ * Starts torrents past the queue, or puts them back under it: qBittorrent's force start, which sets
+ * the value rather than flipping it.
+ */
+export async function setForceStart(hashes: string[], value: boolean): Promise<void> {
+  await request('/torrents/setForceStart', { method: 'POST', params: { hashes: hashes.join('|'), value: String(value) } })
+}
+
 /** Removes torrents from qBittorrent, and with `deleteFiles` their downloaded data too. */
 export async function deleteTorrents(hashes: string[], deleteFiles: boolean): Promise<void> {
   await request('/torrents/delete', { method: 'POST', params: { hashes: hashes.join('|'), deleteFiles } })

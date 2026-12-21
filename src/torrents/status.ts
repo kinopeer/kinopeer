@@ -51,13 +51,15 @@ export function isRunning(status: DownloadStatus): boolean {
 /**
  * The torrent as qBittorrent will report it once it took a pause (stopped) or a resume (started),
  * by whether it's finished, with nothing moving either way; unchanged when it already is that way,
- * so a qBittorrent 4.x `pausedDL` stays itself.
+ * so a qBittorrent 4.x `pausedDL` stays itself. A pause ends a force start (qBittorrent 4.6 and 5.3
+ * report a stopped torrent unforced, and putting one back under the queue would start it again), and
+ * a torrent resumed from a pause wasn't forced.
  */
 export function withRunning(torrent: Torrent, running: boolean): Torrent {
   if (isRunning(downloadStatus(torrent)) === running) return torrent
   const finished = torrent.progress >= 1
   const state: TorrentState = running ? (finished ? 'stalledUP' : 'stalledDL') : finished ? 'stoppedUP' : 'stoppedDL'
-  return { ...torrent, state, dlspeed: 0, upspeed: 0 }
+  return { ...torrent, state, dlspeed: 0, upspeed: 0, force_start: false }
 }
 
 /**
@@ -67,6 +69,28 @@ export function withRunning(torrent: Torrent, running: boolean): Torrent {
 export function withChecking(torrent: Torrent): Torrent {
   if (downloadStatus(torrent) === 'checking') return torrent
   return { ...torrent, state: torrent.progress >= 1 ? 'checkingUP' : 'checkingDL' }
+}
+
+/**
+ * The torrent as qBittorrent will report it once it took a force start (`forced`) or put it back
+ * under the queue: forced, downloading or seeding by whether it's finished; back under the queue it
+ * runs as before until qBittorrent's queue decides, which only a poll says.
+ */
+export function withForced(torrent: Torrent, forced: boolean): Torrent {
+  const finished = torrent.progress >= 1
+  if (forced) return { ...torrent, force_start: true, state: finished ? 'forcedUP' : 'forcedDL' }
+  const state: TorrentState = torrent.state === 'forcedUP' ? 'uploading' : torrent.state === 'forcedDL' ? 'downloading' : torrent.state
+  return { ...torrent, force_start: false, state }
+}
+
+/**
+ * What the More menu offers for the queue: Download now (Seed now once finished) for a torrent the
+ * queue holds back, Back to the queue for one started past it, nothing for the others.
+ */
+export function queueAction(torrent: Pick<Torrent, 'state' | 'force_start' | 'progress'>): 'start' | 'seed' | 'unforce' | undefined {
+  if (torrent.force_start) return 'unforce'
+  if (downloadStatus(torrent) !== 'queued') return undefined
+  return torrent.progress >= 1 ? 'seed' : 'start'
 }
 
 export const STATUS_FILTERS = ['all', 'downloading', 'seeding', 'paused', 'completed', 'error'] as const

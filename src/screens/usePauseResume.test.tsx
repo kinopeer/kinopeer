@@ -11,6 +11,7 @@ import { STATE_LAG_MARGIN_MS, resetStateLag } from '../torrents/stateLag'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import { requestKey } from '../torrents/torrentRequests'
 import { useTorrentRequests } from '../torrents/useTorrentRequests'
+import { useForceStart } from './useForceStart'
 import { usePauseResume } from './usePauseResume'
 import type { ActionWatcher } from './useTorrentAction'
 
@@ -18,6 +19,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   startTorrents: vi.fn(),
   stopTorrents: vi.fn(),
+  setForceStart: vi.fn(),
   getRefreshInterval: vi.fn(),
 }))
 const startTorrents = vi.mocked(api.startTorrents)
@@ -26,6 +28,7 @@ const getRefreshInterval = vi.mocked(api.getRefreshInterval)
 
 const DUNE = torrent('dune', { state: 'downloading', added_on: 1 })
 const ALIEN = torrent('alien', { state: 'stoppedDL', added_on: 2 })
+const DUNE_RUNNING = torrent('other', { state: 'downloading', added_on: 3 })
 const FAILED = 'Couldn’t reach qBittorrent. Try again.'
 
 function Providers({ children }: { children: ReactNode }) {
@@ -47,6 +50,40 @@ afterEach(() => {
 })
 
 describe('usePauseResume', () => {
+  // A force start, either way, starts a stopped torrent: a pause sent while it's on its way could
+  // reach qBittorrent first and be undone.
+  it('sends nothing when every torrent has a force start on its way, and leaves an earlier failure as it is', async () => {
+    vi.mocked(api.setForceStart).mockReturnValue(new Promise(() => {}))
+    stopTorrents.mockRejectedValueOnce(qbittorrentDown())
+    const queued = torrent('dune', { state: 'queuedDL', added_on: 1 })
+    const { result } = renderHook(() => ({ pause: usePauseResume(), force: useForceStart() }), { wrapper: Providers })
+    act(() => {
+      void result.current.force.set(queued, true)
+    })
+    await act(() => result.current.pause.set([queued], false))
+    expect(stopTorrents).not.toHaveBeenCalled()
+    await act(() => result.current.pause.toggle(DUNE_RUNNING))
+    expect(await screen.findByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
+    await act(() => result.current.pause.set([queued], false))
+    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
+  })
+
+  it('keeps a torrent busy while Download now or Back to the queue is on its way, and pauses only the others', async () => {
+    vi.mocked(api.setForceStart).mockReturnValue(new Promise(() => {}))
+    stopTorrents.mockResolvedValue()
+    const queued = torrent('dune', { state: 'queuedDL', added_on: 1 })
+    const { result } = renderHook(() => ({ pause: usePauseResume(), force: useForceStart() }), { wrapper: Providers })
+    act(() => {
+      void result.current.force.set(queued, true)
+    })
+    expect(result.current.pause.busy('dune')).toBe(true)
+    expect(result.current.pause.busy('alien')).toBe(false)
+    await act(() => result.current.pause.set([queued, ALIEN], false))
+    expect(stopTorrents).toHaveBeenCalledWith(['alien'])
+    await act(() => result.current.pause.toggle(queued))
+    expect(stopTorrents).toHaveBeenCalledOnce()
+  })
+
   it('pauses a running torrent and resumes a stopped one, and several torrents in one request', async () => {
     startTorrents.mockResolvedValue()
     stopTorrents.mockResolvedValue()

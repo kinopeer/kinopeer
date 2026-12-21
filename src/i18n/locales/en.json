@@ -134,7 +134,9 @@
     "completed": "Completed",
     "queued": "Queued",
     "checking": "Checking",
-    "error": "Error"
+    "error": "Error",
+    "pastQueue": "Past the queue",
+    "withPastQueue": "{{status}} · past the queue"
   },
   "downloads": {
     "search": "Filter by name",
@@ -487,6 +489,10 @@
     "recheckChecking": "Already being checked",
     "recheckNoMetadata": "Once the magnet link has its metadata",
     "reannounce": "Reannounce",
+    "downloadNow": "Download now",
+    "seedNow": "Seed now",
+    "backToQueue": "Back to the queue",
+    "pastQueueHint": "Runs past the queue and the seeding limits",
     "reannounceOff": "Only while downloading or seeding",
     "recheckTitle": "Recheck the files?",
     "recheckBody": "qBittorrent will read the downloaded data of “{{title}}” again. The torrent shows as checking until it’s done, and pieces that fail the check are downloaded again.",

@@ -529,6 +529,14 @@ export async function fakeQbittorrent({
           if (hashes.has(torrent.hash)) listing[index] = { ...torrent, [field]: !torrent[field] }
         return text(response, '')
       }
+      case '/api/v2/torrents/setForceStart': {
+        // As qBittorrent 4.6 and 5.3: forced, it runs past the queue; unforced, back under it.
+        const forced = params.get('value') === 'true'
+        const hashes = new Set((params.get('hashes') ?? '').split('|'))
+        for (const [index, torrent] of listing.entries())
+          if (hashes.has(torrent.hash)) listing[index] = { ...torrent, force_start: forced }
+        return text(response, '')
+      }
       case '/api/v2/torrents/setLocation': {
         // qBittorrent 4.5.2+: "Cannot make save path" for a folder it can't create, and 200 for one
         // it can't write to (the torrent fails later), so nothing here answers 403.

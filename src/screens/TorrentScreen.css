@@ -105,6 +105,7 @@
 
 .torrent-card-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
@@ -113,8 +114,10 @@
   align-items: baseline;
 }
 
+/* Whole, on a line of its own under a status that leaves it no room (past the queue, at 320px). */
 .torrent-size {
   margin-left: auto;
+  white-space: nowrap;
 }
 
 .torrent-speeds {

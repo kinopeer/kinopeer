@@ -23,6 +23,11 @@ function renderCard(props: Partial<DownloadItemProps> = {}, torrent: Torrent = D
 }
 
 describe('DownloadCard', () => {
+  it('marks a torrent started past the queue on its status', () => {
+    renderCard({}, { ...DUNE_TORRENT, state: 'forcedUP', progress: 1, force_start: true })
+    expect(screen.getByText('Seeding')).toContainElement(screen.getByRole('img', { name: 'Past the queue' }))
+  })
+
   it('follows the language while memoized', async () => {
     const { card } = renderCard()
     await act(() => i18n.changeLanguage('ru'))
