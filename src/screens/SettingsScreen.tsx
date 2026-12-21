@@ -214,6 +214,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // they're missing, so a check that finds it back loads them, and loaded selects don't empty on Test.
   const [categoriesLoad, setCategoriesLoad] = useState(0)
   const categories = useRequest(categoriesLoad === 0 ? null : `qbt|categories|${categoriesLoad}`, (signal) => getCategories(signal))
+  // The last list loaded, kept while a reload after a category's create or delete is on its way and
+  // when it fails, so the selects don't empty.
+  const [loadedCategories, setLoadedCategories] = useState(categories.data)
+  if (categories.data !== undefined && categories.data !== loadedCategories) setLoadedCategories(categories.data)
+  const categoryList = categories.data ?? loadedCategories
   // The page's answer while it's fresh, else loaded once, and followed after: a save answers with the
   // new settings, which the client keeps as the page's, so a save sent from a Settings since left shows too (#545).
   const serverLoad = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
@@ -269,7 +274,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
     if (latest) keepServer({ ...latest, auth: { enabled: false } })
     toast.show(t('settings.signInTurnedOff'))
   }
-  const names = (categories.data ?? []).map((category) => category.name).sort((a, b) => a.localeCompare(b))
+  const names = (categoryList ?? []).map((category) => category.name).sort((a, b) => a.localeCompare(b))
   const sharedTmdbKey = server?.tmdb.source === 'shared'
   // An address changes here only where the server would take one from the app: behind its own login,
   // and where its environment doesn't set it, which it shows as set on the server, not its value.
@@ -377,7 +382,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           <select
             id={id}
             value={value}
-            disabled={!categories.data}
+            disabled={!categoryList}
             onChange={(event) => (__WEBUI__ ? updateShared : update)({ [key]: event.target.value || undefined })}
           >
             <option value="">

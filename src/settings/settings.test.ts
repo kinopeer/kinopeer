@@ -258,6 +258,17 @@ describe('download defaults on the server', () => {
       expect(api.saveDownloadDefaults).not.toHaveBeenCalled()
     })
 
+    it('settles without waiting for the server to save the change, so a delete isn’t held by it', async () => {
+      updateSettings({ movieCategory: 'Movies' })
+      vi.mocked(api.saveDownloadDefaults).mockReturnValue(new Promise(() => {}))
+      const settled = vi.fn()
+      void forgetCategoryDefaults(['Movies']).then(settled)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(settled).toHaveBeenCalledWith(undefined)
+      expect(api.saveDownloadDefaults).toHaveBeenCalledWith({ movieCategory: null })
+    })
+
     it("answers that the WebUI build's qBittorrent had no room for the change", async () => {
       vi.stubGlobal('__WEBUI__', true)
       updateSettings({ movieCategory: 'Movies' })

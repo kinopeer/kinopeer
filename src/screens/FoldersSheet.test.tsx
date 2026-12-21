@@ -834,7 +834,7 @@ describe('FoldersSheet’s categories', () => {
     await userEvent.type(form.name, 'Anime')
     await userEvent.type(form.folder, '/root/anime')
     await userEvent.click(form.create)
-    expect(await within(sheet).findByRole('alert')).toHaveTextContent('qBittorrent couldn’t create that folder.')
+    expect(await within(sheet).findByRole('alert', { name: saying('qBittorrent couldn’t create that folder.') })).toBeInTheDocument()
     expect(form.name).not.toHaveAccessibleDescription()
     expect(createCategory).not.toHaveBeenCalled()
   })
@@ -847,6 +847,7 @@ describe('FoldersSheet’s categories', () => {
     await userEvent.type(form.name, 'Anime')
     await userEvent.click(form.create)
     expect(form.name).toHaveAttribute('readonly')
+    expect(form.folder).toHaveAttribute('readonly')
     expect(within(sheet).getByRole('button', { name: 'Create' })).toBeDisabled()
     await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
     const again = await newCategory(sheet)
@@ -1009,7 +1010,7 @@ describe('FoldersSheet’s categories', () => {
     const sheet = await openSheet()
     const dialog = await deleteMovies(sheet)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t reach qBittorrent')
+    expect(await within(dialog).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
     expect(forgetCategoryDefaults).not.toHaveBeenCalled()
     expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled()
     expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
@@ -1049,7 +1050,7 @@ describe('FoldersSheet’s categories', () => {
     expect(within(sheet).getByRole('button', { name: 'Delete category' })).toHaveAttribute('aria-busy', 'true')
     await act(async () => save.reject(new api.QbittorrentError('qBittorrent responded 500', 500)))
     const again = await screen.findByRole('alertdialog', { name: 'Delete category?' })
-    expect(within(again).getByRole('alert')).toHaveTextContent('Couldn’t reach qBittorrent')
+    expect(within(again).getByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
   })
 
   it('holds the category while it’s deleted', async () => {
@@ -1089,7 +1090,7 @@ namesTheFailedLink('qBittorrent folders, when a category isn’t deleted', {
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
 })
 
-namesTheFailedLink('qBittorrent folders, when a new category’s folder fails', {
+namesTheFailedLink('qBittorrent folders, when a new category isn’t created', {
   service: 'qbittorrent',
   show: async (error) => {
     createCategory.mockRejectedValue(error)
