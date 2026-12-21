@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { posterUrl } from '../api/tmdb'
 import { Checkbox } from '../components/Checkbox'
+import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Poster } from '../components/Poster'
 import { ProgressBar } from '../components/ProgressBar'
@@ -145,10 +146,12 @@ export const DownloadRow = memo(function DownloadRow({
         <StatusChip status={status}>{t(`status.${status}`)}</StatusChip>
       </span>
       <span role="cell" className="ks-num c2 dl-row-speed">
-        {/* The limits next to the speed, also in place of one: the status cell has no room for them. */}
+        {/* The limits and the Past the queue mark next to the speed, also in place of one: the status
+            cell has no room for them. */}
         <span className="dl-row-rate">
           {speed ?? '—'}
           <SpeedLimitMark torrent={torrent} />
+          {torrent.force_start && <Icon name="move-top" size={14} label={t('status.pastQueue')} />}
         </span>
         {/* Where the time left has no column of its own, it goes under the speed. */}
         {eta && <span className="dl-row-eta-inline c3">{eta}</span>}

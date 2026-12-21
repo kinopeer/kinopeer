@@ -22,6 +22,11 @@ function renderItem(props: Partial<DownloadItemProps> = {}, torrent: Torrent = D
 }
 
 describe('DownloadItem', () => {
+  it('marks a torrent started past the queue on its status', () => {
+    renderItem({}, { ...DUNE_TORRENT, state: 'forcedDL', force_start: true })
+    expect(screen.getByText('Downloading')).toContainElement(screen.getByRole('img', { name: 'Past the queue' }))
+  })
+
   it('follows the language while memoized', async () => {
     const { item } = renderItem()
     await act(() => i18n.changeLanguage('ru'))

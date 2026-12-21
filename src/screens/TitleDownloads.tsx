@@ -65,7 +65,10 @@ function TitleDownload({ torrent }: { torrent: Torrent }) {
   const size = partial ? `${format.size(torrent.size * torrent.progress)} / ${format.size(torrent.size)}` : format.size(torrent.size)
   // The card's parts read as one line otherwise: "…WEB-DL41%Downloading". Every part the card shows,
   // in its order, so voice control finds it by what it shows (#407).
-  const label = [coverage, info.resolution, torrent.name, percent, statusLabel, speed, size].filter(Boolean).join(', ')
+  // The mark past the queue's name too, which the card's name replaces with the rest.
+  const label = [coverage, info.resolution, torrent.name, percent, statusLabel, torrent.force_start && t('status.pastQueue'), speed, size]
+    .filter(Boolean)
+    .join(', ')
 
   return (
     <li>
@@ -95,7 +98,7 @@ function TitleDownload({ torrent }: { torrent: Torrent }) {
             <span className="t-cap title-dl-pct ks-num c2">{percent}</span>
           </div>{' '}
           <div className="t-cap title-dl-meta ks-num">
-            <StatusChip status={status}>{statusLabel}</StatusChip>
+            <StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>{statusLabel}</StatusChip>
             {speed && (
               <>
                 {' '}

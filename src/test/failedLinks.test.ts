@@ -45,6 +45,7 @@ const PLACES: Record<string, string> = {
   'src/screens/useNotifyToggle.ts': 'src/screens/useNotifyToggle.test.tsx',
   'src/screens/usePauseResume.ts': 'src/screens/usePauseResume.test.tsx',
   'src/screens/useReannounce.ts': 'src/screens/useReannounce.test.tsx',
+  'src/screens/useForceStart.ts': 'src/screens/useForceStart.test.tsx',
   'src/screens/useRecheck.tsx': 'src/screens/useRecheck.test.tsx',
   'src/components/Sidebar/SidebarStatus.tsx': 'src/components/Sidebar/Sidebar.test.tsx',
   'src/screens/AddReleaseSheet.tsx': 'src/screens/AddReleaseSheet.test.tsx',

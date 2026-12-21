@@ -278,7 +278,10 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
 
         <section className="ks-card torrent-card" aria-label={t('fields.progress')}>
           <div className="torrent-card-row">
-            <StatusChip status={status}>{t(`status.${status}`)}</StatusChip>
+            {/* The page has room for the words: elsewhere the mark alone, named for screen readers. */}
+            <StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined} pastQueueSaid>
+              {torrent.force_start ? t('status.withPastQueue', { status: t(`status.${status}`) }) : t(`status.${status}`)}
+            </StatusChip>
             <span className="t-cap ks-num c2 torrent-size">
               {torrent.progress < 1
                 ? `${format.size(torrent.size * torrent.progress)} / ${format.size(torrent.size)}`
