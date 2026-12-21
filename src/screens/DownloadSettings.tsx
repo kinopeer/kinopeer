@@ -47,10 +47,10 @@ export function DownloadSettings({ torrent, disabled, categoryBusy, onCategory, 
         disabled={disabled || categoryBusy || autoManagement.busy}
         onClick={onCategory}
       >
-        <span className="torrent-download-label">{t('category.title')}</span>
+        <span className="torrent-download-label torrent-download-key">{t('category.title')}</span>
         {/* A space the flex layout doesn't show, which keeps the words apart in the text axe reads (#407). */}
         {' '}
-        <span className="t-label ks-trunc">{category}</span>
+        <span className="t-label ks-trunc torrent-download-value">{category}</span>
         <Icon name="chevron-right" size={18} className="c3" />
       </button>
       <div className="torrent-download-row">

@@ -172,6 +172,16 @@
   color: var(--text2);
 }
 
+/* The Category label stays whole, and the category's name beside it is what's cut (#803). */
+.torrent-download-key {
+  flex: none;
+}
+
+.torrent-download-value {
+  flex: 1;
+  text-align: end;
+}
+
 /* Details and Files: one list of sections, with a line above, between and below them. */
 .torrent-sections {
   display: flex;
