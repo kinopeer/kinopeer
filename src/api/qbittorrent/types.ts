@@ -72,6 +72,11 @@ export interface Torrent {
   completion_on: number
   /** Queue position; -1 when queueing is off or the torrent is seeding. */
   priority: number
+  /**
+   * Started past the queue (qBittorrent's force start): it downloads and seeds whatever the queue's
+   * limits, and past the seeding limits, until it's put back under the queue.
+   */
+  force_start: boolean
 }
 
 export type TorrentFilter =

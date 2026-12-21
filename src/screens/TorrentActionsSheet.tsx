@@ -15,7 +15,8 @@ import { useFormatters } from '../lib/format'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { describeLimits, ownLimits } from '../torrents/speedLimits'
-import { downloadStatus, hasMetadata, isRunning } from '../torrents/status'
+import { downloadStatus, hasMetadata, isRunning, queueAction } from '../torrents/status'
+import { useForceStart } from './useForceStart'
 import type { TitleMatch } from '../torrents/titleLookup'
 import { usePauseResume } from './usePauseResume'
 import { useReannounce } from './useReannounce'
@@ -73,6 +74,7 @@ export function TorrentActionsSheet({
   }
   const pauseResume = usePauseResume(watcher)
   const reannounce = useReannounce(watcher)
+  const forceStart = useForceStart(watcher)
   // A recheck or a delete is sent from its confirmation, and says itself how it went.
   const recheck = useTorrentAction(REQUEST_KINDS.recheck)
   // Nothing is sent for a torrent being deleted: a title saved after it would stay for a torrent
@@ -82,7 +84,11 @@ export function TorrentActionsSheet({
   const managing = useTorrentAction(REQUEST_KINDS.autoManagement).busy(torrent.hash)
   // One of its requests at a time, from here or elsewhere.
   const busy =
-    pauseResume.busy(torrent.hash) || reannounce.busy(torrent.hash) || recheck.busy(torrent.hash) || deleting
+    pauseResume.busy(torrent.hash) ||
+    reannounce.busy(torrent.hash) ||
+    forceStart.busy(torrent.hash) ||
+    recheck.busy(torrent.hash) ||
+    deleting
   const status = downloadStatus(torrent)
   const running = isRunning(status)
   // qBittorrent ignores both where they can't run (libtorrent announces only for a started torrent,
@@ -112,6 +118,15 @@ export function TorrentActionsSheet({
     void pauseResume.toggle(torrent)
   }
 
+  // Past the queue for one it holds back, or back under it for one started past it.
+  const queue = queueAction(torrent)
+  const queueLabel = queue === 'unforce' ? t('torrent.backToQueue') : queue === 'seed' ? t('torrent.seedNow') : t('torrent.downloadNow')
+  const queueHint = queue === 'unforce' ? t('torrent.pastQueueHint') : undefined
+  const force = () => {
+    setFailure(undefined)
+    void forceStart.set(torrent, queue !== 'unforce')
+  }
+
   const announce = () => {
     setFailure(undefined)
     void reannounce.reannounce(torrent)
@@ -138,6 +153,11 @@ export function TorrentActionsSheet({
         <MenuItem icon={running ? 'pause' : 'play'} disabled={offline || busy} onClick={toggle}>
           {running ? t('torrent.pause') : t('torrent.resume')}
         </MenuItem>
+        {queue && (
+          <MenuItem icon="move-top" disabled={offline || busy} hint={queueHint} onClick={force}>
+            {queueLabel}
+          </MenuItem>
+        )}
         <MenuItem icon="refresh" disabled={offline || busy || !canReannounce} hint={reannounceHint} onClick={announce}>
           {t('torrent.reannounce')}
         </MenuItem>
@@ -183,7 +203,7 @@ export function TorrentActionsSheet({
       title={match?.title ?? torrent.name}
       subtitle={match ? torrent.name : undefined}
       leading={<Poster src={match ? posterUrl(match.posterPath, 'w185') : undefined} className="actions-poster" />}
-      action={<StatusChip status={status}>{t(`status.${status}`)}</StatusChip>}
+      action={<StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>{t(`status.${status}`)}</StatusChip>}
       className="actions-sheet"
     >
       <ul className="actions-list">
@@ -193,6 +213,22 @@ export function TorrentActionsSheet({
             {running ? t('torrent.pause') : t('torrent.resume')}
           </button>
         </li>
+        {queue && (
+          <li>
+            <button
+              type="button"
+              className="ks-row-btn"
+              disabled={offline || busy}
+              aria-describedby={queueHint ? `${hintId}-queue` : undefined}
+              onClick={force}
+            >
+              <Icon name="move-top" />
+              <RowText id={`${hintId}-queue`} hint={queueHint}>
+                {queueLabel}
+              </RowText>
+            </button>
+          </li>
+        )}
         <li>
           <button
             type="button"

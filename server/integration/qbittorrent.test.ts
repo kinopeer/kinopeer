@@ -48,6 +48,7 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   setAutoManagement: () => client.setAutoManagement(['a1'], true),
   recheckTorrents: () => client.recheckTorrents(['a1']),
   reannounceTorrents: () => client.reannounceTorrents(['a1']),
+  setForceStart: () => client.setForceStart(['a1'], true),
   deleteTorrents: () => client.deleteTorrents(['a1'], false),
   setTorrentLocation: () => client.setTorrentLocation(['a1'], '/downloads/other'),
   getFolders: () => client.getFolders(),

@@ -7,6 +7,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 ### Added
 
 - The torrent page's Download section has Keep in the category's folder, a switch under the category: qBittorrent's automatic management, which Move files turns off. Turned on, qBittorrent moves the files to the category's folder and keeps them there; Kinopeer says which folder and asks before it does. ([#795](https://github.com/kinopeer/kinopeer/issues/795))
+- Download now in the More menu of a queued torrent starts it right away, past the queue; Seed now does the same for a finished one. Such a torrent is marked Past the queue next to its status and also seeds past the seeding limits, until Back to the queue in the same menu puts it under the queue again. ([#798](https://github.com/kinopeer/kinopeer/issues/798))
 - A category's folder now takes effect: Settings → qBittorrent folders has Save to the category's folder, which turns on qBittorrent's automatic management for new downloads; while it's off, it says new downloads go to the default folder instead. A new Docker Compose install has it on from the start; an existing one keeps its settings. Downloads already there stay where they are. ([#794](https://github.com/kinopeer/kinopeer/issues/794))
 
 ### Changed

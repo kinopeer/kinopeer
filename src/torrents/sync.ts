@@ -46,6 +46,7 @@ const TORRENT_FIELDS = [
   'added_on',
   'completion_on',
   'priority',
+  'force_start',
 ] as const satisfies readonly (keyof Torrent)[]
 
 // Every field of `Torrent` is in the list: an unlisted one would never reach the app from the poll.

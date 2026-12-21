@@ -10,6 +10,8 @@ export const REQUEST_KINDS = {
   /** Pausing and resuming, whichever it is. */
   pauseResume: 'pause-resume',
   reannounce: 'reannounce',
+  /** Starting a torrent past the queue (force start), or putting it back under it: the More menu. */
+  forceStart: 'force-start',
   /** A forced recheck: its confirmation. */
   recheck: 'recheck',
   /** Deleting torrents, with their files or without: its confirmation. */

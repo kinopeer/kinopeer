@@ -22,6 +22,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   startTorrents: vi.fn(),
   reannounceTorrents: vi.fn(),
   recheckTorrents: vi.fn(),
+  setForceStart: vi.fn(),
 }))
 
 vi.mock('../torrents/useTitleMatches', async (importOriginal) => ({
@@ -141,6 +142,49 @@ describe('TorrentActionsSheet on desktop', () => {
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Resume' }))
     expect(api.startTorrents).toHaveBeenCalledWith(['b1'])
     expect(handlers.onClose).toHaveBeenCalled()
+  })
+
+  it('offers Download now for a queued download, right after Resume, which starts it past the queue and closes', async () => {
+    vi.mocked(api.setForceStart).mockResolvedValue()
+    const handlers = renderActions({ torrent: { ...TORRENT, state: 'queuedDL', force_start: false } })
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    expect(items[1]).toHaveAccessibleName('Download now')
+    await userEvent.click(items[1])
+    expect(api.setForceStart).toHaveBeenCalledWith(['b1'], true)
+    expect(handlers.onClose).toHaveBeenCalled()
+  })
+
+  it('offers Seed now for a finished torrent the queue holds back', () => {
+    renderActions({ torrent: { ...TORRENT, state: 'queuedUP', progress: 1, force_start: false } })
+    expect(screen.getByRole('menuitem', { name: 'Seed now' })).toBeInTheDocument()
+  })
+
+  it('offers Back to the queue for a torrent started past it, saying it runs past the seeding limits too', async () => {
+    vi.mocked(api.setForceStart).mockResolvedValue()
+    renderActions({ torrent: { ...TORRENT, state: 'forcedUP', progress: 1, force_start: true } })
+    const item = screen.getByRole('menuitem', { name: 'Back to the queue' })
+    expect(item).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
+    await userEvent.click(item)
+    expect(api.setForceStart).toHaveBeenCalledWith(['b1'], false)
+  })
+
+  it('offers nothing for the queue to a torrent it doesn’t hold back', () => {
+    renderActions({ torrent: { ...TORRENT, state: 'downloading', force_start: false } })
+    expect(screen.queryByRole('menuitem', { name: /now|queue/ })).not.toBeInTheDocument()
+  })
+
+  it('turns Download now off while qBittorrent is unreachable, and the other items while it’s sent', async () => {
+    let answer = () => {}
+    vi.mocked(api.setForceStart).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const queued = { ...TORRENT, state: 'queuedDL', force_start: false } as Torrent
+    const { unmount } = renderActions({ torrent: queued, offline: true })
+    expect(screen.getByRole('menuitem', { name: 'Download now' })).toBeDisabled()
+    unmount()
+    renderActions({ torrent: queued })
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Download now' }))
+    expect(screen.getByRole('menuitem', { name: 'Pause' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'Download now' })).toBeDisabled()
+    await act(async () => answer())
   })
 
   it('reannounces a running torrent right away, then closes and says so', async () => {
@@ -369,6 +413,16 @@ describe('TorrentActionsSheet on a phone', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Move files…' }))
     expect(handlers.onMove).toHaveBeenCalled()
+  })
+
+  it('offers Download now on a phone too, and Back to the queue with why under it', async () => {
+    vi.mocked(api.setForceStart).mockResolvedValue()
+    const { unmount } = renderActions({ torrent: { ...TORRENT, state: 'queuedDL', force_start: false } })
+    await userEvent.click(screen.getByRole('button', { name: 'Download now' }))
+    expect(api.setForceStart).toHaveBeenCalledWith(['b1'], true)
+    unmount()
+    renderActions({ torrent: { ...TORRENT, state: 'forcedDL', force_start: true } })
+    expect(screen.getByRole('button', { name: 'Back to the queue' })).toHaveAccessibleDescription('Runs past the queue and the seeding limits')
   })
 
   it('turns off everything that sends something for a torrent being deleted on a phone too', async () => {

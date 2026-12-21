@@ -7,9 +7,11 @@ import {
   downloadStatus,
   hasMetadata,
   matchesFilter,
+  queueAction,
   showsSpeed,
   transferSpeed,
   withChecking,
+  withForced,
   withRunning,
   type DownloadStatus,
 } from './status'
@@ -146,4 +148,39 @@ describe('transferSpeed', () => {
       expect(transferSpeed(speeds, status, format) !== null).toBe(showsSpeed(status))
     },
   )
+})
+
+describe('withForced', () => {
+  const make = (state: TorrentState, progress: number, force_start = false) => ({ hash: 'dune', state, progress, force_start }) as Torrent
+
+  it('forces a torrent past the queue, downloading or, once finished, seeding', () => {
+    expect(withForced(make('queuedDL', 0.5), true)).toMatchObject({ force_start: true, state: 'forcedDL' })
+    expect(withForced(make('queuedUP', 1), true)).toMatchObject({ force_start: true, state: 'forcedUP' })
+  })
+
+  it('puts it back under the queue, running as before until a poll says what the queue decided', () => {
+    expect(withForced(make('forcedDL', 0.5, true), false)).toMatchObject({ force_start: false, state: 'downloading' })
+    expect(withForced(make('forcedUP', 1, true), false)).toMatchObject({ force_start: false, state: 'uploading' })
+    // A forced torrent stalled or checking reports that state, which stays.
+    expect(withForced(make('stalledDL', 0.5, true), false)).toMatchObject({ force_start: false, state: 'stalledDL' })
+  })
+})
+
+describe('queueAction', () => {
+  const make = (state: TorrentState, progress: number, force_start = false) => ({ state, progress, force_start })
+
+  it('offers Download now for a download the queue holds back, Seed now for a finished one', () => {
+    expect(queueAction(make('queuedDL', 0.5))).toBe('start')
+    expect(queueAction(make('queuedUP', 1))).toBe('seed')
+  })
+
+  it('offers Back to the queue for a torrent started past it, whatever its state', () => {
+    expect(queueAction(make('forcedDL', 0.5, true))).toBe('unforce')
+    expect(queueAction(make('stalledUP', 1, true))).toBe('unforce')
+  })
+
+  it('offers nothing for a torrent the queue doesn’t hold back', () => {
+    expect(queueAction(make('downloading', 0.5))).toBeUndefined()
+    expect(queueAction(make('stoppedDL', 0.5))).toBeUndefined()
+  })
 })

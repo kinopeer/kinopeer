@@ -34,6 +34,7 @@ import {
   setAutoTmm,
   setDefaultSavePath,
   setFilePriority,
+  setForceStart,
   setSpeedLimits,
   setTorrentLocation,
   startTorrents,
@@ -258,6 +259,19 @@ describe('stopTorrents', () => {
     respond('')
     await stopTorrents(['a'])
     expect(lastCall().url).toBe('/qbt/api/v2/torrents/pause')
+  })
+})
+
+describe('setForceStart', () => {
+  it('posts the hashes and the value to set, on or off', async () => {
+    respond('')
+    await setForceStart(['a', 'b'], true)
+    expect(lastCall().url).toBe('/qbt/api/v2/torrents/setForceStart')
+    expect(lastCall().init.method).toBe('POST')
+    expect(String(lastCall().init.body)).toBe('hashes=a%7Cb&value=true')
+    respond('')
+    await setForceStart(['a'], false)
+    expect(String(lastCall().init.body)).toBe('hashes=a&value=false')
   })
 })
 

@@ -95,7 +95,7 @@ function TitleDownload({ torrent }: { torrent: Torrent }) {
             <span className="t-cap title-dl-pct ks-num c2">{percent}</span>
           </div>{' '}
           <div className="t-cap title-dl-meta ks-num">
-            <StatusChip status={status}>{statusLabel}</StatusChip>
+            <StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>{statusLabel}</StatusChip>
             {speed && (
               <>
                 {' '}

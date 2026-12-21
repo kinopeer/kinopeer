@@ -8,6 +8,8 @@ export const TOAST_KEYS = {
   pauseResume: 'pause-resume-failed',
   /** Reannouncing: the More menu on any screen. */
   reannounce: 'reannounce-failed',
+  /** Starting past the queue or putting back under it: the More menu on any screen. */
+  forceStart: 'force-start-failed',
   /** A forced recheck: the confirmation on any screen. */
   recheck: 'recheck-failed',
   /** Deleting torrents: the confirmation for a row, the selection or the torrent's details. */

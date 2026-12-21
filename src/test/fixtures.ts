@@ -66,6 +66,7 @@ export function torrent(hash: string, fields: Partial<Torrent> = {}): Torrent {
     added_on: NOW / 1000,
     completion_on: 0,
     priority: -1,
+    force_start: false,
     ...fields,
   }
 }

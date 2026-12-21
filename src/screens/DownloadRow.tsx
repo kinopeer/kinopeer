@@ -142,7 +142,7 @@ export const DownloadRow = memo(function DownloadRow({
         <span className="t-cap dl-pct ks-num c2">{format.percent(torrent.progress)}</span>
       </span>
       <span role="cell">
-        <StatusChip status={status}>{t(`status.${status}`)}</StatusChip>
+        <StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>{t(`status.${status}`)}</StatusChip>
       </span>
       <span role="cell" className="ks-num c2 dl-row-speed">
         {/* The limits next to the speed, also in place of one: the status cell has no room for them. */}
