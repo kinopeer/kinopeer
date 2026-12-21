@@ -244,8 +244,8 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
         setConfirming(true)
         return true
       }
+      // The confirmation goes with its category; any next folder shown starts without it.
       stale.current = false
-      setConfirming(false)
       setEditing(null)
       folders.retry()
       onCategoriesChanged?.()
