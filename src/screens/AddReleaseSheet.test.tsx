@@ -1233,6 +1233,20 @@ describe('AddReleaseSheet’s new categories', () => {
     expect(await download()).toMatchObject({ category: 'Series' })
   })
 
+  it('picks the one for movies for a movie, by its place, whatever it was renamed to', async () => {
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
+    createCategory.mockResolvedValue()
+    renderSheet(RELEASE, undefined, MOVIE_TITLE)
+    await userEvent.click(within(await options()).getByRole('button', { name: 'Categories for movies and series' }))
+    const form = screen.getByRole('dialog', { name: 'Categories for movies and series' })
+    const movies = within(within(form).getByRole('group', { name: 'For movies' })).getByRole('textbox', { name: 'Name' })
+    await userEvent.clear(movies)
+    await userEvent.type(movies, 'Big screen')
+    vi.mocked(qbt.getSaveLocations).mockResolvedValue({ ...NONE, categories: [{ name: 'Big screen', savePath: '' }, { name: 'Series', savePath: '' }] })
+    await userEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    expect(await within(screen.getByRole('group', { name: 'Category' })).findByRole('button', { name: 'Big screen' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('says which of the two qBittorrent created when the second fails, and picks the one it has', async () => {
     vi.mocked(qbt.getSaveLocations).mockResolvedValue(NONE)
     createCategory.mockResolvedValueOnce().mockRejectedValueOnce(new qbt.QbittorrentError('qBittorrent responded 500', 500))
