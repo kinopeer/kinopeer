@@ -134,7 +134,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   const [chosenCategory, setChosenCategory] = useState<string>()
   // A new category, or the categories for movies and series, over the sheet, whether it's open, and
   // which opening it is, so each is a sheet of its own, with its own create.
-  const [categorySheet, setCategorySheet] = useState<{ starters: boolean; open: boolean; opening: number }>()
+  const [categorySheet, setCategorySheet] = useState<{ starters: boolean; open: boolean; opening: number; sending?: boolean }>()
   const [savePath, setSavePath] = useState('')
   const [settings] = useSettings()
   // The defaults from Settings until the user flips them, so defaults the server sends late still apply.
@@ -174,8 +174,13 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   if (where.data !== undefined && where.data !== loadedWhere) setLoadedWhere(where.data)
   const locations = where.data ?? loadedWhere
   const categories = locations?.categories ?? []
+  // The same form opened again while its create is on its way is that sheet again, busy with it.
   const openCategorySheet = (starters: boolean) =>
-    setCategorySheet((last) => ({ starters, open: true, opening: (last?.opening ?? 0) + 1 }))
+    setCategorySheet((last) =>
+      last?.sending && last.starters === starters
+        ? { ...last, open: true }
+        : { starters, open: true, opening: (last?.opening ?? 0) + 1 },
+    )
   // Until the user picks one: the default from Settings if qBittorrent still has it, else the first
   // category named like the title's type ("Movies", "TV").
   const preferred = title.type === 'movie' ? settings.movieCategory : settings.tvCategory
@@ -509,6 +514,9 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
             setCategorySheet({ ...categorySheet, open: false })
           }}
           onListed={where.retry}
+          onSending={(sending) =>
+            setCategorySheet((last) => (last?.opening === categorySheet.opening ? { ...last, sending } : last))
+          }
           onClose={() => setCategorySheet({ ...categorySheet, open: false })}
         />
       )}

@@ -238,6 +238,8 @@ export interface CategorySheetProps {
   onCreated: (created: string[], sent: string[]) => void
   /** Some were created after the sheet was closed: listed, but nothing picked over what was since. */
   onListed: () => void
+  /** Whether its create is on its way, so the same form opened again is this sheet. */
+  onSending: (sending: boolean) => void
   onClose: () => void
 }
 
@@ -246,7 +248,7 @@ export interface CategorySheetProps {
  * opening. The create is the sheet's: closed on its way, qBittorrent still creates it, the add sheet
  * lists it without picking it, and a failure is said in a toast.
  */
-export function CategorySheet({ open, starters, folders, onCreated, onListed, onClose }: CategorySheetProps) {
+export function CategorySheet({ open, starters, folders, onCreated, onListed, onSending, onClose }: CategorySheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const [sending, setSending] = useState<NewCategory[]>()
@@ -265,8 +267,10 @@ export function CategorySheet({ open, starters, folders, onCreated, onListed, on
   const create = async (categories: NewCategory[]) => {
     setSending(categories)
     setFailure(undefined)
+    onSending(true)
     const outcome = await saveStarterCategories(categories)
     setSending(undefined)
+    onSending(false)
     if (outcome.created.length === 0) {
       if (shown.current) setFailure(outcome.failed)
       else if (outcome.failed) toast.show(createFailedText(t, outcome.failed), { icon: 'alert' })
