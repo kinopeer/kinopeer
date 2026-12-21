@@ -108,6 +108,8 @@ function SignedIn() {
             password={passwordOffer.password}
             signIn={signIn}
             onDone={() => setPasswordOffer(undefined)}
+            // The step stays as it is under qBittorrent's login, and shows again after it.
+            onSessionEnded={() => void recheck()}
           />
         )
       if (setup.step === 'tmdb') return <TmdbKeyScreen onDone={() => setup.finish('tmdb')} onSkip={() => setup.finish('tmdb')} />

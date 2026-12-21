@@ -130,6 +130,13 @@ function putLogin(app: string, body: unknown) {
 }
 
 describe('settingsMiddleware: qBittorrent login', () => {
+  it('says no username for a login of spaces, which is none', async () => {
+    const store = new SettingsStore(dir)
+    await store.update({ qbittorrentUsername: '   ', qbittorrentPassword: 'secret' })
+    const app = await kinopeer(store, {})
+    expect(((await (await fetch(`${app}/api/settings`)).json()) as ServerSettings).qbittorrent).toEqual({ configured: false, source: null, address: { source: null } })
+  })
+
   it('logs in before saving the login, and never echoes it', async () => {
     const qbt = await fakeQbittorrent()
     const store = new SettingsStore(dir)
@@ -140,7 +147,8 @@ describe('settingsMiddleware: qBittorrent login', () => {
 
     expect(response.status).toBe(200)
     const text = await response.text()
-    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: 'env' } })
+    // The username as saved, no secret, for Settings' password form; never the environment's (above).
+    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: 'env' }, username: 'admin' })
     expect(text).not.toContain('pass word')
     expect(qbittorrentCredentials(store, undefined)).toEqual({ username: 'admin', password: 'pass word' })
   })
@@ -243,7 +251,7 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
 
     expect(response.status).toBe(200)
     const text = await response.text()
-    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: null } })
+    expect(JSON.parse(text).qbittorrent).toEqual({ configured: true, source: 'saved', address: { source: null }, username: 'admin' })
     expect(text).not.toContain(CHOSEN)
     expect(text).not.toContain(TEMPORARY)
     expect(sent).toEqual([`/api/v2/app/setPreferences ${new URLSearchParams({ json: JSON.stringify({ web_ui_password: CHOSEN }) })}`])
@@ -282,6 +290,38 @@ describe('settingsMiddleware: qBittorrent’s password (#800)', () => {
     const unwired = await withSavedLogin(undefined, { qbittorrentPassword: undefined })
     const notConfigured = await putPassword(unwired.app, { current: TEMPORARY, password: CHOSEN })
     expect([notConfigured.status, await notConfigured.json()]).toEqual([503, { error: 'not-configured' }])
+  })
+
+  it('takes two changes sent at once one after the other, the second checked against the first’s password', async () => {
+    // qBittorrent answers the first only once the second has come: both would pass a check made at once.
+    let answerFirst!: () => void
+    const firstAnswered = new Promise<Response>((resolve) => (answerFirst = () => resolve(new Response(''))))
+    const answers = [() => firstAnswered, () => new Response('')]
+    const { store, app, sent } = await withSavedLogin(() => answers.shift()!())
+
+    const first = putPassword(app, { current: TEMPORARY, password: CHOSEN })
+    const second = putPassword(app, { current: TEMPORARY, password: 'another pass' })
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    answerFirst()
+
+    expect((await first).status).toBe(200)
+    const refused = await second
+    expect([refused.status, await refused.json()]).toEqual([422, { error: 'invalid-password' }])
+    // qBittorrent and settings.json keep the same one.
+    expect(sent).toEqual([`/api/v2/app/setPreferences ${new URLSearchParams({ json: JSON.stringify({ web_ui_password: CHOSEN }) })}`])
+    expect(store.current.qbittorrentPassword).toBe(CHOSEN)
+  })
+
+  it('takes the next change after one that broke off', async () => {
+    let broken = true
+    const auth = () => {
+      if (broken) throw new Error('auth.json unreadable')
+      return { enabled: true, source: 'saved' as const }
+    }
+    const { app } = await withSavedLogin(undefined, { auth })
+    expect((await putPassword(app, { current: TEMPORARY, password: CHOSEN })).status).toBe(500)
+    broken = false
+    expect((await putPassword(app, { current: TEMPORARY, password: CHOSEN })).status).toBe(200)
   })
 
   it('counts the guesses again from none once the right password came', async () => {
@@ -1076,6 +1116,7 @@ describe('settingsMiddleware: addresses', () => {
       configured: true,
       source: 'saved',
       address: { source: 'saved', url: qbt.base },
+      username: 'admin',
     })
     expect(qbittorrentAddress(store, undefined)).toBe(qbt.base)
     expect(qbittorrentCredentials(store, undefined)).toEqual({ username: 'admin', password: 'pass word' })

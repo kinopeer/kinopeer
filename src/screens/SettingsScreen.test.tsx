@@ -1140,7 +1140,7 @@ describe('SettingsScreen', () => {
       return {
         tmdb: { configured: true, source: 'shared', fallback: null },
         prowlarr: { configured: true, source: 'saved', serverKey: false, address: prowlarrAddress },
-        qbittorrent: { configured: true, source: 'saved', address: { source: 'saved', url: qbtUrl } },
+        qbittorrent: { configured: true, source: 'saved', address: { source: 'saved', url: qbtUrl }, username: 'admin' },
         downloads: null,
         auth,
       }
@@ -1407,6 +1407,8 @@ describe('SettingsScreen', () => {
         await userEvent.click(within(screen.getByRole('dialog', { name: qbittorrentSheet })).getByRole('button', { name: 'Set a permanent password' }))
 
         const sheet = screen.getByRole('dialog', { name: passwordSheet })
+        // For the browser's password manager: qBittorrent's username, so it doesn't fill Kinopeer's own password here.
+        expect(sheet.querySelector('input[autocomplete="username"]')).toHaveValue('admin')
         await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
         const login = screen.getByRole('dialog', { name: qbittorrentSheet })
         // The login is the sheet's first view: nothing to go back to.
@@ -1482,7 +1484,8 @@ describe('SettingsScreen', () => {
         vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings)
         renderScreen()
         await within(connection('qBittorrent')).findByRole('status', { name: saying('Connected') })
-        await waitFor(() => expect(serverSettings.getServerSettings).toHaveBeenCalled())
+        // The answer is in: the TMDB card's button reads its shared key, which only the answer says.
+        await within(connection('TMDB')).findByRole('button', { name: 'Use your own TMDB key' })
         expect(within(connection('qBittorrent')).queryByRole('button', { name: setPassword })).not.toBeInTheDocument()
       })
     })

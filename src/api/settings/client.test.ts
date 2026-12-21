@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, SettingsError, findAddresses, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveQbittorrentLogin, saveTmdbKey, setQbittorrentPassword } from './client'
 import type { ServerSettings } from './types'
+import { QbittorrentError } from '../qbittorrent/errors'
 
 let fetchMock: Mock<typeof fetch>
 
@@ -154,6 +155,10 @@ describe('setQbittorrentPassword (#800)', () => {
     expect(error).toMatchObject({ status: 400, code: 'too-short' })
 
     fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }))
-    await expect(setQbittorrentPassword('', 'battery staple')).rejects.not.toBeInstanceOf(SettingsError)
+    // Another refusal stays qBittorrent's own, which the form says as not taken.
+    const other = await setQbittorrentPassword('', 'battery staple').catch((caught: unknown) => caught)
+    expect(other).toBeInstanceOf(QbittorrentError)
+    expect(other).not.toBeInstanceOf(SettingsError)
+    expect(other).toMatchObject({ status: 500 })
   })
 })

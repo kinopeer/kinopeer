@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { QbittorrentError, unreachable } from '../api/qbittorrent'
+import { UnauthorizedError } from '../api/qbittorrent/errors'
 import { MIN_QBITTORRENT_PASSWORD_LENGTH, SettingsError, setQbittorrentPassword } from '../api/settings'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
@@ -27,6 +28,12 @@ export interface QbittorrentPasswordFormProps {
    * qBittorrent refused the login it has (`login-rejected`): what the caller asks for next is the login.
    */
   onLoginNeeded: (why: 'not-kept' | 'login-rejected') => void
+  /**
+   * In the WebUI build, qBittorrent's session ended: checks it again, so qBittorrent's login shows,
+   * where no poll would (onboarding's step). Without it the form says qBittorrent didn't take the
+   * password, and the poll's own 403 brings the login back (Settings).
+   */
+  onSessionEnded?: () => void
 }
 
 type FormError =
@@ -48,7 +55,7 @@ type FormError =
  * against the saved login's, in the WebUI build with the browser's session. Says under the fields
  * that the password changes in qBittorrent itself, for whatever else signs in to it.
  */
-export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onChanged, onLoginNeeded }: QbittorrentPasswordFormProps) {
+export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onChanged, onLoginNeeded, onSessionEnded }: QbittorrentPasswordFormProps) {
   const { t } = useTranslation()
   const [current, setCurrent] = useState(knownCurrent ?? '')
   // The server build asks for the current password unless it was handed one, and asks after all when that one is refused.
@@ -75,8 +82,8 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
     } catch (e) {
       setSubmitting(false)
       const code = e instanceof SettingsError ? e.code : undefined
-      // Only the server's: in the WebUI build a session that ended says so through the poll, which brings qBittorrent's login back.
       if (code === 'not-kept' || code === 'login-rejected') return onLoginNeeded(code)
+      if (e instanceof UnauthorizedError && onSessionEnded) return onSessionEnded()
       setWaitMs(e instanceof SettingsError ? (e.retryAfterMs ?? 0) : 0)
       if (code === 'invalid-password') {
         // The password signed in with no longer works: the field comes, saying why.

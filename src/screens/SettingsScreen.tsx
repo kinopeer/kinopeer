@@ -769,6 +769,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         >
           {qbittorrentView === 'password' ? (
             <QbittorrentPasswordForm
+              username={server?.qbittorrent.username}
               onChanged={() => {
                 setEditingQbittorrent(false)
                 toast.show(t('qbtPassword.changed'), { icon: 'check' })

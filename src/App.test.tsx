@@ -901,16 +901,45 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
   })
 
-  it('offers a permanent password once, after a login typed on the connect screen, with the password just typed as the current one (#800)', async () => {
-    const saved: serverSettings.ServerSettings = {
-      tmdb: { configured: true, source: 'saved', fallback: null },
-      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-      qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
-      downloads: null,
-      auth: { enabled: true, source: 'saved' },
+  /** The server behind its own login, with qBittorrent's login saved from the app: where the offer shows (#800). */
+  const SAVED_LOGIN: serverSettings.ServerSettings = {
+    tmdb: { configured: true, source: 'saved', fallback: null },
+    prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
+    qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
+    downloads: null,
+    auth: { enabled: true, source: 'saved' },
+  }
+
+  it('brings qBittorrent’s login back when its session ends under the offer in the WebUI build, and the offer after it (#800)', async () => {
+    vi.stubGlobal('__WEBUI__', true)
+    vi.mocked(webui.logIn).mockResolvedValue('ok')
+    // Signed out, signed in, the session gone under the offer, signed in again.
+    getAppVersion.mockReset().mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValueOnce('5.3.0').mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValue('5.3.0')
+    vi.mocked(serverSettings.setQbittorrentPassword).mockRejectedValueOnce(new api.UnauthorizedError())
+    renderApp()
+
+    const signIn = async (password: string) => {
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+      await userEvent.type(screen.getByLabelText('Password'), password)
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     }
-    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
+    await signIn('tmpPass1')
+    await userEvent.type(await screen.findByLabelText('New password'), 'battery staple')
+    await userEvent.type(screen.getByLabelText('Repeat the password'), 'battery staple')
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+
+    // No poll runs under the step: the step itself hands the session back to be checked.
+    expect(await screen.findByRole('heading', { name: 'Sign in to qBittorrent' })).toBeInTheDocument()
+    // The offer wasn't answered: it shows again after the login.
+    await signIn('tmpPass2')
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'It’s permanent already' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+  })
+
+  it('offers a permanent password once, after a login typed on the connect screen, with the password just typed as the current one (#800)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
     vi.mocked(serverSettings.setQbittorrentPassword).mockResolvedValue()
     const signInTyped = async () => {
       getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
@@ -941,15 +970,8 @@ describe('App', () => {
   })
 
   it('offers a permanent password no more once it showed, answered or not (#800)', async () => {
-    const saved: serverSettings.ServerSettings = {
-      tmdb: { configured: true, source: 'saved', fallback: null },
-      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-      qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
-      downloads: null,
-      auth: { enabled: true, source: 'saved' },
-    }
-    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
     getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
     const { unmount } = renderApp()
     await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
@@ -969,15 +991,8 @@ describe('App', () => {
   })
 
   it('offers it under the username as saved, counting no screen while it shows, and not for a login without a password (#800)', async () => {
-    const saved: serverSettings.ServerSettings = {
-      tmdb: { configured: true, source: 'saved', fallback: null },
-      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-      qbittorrent: { configured: true, source: 'saved', address: { source: 'env' } },
-      downloads: null,
-      auth: { enabled: true, source: 'saved' },
-    }
-    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(saved)
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
 
     // qBittorrent's auth bypass: no login, so no password qBittorrent made up.
     getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
@@ -1005,13 +1020,7 @@ describe('App', () => {
 
   it('offers no password where the server’s environment sets qBittorrent’s login (#800)', async () => {
     // A password set here would leave the environment's login wrong.
-    const fromEnv: serverSettings.ServerSettings = {
-      tmdb: { configured: true, source: 'saved', fallback: null },
-      prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
-      qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
-      downloads: null,
-      auth: { enabled: true, source: 'saved' },
-    }
+    const fromEnv: serverSettings.ServerSettings = { ...SAVED_LOGIN, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } } }
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromEnv)
     vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(fromEnv)
     getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as settings from '../api/settings'
+import { UnauthorizedError } from '../api/qbittorrent/errors'
 import { SettingsError, type ServerSettings } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
 import { SERVER_SETTINGS } from '../test/fixtures'
@@ -21,9 +22,12 @@ beforeEach(() => {
 
 function renderScreen() {
   const onDone = vi.fn()
+  const onSessionEnded = vi.fn()
   const signIn = vi.fn(async (): Promise<ServerSettings> => SERVER_SETTINGS)
-  render(<QbittorrentPasswordScreen username="admin" password="tmpPass1" signIn={signIn} onDone={onDone} />, { wrapper: ToastProvider })
-  return { onDone, signIn }
+  render(<QbittorrentPasswordScreen username="admin" password="tmpPass1" signIn={signIn} onDone={onDone} onSessionEnded={onSessionEnded} />, {
+    wrapper: ToastProvider,
+  })
+  return { onDone, onSessionEnded, signIn }
 }
 
 async function setPassword() {
@@ -68,5 +72,25 @@ describe('QbittorrentPasswordScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(signIn).toHaveBeenCalledWith('admin', 'battery staple')
     expect(onDone).toHaveBeenCalledOnce()
+  })
+
+  describe('in the WebUI build', () => {
+    beforeEach(() => vi.stubGlobal('__WEBUI__', true))
+
+    it('says the password set is the one this person signs in with, and goes on', async () => {
+      const { onDone } = renderScreen()
+      await setPassword()
+      expect(await findToastOnPage('Password changed. Sign in to qBittorrent with it from now on.')).toBeInTheDocument()
+      expect(onDone).toHaveBeenCalledOnce()
+    })
+
+    it('hands the app qBittorrent’s session that ended while the step showed, saying nothing went wrong with the password', async () => {
+      setQbittorrentPassword.mockRejectedValueOnce(new UnauthorizedError())
+      const { onDone, onSessionEnded } = renderScreen()
+      await setPassword()
+      await vi.waitFor(() => expect(onSessionEnded).toHaveBeenCalledOnce())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(onDone).not.toHaveBeenCalled()
+    })
   })
 })

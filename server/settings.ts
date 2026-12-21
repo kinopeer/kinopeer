@@ -480,6 +480,8 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     qbittorrent: {
       ...status(stored.qbittorrentUsername, config.envQbittorrent?.username),
       address: addressStatus(stored.qbittorrentUrl, config.envQbittorrentUrl),
+      // As saved, trimmed: a username of spaces is no login (`status`).
+      ...(stored.qbittorrentUsername?.trim() && { username: stored.qbittorrentUsername }),
     },
     downloads: stored.downloads ?? null,
     auth: config.auth?.() ?? { enabled: false },
@@ -653,11 +655,24 @@ function sameSecret(a: string, b: string): boolean {
   return timingSafeEqual(digest(a), digest(b))
 }
 
+/**
+ * The changes of qBittorrent's password on their way, by the store they save to: one at a time, so
+ * a second sent meanwhile is checked against the password the first saved, and qBittorrent and
+ * `settings.json` never keep different ones.
+ */
+const passwordChanges = new WeakMap<SettingsStore, Promise<void>>()
+
 async function setQbittorrentPassword(config: SettingsConfig, request: IncomingMessage, response: ServerResponse) {
   const body = await jsonBody<QbittorrentPasswordBody>(request, response)
   if (!body) return
   const { current, password } = body
   if (typeof current !== 'string' || typeof password !== 'string') return fail(response, 400, 'bad-request')
+  const turn = (passwordChanges.get(config.store) ?? Promise.resolve()).then(() => changeQbittorrentPassword(config, request, response, current, password))
+  passwordChanges.set(config.store, turn.catch(() => {}))
+  return turn
+}
+
+async function changeQbittorrentPassword(config: SettingsConfig, request: IncomingMessage, response: ServerResponse, current: string, password: string) {
   // As an address: with the login off, nothing tells who sent it.
   if (!config.auth?.().enabled) return fail(response, 409, 'auth-off')
   // Only a login the app saved, which it can save again: the environment's would then be wrong.

@@ -17,13 +17,15 @@ export interface QbittorrentPasswordScreenProps {
   signIn: (username: string, password: string) => Promise<ServerSettings>
   /** Set, skipped, or signed in again: the app goes on. */
   onDone: () => void
+  /** In the WebUI build, qBittorrent's session ended while the step showed: the app checks it again. */
+  onSessionEnded: () => void
 }
 
 /**
  * Onboarding's offer right after a login typed in Kinopeer (#800): Kinopeer can't tell qBittorrent's
  * temporary password from a permanent one, so the text says when it's needed, and It's permanent already goes on.
  */
-export function QbittorrentPasswordScreen({ username, password, signIn, onDone }: QbittorrentPasswordScreenProps) {
+export function QbittorrentPasswordScreen({ username, password, signIn, onDone, onSessionEnded }: QbittorrentPasswordScreenProps) {
   const { t } = useTranslation()
   const toast = useToast()
   // qBittorrent took the password, or refused Kinopeer's login, and the server has no login that works now.
@@ -62,6 +64,7 @@ export function QbittorrentPasswordScreen({ username, password, signIn, onDone }
             onDone()
           }}
           onLoginNeeded={setLoginNeeded}
+          onSessionEnded={onSessionEnded}
           secondary={
             <Button variant="ghost" size="lg" block onClick={onDone}>
               {t('qbtPassword.notNeeded')}

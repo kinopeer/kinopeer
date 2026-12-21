@@ -292,8 +292,8 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * folder it can't create; from 4.5.2 qBittorrent takes an existing folder it can't write to),
  * /app/setPreferences takes a new `save_path` and `auto_tmm_enabled` (both read and written as such from
  * 4.6.0, Kinopeer's minimum, as far back as checked), which /app/defaultSavePath and /app/preferences then
- * answer, and a new `web_ui_password` for its admin login, refused 400 under 6 characters as 5.2 and
- * later do, the sessions it has staying signed in (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
+ * answer, and a new `web_ui_password` for its admin login (any length: Kinopeer's route refuses a
+ * short one before it posts), the sessions it has staying signed in (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
  * a category's `savePath` (404 for one it doesn't have; qBittorrent before 5.3 also drops a download
  * path not sent with it, which the fake doesn't model),
  * /torrents/setCategory sets the category (409 for one not in CATEGORIES) and, for a torrent under
@@ -396,9 +396,6 @@ export async function fakeQbittorrent({
         return json(response, { ...PREFERENCES, save_path: savePath, auto_tmm_enabled: autoTmm })
       case '/api/v2/app/setPreferences': {
         const preferences = JSON.parse(params.get('json') ?? '{}') as { save_path?: string; auto_tmm_enabled?: boolean; web_ui_password?: string }
-        if (preferences.web_ui_password !== undefined && preferences.web_ui_password.length < 6) {
-          return text(response, 'WebUI password must be at least 6 characters long', 400)
-        }
         if (preferences.web_ui_password !== undefined) password = preferences.web_ui_password
         if (preferences.save_path !== undefined) savePath = preferences.save_path
         if (preferences.auto_tmm_enabled !== undefined) autoTmm = preferences.auto_tmm_enabled
