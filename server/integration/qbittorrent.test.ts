@@ -45,6 +45,7 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   toggleSequentialDownload: () => client.toggleSequentialDownload(['a1']),
   toggleFirstLastPiecePrio: () => client.toggleFirstLastPiecePrio(['a1']),
   setCategory: () => client.setCategory(['a1'], ''),
+  setAutoManagement: () => client.setAutoManagement(['a1'], true),
   recheckTorrents: () => client.recheckTorrents(['a1']),
   reannounceTorrents: () => client.reannounceTorrents(['a1']),
   deleteTorrents: () => client.deleteTorrents(['a1'], false),

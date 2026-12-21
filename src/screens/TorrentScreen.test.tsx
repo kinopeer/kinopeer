@@ -49,6 +49,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     getTorrents: vi.fn(),
     toggleSequentialDownload: vi.fn(),
     setCategory: vi.fn(),
+    setAutoManagement: vi.fn(),
     addTags: vi.fn(),
   }
 })
@@ -297,6 +298,44 @@ describe('TorrentScreen', () => {
     expect(within(download).getByRole('switch', { name: 'First and last pieces first' })).not.toBeChecked()
   })
 
+  it('shows automatic management under the category, for a complete torrent too', async () => {
+    getMainData.mockResolvedValue(snapshot({ auto_tmm: true, progress: 1 }))
+    renderScreen()
+    const download = await screen.findByRole('region', { name: 'Download' })
+    const toggles = within(download).getAllByRole('switch')
+    expect(toggles).toHaveLength(1)
+    expect(toggles[0]).toHaveAccessibleName('Keep in the category’s folder')
+    expect(toggles[0]).toBeChecked()
+  })
+
+  it('turns automatic management on from its confirmation, and keeps the switch off limits while it’s sent', async () => {
+    vi.mocked(api.getSaveLocations).mockResolvedValue({
+      defaultPath: '/data',
+      categories: [{ name: 'Movies', savePath: '/data/movies' }],
+      categoryPaths: true,
+      subcategories: false,
+      relocateOnCategoryChange: true,
+      downloadPath: false,
+    })
+    let answer = () => {}
+    vi.mocked(api.setAutoManagement).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    getMainData.mockResolvedValue(snapshot({ auto_tmm: false, save_path: '/media' }))
+    renderScreen()
+    const toggle = await screen.findByRole('switch', { name: 'Keep in the category’s folder' })
+    await userEvent.click(toggle)
+    const dialog = screen.getByRole('alertdialog', { name: 'Move to the category’s folder?' })
+    expect(await within(dialog).findByText('qBittorrent will move the files to /data/movies and from then on keep them in the category’s folder.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
+    expect(api.setAutoManagement).toHaveBeenCalledWith(['dune'], true)
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeDisabled()
+    // The category sheet would say what a change does by automatic management as it was.
+    expect(screen.getByRole('button', { name: /Category/ })).toBeDisabled()
+    await act(async () => answer())
+    expect(await findToastOnPage('Moving files to /data/movies')).toBeInTheDocument()
+    expect(toggle).toBeEnabled()
+  })
+
   it('keeps only the category of a complete torrent, whose download order and notification no longer matter', async () => {
     vi.mocked(settingsApi.getServerSettings).mockResolvedValue(serverSettings(true))
     getMainData.mockResolvedValue(snapshot({ progress: 1, category: '' }))
@@ -358,6 +397,7 @@ describe('TorrentScreen', () => {
     await waitFor(() => expect(within(download).getByRole('button', { name: 'Category: Movies' })).toBeDisabled())
     expect(within(download).getByRole('switch', { name: 'Sequential download' })).toBeDisabled()
     expect(within(download).getByRole('switch', { name: 'First and last pieces first' })).toBeDisabled()
+    expect(within(download).getByRole('switch', { name: 'Keep in the category’s folder' })).toBeDisabled()
   })
 
   it('turns the notification switch off while qBittorrent is unreachable', async () => {
@@ -415,6 +455,8 @@ describe('TorrentScreen', () => {
     expect(api.setCategory).toHaveBeenCalledWith(['dune'], 'TV Shows')
     // Busy on the page too while it's sent, so it can't be opened and sent again.
     expect(row).toBeDisabled()
+    // A category change may turn automatic management off, so its switch waits too.
+    expect(screen.getByRole('switch', { name: 'Keep in the category’s folder' })).toBeDisabled()
     await act(async () => answer())
     expect(await findToastOnPage('Moving files to /data/tv')).toBeInTheDocument()
   })
@@ -500,6 +542,25 @@ describe('TorrentScreen', () => {
     expect(api.setTorrentLocation).toHaveBeenCalledWith(['dune'], '/media/movies')
     expect(await findToastOnPage('Moving files to /media/movies')).toBeInTheDocument()
     await waitFor(() => expect(savePath).toHaveTextContent('/media/movies'))
+  })
+
+  it('keeps Keep in the category’s folder off limits while a move is on its way, since the move turns it off', async () => {
+    vi.mocked(api.getSaveLocations).mockResolvedValue({ defaultPath: '/downloads', categories: [], categoryPaths: false, subcategories: false, relocateOnCategoryChange: true, downloadPath: false })
+    let answer = () => {}
+    vi.mocked(api.setTorrentLocation).mockReturnValue(new Promise<void>((resolve) => (answer = resolve)))
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions: Dune: Part Two' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Move files…' }))
+    const sheet = screen.getByRole('dialog', { name: 'Move files' })
+    const field = within(sheet).getByRole('textbox', { name: 'Folder' })
+    await userEvent.clear(field)
+    await userEvent.type(field, '/media/movies')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Move' }))
+
+    const toggle = screen.getByRole('switch', { name: 'Keep in the category’s folder' })
+    expect(toggle).toBeDisabled()
+    await act(async () => answer())
+    expect(toggle).toBeEnabled()
   })
 
   it('says how a move went when the torrent is gone by the time qBittorrent answers', async () => {

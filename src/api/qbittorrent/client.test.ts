@@ -30,6 +30,7 @@ import {
   reannounceTorrents,
   removeCategories,
   recheckTorrents,
+  setAutoManagement,
   setCategory,
   setCategoryFolder,
   setAutoTmm,
@@ -310,6 +311,20 @@ describe('setCategory', () => {
   it('reports a category qBittorrent doesn’t have', async () => {
     respond('Incorrect category name', 409)
     await expect(setCategory(['a'], 'Gone')).rejects.toMatchObject({ status: 409 })
+  })
+})
+
+describe('setAutoManagement', () => {
+  it('posts the hashes and the value to set, on or off', async () => {
+    respond('')
+    await setAutoManagement(['a', 'b'], true)
+    expect(lastCall().url).toBe('/qbt/api/v2/torrents/setAutoManagement')
+    expect(lastCall().init.method).toBe('POST')
+    expect(String(lastCall().init.body)).toBe('hashes=a%7Cb&enable=true')
+
+    respond('')
+    await setAutoManagement(['a'], false)
+    expect(String(lastCall().init.body)).toBe('hashes=a&enable=false')
   })
 })
 

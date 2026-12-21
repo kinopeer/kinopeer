@@ -26,6 +26,7 @@ import { useMainData } from '../torrents/useMainData'
 import { OfflineBanner } from './OfflineBanner'
 import { TorrentActionsSheet } from './TorrentActionsSheet'
 import { DownloadSettings } from './DownloadSettings'
+import { useAutoManagement } from './useAutoManagement'
 import { useChangeCategory } from './useChangeCategory'
 import { useDeleteTorrents } from './useDeleteTorrents'
 import { useMediaNames } from './useMediaNames'
@@ -66,7 +67,7 @@ function peerCount(connected: number, total: number | undefined): string {
  * What Kinopeer shows about a torrent: status and progress, pause, resume and delete (recheck and
  * reannounce in its More menu), the title (fixing a match in the More menu, which has a dot when
  * none was found), its download settings
- * (the category, sequential download, first and last pieces first), details and files. A
+ * (the category, automatic management, sequential download, first and last pieces first), details and files. A
  * screen of its own on a phone, the content of the details drawer on desktop.
  */
 export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDeleted, behind }: TorrentDetailsProps) {
@@ -87,6 +88,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const limits = useSpeedLimits({ torrents: own, offline, refresh, titleOf })
   const recheck = useRecheck({ torrents: own, titleOf })
   const category = useChangeCategory({ torrents: own, offline })
+  const autoManagement = useAutoManagement({ torrents: own, offline })
   const names = useMediaNames({ torrents: own, listed: data?.torrents, offline, matchOf: () => match })
   // Once it's deleted there's nothing to show here: on to Downloads, or what the drawer says.
   const remove = useDeleteTorrents({
@@ -184,6 +186,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
         {move.element}
         {limits.element}
         {category.element}
+        {autoManagement.element}
       </Root>
     )
   }
@@ -342,6 +345,12 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
             disabled={offline || deleting}
             categoryBusy={category.busy(hash)}
             onCategory={() => category.open(hash)}
+            autoManagement={{
+              on: autoManagement.value(torrent),
+              // A move turns automatic management off, so the switch waits for it.
+              busy: autoManagement.busy(hash) || move.busy(hash),
+              onChange: (on) => autoManagement.set(torrent, on),
+            }}
           />
 
           <Accordion heading title={t('torrent.details')} open={detailsOpen} onOpenChange={setDetailsOpen}>
@@ -385,6 +394,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
       {names.element}
       {recheck.element}
       {category.element}
+      {autoManagement.element}
 
       {limits.element}
 
