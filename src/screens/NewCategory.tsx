@@ -216,7 +216,6 @@ export interface CategorySheetProps {
   /** A new category, or the categories for movies and series. */
   starters: boolean
   folders: SaveLocations
-  subtitle?: string
   /** The categories qBittorrent created, once it did. */
   onCreated: (names: string[]) => void
   onClose: () => void
@@ -227,7 +226,7 @@ export interface CategorySheetProps {
  * sheet's: closed on its way, qBittorrent still creates it, and the add sheet lists it the next time
  * it's opened.
  */
-export function CategorySheet({ open, starters, folders, subtitle, onCreated, onClose }: CategorySheetProps) {
+export function CategorySheet({ open, starters, folders, onCreated, onClose }: CategorySheetProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const [sending, setSending] = useState<NewCategory[]>()
@@ -249,7 +248,6 @@ export function CategorySheet({ open, starters, folders, subtitle, onCreated, on
       open={open}
       onClose={onClose}
       title={t(starters ? 'folders.starters' : 'folders.newCategory')}
-      subtitle={subtitle}
       leading={<IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={onClose} />}
     >
       {starters ? (

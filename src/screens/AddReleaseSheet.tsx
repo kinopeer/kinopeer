@@ -498,7 +498,6 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
           open={categorySheet.open}
           starters={categorySheet.starters}
           folders={locations}
-          subtitle={release.title}
           onCreated={(names) => {
             // The one for the title's type, of the two for movies and series.
             setChosenCategory(names.find((name) => categoryType(name) === title.type) ?? names[0])

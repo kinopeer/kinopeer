@@ -206,6 +206,11 @@ test.describe('releases, phone', () => {
     await expect(page.getByRole('group', { name: 'Для сериалов' })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('add-starters-dark-ru.png')
+
+    // Its end: the group for series, the note under each folder and Create.
+    await page.getByRole('button', { name: 'Создать' }).evaluate((button) => button.scrollIntoView({ block: 'end' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-starters-end-dark-ru.png')
   })
 
   test('adding a release larger than the free space', async ({ page }) => {
