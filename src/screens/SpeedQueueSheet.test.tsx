@@ -389,11 +389,11 @@ describe('SpeedQueueSheet’s queue and seeding', () => {
     const sheet = await openSheet()
     await within(sheet).findByRole('group', { name: 'Queue' })
     await type(count(sheet, 'Active in all'), '2.5')
-    expect(queue(sheet)).toHaveAccessibleDescription('Enter a whole number up to 9999, or leave it empty for no limit.')
+    expect(queue(sheet)).toHaveAccessibleDescription('Enter a whole number up to 9999.')
     expect(seeding(sheet)).toHaveAccessibleDescription(STOP_HINT)
     await type(count(sheet, 'Active in all'), '5')
     await type(limit(sheet, 'Ratio'), '0')
-    expect(seeding(sheet)).toHaveAccessibleDescription('Enter a ratio above 0 up to 9998 and hours up to 8760, or leave them empty.')
+    expect(seeding(sheet)).toHaveAccessibleDescription('Enter a ratio above 0 to 9998 and up to 8760 hours.')
     expect(queue(sheet)).toHaveAccessibleDescription(QUEUE_HINT)
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
     // A wrong count of a queue turned off isn't sent, nor said.
@@ -406,9 +406,9 @@ describe('SpeedQueueSheet’s queue and seeding', () => {
   })
 
   it.each([
-    ['removeFiles', 'At either limit qBittorrent removes the torrent and its files, as set in qBittorrent.', 'c-warn'],
-    ['remove', 'At either limit qBittorrent removes the torrent, its files staying, as set in qBittorrent.', 'c-warn'],
-    ['superSeed', 'At either limit qBittorrent switches the torrent to super seeding, as set in qBittorrent.', 'c3'],
+    ['removeFiles', 'At either limit qBittorrent removes the torrent and its files, as set in it.', 'c-warn'],
+    ['remove', 'At either limit qBittorrent removes the torrent, keeping its files, as set in it.', 'c-warn'],
+    ['superSeed', 'At either limit qBittorrent does what’s set in it.', 'c3'],
     ['unknown', 'At either limit qBittorrent does what’s set in it.', 'c3'],
   ] as const)('shows another action at the limit, %s, as qBittorrent has it', async (limitAction, hint, color) => {
     getLimits.mockResolvedValue({ ...DEFAULTS, limitAction })

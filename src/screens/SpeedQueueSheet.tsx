@@ -325,7 +325,7 @@ function SeedingGroup({ action, refused, text, values, readOnly, onChange }: See
           ? t('seeding.invalid', { ratio: MAX_RATIO.toLocaleString(language, { useGrouping: false }), hours: MAX_HOURS })
           : refused
             ? t('seeding.removesRefused')
-            : t('seeding.hint', { context: action })}
+            : t('seeding.hint', { context: action === 'superSeed' ? 'unknown' : action })}
       </p>
     </section>
   )

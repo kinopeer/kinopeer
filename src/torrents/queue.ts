@@ -1,3 +1,5 @@
+import { decimalOf } from './speedLimits'
+
 /**
  * The queue's and seeding limits' fields: what each shows for qBittorrent's value and what its text
  * sends. Each takes -1 for none, as qBittorrent does, shown as an empty field.
@@ -9,9 +11,21 @@ export const MAX_COUNT = 9999
 export const MAX_RATIO = 9998
 export const MAX_HOURS = 8760
 
-/** A decimal as typed, either separator, either side of it possibly empty (`5.`, `,5`). */
-function decimalOf(text: string): number | null {
-  return /^(\d+([.,]\d*)?|[.,]\d+)$/.test(text) ? Number(text.replace(',', '.')) : null
+/** A value as the field's text in `unit`s of it, up to 2 decimals in the language's way, empty for none. */
+function toField(value: number, unit: number, language: string): string {
+  return value >= 0 ? (value / unit).toLocaleString(language, { maximumFractionDigits: 2, useGrouping: false }) : ''
+}
+
+/**
+ * The field's text in `unit`s as a whole number of what's kept: -1 when empty, null when it isn't a
+ * number up to `max` units or comes under one of what's kept.
+ */
+function fromField(text: string, unit: number, max: number): number | null {
+  const trimmed = text.trim()
+  if (!trimmed) return -1
+  const typed = decimalOf(trimmed)
+  const kept = typed === null || typed > max ? 0 : Math.round(typed * unit)
+  return kept >= 1 ? kept : null
 }
 
 /** A number of torrents as the field's text, empty for no limit. */
@@ -28,31 +42,23 @@ export function fieldToCount(text: string): number | null {
 
 /** A ratio as the field's text, with the language's decimal separator, empty for none. */
 export function ratioToField(ratio: number, language: string): string {
-  return ratio >= 0 ? ratio.toLocaleString(language, { maximumFractionDigits: 2, useGrouping: false }) : ''
+  return toField(ratio, 1, language)
 }
 
 /** The field's text as a ratio: -1 when empty, null when it isn't a number above 0 up to `MAX_RATIO`. */
 export function fieldToRatio(text: string): number | null {
-  const trimmed = text.trim()
-  if (!trimmed) return -1
-  const typed = decimalOf(trimmed)
-  const ratio = typed === null ? null : Math.round(typed * 100) / 100
-  // qBittorrent 4.6 doesn't stop at 0, and 5.3 stops at once: neither is a limit to set here, also
-  // when what's typed rounds to it.
-  return ratio !== null && ratio > 0 && ratio <= MAX_RATIO ? ratio : null
+  // In hundredths, at least one: qBittorrent 4.6 doesn't stop at 0, and 5.3 stops at once, so
+  // neither is a limit to set here, also when what's typed rounds to it.
+  const hundredths = fromField(text, 100, MAX_RATIO)
+  return hundredths === null || hundredths < 0 ? hundredths : hundredths / 100
 }
 
 /** A seeding time in minutes as the field's text in hours, empty for none. */
 export function minutesToField(minutes: number, language: string): string {
-  return minutes >= 0 ? (minutes / 60).toLocaleString(language, { maximumFractionDigits: 2, useGrouping: false }) : ''
+  return toField(minutes, 60, language)
 }
 
 /** The field's text in hours as minutes: -1 when empty, null when it isn't at least a minute and up to `MAX_HOURS`. */
 export function fieldToMinutes(text: string): number | null {
-  const trimmed = text.trim()
-  if (!trimmed) return -1
-  const hours = decimalOf(trimmed)
-  if (hours === null || hours > MAX_HOURS) return null
-  const minutes = Math.round(hours * 60)
-  return minutes >= 1 ? minutes : null
+  return fromField(text, 60, MAX_HOURS)
 }
