@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -137,6 +137,22 @@ describe('WebuiSessionSheet', () => {
     expect(choice(again, 'A week')).toHaveAttribute('aria-checked', 'false')
   })
 
+  it('shows a save sent before Settings was left once it lands, over an older answer', async () => {
+    const sending = held()
+    setTimeoutTo.mockReturnValue(sending.promise)
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(choice(sheet, 'A week'))
+    // Settings left while it's on its way, and opened again: qBittorrent answers before it lands.
+    cleanup()
+    const again = await openSheet()
+    await waitFor(() => expect(getTimeout).toHaveBeenCalledTimes(2))
+    expect(choice(again, 'A week')).toHaveAttribute('aria-checked', 'true')
+    await act(async () => sending.resolve())
+    expect(choice(again, 'A week')).toHaveAttribute('aria-checked', 'true')
+    expect(choice(again, 'An hour')).toHaveAttribute('aria-checked', 'false')
+  })
+
   it('keeps what qBittorrent has when a save fails, and says it in a toast', async () => {
     setTimeoutTo.mockRejectedValue(new TypeError('Failed to fetch'))
     const sheet = await openSheet()
@@ -149,14 +165,13 @@ describe('WebuiSessionSheet', () => {
   it("says qBittorrent's answer failed when it has no length, rather than show nothing", async () => {
     getTimeout.mockRejectedValueOnce(new QbittorrentError('qBittorrent sent no web_ui_session_timeout', 200))
     const sheet = await openSheet()
-    expect(await within(sheet).findByRole('alert')).toHaveTextContent('Couldn’t reach qBittorrent. Try again.')
+    expect(await within(sheet).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
   })
 
   it('asks qBittorrent again from the failure', async () => {
     getTimeout.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const sheet = await openSheet()
-    const alert = await within(sheet).findByRole('alert')
-    expect(alert).toHaveTextContent('Couldn’t reach qBittorrent. Try again.')
+    const alert = await within(sheet).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
     expect(getTimeout).toHaveBeenCalledTimes(2)

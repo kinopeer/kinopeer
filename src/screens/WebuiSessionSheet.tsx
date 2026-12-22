@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getWebuiSessionTimeout, setWebuiSessionTimeout } from '../api/qbittorrent/webui'
 import { Banner } from '../components/Banner'
@@ -28,32 +28,28 @@ export function WebuiSessionSheet({ open, onClose }: WebuiSessionSheetProps) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const timeout = useRequest(open ? 'qbt|session-timeout' : null, (signal) => getWebuiSessionTimeout(signal), { forgetOnLeave: true })
-  // What a save set, while the sheet is open: closed, it forgets it, and opened again it shows what
-  // qBittorrent answers then. A save that settles while it's closed sets nothing.
+  // What a save set, taken while the sheet is open, whichever sheet sent it (one from before
+  // Settings was left included): closed, it forgets it, and opened again it shows what qBittorrent
+  // answers then. A save that settles while it's closed sets nothing. Taken by none, so its sender
+  // says a failure.
   const [saved, setSaved] = useState<number>()
-  const isOpen = useRef(open)
-  useLayoutEffect(() => {
-    isOpen.current = open
-  })
   const close = () => {
     setSaved(undefined)
     onClose()
   }
-  // The sender says a failure itself, so the outcome is taken by none.
-  const saves = useSaves<number>(SESSION_SAVES, () => false)
+  const saves = useSaves<number>(SESSION_SAVES, (outcome, sent) => {
+    if (open && outcome.ok) setSaved(sent)
+    return false
+  })
   const pending = saves.pending(QBITTORRENT)
   const seconds = pending ?? saved ?? timeout.data
 
   const choose = async (choice: SessionChoice | 'other') => {
     const next = SESSION_CHOICES.find((option) => option.key === choice)?.seconds
-    // Sent again while one is on its way, `saves` sends nothing and answers nothing.
     if (next === undefined) return
+    // Sent again while one is on its way, `saves` sends nothing and answers nothing.
     const settled = await saves.send(QBITTORRENT, next, () => setWebuiSessionTimeout(next))
-    if (!settled) return
-    if (settled.ok) {
-      if (isOpen.current) setSaved(next)
-    }
-    else toast.show(qbtFailedText(t, settled.error), { icon: 'alert' })
+    if (settled && !settled.ok) toast.show(qbtFailedText(t, settled.error), { icon: 'alert' })
   }
 
   return (
