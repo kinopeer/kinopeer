@@ -269,21 +269,11 @@ test('qBittorrent’s speed and queue, dark, Russian', async ({ page }) => {
   await settle(page)
   await expect(page).toHaveScreenshot('speed-dark-ru.png')
 
-  // The queue and when seeding stops, under the speed limits.
-  await sheet.getByRole('group', { name: 'Остановить раздачу' }).scrollIntoViewIfNeeded()
+  // The queue, under the speed limits.
+  await sheet.getByRole('group', { name: 'Очередь' }).scrollIntoViewIfNeeded()
   await expect(sheet.getByRole('group', { name: 'Очередь' }).getByRole('textbox', { name: 'Всего активных' })).toHaveValue('5')
   await settle(page)
   await expect(page).toHaveScreenshot('speed-queue-dark-ru.png')
-})
-
-test('a seeding limit’s action set elsewhere to remove the files, light, English', async ({ page }) => {
-  await openApp(page, '/settings', { theme: 'light', lang: 'en', limitAction: 3 })
-  await page.getByRole('button', { name: /^Speed and queue/ }).click()
-  const seeding = page.getByRole('dialog', { name: 'Speed and queue' }).getByRole('group', { name: 'Stop seeding' })
-  await seeding.scrollIntoViewIfNeeded()
-  await expect(seeding.getByText(/removes the torrent and its files/)).toBeVisible()
-  await settle(page)
-  await expect(page).toHaveScreenshot('speed-queue-remove-light-en.png')
 })
 
 test('a new category whose name qBittorrent refused, light, English', async ({ page }) => {
