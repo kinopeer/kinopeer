@@ -253,7 +253,7 @@ describe('SettingsScreen', () => {
     renderScreen()
     expect(await within(screen.getByRole('combobox', { name: 'Movies category' })).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
     expect(qbt.getSpeedAndQueue).not.toHaveBeenCalled()
-    const row = within(screen.getByRole('region', { name: 'Download defaults' })).getByRole('button', { name: saying('Speed and queueqBittorrent’s speed limits, its queue and when seeding stops') })
+    const row = within(screen.getByRole('region', { name: 'Download defaults' })).getByRole('button', { name: saying('Speed and queueSpeed limits, the queue and when seeding stops') })
     await userEvent.click(row)
     expect(qbt.getSpeedAndQueue).toHaveBeenCalledTimes(1)
     const sheet = screen.getByRole('dialog', { name: 'Speed and queue' })
