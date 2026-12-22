@@ -37,6 +37,7 @@ import {
   setIncompleteApart,
   setIncompleteFolder,
   getSpeedAndQueue,
+  getListenPort,
   setSpeedAndQueue,
   setDefaultSavePath,
   setFilePriority,
@@ -507,6 +508,19 @@ describe('the folders Settings changes', () => {
   it('reads a queue qBittorrent doesn’t report as on, and a count that isn’t a number of 0 or more as none', async () => {
     respond(JSON.stringify({ max_active_downloads: '3', max_active_torrents: -2 }))
     await expect(getSpeedAndQueue()).resolves.toMatchObject({ queueing: true, activeDownloads: -1, activeTorrents: -1 })
+  })
+
+  it('reads the port qBittorrent listens at, 0 for a new one at every start (#799)', async () => {
+    respond(JSON.stringify({ listen_port: 51413 }))
+    await expect(getListenPort()).resolves.toBe(51413)
+    expect(lastCall().url).toBe('/qbt/api/v2/app/preferences')
+    respond(JSON.stringify({ listen_port: 0 }))
+    await expect(getListenPort()).resolves.toBe(0)
+  })
+
+  it('has no port where qBittorrent’s preferences don’t say one', async () => {
+    respond(JSON.stringify({ listen_port: '51413' }))
+    await expect(getListenPort()).resolves.toBeUndefined()
   })
 
   it('sets the queue in one call, -1 for no limit', async () => {

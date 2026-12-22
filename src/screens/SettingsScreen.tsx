@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { AuthError, signOut } from '../api/auth'
@@ -30,11 +30,13 @@ import { BUG_REPORT_URL, IDEAS_URL, REPO_URL } from '../lib/links'
 import { promptInstall, useInstallMethod, type ManualInstall } from '../pwa/install'
 import { useRequest, type RequestState } from '../lib/useRequest'
 import { sharedRequests } from '../logic/sharedRequests'
+import { useOnScreen } from '../lib/useOnScreen'
 import { useScrollRestoration } from '../lib/useScrollRestoration'
 import { updateAndShareSettings, useSettings, type Settings } from '../settings/settings'
 import type { ThemePreference } from '../theme/theme'
 import { useTheme } from '../theme/useTheme'
 import { categoryType } from '../torrents/titleLookup'
+import { markIncomingSeen } from '../torrents/useIncoming'
 import { clearTitleMatches } from '../torrents/useTitleMatches'
 import tmdbLogo from '../assets/tmdb-logo.svg'
 import { failureText } from '../lib/failureText'
@@ -42,6 +44,7 @@ import { unreachableText } from '../lib/unreachable'
 import { ChangePasswordForm } from './ChangePasswordForm'
 import { FoldersSheet } from './FoldersSheet'
 import { SpeedQueueSheet } from './SpeedQueueSheet'
+import { IncomingSheet } from './IncomingSheet'
 import { InstallSheet } from './InstallSheet'
 import { LiveActivityForm } from './LiveActivityForm'
 import { ProwlarrKeyForm } from './ProwlarrKeyForm'
@@ -57,6 +60,7 @@ import { AllowedHostsSettings } from './AllowedHostsSettings'
 import { TelemetrySettings } from './TelemetrySettings'
 import { UpdateCheckSetting } from './UpdateCheckSetting'
 import { UpdateNotice } from './UpdateNotice'
+import { useNoIncoming } from './useNoIncoming'
 import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
 import './SettingsScreen.css'
@@ -104,10 +108,14 @@ interface ConnectionRowProps {
   setUpLabel?: string
   /** Disables the set-up and edit buttons while what they start is in flight; Test is disabled while the status is loading anyway. */
   busy?: boolean
+  /** Under the status while it's a warning: a link that opens what to do about it. */
+  helpLabel?: string
+  onHelp?: () => void
+  helpRef?: Ref<HTMLButtonElement>
 }
 
 /** One service's connection: its status, and Test to check it again, or Set up while it's `off`. */
-function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon = 'key', setUpLabel, busy }: ConnectionRowProps) {
+function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon = 'key', setUpLabel, busy, helpLabel, onHelp, helpRef }: ConnectionRowProps) {
   const { t } = useTranslation()
   const { state } = status
   return (
@@ -124,6 +132,13 @@ function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon
         <span className={`t-cap ${MESSAGE_CLASS[state]}`} role="status">
           {status.message ?? t('settings.testing')}
         </span>
+        {state === 'warn' && onHelp && (
+          <span className="t-cap">
+            <button ref={helpRef} type="button" className="text-link touch-line" aria-haspopup="dialog" onClick={onHelp}>
+              {helpLabel}
+            </button>
+          </span>
+        )}
       </span>
       {(state === 'off' || !onTest) && setUpLabel && onEdit ? (
         <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
@@ -350,6 +365,12 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
     )
   }
 
+  // No peer connects to qBittorrent (#799): its card warns, and once it was seen the dot that led here goes.
+  const { warn: noIncoming, publishedPort } = useNoIncoming()
+  const [showingIncoming, setShowingIncoming] = useState(false)
+  const incomingHelp = useRef<HTMLButtonElement>(null)
+  useOnScreen(incomingHelp, noIncoming && qbittorrent.data !== undefined, markIncomingSeen)
+
   // Only where the server shows Live Activities (1.4 and later). Asks Notify! nothing as Settings opens:
   // the card says what the server last heard from it, and the sheet's test shows one on the iPhone.
   const liveActivity = __WEBUI__ ? undefined : server?.liveActivity
@@ -444,10 +465,13 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           <ConnectionRow
             name="qBittorrent"
             icon="server"
-            status={connectionStatus(qbittorrent, () => ({ message: t('settings.connected') }), (error) => failureText(t, 'qbittorrent', failureOf(error)) ?? t('noAnswer.qbittorrent', { context: unreachableText(unreachable(error)) }))}
+            status={connectionStatus(qbittorrent, () => (noIncoming ? { message: t('settings.connectedNoIncoming'), warn: true } : { message: t('settings.connected') }), (error) => failureText(t, 'qbittorrent', failureOf(error)) ?? t('noAnswer.qbittorrent', { context: unreachableText(unreachable(error)) }))}
             onTest={qbittorrent.retry}
             editLabel={qbittorrentFromApp ? t('settings.changeQbittorrent') : qbittorrentPassword ? t('qbtPassword.edit') : undefined}
             onEdit={() => editQbittorrent(qbittorrentFromApp ? 'login' : 'password')}
+            helpLabel={t('incoming.help')}
+            onHelp={() => setShowingIncoming(true)}
+            helpRef={incomingHelp}
           />
           <ConnectionRow
             name="Prowlarr"
@@ -679,6 +703,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         </div>
       </Section>
 
+      <IncomingSheet open={showingIncoming} onClose={() => setShowingIncoming(false)} publishedPort={publishedPort} />
       <InstallSheet platform={installSteps} onClose={() => setInstallSteps(null)} />
       {/* The build reads first, so the server's leaves the dialog out. */}
       {__WEBUI__ && switchingInterface && <QbittorrentInterfaceDialog onClose={() => setSwitchingInterface(false)} />}

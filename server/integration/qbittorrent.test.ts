@@ -63,6 +63,7 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   getTorrentTrackers: () => client.getTorrentTrackers('a1'),
   toggleSpeedLimitsMode: () => client.toggleSpeedLimitsMode(),
   getSpeedAndQueue: () => client.getSpeedAndQueue(),
+  getListenPort: () => client.getListenPort(),
   setSpeedAndQueue: () => client.setSpeedAndQueue({ download: 2_000_000, upload: 0, altDownload: 10_240, altUpload: 10_240, queueing: true, activeDownloads: 5 }),
   addTags: () => client.addTags(['a1'], ['kinopeer:notify']),
   removeTags: () => client.removeTags(['a1'], ['kinopeer:notify']),

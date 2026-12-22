@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { UnauthorizedError, getAppVersion } from '../../src/api/qbittorrent/client.ts'
-import { saveProwlarrKey, saveQbittorrentLogin } from '../../src/api/settings/client.ts'
+import { getServerSettings, saveProwlarrKey, saveQbittorrentLogin } from '../../src/api/settings/client.ts'
 import type { ContainerSystem } from '../container.ts'
 import { CLOSED_ADDRESS } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
@@ -69,5 +69,21 @@ describe('the hints for Kinopeer in a container, through the real server (#509)'
     const error = await getAppVersion().catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(UnauthorizedError)
     expect((error as UnauthorizedError).source).toBeUndefined()
+  })
+})
+
+describe('what the settings say of incoming connections, through the real server (#799)', () => {
+  const onKernel = (release: string): ContainerSystem => ({ ...SYSTEM, readFile: (path) => ({ '/proc/sys/kernel/osrelease': release, '/proc/self/uid_map': '0 0 4294967295' })[path] })
+  const LINUX = onKernel('6.12.0-generic')
+
+  it.each([
+    ['Compose', 'compose', LINUX, { hidden: false, publishedPort: 6881 }],
+    ['Umbrel', 'umbrel', LINUX, { hidden: false, publishedPort: 53187 }],
+    ['the image on its own', undefined, LINUX, { hidden: false, publishedPort: null }],
+    ['TrueNAS', 'truenas', LINUX, { hidden: false, publishedPort: null }],
+    ['Compose in Docker Desktop', 'compose', onKernel('7.0.14-linuxkit'), { hidden: true, publishedPort: 6881 }],
+  ])('on %s', async (_, install, container, incoming) => {
+    await startKinopeer({ env: { KINOPEER_INSTALL: install }, container })
+    expect((await getServerSettings()).incoming).toEqual(incoming)
   })
 })

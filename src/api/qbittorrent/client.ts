@@ -517,6 +517,12 @@ export async function getSpeedAndQueue(signal?: AbortSignal): Promise<SpeedAndQu
   }
 }
 
+/** The port qBittorrent listens for peers at, 0 when it picks one at every start; undefined when it doesn't say. */
+export async function getListenPort(signal?: AbortSignal): Promise<number | undefined> {
+  const { listen_port: port } = (await (await request('/app/preferences', { signal })).json()) as { listen_port?: unknown }
+  return typeof port === 'number' ? port : undefined
+}
+
 /**
  * Sets what's given, in one call, leaving the rest as they are. qBittorrent 4.6 and 5.3 keep a
  * speed limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024).

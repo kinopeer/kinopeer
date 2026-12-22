@@ -5,6 +5,7 @@ import { checkMissingMatches } from './serverMatches'
 import { currentOneOffTorrents, loadOneOffTorrents, subscribeOneOffTorrents } from './oneOffTorrents'
 import { OFFLINE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from './pollIntervals'
 import { EMPTY_SYNC_STATE, applyMainData, type SyncState } from './sync'
+import { noteIncoming } from './useIncoming'
 import { withExpected, type Expected, type TorrentRequests } from './torrentRequests'
 import { TorrentRequestsContext } from './useTorrentRequests'
 import { traceTorrentList } from '../telemetry/tracing'
@@ -139,6 +140,7 @@ export function createMainDataStore(): MainDataStore {
       traceTorrentList()
       // No server checks which torrents qBittorrent no longer has for the WebUI build's matches.
       if (__WEBUI__) checkMissingMatches(state.torrents)
+      noteIncoming(state.server)
       changes = { data: state, updatedAt: Date.now(), requestedAt, offline: false, unreachable: undefined }
     } catch (error) {
       if (running && error instanceof UnauthorizedError) {

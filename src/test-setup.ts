@@ -9,6 +9,7 @@ import { saves } from './logic/saves'
 import { sharedRequests } from './logic/sharedRequests'
 import { LANGUAGE_STORAGE_KEY, resetLanguagePreference } from './i18n/language'
 import { giveBothLanguages } from './test/languages'
+import { INCOMING_STORAGE_KEY, resetIncoming } from './torrents/useIncoming'
 import { resetThemePreference } from './theme/theme'
 
 // findBy* waits up to 1 s by default; the first test of a file on a busy CI runner can take longer.
@@ -56,6 +57,9 @@ afterEach(async () => {
   resetTelemetry()
   // Each test is a new page for the WebUI build's update check, which runs once a page.
   resetWebuiUpdateCheck()
+  // What one test's poll said of incoming connections, and that its warning was seen, aren't known in the next.
+  localStorage.removeItem(INCOMING_STORAGE_KEY)
+  resetIncoming()
   resetThemePreference()
   // Every test starts in English (above), so a language chosen in one test doesn't stay saved for the next.
   localStorage.removeItem(LANGUAGE_STORAGE_KEY)

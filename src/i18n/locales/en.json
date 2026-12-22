@@ -229,6 +229,7 @@
     "settings": "Settings",
     "downloading_one": "{{count}} downloading",
     "downloading_other": "{{count}} downloading",
+    "noIncoming": "qBittorrent has no incoming connections",
     "updateAvailable": "a new version is available"
   },
   "sidebar": {
@@ -322,6 +323,7 @@
     "testing": "Checking…",
     "prowlarrSetup": "Not set up, or the API key was rejected",
     "connected": "Connected",
+    "connectedNoIncoming": "Connected · no incoming connections",
     "connectedNoIndexers": "Connected · no indexers",
     "connectedSharedKey": "Connected · Kinopeer’s key",
     "tmdbKey": "The API key is missing or invalid",
@@ -591,6 +593,20 @@
     "title": "Something went wrong",
     "body": "Kinopeer hit an unexpected error. Reload the page to continue.",
     "reload": "Reload"
+  },
+  "incoming": {
+    "title": "Incoming connections",
+    "help": "What to do",
+    "why": "qBittorrent hasn’t seen a single incoming connection from the internet since it started. Downloads still work, but they may be slower, and a rare torrent may have no one to download from.",
+    "fixedPort": "Set a fixed port in qBittorrent: now it picks a new one at every start.",
+    "router": "On your router, forward port {{port}} (TCP and UDP) to the device with qBittorrent.",
+    "router_unknown": "On your router, forward qBittorrent’s port (TCP and UDP) to its device.",
+    "container": "If qBittorrent runs in a container, open this port in the container’s settings too (TCP and UDP).",
+    "stays": "If the warning stays",
+    "vpn": "qBittorrent goes through a VPN or a proxy: the VPN has to open a port itself, and qBittorrent has to use that port.",
+    "provider": "Your internet provider gives you no public IP address: ask it for one.",
+    "docker": "Docker in a virtual machine or without root hides where peers come from: the port may be open and the warning still stay.",
+    "goes": "The warning goes away once a peer connects."
   },
   "install": {
     "title": "Install Kinopeer",

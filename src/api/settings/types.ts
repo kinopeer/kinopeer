@@ -72,6 +72,17 @@ export interface TmdbKeyStatus {
   fallback: TmdbFallback | null
 }
 
+/** What an install says of the connections peers make to qBittorrent (#799). */
+export interface IncomingInstall {
+  /**
+   * The container engine hides where they come from (Docker Desktop, a rootless one), or may, so
+   * qBittorrent may say none came with its port open.
+   */
+  hidden: boolean
+  /** The port the package publishes from qBittorrent's container: the Compose file's, Umbrel's qBittorrent's. Null where none is known. */
+  publishedPort: number | null
+}
+
 /** Answer of GET /api/settings. Secrets never leave the server, only whether they are set. */
 export interface ServerSettings {
   tmdb: TmdbKeyStatus
@@ -94,6 +105,11 @@ export interface ServerSettings {
    * per-torrent switch. Servers before 1.1 don't send it.
    */
   notifications?: boolean
+  /**
+   * What the install says of qBittorrent's incoming connections (#799). Not sent by servers before
+   * 1.5, and the app then doesn't warn about them.
+   */
+  incoming?: IncomingInstall
   /** The telemetry switches (#641). Older servers don't send it, and the senders then send nothing. */
   telemetry?: TelemetryStatus
   /**

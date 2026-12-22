@@ -14,11 +14,13 @@ import { asServerSettings } from './api/settings/webui'
 import * as tmdb from './api/tmdb'
 import App from './App'
 import { stubDesktop } from './lib/stubDesktop'
+import { stubOnScreen } from './lib/stubOnScreen'
 import { forgetTabPlaces } from './lib/tabPlaces'
 import { markReloadedFor } from './pwa/updates'
 import { getSettings, resetSettings } from './settings/settings'
 import { captureUsage } from './telemetry/usage'
 import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
+import { NO_INCOMING, waitedForIncoming } from './test/noIncoming'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
 
 vi.mock('./api/qbittorrent', async (importOriginal) => {
@@ -207,6 +209,47 @@ describe('App', () => {
     await userEvent.click(within(nav).getByRole('link', { name: 'Settings, a new version is available' }))
     expect(await screen.findByText('Version 9.0.0 is available')).toBeInTheDocument()
     expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
+  })
+
+  describe('no peer connecting to qBittorrent (#799)', () => {
+    let page: ReturnType<typeof stubOnScreen>
+
+    beforeEach(async () => {
+      page = stubOnScreen()
+      waitedForIncoming()
+      getMainData.mockResolvedValue({ rid: 1, full_update: true, torrents: {}, server_state: NO_INCOMING })
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...(await serverSettings.getServerSettings()), incoming: { hidden: false, publishedPort: null } })
+    })
+
+    it('marks Settings from Downloads’ poll until its card was on the screen', async () => {
+      renderApp()
+      const nav = await screen.findByRole('navigation', { name: 'Main' })
+      await userEvent.click(await within(nav).findByRole('link', { name: 'Settings, qBittorrent has no incoming connections' }))
+      const help = await screen.findByRole('button', { name: 'What to do' })
+      page.show(help, 1)
+      expect(within(nav).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+      expect(help).toBeInTheDocument()
+    })
+
+    it('says it beside a new version, which stays once the card was seen', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({
+        ...(await serverSettings.getServerSettings()),
+        updates: { check: { on: true, source: null }, install: 'docker', available: '9.0.0' },
+      })
+      renderApp()
+      const nav = await screen.findByRole('navigation', { name: 'Main' })
+      await userEvent.click(await within(nav).findByRole('link', { name: 'Settings, qBittorrent has no incoming connections, a new version is available' }))
+      page.show(await screen.findByRole('button', { name: 'What to do' }), 1)
+      expect(within(nav).getByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
+    })
+
+    it('marks Settings in the desktop’s sidebar', async () => {
+      stubDesktop()
+      renderApp()
+      const nav = await screen.findByRole('navigation', { name: 'Main' })
+      expect(nav.closest('.ks-side')).not.toBeNull()
+      expect(await within(nav).findByRole('link', { name: 'Settings, qBittorrent has no incoming connections' })).toBeInTheDocument()
+    })
   })
 
   it('leaves Settings unmarked without a newer version', async () => {

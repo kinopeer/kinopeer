@@ -109,7 +109,16 @@ export interface ServerState {
   dl_info_speed: number
   up_info_speed: number
   free_space_on_disk: number
+  /**
+   * `firewalled`: no peer has connected from a public address since qBittorrent started or its
+   * listening sockets were reopened, which isn't the same as a closed port (`src/torrents/incoming.ts`).
+   * `disconnected`: it doesn't listen at all.
+   */
   connection_status: 'connected' | 'firewalled' | 'disconnected'
+  /** Bytes of torrents' data downloaded since qBittorrent started. */
+  dl_info_data: number
+  /** The same uploaded. */
+  up_info_data: number
   /** qBittorrent applies its alternative speed limits instead of the global ones. */
   use_alt_speed_limits: boolean
   /** The download limit in force, the alternative one while those apply; 0 for none (4.6.0, 5.3.1). */

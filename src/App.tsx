@@ -34,6 +34,7 @@ import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
 import { getSettings, updateSettings } from './settings/settings'
+import { useNoIncoming } from './screens/useNoIncoming'
 import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
 import { useTitleOpens } from './telemetry/useTitleOpens'
@@ -227,23 +228,28 @@ function screenKeyOf(pathname: string, isDesktop: boolean): string {
   return title ? `/title/${title.params.type}/${title.params.id}` : pathname
 }
 
-/** The tabs with a dot on Settings while the update check says a new version is out (#715). */
-function useWithUpdateDot(items: TabBarItem[]): TabBarItem[] {
+/**
+ * The tabs with a dot on Settings while something there is worth a look: a new version (#715), or
+ * no peer connecting to qBittorrent, until its card was seen (#799). One dot, whose text says each.
+ */
+function useWithDot(items: TabBarItem[]): TabBarItem[] {
   const { t } = useTranslation()
   const update = useUpdateAvailable()
-  return update ? items.map((item) => (item.to === '/settings' ? { ...item, dot: t('nav.updateAvailable') } : item)) : items
+  const { dot: noIncoming } = useNoIncoming()
+  const dot = [noIncoming && t('nav.noIncoming'), update && t('nav.updateAvailable')].filter(Boolean).join(', ')
+  return dot ? items.map((item) => (item.to === '/settings' ? { ...item, dot } : item)) : items
 }
 
 /** The phone's tab bar. */
 function AppTabBar({ items }: { items: TabBarItem[] }) {
   const { t } = useTranslation()
-  return <TabBar items={useWithUpdateDot(items)} label={t('nav.label')} />
+  return <TabBar items={useWithDot(items)} label={t('nav.label')} />
 }
 
 /** The desktop sidebar with how many torrents are downloading and qBittorrent's status, from the shared poll. */
 function AppSidebar({ items: tabs, version, pathname }: { items: TabBarItem[]; version: string; pathname?: string }) {
   const { t } = useTranslation()
-  const items = useWithUpdateDot(tabs)
+  const items = useWithDot(tabs)
   const main = useMainData()
   const { data, offline, unreachable } = main
   const altSpeed = useAltSpeedSwitch(main)

@@ -4,6 +4,8 @@ import * as api from '../api/qbittorrent'
 import * as settings from '../api/settings'
 import { sharedRequests } from '../logic/sharedRequests'
 import { qbittorrentDown } from '../test/render'
+import { noIncoming } from '../test/noIncoming'
+import { useIncoming } from '../torrents/useIncoming'
 import { requiredQbittorrentVersion, useQbitSession } from './useQbitSession'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => {
@@ -57,6 +59,19 @@ describe('useQbitSession', () => {
     getAppVersion.mockRejectedValue(new api.UnauthorizedError(source))
     const { result } = renderHook(() => useQbitSession())
     await waitFor(() => expect(result.current.session).toStrictEqual({ status: 'signed-out', source }))
+  })
+
+  it('drops the warning about incoming connections once another address or login is saved, not for one refused (#799)', async () => {
+    getAppVersion.mockResolvedValue('5.2.4')
+    noIncoming()
+    const { result } = renderHook(() => ({ ...useQbitSession(), incoming: useIncoming() }))
+    await waitFor(() => expect(result.current.session.status).toBe('connected'))
+    login.mockRejectedValueOnce(new Error('refused'))
+    await expect(act(() => result.current.signIn('admin', 'wrong'))).rejects.toThrow('refused')
+    expect(result.current.incoming.none).toBe(true)
+    login.mockResolvedValue(SAVED)
+    await act(() => result.current.signIn('', '', 'http://192.168.1.10:8080'))
+    expect(result.current.incoming.none).toBe(false)
   })
 
   it('asks for an address when the server has none, then saves it with the login and connects', async () => {
