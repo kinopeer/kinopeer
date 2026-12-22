@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { atHost, container, defaultGateway, inContainer, isLoopback, localAddressTo, ownNetwork, resolver, sourceOf, systemOnDisk, type ContainerSystem, type UdpSocket } from './container.ts'
+import { atHost, container, defaultGateway, hidesPeers, inContainer, isLoopback, localAddressTo, ownNetwork, resolver, sourceOf, systemOnDisk, type ContainerSystem, type UdpSocket } from './container.ts'
 import { settlesWithin } from './test/fakes.ts'
 
 /** /proc/net/route on a Docker network: the default route through 172.18.0.1, then the network's own. */
@@ -72,6 +72,30 @@ describe('inContainer', () => {
 
   it('tells none without them', () => {
     expect(inContainer({ KINOPEER_CONTAINER: '0' }, system({ files: {} }))).toBe(false)
+  })
+})
+
+describe('hidesPeers (#799)', () => {
+  const RELEASE = '/proc/sys/kernel/osrelease'
+  const IDS = '/proc/self/uid_map'
+  const DOCKER = { '/.dockerenv': '' }
+  /** A container of an engine run by root sees every user ID as it is. */
+  const ALL_IDS = '         0          0 4294967295\n'
+
+  it.each([
+    ['Docker Desktop on a Mac, by its VM’s kernel', { ...DOCKER, [RELEASE]: '7.0.14-linuxkit\n', [IDS]: ALL_IDS }],
+    ['Docker Desktop on Windows, by WSL2’s kernel', { ...DOCKER, [RELEASE]: '6.6.87.2-microsoft-standard-WSL2\n', [IDS]: ALL_IDS }],
+    ['a rootless engine, by its user IDs', { ...DOCKER, [RELEASE]: '6.12.0-generic\n', [IDS]: '         0       1000          1\n         1     100000      65536\n' }],
+  ])('tells %s', (_, files) => {
+    expect(hidesPeers({}, system({ files }))).toBe(true)
+  })
+
+  it.each([
+    ['Docker on a Linux host', { ...DOCKER, [RELEASE]: '6.12.0-generic\n', [IDS]: ALL_IDS }],
+    ['a container whose system it can’t read', DOCKER],
+    ['no container, such as a dev server in WSL2', { [RELEASE]: '6.6.87.2-microsoft-standard-WSL2\n', [IDS]: ALL_IDS }],
+  ])('tells none for %s', (_, files) => {
+    expect(hidesPeers({}, system({ files }))).toBe(false)
   })
 })
 

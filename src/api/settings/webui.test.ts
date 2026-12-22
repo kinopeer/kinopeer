@@ -155,6 +155,10 @@ describe('asServerSettings', () => {
     expect(asServerSettings({ ...none, tmdbKey: 'k' }, false).tmdb).toEqual({ configured: true, source: 'saved', fallback: null })
   })
 
+  it('can’t tell a Docker that hides where peers come from, nor who publishes qBittorrent’s port (#799)', () => {
+    expect(asServerSettings(none, true).incoming).toEqual({ hidden: false, published: false })
+  })
+
   it("gives Prowlarr's address in full and only whether its key is set, and nothing a server would keep", () => {
     const settings = asServerSettings({ ...none, prowlarr: { url: 'http://192.168.1.20:9696', apiKey: 'secret' }, downloads: { sequential: true } }, true)
     expect(settings.prowlarr).toEqual({ configured: true, source: 'saved', address: { source: 'saved', url: 'http://192.168.1.20:9696' }, serverKey: false })

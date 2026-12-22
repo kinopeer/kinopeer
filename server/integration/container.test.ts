@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setUpPassword } from '../../src/api/auth/index.ts'
 import { UnauthorizedError, getAppVersion } from '../../src/api/qbittorrent/client.ts'
-import { saveProwlarrKey, saveQbittorrentLogin } from '../../src/api/settings/client.ts'
+import { getServerSettings, saveProwlarrKey, saveQbittorrentLogin } from '../../src/api/settings/client.ts'
 import type { ContainerSystem } from '../container.ts'
 import { CLOSED_ADDRESS } from '../test/fakes.ts'
 import { startKinopeer, stopKinopeer } from '../test/integration.ts'
@@ -69,5 +69,20 @@ describe('the hints for Kinopeer in a container, through the real server (#509)'
     const error = await getAppVersion().catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(UnauthorizedError)
     expect((error as UnauthorizedError).source).toBeUndefined()
+  })
+})
+
+describe('what the settings say of incoming connections, through the real server (#799)', () => {
+  const LINUXKIT: ContainerSystem = { ...SYSTEM, readFile: (path) => (path === '/proc/sys/kernel/osrelease' ? '7.0.14-linuxkit' : undefined) }
+
+  it.each([
+    ['Compose', 'compose', SYSTEM, { hidden: false, published: true }],
+    ['Umbrel', 'umbrel', SYSTEM, { hidden: false, published: true }],
+    ['the image on its own', undefined, SYSTEM, { hidden: false, published: false }],
+    ['TrueNAS', 'truenas', SYSTEM, { hidden: false, published: false }],
+    ['Compose in Docker Desktop', 'compose', LINUXKIT, { hidden: true, published: true }],
+  ])('on %s', async (_, install, container, incoming) => {
+    await startKinopeer({ env: { KINOPEER_INSTALL: install }, container })
+    expect((await getServerSettings()).incoming).toEqual(incoming)
   })
 })

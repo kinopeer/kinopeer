@@ -1,0 +1,83 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import * as qbt from '../api/qbittorrent'
+import { IncomingSheet } from './IncomingSheet'
+
+vi.mock('../api/qbittorrent', async (importOriginal) => ({
+  ...(await importOriginal<typeof qbt>()),
+  getListenPort: vi.fn(),
+}))
+
+const getListenPort = vi.mocked(qbt.getListenPort)
+
+const FIXED = 'Set a fixed port in qBittorrent: now it picks a new one at every start.'
+const ROUTER = 'On your router, forward port 51413 (TCP and UDP) to the device with qBittorrent.'
+const ROUTER_UNKNOWN = 'On your router, forward qBittorrent’s port (TCP and UDP) to its device.'
+const CONTAINER = 'If qBittorrent runs in a container, publish the port there too, TCP and UDP.'
+const DOCKER = /Docker Desktop or rootless Docker/
+
+const sheet = (props: { open?: boolean; published?: boolean; onClose?: () => void } = {}) => <IncomingSheet open published={false} onClose={() => {}} {...props} />
+
+/** The steps' texts, without their numbers. */
+function steps() {
+  return within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent?.replace(/^\d(?=\D)/, ''))
+}
+
+describe('IncomingSheet', () => {
+  it('names the port qBittorrent listens at, asked only as it opens', async () => {
+    getListenPort.mockResolvedValue(51413)
+    const { rerender } = render(sheet({ open: false }))
+    expect(getListenPort).not.toHaveBeenCalled()
+    rerender(sheet())
+    await screen.findByText(ROUTER)
+    expect(steps()).toEqual([ROUTER, CONTAINER])
+  })
+
+  it('leaves the container’s step out where the package publishes the port, the one step without a number', async () => {
+    getListenPort.mockResolvedValue(51413)
+    render(sheet({ published: true }))
+    await screen.findByText(ROUTER)
+    expect(within(screen.getByRole('list')).getByRole('listitem')).toHaveTextContent(ROUTER)
+    expect(within(screen.getByRole('list')).getByRole('listitem').textContent).toBe(ROUTER)
+  })
+
+  it('asks for a fixed port first where qBittorrent picks one at every start', async () => {
+    getListenPort.mockResolvedValue(0)
+    render(sheet())
+    await screen.findByText(FIXED)
+    expect(steps()).toEqual([FIXED, ROUTER_UNKNOWN, CONTAINER])
+  })
+
+  it.each([
+    ['is on its way', () => new Promise<never>(() => {})],
+    ['can’t be had', () => Promise.reject(new qbt.QbittorrentError('qBittorrent responded 500', 500))],
+    ['isn’t among qBittorrent’s preferences', () => Promise.resolve(undefined)],
+  ])('says the steps without the port while it %s', async (_, answer) => {
+    getListenPort.mockImplementation(answer)
+    render(sheet())
+    await vi.waitFor(() => expect(getListenPort).toHaveBeenCalledOnce())
+    await Promise.resolve()
+    expect(steps()).toEqual([ROUTER_UNKNOWN, CONTAINER])
+  })
+
+  it('says when forwarding won’t help, Docker’s case only in the WebUI build, which can’t tell it', () => {
+    getListenPort.mockResolvedValue(51413)
+    const { unmount } = render(sheet())
+    expect(screen.getByText(/through a VPN or a proxy/)).toBeInTheDocument()
+    expect(screen.getByText(/no public IP address/)).toBeInTheDocument()
+    expect(screen.queryByText(DOCKER)).not.toBeInTheDocument()
+    unmount()
+    vi.stubGlobal('__WEBUI__', true)
+    render(sheet())
+    expect(screen.getByText(DOCKER)).toBeInTheDocument()
+  })
+
+  it('closes with Got it', async () => {
+    getListenPort.mockResolvedValue(51413)
+    const onClose = vi.fn()
+    render(sheet({ onClose }))
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+})

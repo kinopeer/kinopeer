@@ -50,6 +50,31 @@ test('Prowlarr without indexers, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('settings-no-indexers-dark-ru.png', { mask: [versionValue(page)] })
 })
 
+// No peer connecting to qBittorrent (#799), said by Downloads' poll, so the page is opened from there.
+async function openNoIncoming(page: Page, options: AppOptions = {}) {
+  await openApp(page, '/', { noIncoming: {}, ...options })
+  const english = options.lang === 'en'
+  await page.getByRole('link', { name: english ? /^Settings ?, qBittorrent has no incoming/ : /^Настройки ?, у qBittorrent нет входящих/ }).click()
+  await expect(page.getByText(english ? 'Connected · no incoming connections' : 'Подключено · нет входящих соединений')).toBeVisible()
+  // Off the link just pressed, which would show its hover.
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('combobox', { name: english ? 'Movies category' : 'Категория фильмов' })).toBeEnabled()
+}
+
+test('no peer connecting to qBittorrent, dark, Russian', async ({ page }) => {
+  await openNoIncoming(page)
+  await showWholePage(page)
+  await expect(page).toHaveScreenshot('settings-no-incoming-dark-ru.png', { mask: [versionValue(page)] })
+})
+
+test('what to do when no peer connects, dark, Russian', async ({ page }) => {
+  await openNoIncoming(page)
+  await page.getByRole('button', { name: 'Что сделать' }).click()
+  await expect(page.getByRole('dialog', { name: 'Входящие соединения' }).getByText(/порт 6881/)).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('incoming-dark-ru.png', { mask: [versionValue(page)] })
+})
+
 test('with Kinopeer’s own login, dark, Russian', async ({ page }) => {
   await openSettings(page, { auth: { enabled: true, source: 'saved' } })
   await expect(page.getByRole('region', { name: 'Вход' })).toBeVisible()
@@ -368,6 +393,14 @@ test.describe('desktop', () => {
     await openSettings(page, { updates: { ...NEWER, install: 'docker' } })
     await expect(page.getByText('Доступна версия 9.0.0')).toBeVisible()
     await expect(page).toHaveScreenshot('desktop-update-dark-ru.png', { mask: [versionValue(page)] })
+  })
+
+  test('what to do when no peer connects, light, English', async ({ page }) => {
+    await openNoIncoming(page, { theme: 'light', lang: 'en' })
+    await page.getByRole('button', { name: 'What to do' }).click()
+    await expect(page.getByRole('dialog', { name: 'Incoming connections' }).getByText(/port 6881/)).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('desktop-incoming-light-en.png', { mask: [versionValue(page)] })
   })
 
   test('Telegram notifications, dark, Russian', async ({ page }) => {

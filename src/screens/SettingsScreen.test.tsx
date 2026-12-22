@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as auth from '../api/auth'
@@ -15,6 +15,9 @@ import { sharedRequests } from '../logic/sharedRequests'
 import { held } from '../test/held'
 import * as push from '../pwa/push'
 import { getSettings, resetSettings } from '../settings/settings'
+import { stubOnScreen } from '../lib/stubOnScreen'
+import { noIncoming } from '../test/noIncoming'
+import { useIncoming } from '../torrents/useIncoming'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { SERVER_SETTINGS, TELEGRAM_TOKEN, UPDATE_FOUND } from '../test/fixtures'
 import { russianUnreachable } from '../test/languages'
@@ -28,6 +31,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getCategories: vi.fn(),
   getFolders: vi.fn(),
   getSpeedAndQueue: vi.fn(),
+  getListenPort: vi.fn(),
   createCategory: vi.fn(),
 }))
 vi.mock('../api/auth', async (importOriginal) => ({
@@ -385,6 +389,58 @@ describe('SettingsScreen', () => {
     renderScreen()
     expect(await within(connection('Prowlarr')).findByRole('status', { name: saying('Connected · no indexers') })).toBeInTheDocument()
     expect(aboutRow('Prowlarr indexers')).toHaveTextContent(/0$/)
+  })
+
+  describe('no peer connecting to qBittorrent (#799)', () => {
+    const NONE = saying('Connected · no incoming connections')
+    let page: ReturnType<typeof stubOnScreen>
+
+    beforeEach(() => {
+      page = stubOnScreen()
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: false, published: true } })
+      noIncoming()
+    })
+
+    /** What the browser keeps of it, as the navigation's dot reads it. */
+    const kept = () => renderHook(() => useIncoming()).result.current
+
+    it('warns in qBittorrent’s card, whose link opens what to do on this install', async () => {
+      vi.mocked(qbt.getListenPort).mockResolvedValue(6881)
+      renderScreen()
+      expect(await within(connection('qBittorrent')).findByRole('status', { name: NONE })).toBeInTheDocument()
+      expect(qbt.getListenPort).not.toHaveBeenCalled()
+      await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: 'What to do' }))
+      const sheet = screen.getByRole('dialog', { name: 'Incoming connections' })
+      expect(await within(sheet).findByText(/forward port 6881/)).toBeInTheDocument()
+      // The package publishes the port, so only the router is left.
+      expect(within(sheet).queryByText(/runs in a container/)).not.toBeInTheDocument()
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Got it' }))
+      expect(screen.queryByRole('dialog', { name: 'Incoming connections' })).not.toBeInTheDocument()
+    })
+
+    it('counts as seen once the whole warning was in view, not as the page opens', async () => {
+      renderScreen()
+      const link = await within(connection('qBittorrent')).findByRole('button', { name: 'What to do' })
+      expect(kept().seen).toBe(false)
+      page.show(link)
+      expect(kept()).toEqual({ none: true, seen: true })
+    })
+
+    it('says why the check failed rather than warn, and isn’t seen by it', async () => {
+      vi.mocked(qbt.getAppVersion).mockRejectedValue(new qbt.QbittorrentError('down', 502, 'certificate'))
+      renderScreen()
+      expect(await within(connection('qBittorrent')).findByRole('status', { name: saying(/certificate/) })).toBeInTheDocument()
+      expect(within(connection('qBittorrent')).queryByRole('button', { name: 'What to do' })).not.toBeInTheDocument()
+      expect(kept().seen).toBe(false)
+    })
+
+    it('says only Connected where the install can’t tell', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: true, published: true } })
+      renderScreen()
+      expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
+      expect(await within(connection('qBittorrent')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'What to do' })).not.toBeInTheDocument()
+    })
   })
 
   it('says why qBittorrent or Prowlarr didn’t answer its check, where the server could tell (#508)', async () => {
