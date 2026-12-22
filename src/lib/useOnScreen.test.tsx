@@ -32,10 +32,10 @@ describe('useOnScreen', () => {
 
   it('watches nothing until it’s active, nor once the element is gone', () => {
     const page = stubOnScreen()
-    const { rerender, unmount } = render(<Row active={false} onSeen={vi.fn()} />)
+    const onSeen = vi.fn()
+    const { rerender, unmount } = render(<Row active={false} onSeen={onSeen} />)
     const row = screen.getByText('The row')
     expect(page.watched(row)).toBe(false)
-    const onSeen = vi.fn()
     rerender(<Row active onSeen={onSeen} />)
     expect(page.watched(row)).toBe(true)
     unmount()
