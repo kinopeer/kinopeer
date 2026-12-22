@@ -29,6 +29,10 @@ describe('ratioToField and fieldToRatio', () => {
     [2, 'en', '2'],
     [1.5, 'ru', '1,5'],
     [1.234, 'en', '1.23'],
+    // Set elsewhere: shown as it is.
+    [0, 'en', '0'],
+    // No thousands separator, which the field wouldn't take back.
+    [9998, 'en', '9998'],
     [-1, 'en', ''],
   ])('shows %d in %s as %j', (ratio, language, text) => {
     expect(ratioToField(ratio, language)).toBe(text)
@@ -38,6 +42,9 @@ describe('ratioToField and fieldToRatio', () => {
     ['', -1],
     ['2', 2],
     ['1,5', 1.5],
+    [' 2 ', 2],
+    ['x2', null],
+    ['2x', null],
     ['.5', 0.5],
     ['1.234', 1.23],
     ['9998', 9998],
@@ -58,6 +65,8 @@ describe('minutesToField and fieldToMinutes', () => {
     [60, 'en', '1'],
     [90, 'ru', '1,5'],
     [100, 'en', '1.67'],
+    [0, 'en', '0'],
+    [525_600, 'en', '8760'],
     [-1, 'en', ''],
   ])('shows %i minutes in %s as %j hours', (minutes, language, text) => {
     expect(minutesToField(minutes, language)).toBe(text)
@@ -67,6 +76,8 @@ describe('minutesToField and fieldToMinutes', () => {
     ['', -1],
     ['24', 1440],
     ['1,5', 90],
+    [' 24 ', 1440],
+    ['a', null],
     ['0.02', 1],
     ['8760', 525_600],
     ['8761', null],
