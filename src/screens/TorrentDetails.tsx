@@ -230,7 +230,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
     // Kept in qBittorrent's folder for incomplete downloads until complete: named while the files
     // are there, by where they are, since a recheck of a finished torrent drops its progress with
     // its files staying in the save path.
-    ...(inFolder(torrent.content_path, torrent.download_path ?? '')
+    ...(torrent.download_path && inFolder(torrent.content_path, torrent.download_path)
       ? [{ key: 'download-path', label: t('torrent.untilComplete'), value: torrent.download_path, mono: true }]
       : []),
     {
