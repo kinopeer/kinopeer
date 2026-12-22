@@ -150,6 +150,8 @@ describe('FoldersSheet', () => {
     const sheet = await openSheet()
     const field = await edit(sheet, /^Default folder/)
     expect(field).toHaveValue('/downloads')
+    // The incomplete folder's note is its own.
+    expect(within(sheet).queryByText(/^A media server mustn’t/)).not.toBeInTheDocument()
     // A path is machine text: no autocorrect (iOS Safari's, #494) or spell check.
     expect(field).toHaveAttribute('autocorrect', 'off')
     expect(field).toHaveAttribute('spellcheck', 'false')
@@ -775,6 +777,8 @@ describe('FoldersSheet’s incomplete downloads', () => {
     expect(field).toHaveValue('/downloads/temp')
     // What a new folder does to the torrents in this one, as for the default save path.
     expect(within(sheet).getByText(/^qBittorrent will switch torrents under automatic management that are in this folder to manual mode/)).toBeInTheDocument()
+    // Only finished files for a media server that doesn't look into it.
+    expect(within(sheet).getByText('A media server mustn’t look into this folder: keep it out of its libraries.')).toBeInTheDocument()
 
     getFolders.mockResolvedValue({ ...APART, incompleteFolder: '/media/incomplete' })
     await type(field, '/media/incomplete')

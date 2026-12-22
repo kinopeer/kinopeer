@@ -646,6 +646,7 @@
     "incompleteApart": "Keep incomplete downloads apart",
     "incompleteApartHint": "On, a media server sees only finished files: each moves once complete, copied if it goes to another disk. Off, files are written where they stay.",
     "incomplete": "Incomplete downloads",
+    "incompleteNote": "A media server mustn’t look into this folder: keep it out of its libraries.",
     "creates": "If the folder isn’t there, qBittorrent creates it.",
     "relocates": "qBittorrent will move the files of torrents under automatic management that are in this folder to the new one, as its settings say.",
     "toManual": "qBittorrent will switch torrents under automatic management that are in this folder to manual mode, as its settings say, and their files stay where they are.",

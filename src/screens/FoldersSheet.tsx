@@ -543,6 +543,8 @@ function FolderForm({ folders, category, incomplete = false, sending, deleting, 
       <p className="t-cap c3">{t('folders.creates')}</p>
       <p className="t-cap c2">{t(relocates ? 'folders.relocates' : 'folders.toManual')}</p>
       {category && <p className="t-cap c3">{t('folders.inDefaultNote', { folder: inDefault })}</p>}
+      {/* Only finished files for a media server whose library is outside this folder, not around it. */}
+      {incomplete && <p className="t-cap c3">{t('folders.incompleteNote')}</p>}
       {failure && <Banner tone="error">{t(failure)}</Banner>}
       <div className="folders-actions">
         <Button
