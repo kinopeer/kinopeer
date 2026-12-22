@@ -303,6 +303,8 @@ describe('qbittorrentMiddleware', () => {
     ['incomplete torrents not apart', { temp_path_enabled: false }],
     ['the folder for incomplete torrents', { temp_path: '/downloads/temp' }],
     ['the speed limits', { dl_limit: 2_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 2_147_483_647 }],
+    ['the queue', { queueing_enabled: true, max_active_downloads: 3, max_active_uploads: -1, max_active_torrents: 2_147_483_647 }],
+    ['no torrents active', { max_active_downloads: 0 }],
   ])('sends on a change of %s, written anew', async (_, preferences) => {
     const qbt = await fakeQbittorrent()
     const base = await kinopeer({ url: qbt.base, credentials: () => ({ username: 'admin', password: 'pass word' }) })
@@ -334,6 +336,14 @@ describe('qbittorrentMiddleware', () => {
     ['automatic management beside another preference', new URLSearchParams({ json: '{"auto_tmm_enabled":true,"autorun_enabled":true}' })],
     ['incomplete torrents apart that isn’t a boolean', new URLSearchParams({ json: '{"temp_path_enabled":1}' })],
     ['a folder for incomplete torrents that isn’t a string', new URLSearchParams({ json: '{"temp_path":true}' })],
+    ['the queue switched by a string', new URLSearchParams({ json: '{"queueing_enabled":"true"}' })],
+    ['a count under -1', new URLSearchParams({ json: '{"max_active_downloads":-2}' })],
+    ['a count that isn’t whole', new URLSearchParams({ json: '{"max_active_torrents":2.5}' })],
+    ['a count past qBittorrent’s int', new URLSearchParams({ json: '{"max_active_uploads":2147483648}' })],
+    // Seeding limits aren't set from Kinopeer: a torrent's own action at one can remove it (#824).
+    ['a seeding limit, which Kinopeer doesn’t set (#824)', new URLSearchParams({ json: '{"max_ratio":2}' })],
+    ['a seeding time', new URLSearchParams({ json: '{"max_seeding_time":60}' })],
+    ['the action at a seeding limit', new URLSearchParams({ json: '{"max_ratio_act":0}' })],
     ['a speed limit that isn’t a number', new URLSearchParams({ json: '{"dl_limit":"1000"}' })],
     ['a speed limit below 0', new URLSearchParams({ json: '{"up_limit":-1}' })],
     ['a speed limit that isn’t whole', new URLSearchParams({ json: '{"alt_dl_limit":1000.5}' })],

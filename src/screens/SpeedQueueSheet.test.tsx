@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
-import type { GlobalSpeedLimits } from '../api/qbittorrent'
+import type { SpeedAndQueue } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { held } from '../test/held'
@@ -12,18 +12,30 @@ import { SpeedQueueSheet } from './SpeedQueueSheet'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
-  getGlobalSpeedLimits: vi.fn(),
-  setGlobalSpeedLimits: vi.fn(),
+  getSpeedAndQueue: vi.fn(),
+  setSpeedAndQueue: vi.fn(),
 }))
 
-const getLimits = vi.mocked(api.getGlobalSpeedLimits)
-const setLimits = vi.mocked(api.setGlobalSpeedLimits)
+const getLimits = vi.mocked(api.getSpeedAndQueue)
+const setLimits = vi.mocked(api.setSpeedAndQueue)
 
-const FAILED_CLOSED = 'Couldn’t save qBittorrent’s speed limits. Open them again to check.'
-const SAVED = 'Speed limits saved'
+const FAILED_CLOSED = 'Couldn’t save qBittorrent’s speed and queue settings. Open them again to check.'
+const SAVED = 'Speed and queue saved'
 
-/** qBittorrent's own defaults: no limits, and 10 KiB/s each way for the alternative ones. */
-const DEFAULTS: GlobalSpeedLimits = { download: 0, upload: 0, altDownload: 10_240, altUpload: 10_240 }
+/**
+ * What a qBittorrent from Kinopeer's Compose file has: no limits, and 10 KiB/s each way for the
+ * alternative ones; the queue on with 3 downloads, 3 seeding and 5 in all.
+ */
+const DEFAULTS: SpeedAndQueue = {
+  download: 0,
+  upload: 0,
+  altDownload: 10_240,
+  altUpload: 10_240,
+  queueing: true,
+  activeDownloads: 3,
+  activeUploads: 3,
+  activeTorrents: 5,
+}
 
 /** Settings' row and the sheet it opens. */
 function Harness() {
@@ -41,7 +53,7 @@ function Harness() {
 async function openSheet() {
   render(<Harness />, { wrapper: ToastProvider })
   await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-  return screen.getByRole('dialog', { name: 'Speed limits' })
+  return screen.getByRole('dialog', { name: 'Speed and queue' })
 }
 
 function field(sheet: HTMLElement, group: 'Regular' | 'Alternative', direction: 'Download, MB/s' | 'Upload, MB/s') {
@@ -64,9 +76,9 @@ describe('SpeedQueueSheet', () => {
   it('asks qBittorrent for its limits only when it opens, and shows each in MB/s, empty for none', async () => {
     render(<Harness />, { wrapper: ToastProvider })
     expect(getLimits).not.toHaveBeenCalled()
-    getLimits.mockResolvedValue({ download: 4_999_168, upload: 0, altDownload: 1_499_136, altUpload: 10_240 })
+    getLimits.mockResolvedValue({ ...DEFAULTS, download: 4_999_168, upload: 0, altDownload: 1_499_136, altUpload: 10_240 })
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-    const sheet = screen.getByRole('dialog', { name: 'Speed limits' })
+    const sheet = screen.getByRole('dialog', { name: 'Speed and queue' })
 
     // 5 MB/s as qBittorrent keeps it, in whole KiB/s, reads 5 again.
     await within(sheet).findByRole('group', { name: 'Regular' })
@@ -82,9 +94,9 @@ describe('SpeedQueueSheet', () => {
   })
 
   it('says it’s loading until the limits come', async () => {
-    getLimits.mockReturnValue(held<GlobalSpeedLimits>().promise)
+    getLimits.mockReturnValue(held<SpeedAndQueue>().promise)
     const sheet = await openSheet()
-    expect(within(sheet).getByRole('status', { name: 'Loading the speed limits' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('status', { name: 'Loading the speed and queue' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 
@@ -100,7 +112,19 @@ describe('SpeedQueueSheet', () => {
     expect(setLimits).toHaveBeenCalledWith({ download: 2_500_000, upload: 0, altUpload: 1_000_000 })
     expect(Object.keys(setLimits.mock.calls[0][0])).toEqual(['download', 'upload', 'altUpload'])
     expect(await findToastOnPage(SAVED)).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'Speed limits' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
+  })
+
+  it('takes a value set elsewhere, retyped with spaces around it, as unchanged: a count of 0 isn’t wrong, a limit isn’t sent', async () => {
+    getLimits.mockResolvedValue({ ...DEFAULTS, download: 25_000_000, activeTorrents: 0 })
+    const sheet = await openSheet()
+    expect(await within(sheet).findByRole('textbox', { name: 'Active in all' })).toHaveValue('0')
+    await type(within(sheet).getByRole('textbox', { name: 'Active in all' }), '0 ')
+    await type(field(sheet, 'Regular', 'Download, MB/s'), ' 25 ')
+    expect(within(sheet).getByRole('group', { name: 'Queue' })).toHaveAccessibleDescription('Torrents past these wait in the queue. Active in all caps the other two. Empty: no limit.')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(setLimits).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
   })
 
   it('closes without sending anything when nothing changed', async () => {
@@ -110,7 +134,7 @@ describe('SpeedQueueSheet', () => {
     await type(field(sheet, 'Regular', 'Download, MB/s'), '')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     expect(setLimits).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog', { name: 'Speed limits' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
   })
 
   it('says why a field is wrong under its group and doesn’t save, but leaves a lone separator, the start of a decimal, alone', async () => {
@@ -156,7 +180,7 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    const again = screen.getByRole('dialog', { name: 'Speed and queue' })
     await within(again).findByRole('group', { name: 'Regular' })
     expect(field(again, 'Regular', 'Download, MB/s')).toHaveValue('3')
     expect(within(again).getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -172,13 +196,13 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
 
-    const load = held<GlobalSpeedLimits>()
+    const load = held<SpeedAndQueue>()
     getLimits.mockReturnValue(load.promise)
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    const again = screen.getByRole('dialog', { name: 'Speed and queue' })
     await act(async () => save.reject(new Error('500')))
     await act(async () => load.resolve({ ...DEFAULTS }))
-    expect(await within(again).findByRole('alert', { name: saying(/^Couldn’t save the speed limits\./) })).toBeInTheDocument()
+    expect(await within(again).findByRole('alert', { name: saying(/^Couldn’t save the speed and queue settings\./) })).toBeInTheDocument()
     expect(screen.queryByRole('status', { name: saying(FAILED_CLOSED) })).not.toBeInTheDocument()
   })
 
@@ -193,11 +217,11 @@ describe('SpeedQueueSheet', () => {
 
     getLimits.mockRejectedValue(new Error('500'))
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-    const again = screen.getByRole('dialog', { name: 'Speed limits' })
-    expect(await within(again).findByRole('alert', { name: saying(/^qBittorrent didn’t send its speed limits/) })).toBeInTheDocument()
+    const again = screen.getByRole('dialog', { name: 'Speed and queue' })
+    expect(await within(again).findByRole('alert', { name: saying(/^qBittorrent didn’t send its speed and queue settings/) })).toBeInTheDocument()
     await act(async () => save.reject(new Error('500')))
-    expect(await within(again).findByRole('alert', { name: saying(/^Couldn’t save the speed limits\./) })).toBeInTheDocument()
-    expect(within(again).getByRole('alert', { name: saying(/^qBittorrent didn’t send its speed limits/) })).toBeInTheDocument()
+    expect(await within(again).findByRole('alert', { name: saying(/^Couldn’t save the speed and queue settings\./) })).toBeInTheDocument()
+    expect(within(again).getByRole('alert', { name: saying(/^qBittorrent didn’t send its speed and queue settings/) })).toBeInTheDocument()
   })
 
   it('keeps a failure in the sheet, then sends a field it sent again even once put back as it was', async () => {
@@ -206,8 +230,8 @@ describe('SpeedQueueSheet', () => {
     await within(sheet).findByRole('group', { name: 'Regular' })
     await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
-    expect(await within(sheet).findByRole('alert', { name: saying(/^Couldn’t save the speed limits\./) })).toBeInTheDocument()
-    expect(screen.queryByRole('status', { name: saying('Couldn’t save qBittorrent’s speed limits. Open them again to check.') })).not.toBeInTheDocument()
+    expect(await within(sheet).findByRole('alert', { name: saying(/^Couldn’t save the speed and queue settings\./) })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(FAILED_CLOSED) })).not.toBeInTheDocument()
 
     // qBittorrent may have taken it: the field goes out again, as none.
     await type(field(sheet, 'Regular', 'Download, MB/s'), '')
@@ -245,10 +269,10 @@ describe('SpeedQueueSheet', () => {
     await within(sheet).findByRole('group', { name: 'Regular' })
     await type(field(sheet, 'Regular', 'Download, MB/s'), '9')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
-    const load = held<GlobalSpeedLimits>()
+    const load = held<SpeedAndQueue>()
     getLimits.mockReturnValue(load.promise)
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    const again = screen.getByRole('dialog', { name: 'Speed and queue' })
     expect(within(again).queryByRole('group', { name: 'Regular' })).not.toBeInTheDocument()
     await act(async () => load.resolve({ ...DEFAULTS, download: 2_000_000 }))
     await within(again).findByRole('group', { name: 'Regular' })
@@ -306,9 +330,109 @@ describe('SpeedQueueSheet', () => {
     expect(await within(sheet).findByRole('alert')).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
-    const again = screen.getByRole('dialog', { name: 'Speed limits' })
+    const again = screen.getByRole('dialog', { name: 'Speed and queue' })
     await within(again).findByRole('group', { name: 'Regular' })
     expect(within(again).queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('SpeedQueueSheet’s queue', () => {
+  const QUEUE_HINT = 'Torrents past these wait in the queue. Active in all caps the other two. Empty: no limit.'
+  const queue = (sheet: HTMLElement) => within(sheet).getByRole('group', { name: 'Queue' })
+  const count = (sheet: HTMLElement, name: 'Downloading' | 'Seeding' | 'Active in all') => within(queue(sheet)).getByRole('textbox', { name })
+  const queueSwitch = (sheet: HTMLElement) => within(sheet).getByRole('switch', { name: 'Limit how many run at once' })
+  const save = (sheet: HTMLElement) => userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+
+  it('shows the queue as qBittorrent has it, with what it does', async () => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    expect(queueSwitch(sheet)).toBeChecked()
+    expect(count(sheet, 'Downloading')).toHaveValue('3')
+    expect(count(sheet, 'Seeding')).toHaveValue('3')
+    expect(count(sheet, 'Active in all')).toHaveValue('5')
+    expect(queue(sheet)).toHaveAccessibleDescription(QUEUE_HINT)
+    expect(within(sheet).queryByRole('group', { name: 'Stop seeding' })).not.toBeInTheDocument()
+  })
+
+  it('sends only the counts changed, an emptied one as none', async () => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    await type(count(sheet, 'Downloading'), '6')
+    await type(count(sheet, 'Seeding'), '')
+    await save(sheet)
+    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ activeDownloads: 6, activeUploads: -1 })
+  })
+
+  it('turns the queue off, its counts gone with it, and sends that alone', async () => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    await userEvent.click(queueSwitch(sheet))
+    expect(within(queue(sheet)).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(queue(sheet)).toHaveAccessibleDescription('Off, every torrent starts at once.')
+    await save(sheet)
+    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ queueing: false })
+  })
+
+  it('turns the queue on where qBittorrent has it off', async () => {
+    getLimits.mockResolvedValue({ ...DEFAULTS, queueing: false })
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    expect(queueSwitch(sheet)).not.toBeChecked()
+    await userEvent.click(queueSwitch(sheet))
+    expect(count(sheet, 'Active in all')).toHaveValue('5')
+    await save(sheet)
+    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ queueing: true })
+  })
+
+  it.each(['Downloading', 'Seeding', 'Active in all'] as const)('says why a count, %s, is wrong under the queue and doesn’t save', async (name) => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    await type(count(sheet, name), '0')
+    expect(queue(sheet)).toHaveAccessibleDescription('Enter a whole number from 1 to 9999.')
+    expect(within(queue(sheet)).getByText('Enter a whole number from 1 to 9999.')).toHaveClass('c-err')
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await type(count(sheet, name), '4')
+    expect(queue(sheet)).toHaveAccessibleDescription(QUEUE_HINT)
+  })
+
+  it('neither says nor sends a wrong count of a queue turned off', async () => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    await type(count(sheet, 'Downloading'), 'x')
+    await userEvent.click(queueSwitch(sheet))
+    expect(queue(sheet)).toHaveAccessibleDescription('Off, every torrent starts at once.')
+    await save(sheet)
+    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ queueing: false })
+  })
+
+  it('shows the queue as it’s being sent when opened again while the save is on its way', async () => {
+    setLimits.mockReturnValue(held().promise)
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    await userEvent.click(queueSwitch(sheet))
+    await save(sheet)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Speed' }))
+    const again = screen.getByRole('dialog', { name: 'Speed and queue' })
+    await within(again).findByRole('group', { name: 'Queue' })
+    expect(queueSwitch(again)).not.toBeChecked()
+    expect(queueSwitch(again)).toBeDisabled()
+  })
+
+  it('keeps the switch still while the save is on its way, and sends the queue again after a failure once put back', async () => {
+    const answer = held<void>()
+    setLimits.mockReturnValueOnce(answer.promise)
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
+    await userEvent.click(queueSwitch(sheet))
+    await save(sheet)
+    expect(queueSwitch(sheet)).toBeDisabled()
+    await act(async () => answer.reject(new Error('500')))
+    expect(queueSwitch(sheet)).toBeEnabled()
+    // Back as qBittorrent had it, but it may have taken the change.
+    await userEvent.click(queueSwitch(sheet))
+    await save(sheet)
+    expect(setLimits).toHaveBeenLastCalledWith({ queueing: true })
   })
 })
 
@@ -319,7 +443,7 @@ namesTheFailedLink('qBittorrent’s speed limits, when they can’t be loaded', 
     const sheet = await openSheet()
     return within(sheet).findByRole('alert')
   },
-  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'qBittorrent didn’t send its speed limits' },
+  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'qBittorrent didn’t send its speed and queue settings' },
 })
 
 namesTheFailedLink('qBittorrent’s speed limits, when their save fails', {

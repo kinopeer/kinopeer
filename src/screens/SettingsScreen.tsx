@@ -547,7 +547,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         {/* qBittorrent's own, set once: loaded when opened, so the page asks qBittorrent nothing more. */}
         <ul className="ks-card settings-rows">
           <ActionRow icon="folder" label={t('move.known')} hint={t('settings.foldersHint')} onClick={() => setEditingFolders(true)} />
-          <ActionRow icon="gauge" label={t('limits.title')} hint={t('speed.hint')} onClick={() => setEditingSpeed(true)} />
+          <ActionRow icon="gauge" label={t('speed.title')} hint={t('speed.hint')} onClick={() => setEditingSpeed(true)} />
         </ul>
       </Section>
 

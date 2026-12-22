@@ -235,19 +235,30 @@
     "connected": "qBittorrent {{version}}",
     "freeSpace": "Free space"
   },
+  "queue": {
+    "title": "Queue",
+    "on": "Limit how many run at once",
+    "activeDownloads": "Downloading",
+    "activeUploads": "Seeding",
+    "activeTorrents": "Active in all",
+    "hint": "Torrents past these wait in the queue. Active in all caps the other two. Empty: no limit.",
+    "offHint": "Off, every torrent starts at once.",
+    "invalid": "Enter a whole number from 1 to {{max}}."
+  },
   "speed": {
-    "hint": "qBittorrent’s regular and alternative speed limits",
-    "loading": "Loading the speed limits",
-    "loadFailed": "qBittorrent didn’t send its speed limits. Try again.",
+    "title": "Speed and queue",
+    "hint": "Speed limits and the queue",
+    "loading": "Loading the speed and queue",
+    "loadFailed": "qBittorrent didn’t send its speed and queue settings. Try again.",
     "download": "Download, MB/s",
     "upload": "Upload, MB/s",
     "regular": "Regular",
     "alternative": "Alternative",
     "altHint": "In force instead of the regular ones while the alternative speed limits are on (the turtle)",
-    "saved": "Speed limits saved",
-    "failed": "Couldn’t save the speed limits. Check the connection to qBittorrent and try again.",
-    "failed_kinopeer": "Couldn’t save the speed limits. Check that Kinopeer is running and try again.",
-    "failedClosed": "Couldn’t save qBittorrent’s speed limits. Open them again to check."
+    "saved": "Speed and queue saved",
+    "failed": "Couldn’t save the speed and queue settings. Check the connection to qBittorrent and try again.",
+    "failed_kinopeer": "Couldn’t save the speed and queue settings. Check that Kinopeer is running and try again.",
+    "failedClosed": "Couldn’t save qBittorrent’s speed and queue settings. Open them again to check."
   },
   "speedLimits": {
     "alt": "Alternative speed limits",

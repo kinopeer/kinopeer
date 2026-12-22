@@ -457,7 +457,24 @@ export interface GlobalSpeedLimits {
   altUpload: number
 }
 
-/** Each limit's preference. */
+/**
+ * qBittorrent's queue: whether it's on, and how many torrents download, seed and are active in all
+ * at once (-1 for no limit).
+ */
+export interface Queue {
+  queueing: boolean
+  activeDownloads: number
+  activeUploads: number
+  activeTorrents: number
+}
+
+/** The speed and queue sheet's settings, from one read of qBittorrent's preferences. */
+export type SpeedAndQueue = GlobalSpeedLimits & Queue
+
+/** What the sheet sets. */
+export type SpeedAndQueueChange = Partial<SpeedAndQueue>
+
+/** Each speed limit's preference. */
 const SPEED_LIMIT_KEYS = {
   download: 'dl_limit',
   upload: 'up_limit',
@@ -465,31 +482,53 @@ const SPEED_LIMIT_KEYS = {
   altUpload: 'alt_up_limit',
 } as const satisfies Record<keyof GlobalSpeedLimits, string>
 
+/** Each queue setting's preference. */
+const QUEUE_KEYS = {
+  queueing: 'queueing_enabled',
+  activeDownloads: 'max_active_downloads',
+  activeUploads: 'max_active_uploads',
+  activeTorrents: 'max_active_torrents',
+} as const
+
 /** A limit as qBittorrent reports it: none (0, or -1, which it takes too) as 0. */
 function limitOf(value: unknown): number {
   return typeof value === 'number' && value > 0 ? value : 0
 }
 
-/** qBittorrent's speed limits, from its preferences. */
-export async function getGlobalSpeedLimits(signal?: AbortSignal): Promise<GlobalSpeedLimits> {
+/** A count as qBittorrent reports it: anything but a number of 0 or more as -1, none. */
+function countOf(value: unknown): number {
+  return typeof value === 'number' && value >= 0 ? value : -1
+}
+
+/** qBittorrent's speed limits and its queue, from its preferences. */
+export async function getSpeedAndQueue(signal?: AbortSignal): Promise<SpeedAndQueue> {
   const preferences = (await (await request('/app/preferences', { signal })).json()) as Record<string, unknown>
   return {
     download: limitOf(preferences.dl_limit),
     upload: limitOf(preferences.up_limit),
     altDownload: limitOf(preferences.alt_dl_limit),
     altUpload: limitOf(preferences.alt_up_limit),
+    // On unless qBittorrent says otherwise. Its own default is off; 5.0+ started with a settings file
+    // already written, as the official image and Kinopeer's Compose file do, has it on.
+    queueing: preferences.queueing_enabled !== false,
+    activeDownloads: countOf(preferences.max_active_downloads),
+    activeUploads: countOf(preferences.max_active_uploads),
+    activeTorrents: countOf(preferences.max_active_torrents),
   }
 }
 
 /**
- * Sets the limits given, in one call, leaving the rest as they are. qBittorrent 4.6 and 5.3 keep
- * a limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024).
+ * Sets what's given, in one call, leaving the rest as they are. qBittorrent 4.6 and 5.3 keep a
+ * speed limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024).
  */
-export async function setGlobalSpeedLimits(change: Partial<GlobalSpeedLimits>): Promise<void> {
-  // A limit not given is left out: JSON has no undefined.
-  const preferences = Object.fromEntries(
-    (Object.keys(change) as (keyof GlobalSpeedLimits)[]).map((key) => [SPEED_LIMIT_KEYS[key], change[key]]),
-  )
+export async function setSpeedAndQueue(change: SpeedAndQueueChange): Promise<void> {
+  const preferences: Record<string, number | boolean> = {}
+  for (const key of Object.keys(SPEED_LIMIT_KEYS) as (keyof GlobalSpeedLimits)[]) {
+    if (change[key] !== undefined) preferences[SPEED_LIMIT_KEYS[key]] = change[key]
+  }
+  for (const key of Object.keys(QUEUE_KEYS) as (keyof typeof QUEUE_KEYS)[]) {
+    if (change[key] !== undefined) preferences[QUEUE_KEYS[key]] = change[key]
+  }
   await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify(preferences) } })
 }
 

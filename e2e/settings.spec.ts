@@ -261,13 +261,20 @@ test('qBittorrent’s folders unused, automatic management off, light, English',
   await expect(page).toHaveScreenshot('folders-unused-light-en.png')
 })
 
-test('qBittorrent’s speed limits, dark, Russian', async ({ page }) => {
+test('qBittorrent’s speed and queue, dark, Russian', async ({ page }) => {
   await openApp(page, '/settings')
-  await page.getByRole('button', { name: /^Лимиты скорости/ }).click()
-  const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+  await page.getByRole('button', { name: /^Скорость и очередь/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Скорость и очередь' })
   await expect(sheet.getByRole('group', { name: 'Обычные', exact: true }).getByRole('textbox', { name: 'Загрузка, МБ/с' })).toHaveValue('25')
   await settle(page)
   await expect(page).toHaveScreenshot('speed-dark-ru.png')
+
+  // The queue, under the speed limits.
+  const total = sheet.getByRole('group', { name: 'Очередь' }).getByRole('textbox', { name: 'Всего активных' })
+  await total.scrollIntoViewIfNeeded()
+  await expect(total).toHaveValue('5')
+  await settle(page)
+  await expect(page).toHaveScreenshot('speed-queue-dark-ru.png')
 })
 
 test('a new category whose name qBittorrent refused, light, English', async ({ page }) => {

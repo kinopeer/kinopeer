@@ -242,6 +242,11 @@ function isSpeedLimit(value: unknown): boolean {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 2_147_483_647
 }
 
+/** A number of torrents within the int qBittorrent keeps it in, -1 for no limit. */
+function isCount(value: unknown): boolean {
+  return Number.isInteger(value) && (value as number) >= -1 && (value as number) <= 2_147_483_647
+}
+
 /**
  * The preferences src/api/qbittorrent/client.ts changes, each with the check its value passes. A
  * new one goes here with its check: everything else qBittorrent's preferences hold (its login, its
@@ -260,6 +265,11 @@ const PREFERENCES = new Map<string, (value: unknown) => boolean>([
   ['up_limit', isSpeedLimit],
   ['alt_dl_limit', isSpeedLimit],
   ['alt_up_limit', isSpeedLimit],
+  // The queue (#797). Seeding limits aren't set from Kinopeer (#824).
+  ['queueing_enabled', (value) => typeof value === 'boolean'],
+  ['max_active_downloads', isCount],
+  ['max_active_uploads', isCount],
+  ['max_active_torrents', isCount],
 ])
 
 /**
