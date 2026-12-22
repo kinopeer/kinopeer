@@ -247,7 +247,7 @@
   },
   "speed": {
     "title": "Speed and queue",
-    "hint": "Speed limits, the queue and when seeding stops",
+    "hint": "Speed limits and the queue",
     "loading": "Loading the speed and queue",
     "loadFailed": "qBittorrent didn’t send its speed and queue settings. Try again.",
     "download": "Download, MB/s",
