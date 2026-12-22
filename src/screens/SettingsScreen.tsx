@@ -614,7 +614,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         <Section id="settings-sign-in" title={t('settings.signIn')}>
           <ul className="ks-card settings-rows">
             <ActionRow icon="key" label={t('settings.changePassword')} hint={t('webui.passwordHint')} onClick={() => setChangingWebuiPassword(true)} />
-            <ActionRow icon="log-out" label={t('webui.session')} hint={t('webui.sessionRowHint')} onClick={() => setChangingSession(true)} />
+            <ActionRow icon="clock" label={t('webui.session')} hint={t('webui.sessionRowHint')} onClick={() => setChangingSession(true)} />
           </ul>
         </Section>
       )}

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -38,7 +38,7 @@ async function openSheet() {
 
 async function reopen() {
   await userEvent.click(screen.getByRole('button', { name: 'Session' }))
-  return screen.getByRole('dialog', { name: 'Stay signed in' })
+  return screen.getByRole('dialog', { name: 'Sign out when idle' })
 }
 
 /** A toast over the sheet, which stays open. */
@@ -60,6 +60,19 @@ describe('WebuiSessionSheet', () => {
     for (const name of ['A day', 'A week', 'A month']) expect(choice(sheet, name)).toHaveAttribute('aria-checked', 'false')
     expect(within(sheet).getByText(/For every browser and program that signs in to this qBittorrent/)).toBeInTheDocument()
     expect(within(sheet).queryByText(/set elsewhere/)).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument()
+  })
+
+  it('shows only that it loads until qBittorrent answers', async () => {
+    const answer = held<number>()
+    getTimeout.mockReturnValue(answer.promise)
+    const sheet = await openSheet()
+    expect(within(sheet).getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('radio')).not.toBeInTheDocument()
+    answer.resolve(3600)
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    expect(within(sheet).queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument()
   })
 
   it('shows a length set elsewhere as it is, with no choice picked', async () => {
@@ -90,17 +103,37 @@ describe('WebuiSessionSheet', () => {
     expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'false')
   })
 
-  it('opened again, shows what qBittorrent answers then, not what was saved before', async () => {
+  it('closes, and opened again shows only what qBittorrent answers then, not what was saved before', async () => {
     const sheet = await openSheet()
     await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
     await userEvent.click(choice(sheet, 'A day'))
     await waitFor(() => expect(choice(sheet, 'A day')).toHaveAttribute('aria-checked', 'true'))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
-    // Another device set it back meanwhile.
-    getTimeout.mockResolvedValue(3600)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign out when idle' })).not.toBeInTheDocument())
+    // Another device set it back meanwhile; nothing from before shows while it loads.
+    const answer = held<number>()
+    getTimeout.mockReturnValue(answer.promise)
     const again = await reopen()
+    expect(within(again).queryByRole('radio')).not.toBeInTheDocument()
+    answer.resolve(3600)
     await waitFor(() => expect(choice(again, 'An hour')).toHaveAttribute('aria-checked', 'true'))
     expect(choice(again, 'A day')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('takes nothing from a save that settles while it is closed', async () => {
+    const sending = held()
+    setTimeoutTo.mockReturnValue(sending.promise)
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(choice(sheet, 'A week'))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign out when idle' })).not.toBeInTheDocument())
+    await act(async () => sending.resolve())
+    // Another device set a day meanwhile, after this save.
+    getTimeout.mockResolvedValue(86_400)
+    const again = await reopen()
+    await waitFor(() => expect(choice(again, 'A day')).toHaveAttribute('aria-checked', 'true'))
+    expect(choice(again, 'A week')).toHaveAttribute('aria-checked', 'false')
   })
 
   it('keeps what qBittorrent has when a save fails, and says it in a toast', async () => {

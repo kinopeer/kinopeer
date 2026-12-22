@@ -59,6 +59,8 @@ export const ICONS = {
   'sort-desc': 'M4 6h10M4 12h7M4 18h4M17 5v14M13 15l4 4 4-4',
   // Not in the design system's set yet: drawn in its style for speed limits.
   gauge: 'M6.3 18.4a8 8 0 1 1 11.4 0M12 13.5l3.5-4',
+  // How long something lasts: qBittorrent's sign-in when idle (#802).
+  clock: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 7.5V12l3 2',
 } as const
 
 export type IconName = keyof typeof ICONS

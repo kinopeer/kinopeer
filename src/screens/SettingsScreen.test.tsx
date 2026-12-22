@@ -67,6 +67,7 @@ vi.mock('../api/settings', async (importOriginal) => ({
 vi.mock('../api/qbittorrent/webui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/qbittorrent/webui')>()),
   getWebuiUsername: vi.fn(async () => 'admin'),
+  getWebuiSessionTimeout: vi.fn(async () => 3600),
 }))
 vi.mock('../pwa/push', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../pwa/push')>()),
@@ -879,7 +880,7 @@ describe('SettingsScreen', () => {
     const section = await screen.findByRole('region', { name: 'Sign-in' })
     expect(within(section).queryByText(/KINOPEER_PASSWORD/)).not.toBeInTheDocument()
     const change = within(section).getByRole('button', { name: /^Change password/ })
-    expect(within(section).queryByRole('button', { name: /^Stay signed in/ })).not.toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: /^Sign out when idle/ })).not.toBeInTheDocument()
     expect(within(change).getByText('Change password')).toBeInTheDocument()
     expect(within(change).getByText('Other devices will need to sign in again')).toBeInTheDocument()
     // Closed without changing anything.
@@ -2343,8 +2344,11 @@ describe('SettingsScreen in the WebUI build', () => {
     const signIn = screen.getByRole('region', { name: 'Sign-in' })
     expect(within(signIn).getByRole('button', { name: /Change password/ })).toBeInTheDocument()
     // How long qBittorrent keeps a browser signed in (#802), which Kinopeer's server needs nobody to set.
-    expect(within(signIn).getByRole('button', { name: /^Stay signed in/ })).toBeInTheDocument()
-    expect(within(signIn).queryByRole('button', { name: /Sign out/ })).not.toBeInTheDocument()
+    await userEvent.click(within(signIn).getByRole('button', { name: /^Sign out when idle/ }))
+    const idle = screen.getByRole('dialog', { name: 'Sign out when idle' })
+    await userEvent.click(within(idle).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign out when idle' })).not.toBeInTheDocument())
+    expect(within(signIn).queryByRole('button', { name: /^Sign out(?! when idle)/ })).not.toBeInTheDocument()
     expect(within(connection('qBittorrent')).queryByRole('button', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Download defaults' })).queryByRole('switch', { name: 'Notify when finished' })).not.toBeInTheDocument()
   })

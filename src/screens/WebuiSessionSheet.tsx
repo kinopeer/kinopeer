@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getWebuiSessionTimeout, setWebuiSessionTimeout } from '../api/qbittorrent/webui'
 import { Banner } from '../components/Banner'
@@ -19,7 +19,7 @@ export interface WebuiSessionSheetProps {
 }
 
 /**
- * Settings → Sign-in's Stay signed in in the WebUI build (#802): how long qBittorrent keeps a browser
+ * Settings → Sign-in's Sign out when idle in the WebUI build (#802): how long qBittorrent keeps a browser
  * signed in without a request, for every browser and program that signs in to it. Loaded when it
  * opens; a choice is sent at once through Settings' saves, so one opened again while it's on its way
  * shows it, and a failure is a toast, as the folders sheet's switches say theirs.
@@ -28,17 +28,21 @@ export function WebuiSessionSheet({ open, onClose }: WebuiSessionSheetProps) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const timeout = useRequest(open ? 'qbt|session-timeout' : null, (signal) => getWebuiSessionTimeout(signal), { forgetOnLeave: true })
-  // What a save set, over the answer it was saved on, until the sheet closes: opened again, it shows
-  // what qBittorrent answers then.
-  const [saved, setSaved] = useState<{ seconds: number; over: number | undefined }>()
+  // What a save set, while the sheet is open: closed, it forgets it, and opened again it shows what
+  // qBittorrent answers then. A save that settles while it's closed sets nothing.
+  const [saved, setSaved] = useState<number>()
+  const isOpen = useRef(open)
+  useLayoutEffect(() => {
+    isOpen.current = open
+  })
   const close = () => {
     setSaved(undefined)
     onClose()
   }
+  // The sender says a failure itself, so the outcome is taken by none.
   const saves = useSaves<number>(SESSION_SAVES, () => false)
   const pending = saves.pending(QBITTORRENT)
-  const data = timeout.data
-  const seconds = pending ?? (saved && saved.over === data ? saved.seconds : data)
+  const seconds = pending ?? saved ?? timeout.data
 
   const choose = async (choice: SessionChoice | 'other') => {
     const next = SESSION_CHOICES.find((option) => option.key === choice)?.seconds
@@ -46,7 +50,9 @@ export function WebuiSessionSheet({ open, onClose }: WebuiSessionSheetProps) {
     if (next === undefined) return
     const settled = await saves.send(QBITTORRENT, next, () => setWebuiSessionTimeout(next))
     if (!settled) return
-    if (settled.ok) setSaved({ seconds: next, over: data })
+    if (settled.ok) {
+      if (isOpen.current) setSaved(next)
+    }
     else toast.show(qbtFailedText(t, settled.error), { icon: 'alert' })
   }
 

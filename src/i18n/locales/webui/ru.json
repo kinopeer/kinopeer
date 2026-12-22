@@ -21,7 +21,7 @@
     "prowlarrMixedContent": "qBittorrent открыт по HTTPS, поэтому браузер не станет обращаться к Prowlarr по HTTP. Введите адрес Prowlarr с HTTPS.",
     "passwordHint": "Тот, с которым вы входите в qBittorrent на всех устройствах",
     "passwordChanged": "Пароль изменён. Теперь входите в qBittorrent с ним.",
-    "session": "Оставаться в системе",
+    "session": "Выход при бездействии",
     "sessionRowHint": "Через сколько без действий qBittorrent попросит войти снова",
     "session_hour": "Час",
     "session_day": "День",
