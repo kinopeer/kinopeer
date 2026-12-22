@@ -243,9 +243,21 @@ describe('TorrentScreen', () => {
   })
 
   it.each([
-    ['incomplete, in qBittorrent’s folder for incomplete downloads', { progress: 0.5, download_path: '/data/incomplete' }, '/data/incomplete'],
-    ['complete, its files moved', { progress: 1, download_path: '/data/incomplete' }, undefined],
-    ['incomplete, with no such folder', { progress: 0.5, download_path: '' }, undefined],
+    [
+      'its files are in qBittorrent’s folder for incomplete downloads',
+      { progress: 0.5, download_path: '/data/incomplete', content_path: '/data/incomplete/Dune (2021)' },
+      '/data/incomplete',
+    ],
+    ['complete, its files moved', { progress: 1, download_path: '/data/incomplete', content_path: '/data/movies/Dune (2021)' }, undefined],
+    // A recheck drops the progress of a finished torrent, whose files stay in its save path.
+    [
+      'rechecked after it finished, its files in its save path',
+      { progress: 0.3, state: 'checkingUP' as const, download_path: '/data/incomplete', content_path: '/data/movies/Dune (2021)' },
+      undefined,
+    ],
+    ['incomplete, with no such folder', { progress: 0.5, download_path: '', content_path: '/data/movies/Dune (2021)' }, undefined],
+    // No metadata yet: qBittorrent names no content path, so where the files are isn't known.
+    ['without metadata yet', { progress: 0, download_path: '/data/incomplete', content_path: '' }, undefined],
   ])('names where the files are until complete among the details when %s', async (_, fields, until) => {
     getTorrentTrackers.mockResolvedValue([])
     getMainData.mockResolvedValue(snapshot(fields))

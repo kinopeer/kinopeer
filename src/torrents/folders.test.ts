@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SaveLocations } from '../api/qbittorrent'
-import { addFolder, categoryFolder, isAbsolute, knownFolders, sameFolder } from './folders'
+import { addFolder, categoryFolder, inFolder, isAbsolute, knownFolders, sameFolder } from './folders'
 
 const locations = (fields: Partial<SaveLocations> = {}): SaveLocations => ({
   categories: [],
@@ -89,6 +89,26 @@ describe('addFolder', () => {
   it('is the default save path in qBittorrent’s default manual mode, or without a category', () => {
     expect(addFolder('TV', { ...where, categoryPaths: false })).toBe('/downloads')
     expect(addFolder('', where)).toBe('/downloads')
+  })
+})
+
+describe('inFolder', () => {
+  it.each([
+    ['/downloads/temp/Dune (2021)', '/downloads/temp', true],
+    ['/downloads/temp/Dune.mkv', '/downloads/temp/', true],
+    ['/downloads/temp', '/downloads/temp', true],
+    ['/downloads/movies/Dune (2021)', '/downloads/temp', false],
+    // Only a whole folder's name: not one that starts the same.
+    ['/downloads/temporary/Dune', '/downloads/temp', false],
+    ['/anything', '/', true],
+    ['D:\\Temp\\Dune', 'D:\\Temp', true],
+    ['D:\\Temp/Dune', 'D:\\Temp', true],
+    ['D:\\Temporary\\Dune', 'D:\\Temp', false],
+    // No metadata yet: qBittorrent names no content path.
+    ['', '/downloads/temp', false],
+    ['/downloads/temp/Dune', '', false],
+  ])('says %j is in %j: %s', (path, folder, inside) => {
+    expect(inFolder(path, folder)).toBe(inside)
   })
 })
 

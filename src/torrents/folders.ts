@@ -67,6 +67,15 @@ export function knownFolders(locations: SaveLocations): string[] {
   return folders
 }
 
+/** Whether a path is a folder or lies under it, compared as qBittorrent writes paths. */
+export function inFolder(path: string, folder: string): boolean {
+  if (!path || !folder) return false
+  const base = sameFolder(folder)
+  if (sameFolder(path) === base) return true
+  const separators = isWindows(folder) ? ['/', '\\'] : ['/']
+  return separators.some((separator) => path.startsWith(base.endsWith(separator) ? base : base + separator))
+}
+
 /** A folder as qBittorrent treats it, for comparing: without a trailing separator. */
 export function sameFolder(path: string): string {
   return path.length > 1 ? withoutTrailingSeparator(path) : path
