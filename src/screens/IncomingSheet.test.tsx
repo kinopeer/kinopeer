@@ -14,8 +14,7 @@ const getListenPort = vi.mocked(qbt.getListenPort)
 const FIXED = 'Set a fixed port in qBittorrent: now it picks a new one at every start.'
 const ROUTER = 'On your router, forward port 51413 (TCP and UDP) to the device with qBittorrent.'
 const ROUTER_UNKNOWN = 'On your router, forward qBittorrent’s port (TCP and UDP) to its device.'
-const CONTAINER = 'If qBittorrent runs in a container, publish the port there too, TCP and UDP.'
-const DOCKER = /Docker Desktop or rootless Docker/
+const CONTAINER = 'If qBittorrent runs in a container, open this port in the container’s settings too (TCP and UDP).'
 
 const sheet = (props: { open?: boolean; published?: boolean; onClose?: () => void } = {}) => <IncomingSheet open published={false} onClose={() => {}} {...props} />
 
@@ -61,16 +60,19 @@ describe('IncomingSheet', () => {
     expect(steps()).toEqual([ROUTER_UNKNOWN, CONTAINER])
   })
 
-  it('says when forwarding won’t help, Docker’s case only in the WebUI build, which can’t tell it', () => {
+  it('says what may keep the warning with the port forwarded, in both builds', () => {
     getListenPort.mockResolvedValue(51413)
-    const { unmount } = render(sheet())
-    expect(screen.getByText(/through a VPN or a proxy/)).toBeInTheDocument()
-    expect(screen.getByText(/no public IP address/)).toBeInTheDocument()
-    expect(screen.queryByText(DOCKER)).not.toBeInTheDocument()
-    unmount()
-    vi.stubGlobal('__WEBUI__', true)
-    render(sheet())
-    expect(screen.getByText(DOCKER)).toBeInTheDocument()
+    for (const webui of [false, true]) {
+      vi.stubGlobal('__WEBUI__', webui)
+      const { unmount } = render(sheet())
+      const group = screen.getByText('If the warning stays').parentElement!
+      expect([...group.children].slice(1).map((line) => line.textContent)).toEqual([
+        expect.stringMatching(/a VPN or a proxy/),
+        expect.stringMatching(/no public IP address/),
+        expect.stringMatching(/Docker in a virtual machine or without root/),
+      ])
+      unmount()
+    }
   })
 
   it('closes with Got it', async () => {

@@ -73,14 +73,15 @@ describe('the hints for Kinopeer in a container, through the real server (#509)'
 })
 
 describe('what the settings say of incoming connections, through the real server (#799)', () => {
-  const LINUXKIT: ContainerSystem = { ...SYSTEM, readFile: (path) => (path === '/proc/sys/kernel/osrelease' ? '7.0.14-linuxkit' : undefined) }
+  const onKernel = (release: string): ContainerSystem => ({ ...SYSTEM, readFile: (path) => ({ '/proc/sys/kernel/osrelease': release, '/proc/self/uid_map': '0 0 4294967295' })[path] })
+  const LINUX = onKernel('6.12.0-generic')
 
   it.each([
-    ['Compose', 'compose', SYSTEM, { hidden: false, published: true }],
-    ['Umbrel', 'umbrel', SYSTEM, { hidden: false, published: true }],
-    ['the image on its own', undefined, SYSTEM, { hidden: false, published: false }],
-    ['TrueNAS', 'truenas', SYSTEM, { hidden: false, published: false }],
-    ['Compose in Docker Desktop', 'compose', LINUXKIT, { hidden: true, published: true }],
+    ['Compose', 'compose', LINUX, { hidden: false, published: true }],
+    ['Umbrel', 'umbrel', LINUX, { hidden: false, published: true }],
+    ['the image on its own', undefined, LINUX, { hidden: false, published: false }],
+    ['TrueNAS', 'truenas', LINUX, { hidden: false, published: false }],
+    ['Compose in Docker Desktop', 'compose', onKernel('7.0.14-linuxkit'), { hidden: true, published: true }],
   ])('on %s', async (_, install, container, incoming) => {
     await startKinopeer({ env: { KINOPEER_INSTALL: install }, container })
     expect((await getServerSettings()).incoming).toEqual(incoming)

@@ -86,13 +86,15 @@ describe('hidesPeers (#799)', () => {
     ['Docker Desktop on a Mac, by its VM’s kernel', { ...DOCKER, [RELEASE]: '7.0.14-linuxkit\n', [IDS]: ALL_IDS }],
     ['Docker Desktop on Windows, by WSL2’s kernel', { ...DOCKER, [RELEASE]: '6.6.87.2-microsoft-standard-WSL2\n', [IDS]: ALL_IDS }],
     ['a rootless engine, by its user IDs', { ...DOCKER, [RELEASE]: '6.12.0-generic\n', [IDS]: '         0       1000          1\n         1     100000      65536\n' }],
+    // Doubtful, so silent.
+    ['a container whose kernel it can’t read', { ...DOCKER, [IDS]: ALL_IDS }],
+    ['a container whose user IDs it can’t read', { ...DOCKER, [RELEASE]: '6.12.0-generic\n' }],
   ])('tells %s', (_, files) => {
     expect(hidesPeers({}, system({ files }))).toBe(true)
   })
 
   it.each([
     ['Docker on a Linux host', { ...DOCKER, [RELEASE]: '6.12.0-generic\n', [IDS]: ALL_IDS }],
-    ['a container whose system it can’t read', DOCKER],
     ['no container, such as a dev server in WSL2', { [RELEASE]: '6.6.87.2-microsoft-standard-WSL2\n', [IDS]: ALL_IDS }],
   ])('tells none for %s', (_, files) => {
     expect(hidesPeers({}, system({ files }))).toBe(false)

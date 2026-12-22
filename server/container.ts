@@ -60,17 +60,20 @@ export function ownNetwork(system: Pick<ContainerSystem, 'exists' | 'list'>): bo
 
 /**
  * Whether the container engine Kinopeer runs in hides where a published port's connections come from
- * (#799): Docker Desktop, whose VM's kernel names itself (`…-linuxkit` on a Mac, `…-microsoft-…` for
- * WSL2 on Windows), and a rootless engine, whose containers see only a part of the user IDs. A
- * qBittorrent beside Kinopeer then sees peers come from a local address, which libtorrent doesn't
- * count as incoming, so its status says none came even with the port open. Outside a container it's
- * not known, and reads as not hidden.
+ * (#799), or may: a qBittorrent beside Kinopeer then sees peers come from a local address, which
+ * libtorrent doesn't count as incoming, so its status says none came even with the port open. A
+ * closed list, each known to: Docker Desktop, whose VM's kernel names itself (`…-linuxkit` on a Mac,
+ * `…-microsoft-standard-WSL2` on Windows), and a rootless engine, whose containers see only a part of
+ * the user IDs. One it can't read counts as hiding them. Another engine that does isn't told, and
+ * the warning's sheet says so (`incoming.docker`), rather than more names here. Outside a container
+ * it reads as not hidden.
  */
 export function hidesPeers(env: Record<string, string | undefined>, system: Pick<ContainerSystem, 'exists' | 'readFile'> = systemOnDisk): boolean {
   if (!inContainer(env, system)) return false
-  if (/linuxkit|microsoft/i.test(system.readFile('/proc/sys/kernel/osrelease') ?? '')) return true
-  const ids = system.readFile('/proc/self/uid_map')?.trim().split(/\s+/).join(' ')
-  return ids !== undefined && ids !== '0 0 4294967295'
+  const kernel = system.readFile('/proc/sys/kernel/osrelease')
+  const ids = system.readFile('/proc/self/uid_map')
+  if (kernel === undefined || ids === undefined) return true
+  return /linuxkit|microsoft/i.test(kernel) || ids.trim().split(/\s+/).join(' ') !== '0 0 4294967295'
 }
 
 /**

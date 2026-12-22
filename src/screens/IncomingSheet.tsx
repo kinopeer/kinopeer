@@ -52,10 +52,10 @@ export function IncomingSheet({ open, onClose, published }: IncomingSheetProps) 
             ))}
           </ol>
           <div className="ks-field">
-            <p className="ks-label">{t('incoming.helpless')}</p>
+            <p className="ks-label">{t('incoming.stays')}</p>
             <p className="t-body c2">{t('incoming.vpn')}</p>
             <p className="t-body c2">{t('incoming.provider')}</p>
-            {__WEBUI__ && <p className="t-body c2">{t('webui.incomingDocker')}</p>}
+            <p className="t-body c2">{t('incoming.docker')}</p>
           </div>
           <p className="t-cap c3">{t('incoming.goes')}</p>
         </div>
