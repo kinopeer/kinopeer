@@ -218,7 +218,7 @@ describe('App', () => {
       page = stubOnScreen()
       waitedForIncoming()
       getMainData.mockResolvedValue({ rid: 1, full_update: true, torrents: {}, server_state: NO_INCOMING })
-      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...(await serverSettings.getServerSettings()), incoming: { hidden: false, published: false } })
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...(await serverSettings.getServerSettings()), incoming: { hidden: false, publishedPort: null } })
     })
 
     it('marks Settings from Downloads’ poll until its card was on the screen', async () => {
@@ -226,7 +226,7 @@ describe('App', () => {
       const nav = await screen.findByRole('navigation', { name: 'Main' })
       await userEvent.click(await within(nav).findByRole('link', { name: 'Settings, qBittorrent has no incoming connections' }))
       const help = await screen.findByRole('button', { name: 'What to do' })
-      page.show(help)
+      page.show(help, 1)
       expect(within(nav).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
       expect(help).toBeInTheDocument()
     })
@@ -239,7 +239,7 @@ describe('App', () => {
       renderApp()
       const nav = await screen.findByRole('navigation', { name: 'Main' })
       await userEvent.click(await within(nav).findByRole('link', { name: 'Settings, qBittorrent has no incoming connections, a new version is available' }))
-      page.show(await screen.findByRole('button', { name: 'What to do' }))
+      page.show(await screen.findByRole('button', { name: 'What to do' }), 1)
       expect(within(nav).getByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
     })
 

@@ -194,7 +194,7 @@ export function asServerSettings(stored: WebuiSettings, shared: boolean): Server
     },
     updates: webuiUpdates(stored),
     // No server to look at the container qBittorrent may run in: the sheet says what it can't know.
-    incoming: { hidden: false, published: false },
+    incoming: { hidden: false, publishedPort: null },
   }
 }
 

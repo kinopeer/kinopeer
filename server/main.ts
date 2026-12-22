@@ -6,7 +6,7 @@ import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, hidesPeers, type ContainerSystem } from './container.ts'
 import { serverVersion, startErrorReports, type ErrorReporter } from './errorReports.ts'
 import { RefusedHosts, allowedHosts, allowedHostsWarning, hostCheck, mergeAllowed, savedAllowed } from './hostCheck.ts'
-import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
+import { PACKAGE_INSTALL_METHODS, installMethod, type InstallMethod } from '../src/logic/installMethod.ts'
 import { finishedTitle } from './finishedTitle.ts'
 import { liveActivityChannel } from './liveActivityChannel.ts'
 import { MatchesStore, matchesMiddleware, qbittorrentHashes, startMatchesCleanup } from './matches.ts'
@@ -189,6 +189,13 @@ export function installWarning(env: Record<string, string | undefined>): string 
 }
 
 /**
+ * The port for peers each package publishes from qBittorrent's container (#799), so the steps for a
+ * closed one leave the container out while qBittorrent listens at it: docker-compose.yml's, and what
+ * Umbrel's qBittorrent app sets as its `QBT_TORRENTING_PORT`.
+ */
+const PUBLISHED_PORTS: Partial<Record<InstallMethod, number>> = { compose: 6881, umbrel: 53187 }
+
+/**
  * The server's routes and jobs. Besides the variables in .env.example, PROWLARR_CONFIG_XML points
  * at Prowlarr's config.xml to read its API key from (the Umbrel package mounts it), used when
  * neither a key saved from the app nor PROWLARR_API_KEY is set. Both, like QBITTORRENT_USERNAME and
@@ -293,7 +300,7 @@ export function kinopeerServer(
     container: inside,
     incoming: {
       hidden: hidesPeers(env, options.container),
-      published: ['compose', 'umbrel'].includes(installMethod(env.KINOPEER_INSTALL)),
+      publishedPort: PUBLISHED_PORTS[installMethod(env.KINOPEER_INSTALL)] ?? null,
     },
     find: options.find,
     envTelemetry,

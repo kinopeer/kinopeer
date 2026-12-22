@@ -75,12 +75,12 @@ export interface TmdbKeyStatus {
 /** What an install says of the connections peers make to qBittorrent (#799). */
 export interface IncomingInstall {
   /**
-   * The container engine hides where they come from (Docker Desktop, a rootless one), so qBittorrent
-   * may say none came with its port open.
+   * The container engine hides where they come from (Docker Desktop, a rootless one), or may, so
+   * qBittorrent may say none came with its port open.
    */
   hidden: boolean
-  /** The package publishes qBittorrent's port from its container: the Compose file, Umbrel's qBittorrent. */
-  published: boolean
+  /** The port the package publishes from qBittorrent's container: the Compose file's, Umbrel's qBittorrent's. Null where none is known. */
+  publishedPort: number | null
 }
 
 /** Answer of GET /api/settings. Secrets never leave the server, only whether they are set. */

@@ -4,6 +4,7 @@ import { NoAddressError, UnauthorizedError, unreachable, type Unreachable } from
 import type { SourceAddress } from '../api/settings'
 import { checkAppVersion } from '../api/sharedAnswers'
 import { saveQbittorrentLogin, type ServerSettings } from '../api/settings'
+import { forgetIncomingWait } from '../torrents/useIncoming'
 import { MIN_QBITTORRENT_VERSION, MIN_WEBUI_QBITTORRENT_VERSION, isSupportedVersion } from '../torrents/qbittorrentVersion'
 
 export type QbitSession =
@@ -68,6 +69,7 @@ export function useQbitSession() {
    */
   const signIn = useCallback(async (username: string, password: string, url?: string, saved?: (settings: ServerSettings) => void): Promise<ServerSettings> => {
     const settings = await saveQbittorrentLogin(username, password, url)
+    forgetIncomingWait()
     const next = await probe()
     // Before the session changes, so what the caller decides from the settings renders with it; only
     // for a qBittorrent the app goes on with, not one too old or still refusing the login.

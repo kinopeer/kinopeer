@@ -16,11 +16,11 @@ const ROUTER = 'On your router, forward port 51413 (TCP and UDP) to the device w
 const ROUTER_UNKNOWN = 'On your router, forward qBittorrent’s port (TCP and UDP) to its device.'
 const CONTAINER = 'If qBittorrent runs in a container, open this port in the container’s settings too (TCP and UDP).'
 
-const sheet = (props: { open?: boolean; published?: boolean; onClose?: () => void } = {}) => <IncomingSheet open published={false} onClose={() => {}} {...props} />
+const sheet = (props: { open?: boolean; publishedPort?: number | null; onClose?: () => void } = {}) => <IncomingSheet open publishedPort={null} onClose={() => {}} {...props} />
 
-/** The steps' texts, without their numbers. */
+/** The steps' texts, each with its number before it. */
 function steps() {
-  return within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent?.replace(/^\d(?=\D)/, ''))
+  return within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.textContent)
 }
 
 describe('IncomingSheet', () => {
@@ -30,22 +30,32 @@ describe('IncomingSheet', () => {
     expect(getListenPort).not.toHaveBeenCalled()
     rerender(sheet())
     await screen.findByText(ROUTER)
-    expect(steps()).toEqual([ROUTER, CONTAINER])
+    expect(steps()).toEqual([`1${ROUTER}`, `2${CONTAINER}`])
   })
 
-  it('leaves the container’s step out where the package publishes the port, the one step without a number', async () => {
+  it('leaves the container’s step out while qBittorrent listens at the port the package publishes, the one step without a number', async () => {
     getListenPort.mockResolvedValue(51413)
-    render(sheet({ published: true }))
+    render(sheet({ publishedPort: 51413 }))
+    // Before the port is known, too.
+    expect(steps()).toEqual([ROUTER_UNKNOWN])
     await screen.findByText(ROUTER)
-    expect(within(screen.getByRole('list')).getByRole('listitem')).toHaveTextContent(ROUTER)
-    expect(within(screen.getByRole('list')).getByRole('listitem').textContent).toBe(ROUTER)
+    expect(steps()).toEqual([ROUTER])
+  })
+
+  it.each([
+    ['another port', 51413, [`1${ROUTER}`, `2${CONTAINER}`]],
+    ['a new port at every start', 0, [`1${FIXED}`, `2${ROUTER_UNKNOWN}`, `3${CONTAINER}`]],
+  ])('keeps the container’s step where qBittorrent listens at %s than the package publishes', async (_, port, expected) => {
+    getListenPort.mockResolvedValue(port)
+    render(sheet({ publishedPort: 6881 }))
+    await vi.waitFor(() => expect(steps()).toEqual(expected))
   })
 
   it('asks for a fixed port first where qBittorrent picks one at every start', async () => {
     getListenPort.mockResolvedValue(0)
     render(sheet())
     await screen.findByText(FIXED)
-    expect(steps()).toEqual([FIXED, ROUTER_UNKNOWN, CONTAINER])
+    expect(steps()).toEqual([`1${FIXED}`, `2${ROUTER_UNKNOWN}`, `3${CONTAINER}`])
   })
 
   it.each([
@@ -57,7 +67,7 @@ describe('IncomingSheet', () => {
     render(sheet())
     await vi.waitFor(() => expect(getListenPort).toHaveBeenCalledOnce())
     await Promise.resolve()
-    expect(steps()).toEqual([ROUTER_UNKNOWN, CONTAINER])
+    expect(steps()).toEqual([`1${ROUTER_UNKNOWN}`, `2${CONTAINER}`])
   })
 
   it('says what may keep the warning with the port forwarded, in both builds', () => {

@@ -156,7 +156,7 @@ describe('asServerSettings', () => {
   })
 
   it('can’t tell a Docker that hides where peers come from, nor who publishes qBittorrent’s port (#799)', () => {
-    expect(asServerSettings(none, true).incoming).toEqual({ hidden: false, published: false })
+    expect(asServerSettings(none, true).incoming).toEqual({ hidden: false, publishedPort: null })
   })
 
   it("gives Prowlarr's address in full and only whether its key is set, and nothing a server would keep", () => {

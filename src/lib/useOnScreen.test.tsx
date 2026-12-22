@@ -18,7 +18,15 @@ describe('useOnScreen', () => {
     page.show(screen.getByText('The row'), 0)
     page.show(screen.getByText('The row'), 0.5)
     expect(onSeen).not.toHaveBeenCalled()
-    page.show(screen.getByText('The row'))
+    page.show(screen.getByText('The row'), 1)
+    expect(onSeen).toHaveBeenCalledOnce()
+  })
+
+  it('calls for one that came into view and left before the browser said so', () => {
+    const page = stubOnScreen()
+    const onSeen = vi.fn()
+    render(<Row active onSeen={onSeen} />)
+    page.show(screen.getByText('The row'), 1, 0)
     expect(onSeen).toHaveBeenCalledOnce()
   })
 

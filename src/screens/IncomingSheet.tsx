@@ -8,8 +8,8 @@ import './Install.css'
 export interface IncomingSheetProps {
   open: boolean
   onClose: () => void
-  /** The package publishes qBittorrent's port from its container, so only the router is left. */
-  published: boolean
+  /** The port the package publishes from qBittorrent's container: with qBittorrent at it, only the router is left. */
+  publishedPort: number | null
 }
 
 /**
@@ -17,9 +17,11 @@ export interface IncomingSheetProps {
  * qBittorrent listens at, asked when it opens; while it isn't known, or can't be had, the steps say
  * the same without it.
  */
-export function IncomingSheet({ open, onClose, published }: IncomingSheetProps) {
+export function IncomingSheet({ open, onClose, publishedPort }: IncomingSheetProps) {
   const { t } = useTranslation()
   const { data: port } = useRequest(open ? 'qbt|listen-port' : null, (signal) => getListenPort(signal))
+  // Until the port is known, the package's.
+  const published = publishedPort !== null && (port ?? publishedPort) === publishedPort
   const steps = [
     port === 0 && t('incoming.fixedPort'),
     port ? t('incoming.router', { port }) : t('incoming.router_unknown'),

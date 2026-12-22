@@ -16,38 +16,43 @@ interface Kept {
 
 export const INCOMING_STORAGE_KEY = 'kinopeer.incoming'
 
-/** What the screens show: whether the last poll warns, and whether the warning was seen in this browser. */
+/** What the screens show: whether the last poll warns, and whether that warning was seen in this browser. */
 export interface IncomingState {
   none: boolean
   seen: boolean
 }
 
-let state: IncomingState | undefined
-let unkept: Kept = {}
+/** Nothing until a poll on this page says it. */
+const NOTHING: IncomingState = { none: false, seen: false }
+
+let state = NOTHING
+/** What the browser didn't take, in place of what it keeps. */
+let unkept: Kept | undefined
 const listeners = new Set<() => void>()
 
 /** Read each time, so two tabs go on with one wait. */
 function read(): Kept {
+  if (unkept) return unkept
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(INCOMING_STORAGE_KEY) ?? '{}')
-    if (typeof kept !== 'object' || kept === null) return {}
-    const { wait, seen } = kept as Kept
-    return { wait: Number.isFinite(wait?.since) && Number.isFinite(wait?.moved) ? wait : undefined, seen: seen === true }
+    // Of another shape, it's no wait to `nextWait`, which starts one over.
+    const { wait, seen } = JSON.parse(localStorage.getItem(INCOMING_STORAGE_KEY) ?? '{}') as Kept
+    return { wait, seen }
   } catch {
-    // Blocked storage, or a value that isn't ours: what this page knows.
-    return unkept
+    // Blocked storage, or a value that isn't ours.
+    return {}
   }
 }
 
 function keep(kept: Kept, none: boolean): void {
-  unkept = kept
   try {
     localStorage.setItem(INCOMING_STORAGE_KEY, JSON.stringify(kept))
+    unkept = undefined
   } catch {
     // Kept for this page only.
+    unkept = kept
   }
   const seen = kept.seen === true
-  if (state?.none === none && state.seen === seen) return
+  if (state.none === none && state.seen === seen) return
   state = { none, seen }
   listeners.forEach((listener) => listener())
 }
@@ -56,18 +61,22 @@ function keep(kept: Kept, none: boolean): void {
 export function noteIncoming(server: Partial<ServerState>, now = Date.now()): void {
   const kept = read()
   const wait = nextWait(kept.wait, server, now)
-  if (!wait && !kept.wait && !state?.none) return
+  if (!wait && !kept.wait && !state.none) return
   keep({ ...kept, wait }, noneIncoming(wait, now))
+}
+
+/** qBittorrent's address or login was saved, so it may be another qBittorrent: its wait starts with its own polls. */
+export function forgetIncomingWait(): void {
+  keep({ ...read(), wait: undefined }, false)
 }
 
 /** The warning was on the screen. */
 export function markIncomingSeen(): void {
-  keep({ ...read(), seen: true }, incomingState().none)
+  keep({ ...read(), seen: true }, state.none)
 }
 
-/** Nothing until a poll on this page says it. */
 function incomingState(): IncomingState {
-  return (state ??= { none: false, seen: read().seen === true })
+  return state
 }
 
 function subscribe(listener: () => void): () => void {
@@ -82,6 +91,6 @@ export function useIncoming(): IncomingState {
 
 /** Tests start as a page just opened does. */
 export function resetIncoming(): void {
-  state = undefined
-  unkept = {}
+  state = NOTHING
+  unkept = undefined
 }

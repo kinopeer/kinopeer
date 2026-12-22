@@ -4,10 +4,10 @@ import { vi } from 'vitest'
 /**
  * For tests: stubs IntersectionObserver, which jsdom hasn't, so nothing is in view until the test
  * says so. Returns `show`, which tells the observers of `element` how much of it is in view, from 0
- * to 1, as the browser does when it crosses their threshold, and `watched`, whether any still
+ * to 1, several at once for what changed since they last heard, as the browser does, and `watched`, whether any still
  * observes it. Vitest puts it back before each test.
  */
-export function stubOnScreen(): { show: (element: Element, ratio?: number) => void; watched: (element: Element) => boolean } {
+export function stubOnScreen(): { show: (element: Element, ...ratios: number[]) => void; watched: (element: Element) => boolean } {
   const observers = new Map<StubObserver, Set<Element>>()
   class StubObserver {
     readonly tell: (entries: { isIntersecting: boolean }[]) => void
@@ -27,7 +27,7 @@ export function stubOnScreen(): { show: (element: Element, ratio?: number) => vo
   vi.stubGlobal('IntersectionObserver', StubObserver)
   const of = (element: Element) => [...observers].filter(([, elements]) => elements.has(element)).map(([observer]) => observer)
   return {
-    show: (element, ratio = 1) => act(() => of(element).forEach((observer) => observer.tell([{ isIntersecting: ratio > 0 && ratio >= observer.threshold }]))),
+    show: (element, ...ratios) => act(() => of(element).forEach((observer) => observer.tell(ratios.map((ratio) => ({ isIntersecting: ratio >= observer.threshold }))))),
     watched: (element) => of(element).length > 0,
   }
 }

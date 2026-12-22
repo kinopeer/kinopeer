@@ -77,11 +77,11 @@ describe('what the settings say of incoming connections, through the real server
   const LINUX = onKernel('6.12.0-generic')
 
   it.each([
-    ['Compose', 'compose', LINUX, { hidden: false, published: true }],
-    ['Umbrel', 'umbrel', LINUX, { hidden: false, published: true }],
-    ['the image on its own', undefined, LINUX, { hidden: false, published: false }],
-    ['TrueNAS', 'truenas', LINUX, { hidden: false, published: false }],
-    ['Compose in Docker Desktop', 'compose', onKernel('7.0.14-linuxkit'), { hidden: true, published: true }],
+    ['Compose', 'compose', LINUX, { hidden: false, publishedPort: 6881 }],
+    ['Umbrel', 'umbrel', LINUX, { hidden: false, publishedPort: 53187 }],
+    ['the image on its own', undefined, LINUX, { hidden: false, publishedPort: null }],
+    ['TrueNAS', 'truenas', LINUX, { hidden: false, publishedPort: null }],
+    ['Compose in Docker Desktop', 'compose', onKernel('7.0.14-linuxkit'), { hidden: true, publishedPort: 6881 }],
   ])('on %s', async (_, install, container, incoming) => {
     await startKinopeer({ env: { KINOPEER_INSTALL: install }, container })
     expect((await getServerSettings()).incoming).toEqual(incoming)

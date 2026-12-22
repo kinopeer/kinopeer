@@ -366,7 +366,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   }
 
   // No peer connects to qBittorrent (#799): its card warns, and once it was seen the dot that led here goes.
-  const noIncoming = useNoIncoming().warn
+  const { warn: noIncoming, publishedPort } = useNoIncoming()
   const [showingIncoming, setShowingIncoming] = useState(false)
   const incomingHelp = useRef<HTMLButtonElement>(null)
   useOnScreen(incomingHelp, noIncoming && qbittorrent.data !== undefined, markIncomingSeen)
@@ -703,7 +703,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         </div>
       </Section>
 
-      <IncomingSheet open={showingIncoming} onClose={() => setShowingIncoming(false)} published={server?.incoming?.published === true} />
+      <IncomingSheet open={showingIncoming} onClose={() => setShowingIncoming(false)} publishedPort={publishedPort} />
       <InstallSheet platform={installSteps} onClose={() => setInstallSteps(null)} />
       {/* The build reads first, so the server's leaves the dialog out. */}
       {__WEBUI__ && switchingInterface && <QbittorrentInterfaceDialog onClose={() => setSwitchingInterface(false)} />}

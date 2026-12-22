@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ServerState } from '../api/qbittorrent'
 import { ENOUGH_BYTES, HOLD_MS } from './incoming'
-import { INCOMING_STORAGE_KEY, markIncomingSeen, noteIncoming, resetIncoming, useIncoming } from './useIncoming'
+import { INCOMING_STORAGE_KEY, forgetIncomingWait, markIncomingSeen, noteIncoming, resetIncoming, useIncoming } from './useIncoming'
 
 const START = Date.UTC(2026, 11, 22, 12)
 const NONE: Partial<ServerState> = { connection_status: 'firewalled', dl_info_data: ENOUGH_BYTES, up_info_data: 0 }
@@ -21,6 +21,10 @@ describe('useIncoming', () => {
     expect(result.current).toEqual({ none: false, seen: false })
     act(() => noteIncoming(NONE, START + HOLD_MS))
     expect(result.current).toEqual({ none: true, seen: false })
+    // The same state from the next poll renders nothing again.
+    const { current } = result
+    act(() => noteIncoming(NONE, START + HOLD_MS + 500))
+    expect(result.current).toBe(current)
     act(() => noteIncoming(CONNECTED, START + HOLD_MS + 1500))
     expect(result.current).toEqual({ none: false, seen: false })
   })
@@ -56,6 +60,7 @@ describe('useIncoming', () => {
   it.each([
     ['no JSON', '{'],
     ['nothing', 'null'],
+    ['something else', '7'],
     ['no numbers', JSON.stringify({ wait: { since: 'long ago', moved: null }, seen: 'yes' })],
     ['half a wait', JSON.stringify({ wait: { since: 0 } })],
   ])('starts afresh from a stored value with %s', (_, stored) => {
@@ -63,6 +68,30 @@ describe('useIncoming', () => {
     noteIncoming(NONE, START)
     expect(renderHook(() => useIncoming()).result.current).toEqual({ none: false, seen: false })
     expect(JSON.parse(localStorage.getItem(INCOMING_STORAGE_KEY)!)).toMatchObject({ wait: { since: START } })
+  })
+
+  it('starts over for another qBittorrent, whatever it has moved, the warning seen staying so', () => {
+    warn()
+    markIncomingSeen()
+    const { result } = renderHook(() => useIncoming())
+    act(() => forgetIncomingWait())
+    expect(result.current).toEqual({ none: false, seen: true })
+    act(() => noteIncoming({ ...NONE, dl_info_data: 9 * ENOUGH_BYTES }, START + 2 * HOLD_MS))
+    expect(result.current).toEqual({ none: false, seen: true })
+  })
+
+  it('goes on for the page where the browser takes no more, over what it kept', () => {
+    noteIncoming(NONE, START)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    })
+    noteIncoming({ ...NONE, dl_info_data: 0 }, START + 1500)
+    noteIncoming(NONE, START + HOLD_MS)
+    expect(renderHook(() => useIncoming()).result.current.none).toBe(false)
+    noteIncoming(NONE, START + HOLD_MS + 1500)
+    markIncomingSeen()
+    noteIncoming(NONE, START + HOLD_MS + 3000)
+    expect(renderHook(() => useIncoming()).result.current).toEqual({ none: true, seen: true })
   })
 
   it('works for the page where the browser keeps nothing', () => {

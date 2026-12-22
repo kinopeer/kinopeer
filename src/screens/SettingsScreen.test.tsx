@@ -397,7 +397,7 @@ describe('SettingsScreen', () => {
 
     beforeEach(() => {
       page = stubOnScreen()
-      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: false, published: true } })
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: false, publishedPort: 6881 } })
       noIncoming()
     })
 
@@ -418,12 +418,42 @@ describe('SettingsScreen', () => {
       expect(screen.queryByRole('dialog', { name: 'Incoming connections' })).not.toBeInTheDocument()
     })
 
-    it('counts as seen once the whole warning was in view, not as the page opens', async () => {
+    it('says to open the port in the container too where the package doesn’t publish it', async () => {
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: false, publishedPort: null } })
+      vi.mocked(qbt.getListenPort).mockResolvedValue(6881)
       renderScreen()
+      await userEvent.click(await within(connection('qBittorrent')).findByRole('button', { name: 'What to do' }))
+      expect(within(screen.getByRole('dialog', { name: 'Incoming connections' })).getByText(/runs in a container/)).toBeInTheDocument()
+    })
+
+    // Either answer may be the last the warning waits for.
+    it.each(['qBittorrent’s check', 'the server’s settings'])('counts as seen once the whole warning was in view, not as the page opens, with %s in last', async (last) => {
+      const { promise, resolve } = held()
+      if (last === 'qBittorrent’s check') vi.mocked(qbt.getAppVersion).mockReturnValue(promise.then(() => '5.3.0'))
+      else {
+        const settings = await serverSettings.getServerSettings()
+        vi.mocked(serverSettings.getServerSettings).mockReturnValue(promise.then(() => settings))
+      }
+      renderScreen()
+      await act(async () => {})
+      expect(screen.queryByRole('button', { name: 'What to do' })).not.toBeInTheDocument()
+      resolve()
       const link = await within(connection('qBittorrent')).findByRole('button', { name: 'What to do' })
       expect(kept().seen).toBe(false)
-      page.show(link)
+      page.show(link, 1)
       expect(kept()).toEqual({ none: true, seen: true })
+    })
+
+    it('keeps the warning the dot led to while the page’s stale settings are asked again, and when that fails', async () => {
+      sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, await serverSettings.getServerSettings())
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + serverSettings.SERVER_SETTINGS_FRESH_MS)
+      vi.mocked(serverSettings.getServerSettings).mockClear().mockRejectedValue(new TypeError('Failed to fetch'))
+      renderScreen()
+      expect(await within(connection('qBittorrent')).findByRole('status', { name: NONE })).toBeInTheDocument()
+      await act(async () => {})
+      expect(serverSettings.getServerSettings).toHaveBeenCalled()
+      expect(within(connection('qBittorrent')).getByRole('status', { name: NONE })).toBeInTheDocument()
     })
 
     it('says why the check failed rather than warn, and isn’t seen by it', async () => {
@@ -435,7 +465,7 @@ describe('SettingsScreen', () => {
     })
 
     it('says only Connected where the install can’t tell', async () => {
-      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: true, published: true } })
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ ...SERVER_SETTINGS, incoming: { hidden: true, publishedPort: 6881 } })
       renderScreen()
       expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
       expect(await within(connection('qBittorrent')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()

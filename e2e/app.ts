@@ -91,9 +91,9 @@ export interface AppOptions {
   /**
    * qBittorrent says no peer has connected since it started, for longer than this browser waits
    * before it warns (#799). `port` is the one it listens at, 0 for a new one at every start, else
-   * 6881, and `published` whether the package publishes it, as the Compose file does.
+   * 6881, and `publishedPort` the one the package publishes, as the Compose file does 6881.
    */
-  noIncoming?: { port?: number; published?: boolean }
+  noIncoming?: { port?: number; publishedPort?: number }
   /** The allowed addresses as /api/settings says them (#745); without them, no section, as a server before 1.5. */
   allowedHosts?: AllowedHostsStatus
   /** qBittorrent's and Prowlarr's addresses were saved from the app, not set in the server's environment. */
@@ -259,7 +259,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),
         ...(options.updates && { updates: options.updates }),
-        ...(options.noIncoming && { incoming: { hidden: false, published: options.noIncoming.published ?? false } }),
+        ...(options.noIncoming && { incoming: { hidden: false, publishedPort: options.noIncoming.publishedPort ?? null } }),
         ...(options.allowedHosts && { allowedHosts: options.allowedHosts }),
         ...((telegram || options.liveActivity) && { notifications: Boolean(telegram?.chat) || Boolean(options.liveActivity?.device) }),
       })
