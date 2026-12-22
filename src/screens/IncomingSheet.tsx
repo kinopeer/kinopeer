@@ -37,14 +37,16 @@ export function IncomingSheet({ open, onClose, published }: IncomingSheetProps) 
           </Button>
         }
       >
-        <div className="settings-card">
+        <div className="key-form">
           <p className="t-body c2">{t('incoming.why')}</p>
           <ol className="install-steps">
             {steps.map((step, index) => (
               <li key={step}>
-                <span className="t-cap install-step-n ks-num" aria-hidden="true">
-                  {index + 1}
-                </span>
+                {steps.length > 1 && (
+                  <span className="t-cap install-step-n ks-num" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                )}
                 <span className="t-body install-step-text">{step}</span>
               </li>
             ))}
