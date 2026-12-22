@@ -26,6 +26,7 @@ describe('settings client through /api/settings', () => {
       push: { devices: 0 },
       liveActivity: { device: null, refused: null },
       notifications: false,
+      incoming: { hidden: false, published: false },
       telemetry: { errors: { on: true, source: null }, usage: { on: true, source: null }, installId: null, noticed: false, dismissed: false },
       updates: { check: { on: true, source: null }, install: 'docker', available: null },
       allowedHosts: { any: false, env: [], saved: [], refused: [] },
