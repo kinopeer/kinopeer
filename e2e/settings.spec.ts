@@ -75,6 +75,14 @@ test('what to do when no peer connects, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('incoming-dark-ru.png', { mask: [versionValue(page)] })
 })
 
+test('what to do when no peer connects and the package publishes the port, dark, Russian', async ({ page }) => {
+  await openNoIncoming(page, { noIncoming: { publishedPort: 6881 } })
+  await page.getByRole('button', { name: 'Что сделать' }).click()
+  await expect(page.getByRole('dialog', { name: 'Входящие соединения' }).getByText(/порт 6881/)).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('incoming-published-dark-ru.png', { mask: [versionValue(page)] })
+})
+
 test('with Kinopeer’s own login, dark, Russian', async ({ page }) => {
   await openSettings(page, { auth: { enabled: true, source: 'saved' } })
   await expect(page.getByRole('region', { name: 'Вход' })).toBeVisible()

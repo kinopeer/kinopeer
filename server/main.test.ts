@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
+import { systemOnDisk } from './container.ts'
 import { TMDB_PROXY, TMDB_PROXY_EDGE, createApp, dataStores, ignoredSettings, installWarning, kinopeerServer, loadStores, loginWarning, missingSettings, tmdbProxy } from './main.ts'
 import { refusal } from './hostCheck.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from './securityHeaders.ts'
@@ -29,7 +30,8 @@ beforeAll(async () => {
   await writeFile(join(root, 'index.html'), '<!doctype html><title>Kinopeer</title>')
   // The proxy off, so nothing here calls the real one, and the login off, as on Umbrel; its own
   // tests below turn it on.
-  server = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'data'))))
+  // Outside a container, wherever the tests run, since the settings say what the engine hides (#799).
+  server = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'data')), { container: { ...systemOnDisk, exists: () => false } }))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   app = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })

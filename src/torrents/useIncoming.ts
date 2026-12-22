@@ -34,9 +34,9 @@ const listeners = new Set<() => void>()
 function read(): Kept {
   if (unkept) return unkept
   try {
-    // Of another shape, it's no wait to `nextWait`, which starts one over.
     const { wait, seen } = JSON.parse(localStorage.getItem(INCOMING_STORAGE_KEY) ?? '{}') as Kept
-    return { wait, seen }
+    // One without its two numbers is no wait: compared as they are, they could pass for an old one.
+    return { wait: [wait?.since, wait?.moved].every(Number.isFinite) ? wait : undefined, seen }
   } catch {
     // Blocked storage, or a value that isn't ours.
     return {}
@@ -79,14 +79,15 @@ function incomingState(): IncomingState {
   return state
 }
 
-function subscribe(listener: () => void): () => void {
+/** Calls `listener` with each change of `IncomingState`, until the returned call. */
+export function followIncoming(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 /** `IncomingState`, following the poll without starting it. */
 export function useIncoming(): IncomingState {
-  return useSyncExternalStore(subscribe, incomingState)
+  return useSyncExternalStore(followIncoming, incomingState)
 }
 
 /** Tests start as a page just opened does. */

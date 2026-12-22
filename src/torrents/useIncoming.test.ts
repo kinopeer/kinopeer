@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ServerState } from '../api/qbittorrent'
 import { ENOUGH_BYTES, HOLD_MS } from './incoming'
-import { INCOMING_STORAGE_KEY, forgetIncomingWait, markIncomingSeen, noteIncoming, resetIncoming, useIncoming } from './useIncoming'
+import { INCOMING_STORAGE_KEY, followIncoming, forgetIncomingWait, markIncomingSeen, noteIncoming, resetIncoming, useIncoming } from './useIncoming'
 
 const START = Date.UTC(2026, 11, 22, 12)
 const NONE: Partial<ServerState> = { connection_status: 'firewalled', dl_info_data: ENOUGH_BYTES, up_info_data: 0 }
@@ -61,13 +61,42 @@ describe('useIncoming', () => {
     ['no JSON', '{'],
     ['nothing', 'null'],
     ['something else', '7'],
-    ['no numbers', JSON.stringify({ wait: { since: 'long ago', moved: null }, seen: 'yes' })],
-    ['half a wait', JSON.stringify({ wait: { since: 0 } })],
+    // Each an hour old, so taken for a wait it would warn at once.
+    ['a start that is no number', JSON.stringify({ wait: { since: String(START - HOLD_MS), moved: 0 } })],
+    ['an amount that is no number', JSON.stringify({ wait: { since: START - HOLD_MS, moved: null } })],
+    ['a word for whether it was seen', JSON.stringify({ seen: 'yes' })],
   ])('starts afresh from a stored value with %s', (_, stored) => {
     localStorage.setItem(INCOMING_STORAGE_KEY, stored)
     noteIncoming(NONE, START)
     expect(renderHook(() => useIncoming()).result.current).toEqual({ none: false, seen: false })
     expect(JSON.parse(localStorage.getItem(INCOMING_STORAGE_KEY)!)).toMatchObject({ wait: { since: START } })
+  })
+
+  it('goes on from what another tab kept, at each poll', () => {
+    warn()
+    const { result } = renderHook(() => useIncoming())
+    const wait = { since: START, moved: ENOUGH_BYTES }
+    const pollAfter = (kept: object, at: number) => {
+      localStorage.setItem(INCOMING_STORAGE_KEY, JSON.stringify(kept))
+      act(() => noteIncoming(NONE, at))
+      return result.current
+    }
+    // Its card was on the screen there; then another qBittorrent was saved there; then its wait is an hour old.
+    expect(pollAfter({ wait, seen: true }, START + HOLD_MS + 1500)).toEqual({ none: true, seen: true })
+    expect(pollAfter({ seen: true }, START + HOLD_MS + 3000)).toEqual({ none: false, seen: true })
+    expect(pollAfter({ wait, seen: true }, START + HOLD_MS + 4500)).toEqual({ none: true, seen: true })
+  })
+
+  it('tells a follower each change until it leaves', () => {
+    const [stays, leaves] = [vi.fn(), vi.fn()]
+    const unfollow = [followIncoming(stays), followIncoming(leaves)]
+    warn()
+    expect(leaves).toHaveBeenCalledOnce()
+    unfollow[1]()
+    noteIncoming(CONNECTED, START + HOLD_MS + 1500)
+    expect(stays).toHaveBeenCalledTimes(2)
+    expect(leaves).toHaveBeenCalledOnce()
+    unfollow[0]()
   })
 
   it('starts over for another qBittorrent, whatever it has moved, the warning seen staying so', () => {

@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import * as qbt from '../api/qbittorrent'
+import { held } from '../test/held'
 import { IncomingSheet } from './IncomingSheet'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -17,6 +18,8 @@ const ROUTER_UNKNOWN = 'On your router, forward qBittorrent’s port (TCP and UD
 const CONTAINER = 'If qBittorrent runs in a container, open this port in the container’s settings too (TCP and UDP).'
 
 const sheet = (props: { open?: boolean; publishedPort?: number | null; onClose?: () => void } = {}) => <IncomingSheet open publishedPort={null} onClose={() => {}} {...props} />
+
+type Answer = ReturnType<typeof held<number | undefined>>
 
 /** The steps' texts, each with its number before it. */
 function steps() {
@@ -58,15 +61,25 @@ describe('IncomingSheet', () => {
     expect(steps()).toEqual([`1${FIXED}`, `2${ROUTER_UNKNOWN}`, `3${CONTAINER}`])
   })
 
-  it.each([
-    ['is on its way', () => new Promise<never>(() => {})],
-    ['can’t be had', () => Promise.reject(new qbt.QbittorrentError('qBittorrent responded 500', 500))],
-    ['isn’t among qBittorrent’s preferences', () => Promise.resolve(undefined)],
-  ])('says the steps without the port while it %s', async (_, answer) => {
-    getListenPort.mockImplementation(answer)
+  it('says the steps without the port while it is on its way', () => {
+    getListenPort.mockReturnValue(new Promise(() => {}))
     render(sheet())
-    await vi.waitFor(() => expect(getListenPort).toHaveBeenCalledOnce())
-    await Promise.resolve()
+    expect(getListenPort).toHaveBeenCalledOnce()
+    expect(steps()).toEqual([`1${ROUTER_UNKNOWN}`, `2${CONTAINER}`])
+  })
+
+  it.each([
+    ['can’t be had', ({ reject }: Answer) => reject(new qbt.QbittorrentError('qBittorrent responded 500', 500))],
+    ['isn’t among qBittorrent’s preferences', ({ resolve }: Answer) => resolve(undefined)],
+  ])('says the steps without the port once it %s', async (_, settle) => {
+    const answer = held<number | undefined>()
+    getListenPort.mockReturnValue(answer.promise)
+    render(sheet())
+    // Until the sheet has taken the answer: `act` runs what the settled request sets.
+    await act(async () => {
+      settle(answer)
+      await answer.promise.catch(() => {})
+    })
     expect(steps()).toEqual([`1${ROUTER_UNKNOWN}`, `2${CONTAINER}`])
   })
 
@@ -75,12 +88,10 @@ describe('IncomingSheet', () => {
     for (const webui of [false, true]) {
       vi.stubGlobal('__WEBUI__', webui)
       const { unmount } = render(sheet())
-      const group = screen.getByText('If the warning stays').parentElement!
-      expect([...group.children].slice(1).map((line) => line.textContent)).toEqual([
-        expect.stringMatching(/a VPN or a proxy/),
-        expect.stringMatching(/no public IP address/),
-        expect.stringMatching(/Docker in a virtual machine or without root/),
-      ])
+      expect(screen.getByText('If the warning stays')).toBeInTheDocument()
+      expect(screen.getByText('qBittorrent goes through a VPN or a proxy: the VPN has to open a port itself, and qBittorrent has to use that port.')).toBeInTheDocument()
+      expect(screen.getByText('Your internet provider gives you no public IP address: ask it for one.')).toBeInTheDocument()
+      expect(screen.getByText('Docker in a virtual machine or without root hides where peers come from: the port may be open and the warning still stay.')).toBeInTheDocument()
       unmount()
     }
   })
