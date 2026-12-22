@@ -132,14 +132,15 @@ const kinopeerAddress = (): string | undefined => {
 }
 
 describe("qBittorrent's first start", () => {
-  it('writes the settings the image would, with Kinopeer’s address let in without a password and new torrents under automatic management', () => {
+  it('writes the settings the image would, with Kinopeer’s address let in without a password, new torrents under automatic management and each written where it stays', () => {
     expect(seededConf()).toEqual({
       'BitTorrent/Session\\DefaultSavePath': '/downloads',
       // So a category's folder is used (#794).
       'BitTorrent/Session\\DisableAutoTMMByDefault': 'false',
       'BitTorrent/Session\\Port': '6881',
       'BitTorrent/Session\\TempPath': '/downloads/temp',
-      'BitTorrent/Session\\TempPathEnabled': 'true',
+      // Off on a new install (#808): a download is written where it stays.
+      'BitTorrent/Session\\TempPathEnabled': 'false',
       'Meta/MigrationVersion': '9999',
       'WebUI/Port': '8080',
       'WebUI/AuthSubnetWhitelistEnabled': 'true',

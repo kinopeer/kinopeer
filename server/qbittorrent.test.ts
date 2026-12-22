@@ -299,6 +299,9 @@ describe('qbittorrentMiddleware', () => {
     ['automatic management', { auto_tmm_enabled: true }],
     ['automatic management off', { auto_tmm_enabled: false }],
     ['the save path and automatic management together', { save_path: '/a', auto_tmm_enabled: true }],
+    ['incomplete torrents apart', { temp_path_enabled: true }],
+    ['incomplete torrents not apart', { temp_path_enabled: false }],
+    ['the folder for incomplete torrents', { temp_path: '/downloads/temp' }],
     ['the speed limits', { dl_limit: 2_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 2_147_483_647 }],
   ])('sends on a change of %s, written anew', async (_, preferences) => {
     const qbt = await fakeQbittorrent()
@@ -329,6 +332,8 @@ describe('qbittorrentMiddleware', () => {
     ['a save path that isn’t a string', new URLSearchParams({ json: '{"save_path":["/a"]}' })],
     ['automatic management that isn’t a boolean', new URLSearchParams({ json: '{"auto_tmm_enabled":"true"}' })],
     ['automatic management beside another preference', new URLSearchParams({ json: '{"auto_tmm_enabled":true,"autorun_enabled":true}' })],
+    ['incomplete torrents apart that isn’t a boolean', new URLSearchParams({ json: '{"temp_path_enabled":1}' })],
+    ['a folder for incomplete torrents that isn’t a string', new URLSearchParams({ json: '{"temp_path":true}' })],
     ['a speed limit that isn’t a number', new URLSearchParams({ json: '{"dl_limit":"1000"}' })],
     ['a speed limit below 0', new URLSearchParams({ json: '{"up_limit":-1}' })],
     ['a speed limit that isn’t whole', new URLSearchParams({ json: '{"alt_dl_limit":1000.5}' })],

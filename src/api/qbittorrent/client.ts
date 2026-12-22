@@ -143,6 +143,8 @@ interface FolderPreferences {
   torrent_changed_tmm_enabled?: boolean
   /** "Keep incomplete torrents in". */
   temp_path_enabled?: boolean
+  /** That folder, kept while it's off too. */
+  temp_path?: string
 }
 
 async function getFolderPreferences(signal?: AbortSignal): Promise<FolderPreferences> {
@@ -183,6 +185,7 @@ export async function getFolders(signal?: AbortSignal): Promise<Folders> {
     autoTmm: preferences.auto_tmm_enabled === true,
     categoryPathsInManualMode: preferences.use_category_paths_in_manual_mode === true,
     subcategoryTree: preferences.use_subcategories ?? true,
+    incompleteFolder: preferences.temp_path ?? '',
   }
 }
 
@@ -398,6 +401,25 @@ export async function removeCategories(names: string[]): Promise<void> {
  */
 export async function setAutoTmm(enabled: boolean): Promise<void> {
   await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify({ auto_tmm_enabled: enabled }) } })
+}
+
+/**
+ * Keeps incomplete torrents in a folder of their own until they're complete, or not ("Keep
+ * incomplete torrents in"). qBittorrent moves the incomplete torrents under automatic management
+ * at once, both ways, and leaves the others where they are (checked on 4.6.0 and 5.3.1).
+ */
+export async function setIncompleteApart(on: boolean): Promise<void> {
+  await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify({ temp_path_enabled: on }) } })
+}
+
+/**
+ * Sets the folder for incomplete torrents. As "When Default Save Path changed" says, the incomplete
+ * ones under automatic management in it move to the new one, or every torrent under automatic
+ * management in no category or in a category that follows this folder goes to manual mode,
+ * finished ones too (qBittorrent's `SessionImpl::setDownloadPath`).
+ */
+export async function setIncompleteFolder(path: string): Promise<void> {
+  await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify({ temp_path: path }) } })
 }
 
 /**

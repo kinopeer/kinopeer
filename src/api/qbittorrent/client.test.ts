@@ -34,6 +34,8 @@ import {
   setCategory,
   setCategoryFolder,
   setAutoTmm,
+  setIncompleteApart,
+  setIncompleteFolder,
   getGlobalSpeedLimits,
   setGlobalSpeedLimits,
   setDefaultSavePath,
@@ -466,6 +468,22 @@ describe('the folders Settings changes', () => {
     expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: JSON.stringify({ auto_tmm_enabled: enabled }) }).toString())
   })
 
+  it.each([true, false])('keeps incomplete torrents apart, %s, as the only preference sent', async (on) => {
+    respond('')
+    await setIncompleteApart(on)
+    expect(lastCall().url).toBe('/qbt/api/v2/app/setPreferences')
+    expect(lastCall().init.method).toBe('POST')
+    expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: JSON.stringify({ temp_path_enabled: on }) }).toString())
+  })
+
+  it('sets the folder for incomplete torrents as the only preference sent', async () => {
+    respond('')
+    await setIncompleteFolder('/downloads/temp')
+    expect(lastCall().url).toBe('/qbt/api/v2/app/setPreferences')
+    expect(lastCall().init.method).toBe('POST')
+    expect(String(lastCall().init.body)).toBe(new URLSearchParams({ json: '{"temp_path":"/downloads/temp"}' }).toString())
+  })
+
   it('reads the speed limits from the preferences, no limit (0 or -1, none sent or not a number) as 0', async () => {
     respond(JSON.stringify({ dl_limit: 2_000_000, up_limit: -1, alt_dl_limit: 10_240, alt_up_limit: '5', web_ui_username: 'admin' }))
     await expect(getGlobalSpeedLimits()).resolves.toEqual({ download: 2_000_000, upload: 0, altDownload: 10_240, altUpload: 0 })
@@ -509,7 +527,9 @@ describe('getFolders', () => {
 
   it('reads the default save path from the preferences, with the categories and what a change of either does', async () => {
     fetchMock.mockImplementation(
-      answer('{"save_path":"/downloads","auto_tmm_enabled":true,"save_path_changed_tmm_enabled":true,"category_changed_tmm_enabled":false}'),
+      answer(
+        '{"save_path":"/downloads","auto_tmm_enabled":true,"save_path_changed_tmm_enabled":true,"category_changed_tmm_enabled":false,"temp_path_enabled":true,"temp_path":"/downloads/temp"}',
+      ),
     )
     expect(await getFolders()).toEqual({
       categories: [
@@ -520,12 +540,13 @@ describe('getFolders', () => {
       categoryPaths: true,
       subcategories: true,
       relocateOnCategoryChange: true,
-      downloadPath: false,
+      downloadPath: true,
       relocateOnDefaultPathChange: true,
       relocateOnCategoryPathChange: false,
       autoTmm: true,
       categoryPathsInManualMode: false,
       subcategoryTree: true,
+      incompleteFolder: '/downloads/temp',
     })
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/defaultSavePath')
   })

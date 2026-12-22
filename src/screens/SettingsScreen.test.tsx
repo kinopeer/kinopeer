@@ -230,6 +230,7 @@ describe('SettingsScreen', () => {
       autoTmm: false,
       categoryPathsInManualMode: false,
       subcategoryTree: true,
+      incompleteFolder: '/downloads/temp',
     })
     renderScreen()
     // The page has loaded all it asks for when it opens: the categories, after qBittorrent's check.
@@ -284,6 +285,7 @@ describe('SettingsScreen', () => {
       autoTmm: true,
       categoryPathsInManualMode: false,
       subcategoryTree: true,
+      incompleteFolder: '/downloads/temp',
     })
     vi.mocked(qbt.createCategory).mockResolvedValue()
     renderScreen()
@@ -315,6 +317,7 @@ describe('SettingsScreen', () => {
       autoTmm: true,
       categoryPathsInManualMode: false,
       subcategoryTree: true,
+      incompleteFolder: '/downloads/temp',
     })
     vi.mocked(qbt.createCategory).mockResolvedValue()
     renderScreen()

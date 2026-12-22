@@ -83,7 +83,7 @@ services:
             'Session\DisableAutoTMMByDefault=false' \
             'Session\Port=6881' \
             'Session\TempPath=/downloads/temp' \
-            'Session\TempPathEnabled=true' \
+            'Session\TempPathEnabled=false' \
             '[Meta]' \
             'MigrationVersion=9999' \
             '[WebUI]' \

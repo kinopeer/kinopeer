@@ -242,6 +242,36 @@ describe('TorrentScreen', () => {
     expect(getTorrentTrackers).toHaveBeenCalledWith('dune', expect.any(AbortSignal))
   })
 
+  it.each([
+    [
+      'its files are in qBittorrent’s folder for incomplete downloads',
+      { progress: 0.5, download_path: '/data/incomplete', content_path: '/data/incomplete/Dune (2021)' },
+      '/data/incomplete',
+    ],
+    // A recheck drops the progress of a finished torrent, whose files stay in its save path.
+    [
+      'rechecked after it finished, its files in its save path',
+      { progress: 0.3, state: 'checkingUP' as const, download_path: '/data/incomplete', content_path: '/data/movies/Dune (2021)' },
+      undefined,
+    ],
+    // The folder for incomplete downloads around the save path, as qBittorrent keeps naming it once complete.
+    [
+      'complete in a save path inside the folder for incomplete downloads',
+      { progress: 1, save_path: '/data/movies', download_path: '/data', content_path: '/data/movies/Dune (2021)' },
+      undefined,
+    ],
+  ])('names where the files are until complete among the details when %s', async (_, fields, until) => {
+    getTorrentTrackers.mockResolvedValue([])
+    getMainData.mockResolvedValue(snapshot(fields))
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    // The folder's row has rendered, so a missing row is a real one.
+    expect(screen.getByText('Folder', { selector: 'dt' }).nextElementSibling).toHaveTextContent('/data/movies')
+    const row = screen.queryByText('Until complete', { selector: 'dt' })
+    if (until) expect(row?.nextElementSibling).toHaveTextContent(until)
+    else expect(row).not.toBeInTheDocument()
+  })
+
   it.each([0, -1])('lists only the speed limits that are set among the details (no upload limit reported as %i)', async (none) => {
     getTorrentTrackers.mockResolvedValue([])
     getMainData.mockResolvedValue(snapshot({ dl_limit: 2_500_000, up_limit: none }))

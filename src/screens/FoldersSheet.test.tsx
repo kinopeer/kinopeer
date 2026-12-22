@@ -18,6 +18,8 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   setDefaultSavePath: vi.fn(),
   setCategoryFolder: vi.fn(),
   setAutoTmm: vi.fn(),
+  setIncompleteApart: vi.fn(),
+  setIncompleteFolder: vi.fn(),
   createCategory: vi.fn(),
   removeCategories: vi.fn(),
 }))
@@ -32,6 +34,8 @@ const prepareFolder = vi.mocked(api.prepareFolder)
 const setDefaultSavePath = vi.mocked(api.setDefaultSavePath)
 const setCategoryFolder = vi.mocked(api.setCategoryFolder)
 const setAutoTmm = vi.mocked(api.setAutoTmm)
+const setIncompleteApart = vi.mocked(api.setIncompleteApart)
+const setIncompleteFolder = vi.mocked(api.setIncompleteFolder)
 const createCategory = vi.mocked(api.createCategory)
 const removeCategories = vi.mocked(api.removeCategories)
 const forgetCategoryDefaults = vi.mocked(settings.forgetCategoryDefaults)
@@ -50,6 +54,7 @@ const FOLDERS: Folders = {
   autoTmm: true,
   categoryPathsInManualMode: false,
   subcategoryTree: true,
+  incompleteFolder: '/downloads/temp',
 }
 
 /** Settings' row and the sheet it opens. */
@@ -101,6 +106,8 @@ beforeEach(() => {
   setDefaultSavePath.mockResolvedValue()
   setCategoryFolder.mockResolvedValue()
   setAutoTmm.mockResolvedValue()
+  setIncompleteApart.mockResolvedValue()
+  setIncompleteFolder.mockResolvedValue()
   createCategory.mockResolvedValue()
   removeCategories.mockResolvedValue()
   forgetCategoryDefaults.mockResolvedValue(undefined)
@@ -143,6 +150,8 @@ describe('FoldersSheet', () => {
     const sheet = await openSheet()
     const field = await edit(sheet, /^Default folder/)
     expect(field).toHaveValue('/downloads')
+    // The incomplete folder's note is its own.
+    expect(within(sheet).queryByText(/^A media server mustn’t/)).not.toBeInTheDocument()
     // A path is machine text: no autocorrect (iOS Safari's, #494) or spell check.
     expect(field).toHaveAttribute('autocorrect', 'off')
     expect(field).toHaveAttribute('spellcheck', 'false')
@@ -706,6 +715,108 @@ describe('FoldersSheet’s automatic management', () => {
   })
 })
 
+describe('FoldersSheet’s incomplete downloads', () => {
+  const APART: Folders = { ...FOLDERS, downloadPath: true, incompleteFolder: '/downloads/temp' }
+  const HINT =
+    'On, a media server sees only finished files: each moves once complete, copied if it goes to another disk. Off, files are written where they stay.'
+  const apartSwitch = (sheet: HTMLElement) => within(sheet).findByRole('switch', { name: 'Keep incomplete downloads apart' })
+  const row = (sheet: HTMLElement) => within(sheet).queryByRole('button', { name: /^Incomplete downloads/ })
+
+  it('shows qBittorrent’s setting with what each way gives, and no folder for them while it’s off', async () => {
+    const sheet = await openSheet()
+    const toggle = await apartSwitch(sheet)
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toHaveAccessibleDescription(HINT)
+    expect(within(sheet).getByText('Keep incomplete downloads apart')).toBeInTheDocument()
+    expect(row(sheet)).not.toBeInTheDocument()
+  })
+
+  it('lists their folder after the default one while it’s on', async () => {
+    getFolders.mockResolvedValue(APART)
+    const sheet = await openSheet()
+    expect(await apartSwitch(sheet)).toBeChecked()
+    const rows = within(sheet).getAllByRole('button', { name: /^(Default folder|Incomplete downloads)/ })
+    expect(rows.map((one) => one.textContent)).toEqual(['Default folder/downloads', 'Incomplete downloads/downloads/temp'])
+  })
+
+  it.each([
+    [false, FOLDERS, true],
+    [true, APART, false],
+  ])('turned %s, sends it, lists their folder as it goes and asks nothing again', async (_, folders, on) => {
+    getFolders.mockResolvedValue(folders)
+    const sheet = await openSheet()
+    await userEvent.click(await apartSwitch(sheet))
+    expect(setIncompleteApart).toHaveBeenCalledWith(on)
+    expect(await apartSwitch(sheet)).toHaveAttribute('aria-checked', String(on))
+    expect(row(sheet) !== null).toBe(on)
+    expect(getFolders).toHaveBeenCalledTimes(1)
+    // Automatic management's switch is its own.
+    expect(setAutoTmm).not.toHaveBeenCalled()
+  })
+
+  it('holds the value sent while qBittorrent hasn’t answered, then puts back what it has when it didn’t take it, and says so', async () => {
+    const answer = held<void>()
+    setIncompleteApart.mockReturnValue(answer.promise)
+    const sheet = await openSheet()
+    await userEvent.click(await apartSwitch(sheet))
+    expect(await apartSwitch(sheet)).toBeChecked()
+    expect(await apartSwitch(sheet)).toBeDisabled()
+    expect(within(sheet).getByRole('switch', { name: 'Save to the category’s folder' })).toBeEnabled()
+    await act(async () => answer.reject(new api.QbittorrentError('qBittorrent responded 500', 500)))
+    expect(await screen.findByRole('status', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+    expect(await apartSwitch(sheet)).not.toBeChecked()
+    expect(await apartSwitch(sheet)).toBeEnabled()
+    expect(row(sheet)).not.toBeInTheDocument()
+  })
+
+  it('has qBittorrent create their folder, then saves it, under its own title', async () => {
+    getFolders.mockResolvedValue(APART)
+    const sheet = await openSheet()
+    const field = await edit(sheet, /^Incomplete downloads/)
+    expect(screen.getByRole('dialog', { name: 'Incomplete downloads' })).toBe(sheet)
+    expect(field).toHaveValue('/downloads/temp')
+    // What a new folder does as the default save path's setting says: switched to manual mode,
+    // not only the torrents in this folder (qBittorrent's `SessionImpl::setDownloadPath`).
+    expect(
+      within(sheet).getByText('qBittorrent will switch torrents under automatic management to manual mode, finished ones too, as its settings say, and their files stay where they are.'),
+    ).toBeInTheDocument()
+    // Only finished files for a media server that doesn't look into it.
+    expect(within(sheet).getByText('A media server mustn’t look into this folder: keep it out of its libraries.')).toBeInTheDocument()
+
+    getFolders.mockResolvedValue({ ...APART, incompleteFolder: '/media/incomplete' })
+    await type(field, '/media/incomplete')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(prepareFolder).toHaveBeenCalledWith('/media/incomplete')
+    expect(setIncompleteFolder).toHaveBeenCalledWith('/media/incomplete')
+    expect(prepareFolder.mock.invocationCallOrder[0]).toBeLessThan(setIncompleteFolder.mock.invocationCallOrder[0])
+    expect(setDefaultSavePath).not.toHaveBeenCalled()
+    expect(await screen.findByRole('status', { name: saying('Folder saved') })).toBeInTheDocument()
+    expect(await within(sheet).findByRole('button', { name: 'Incomplete downloads/media/incomplete' })).toBeInTheDocument()
+  })
+
+  it('says a new folder moves the files of the incomplete torrents in this one, where qBittorrent’s settings say so', async () => {
+    getFolders.mockResolvedValue({ ...APART, relocateOnDefaultPathChange: true })
+    const sheet = await openSheet()
+    await edit(sheet, /^Incomplete downloads/)
+    expect(within(sheet).getByText(/^qBittorrent will move the files of torrents under automatic management that are in this folder/)).toBeInTheDocument()
+    expect(within(sheet).queryByText(/finished ones too/)).not.toBeInTheDocument()
+  })
+
+  it('keeps their folder busy with what’s sent when it’s opened again, apart from the default one', async () => {
+    getFolders.mockResolvedValue(APART)
+    setIncompleteFolder.mockReturnValue(new Promise(() => {}))
+    const sheet = await openSheet()
+    await type(await edit(sheet, /^Incomplete downloads/), '/media/incomplete')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    expect(await edit(sheet, /^Default folder/)).toHaveValue('/downloads')
+    expect(within(sheet).getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    expect(await edit(sheet, /^Incomplete downloads/)).toHaveValue('/media/incomplete')
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true')
+  })
+})
+
 describe('FoldersSheet’s categories', () => {
   const ANIME = { name: 'Anime', savePath: '/media/anime' }
   const HD = { name: 'Movies/HD', savePath: '' }
@@ -1231,6 +1342,17 @@ namesTheFailedLink('qBittorrent folders, when a category’s save fails', {
     await type(await edit(sheet, /^Movies/), '/media/films')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     return within(sheet).findByRole('alert')
+  },
+  says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
+})
+
+namesTheFailedLink('qBittorrent folders, when keeping incomplete downloads apart isn’t saved', {
+  service: 'qbittorrent',
+  show: async (error) => {
+    setIncompleteApart.mockRejectedValue(error)
+    const sheet = await openSheet()
+    await userEvent.click(await within(sheet).findByRole('switch', { name: 'Keep incomplete downloads apart' }))
+    return screen.findByRole('status', { name: saying(/Try again/) })
   },
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
 })

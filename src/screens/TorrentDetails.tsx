@@ -17,6 +17,7 @@ import { cx } from '../lib/cx'
 import { useFormatters } from '../lib/format'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import { useRequest } from '../lib/useRequest'
+import { inIncompleteFolder } from '../torrents/folders'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { ownLimits } from '../torrents/speedLimits'
 import { downloadStatus, isRunning } from '../torrents/status'
@@ -226,6 +227,12 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
     },
     { key: 'ratio', label: t('torrent.ratio'), value: ratio },
     { key: 'path', label: t('common.folder'), value: torrent.save_path, mono: true },
+    // Kept in qBittorrent's folder for incomplete downloads until complete: named while the files
+    // are there, by where they are, since a recheck of a finished torrent drops its progress with
+    // its files staying in the save path.
+    ...(torrent.download_path && inIncompleteFolder(torrent.content_path, torrent.save_path, torrent.download_path)
+      ? [{ key: 'download-path', label: t('torrent.untilComplete'), value: torrent.download_path, mono: true }]
+      : []),
     {
       key: 'added',
       label: t('torrent.added'),

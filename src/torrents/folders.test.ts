@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SaveLocations } from '../api/qbittorrent'
-import { addFolder, categoryFolder, isAbsolute, knownFolders, sameFolder } from './folders'
+import { addFolder, categoryFolder, inFolder, inIncompleteFolder, isAbsolute, knownFolders, sameFolder } from './folders'
 
 const locations = (fields: Partial<SaveLocations> = {}): SaveLocations => ({
   categories: [],
@@ -89,6 +89,42 @@ describe('addFolder', () => {
   it('is the default save path in qBittorrent’s default manual mode, or without a category', () => {
     expect(addFolder('TV', { ...where, categoryPaths: false })).toBe('/downloads')
     expect(addFolder('', where)).toBe('/downloads')
+  })
+})
+
+describe('inFolder', () => {
+  it.each([
+    ['/downloads/temp/Dune (2021)', '/downloads/temp', true],
+    ['/downloads/temp/Dune.mkv', '/downloads/temp/', true],
+    ['/downloads/temp', '/downloads/temp', true],
+    ['/downloads/movies/Dune (2021)', '/downloads/temp', false],
+    // Only a whole folder's name: not one that starts the same.
+    ['/downloads/temporary/Dune', '/downloads/temp', false],
+    ['/anything', '/', true],
+    ['D:\\Temp\\Dune', 'D:\\Temp', true],
+    ['D:\\Temp/Dune', 'D:\\Temp', true],
+    ['D:\\Temporary\\Dune', 'D:\\Temp', false],
+    // No metadata yet: qBittorrent names no content path.
+    ['', '/downloads/temp', false],
+    ['/downloads/temp/Dune', '', false],
+  ])('says %j is in %j: %s', (path, folder, inside) => {
+    expect(inFolder(path, folder)).toBe(inside)
+  })
+})
+
+describe('inIncompleteFolder', () => {
+  it.each([
+    ['in the folder for incomplete downloads, apart', '/data/incomplete/Dune', '/data/movies', '/data/incomplete', true],
+    ['moved to its save path', '/data/movies/Dune', '/data/movies', '/data/incomplete', false],
+    ['in the folder for incomplete downloads inside the save path', '/downloads/temp/Dune', '/downloads', '/downloads/temp', true],
+    ['moved, the folder for incomplete downloads inside the save path', '/downloads/Dune', '/downloads', '/downloads/temp', false],
+    ['in the folder for incomplete downloads around the save path', '/downloads/Dune', '/downloads/movies', '/downloads', true],
+    ['moved, the save path inside the folder for incomplete downloads', '/downloads/movies/Dune', '/downloads/movies', '/downloads', false],
+    ['the same folder for both', '/downloads/Dune', '/downloads/', '/downloads', false],
+    ['no metadata yet', '', '/data/movies', '/data/incomplete', false],
+    ['no folder for incomplete downloads', '/data/movies/Dune', '/data/movies', '', false],
+  ])('%s: %s', (_, content, savePath, downloadPath, inside) => {
+    expect(inIncompleteFolder(content, savePath, downloadPath)).toBe(inside)
   })
 })
 

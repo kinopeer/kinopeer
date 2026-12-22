@@ -290,7 +290,7 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * /torrents/delete takes the torrents off the list and records the call in `deleted`,
  * /torrents/setLocation moves torrents to `location`, every one for `all` (409 under /unmakeable, a
  * folder it can't create; from 4.5.2 qBittorrent takes an existing folder it can't write to),
- * /app/setPreferences takes a new `save_path` and `auto_tmm_enabled` (both read and written as such from
+ * /app/setPreferences takes a new `save_path`, `auto_tmm_enabled`, `temp_path_enabled` and `temp_path` (all read and written as such from
  * 4.6.0, Kinopeer's minimum, as far back as checked), which /app/defaultSavePath and /app/preferences then
  * answer, and a new `web_ui_password` for its admin login (any length: Kinopeer's route refuses a
  * short one before it posts), the sessions it has staying signed in (a key qBittorrent doesn't know it ignores, as qBittorrent does), /torrents/editCategory sets
@@ -355,6 +355,9 @@ export async function fakeQbittorrent({
   let password = 'pass word'
   let savePath = '/downloads'
   let autoTmm = PREFERENCES.auto_tmm_enabled
+  // qBittorrent's defaults: off, in the default save path's temp.
+  let tempPathEnabled = false
+  let tempPath = '/downloads/temp'
   // A copy, so editing never changes the fixtures.
   const categories: Record<string, { name: string; savePath: string }> = structuredClone(CATEGORIES)
   const base = await listen(async (request, response) => {
@@ -397,12 +400,20 @@ export async function fakeQbittorrent({
       case '/api/v2/torrents/categories':
         return json(response, categories)
       case '/api/v2/app/preferences':
-        return json(response, { ...PREFERENCES, save_path: savePath, auto_tmm_enabled: autoTmm })
+        return json(response, { ...PREFERENCES, save_path: savePath, auto_tmm_enabled: autoTmm, temp_path_enabled: tempPathEnabled, temp_path: tempPath })
       case '/api/v2/app/setPreferences': {
-        const preferences = JSON.parse(params.get('json') ?? '{}') as { save_path?: string; auto_tmm_enabled?: boolean; web_ui_password?: string }
+        const preferences = JSON.parse(params.get('json') ?? '{}') as {
+          save_path?: string
+          auto_tmm_enabled?: boolean
+          temp_path_enabled?: boolean
+          temp_path?: string
+          web_ui_password?: string
+        }
         if (preferences.web_ui_password !== undefined) password = preferences.web_ui_password
         if (preferences.save_path !== undefined) savePath = preferences.save_path
         if (preferences.auto_tmm_enabled !== undefined) autoTmm = preferences.auto_tmm_enabled
+        if (preferences.temp_path_enabled !== undefined) tempPathEnabled = preferences.temp_path_enabled
+        if (preferences.temp_path !== undefined) tempPath = preferences.temp_path
         return text(response, '')
       }
       case '/api/v2/torrents/editCategory': {
