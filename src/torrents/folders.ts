@@ -76,6 +76,19 @@ export function inFolder(path: string, folder: string): boolean {
   return separators.some((separator) => path.startsWith(base.endsWith(separator) ? base : base + separator))
 }
 
+/**
+ * Whether a torrent's files are in qBittorrent's folder for incomplete downloads rather than in
+ * its save path, by where qBittorrent says they are (`content`): of the two folders, the deeper
+ * one that holds them, since either may lie inside the other (`/downloads/temp` in `/downloads`,
+ * or a category's `/downloads/movies` in a folder for incomplete downloads of `/downloads`), and
+ * qBittorrent keeps naming the folder for incomplete downloads once a torrent is complete. The
+ * same folder for both, or no content path (no metadata yet), says nothing.
+ */
+export function inIncompleteFolder(content: string, savePath: string, downloadPath: string): boolean {
+  if (!inFolder(content, downloadPath) || sameFolder(downloadPath) === sameFolder(savePath)) return false
+  return !inFolder(content, savePath) || inFolder(downloadPath, savePath)
+}
+
 /** A folder as qBittorrent treats it, for comparing: without a trailing separator. */
 export function sameFolder(path: string): string {
   return path.length > 1 ? withoutTrailingSeparator(path) : path

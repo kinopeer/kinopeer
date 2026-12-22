@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SaveLocations } from '../api/qbittorrent'
-import { addFolder, categoryFolder, inFolder, isAbsolute, knownFolders, sameFolder } from './folders'
+import { addFolder, categoryFolder, inFolder, inIncompleteFolder, isAbsolute, knownFolders, sameFolder } from './folders'
 
 const locations = (fields: Partial<SaveLocations> = {}): SaveLocations => ({
   categories: [],
@@ -109,6 +109,22 @@ describe('inFolder', () => {
     ['/downloads/temp/Dune', '', false],
   ])('says %j is in %j: %s', (path, folder, inside) => {
     expect(inFolder(path, folder)).toBe(inside)
+  })
+})
+
+describe('inIncompleteFolder', () => {
+  it.each([
+    ['in the folder for incomplete downloads, apart', '/data/incomplete/Dune', '/data/movies', '/data/incomplete', true],
+    ['moved to its save path', '/data/movies/Dune', '/data/movies', '/data/incomplete', false],
+    ['in the folder for incomplete downloads inside the save path', '/downloads/temp/Dune', '/downloads', '/downloads/temp', true],
+    ['moved, the folder for incomplete downloads inside the save path', '/downloads/Dune', '/downloads', '/downloads/temp', false],
+    ['in the folder for incomplete downloads around the save path', '/downloads/Dune', '/downloads/movies', '/downloads', true],
+    ['moved, the save path inside the folder for incomplete downloads', '/downloads/movies/Dune', '/downloads/movies', '/downloads', false],
+    ['the same folder for both', '/downloads/Dune', '/downloads/', '/downloads', false],
+    ['no metadata yet', '', '/data/movies', '/data/incomplete', false],
+    ['no folder for incomplete downloads', '/data/movies/Dune', '/data/movies', '', false],
+  ])('%s: %s', (_, content, savePath, downloadPath, inside) => {
+    expect(inIncompleteFolder(content, savePath, downloadPath)).toBe(inside)
   })
 })
 

@@ -255,6 +255,12 @@ describe('TorrentScreen', () => {
       { progress: 0.3, state: 'checkingUP' as const, download_path: '/data/incomplete', content_path: '/data/movies/Dune (2021)' },
       undefined,
     ],
+    // The folder for incomplete downloads around the save path, as qBittorrent keeps naming it once complete.
+    [
+      'complete in a save path inside the folder for incomplete downloads',
+      { progress: 1, save_path: '/data/movies', download_path: '/data', content_path: '/data/movies/Dune (2021)' },
+      undefined,
+    ],
     ['incomplete, with no such folder', { progress: 0.5, download_path: '', content_path: '/data/movies/Dune (2021)' }, undefined],
     // No metadata yet: qBittorrent names no content path, so where the files are isn't known.
     ['without metadata yet', { progress: 0, download_path: '/data/incomplete', content_path: '' }, undefined],
