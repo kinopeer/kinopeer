@@ -504,7 +504,7 @@ describe('the folders Settings changes', () => {
     })
   })
 
-  it('reads what qBittorrent leaves out as its defaults, and a count that isn’t a number of 0 or more as none', async () => {
+  it('reads a queue qBittorrent doesn’t report as on, and a count that isn’t a number of 0 or more as none', async () => {
     respond(JSON.stringify({ max_active_downloads: '3', max_active_torrents: -2 }))
     await expect(getSpeedAndQueue()).resolves.toMatchObject({ queueing: true, activeDownloads: -1, activeTorrents: -1 })
   })

@@ -508,7 +508,8 @@ export async function getSpeedAndQueue(signal?: AbortSignal): Promise<SpeedAndQu
     upload: limitOf(preferences.up_limit),
     altDownload: limitOf(preferences.alt_dl_limit),
     altUpload: limitOf(preferences.alt_up_limit),
-    // On unless qBittorrent says otherwise, as from 5.0 by default.
+    // On unless qBittorrent says otherwise. Its own default is off; 5.0+ started with a settings file
+    // already written, as the official image and Kinopeer's Compose file do, has it on.
     queueing: preferences.queueing_enabled !== false,
     activeDownloads: countOf(preferences.max_active_downloads),
     activeUploads: countOf(preferences.max_active_uploads),

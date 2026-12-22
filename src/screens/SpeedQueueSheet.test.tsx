@@ -23,8 +23,8 @@ const FAILED_CLOSED = 'Couldn’t save qBittorrent’s speed and queue settings.
 const SAVED = 'Speed and queue saved'
 
 /**
- * qBittorrent's own defaults: no limits, and 10 KiB/s each way for the alternative ones; the queue
- * on with 3 downloads, 3 seeding and 5 in all.
+ * What a qBittorrent from Kinopeer's Compose file has: no limits, and 10 KiB/s each way for the
+ * alternative ones; the queue on with 3 downloads, 3 seeding and 5 in all.
  */
 const DEFAULTS: SpeedAndQueue = {
   download: 0,
@@ -112,6 +112,18 @@ describe('SpeedQueueSheet', () => {
     expect(setLimits).toHaveBeenCalledWith({ download: 2_500_000, upload: 0, altUpload: 1_000_000 })
     expect(Object.keys(setLimits.mock.calls[0][0])).toEqual(['download', 'upload', 'altUpload'])
     expect(await findToastOnPage(SAVED)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
+  })
+
+  it('takes a value set elsewhere, retyped with spaces around it, as unchanged: a count of 0 isn’t wrong, a limit isn’t sent', async () => {
+    getLimits.mockResolvedValue({ ...DEFAULTS, download: 25_000_000, activeTorrents: 0 })
+    const sheet = await openSheet()
+    expect(await within(sheet).findByRole('textbox', { name: 'Active in all' })).toHaveValue('0')
+    await type(within(sheet).getByRole('textbox', { name: 'Active in all' }), '0 ')
+    await type(field(sheet, 'Regular', 'Download, MB/s'), ' 25 ')
+    expect(within(sheet).getByRole('group', { name: 'Queue' })).toHaveAccessibleDescription('Torrents past these wait in the queue. Active in all caps the other two. Empty: no limit.')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(setLimits).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
   })
 
