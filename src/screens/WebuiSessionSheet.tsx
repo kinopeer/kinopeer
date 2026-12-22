@@ -42,7 +42,8 @@ export function WebuiSessionSheet({ open, onClose }: WebuiSessionSheetProps) {
 
   const choose = async (choice: SessionChoice | 'other') => {
     const next = SESSION_CHOICES.find((option) => option.key === choice)?.seconds
-    if (next === undefined || pending !== undefined) return
+    // Sent again while one is on its way, `saves` sends nothing and answers nothing.
+    if (next === undefined) return
     const settled = await saves.send(QBITTORRENT, next, () => setWebuiSessionTimeout(next))
     if (!settled) return
     if (settled.ok) setSaved({ seconds: next, over: data })
