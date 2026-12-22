@@ -265,17 +265,11 @@ const PREFERENCES = new Map<string, (value: unknown) => boolean>([
   ['up_limit', isSpeedLimit],
   ['alt_dl_limit', isSpeedLimit],
   ['alt_up_limit', isSpeedLimit],
-  // The queue and when seeding stops (#797). Never the action at the limit, which can remove torrents.
+  // The queue (#797). Seeding limits aren't set from Kinopeer (#824).
   ['queueing_enabled', (value) => typeof value === 'boolean'],
   ['max_active_downloads', isCount],
   ['max_active_uploads', isCount],
   ['max_active_torrents', isCount],
-  ['max_ratio_enabled', (value) => typeof value === 'boolean'],
-  // qBittorrent's own bounds: a ratio up to 9998, a time up to 525 600 minutes (a year); -1 for
-  // none. Not 0, which 5.3 takes as stopping every finished torrent at once.
-  ['max_ratio', (value) => value === -1 || (typeof value === 'number' && value > 0 && value <= 9998)],
-  ['max_seeding_time_enabled', (value) => typeof value === 'boolean'],
-  ['max_seeding_time', (value) => value === -1 || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 525_600)],
 ])
 
 /**

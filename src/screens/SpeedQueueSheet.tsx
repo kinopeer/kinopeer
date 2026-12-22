@@ -10,7 +10,7 @@ import { Toggle } from '../components/Toggle'
 import { unreachableText } from '../lib/unreachable'
 import { useRequest } from '../lib/useRequest'
 import { useSaves } from '../lib/useSaves'
-import { countToField, fieldToCount, fieldToMinutes, fieldToRatio, MAX_COUNT, MAX_HOURS, MAX_RATIO, minutesToField, ratioToField } from '../torrents/queue'
+import { countToField, fieldToCount, MAX_COUNT } from '../torrents/queue'
 import { fieldToLimit, globalLimitToField, isUnfinished, MAX_MB, MIN_MB } from '../torrents/speedLimits'
 import './SpeedQueueSheet.css'
 
@@ -26,14 +26,7 @@ const GROUPS = [
 ] as const satisfies { key: string; title: string; hint: string; download: Limit; upload: Limit }[]
 type Count = 'activeDownloads' | 'activeUploads' | 'activeTorrents'
 const COUNTS: Count[] = ['activeDownloads', 'activeUploads', 'activeTorrents']
-type Seeding = 'ratioLimit' | 'seedingLimit'
-type Field = Limit | Count | Seeding
-const SEEDING: Seeding[] = ['ratioLimit', 'seedingLimit']
-
-/** Whether qBittorrent's action at a seeding limit removes the torrent, with its files or without. */
-function removes(action: SpeedAndQueue['limitAction']): boolean {
-  return action === 'remove' || action === 'removeFiles'
-}
+type Field = Limit | Count
 /** Each field: its text for qBittorrent's value, and what its text sends (null when it's wrong). */
 const FIELDS: Record<Field, { toField: (value: number, language: string) => string; parse: (text: string) => number | null }> = {
   download: { toField: globalLimitToField, parse: fieldToLimit },
@@ -43,8 +36,6 @@ const FIELDS: Record<Field, { toField: (value: number, language: string) => stri
   activeDownloads: { toField: countToField, parse: fieldToCount },
   activeUploads: { toField: countToField, parse: fieldToCount },
   activeTorrents: { toField: countToField, parse: fieldToCount },
-  ratioLimit: { toField: ratioToField, parse: fieldToRatio },
-  seedingLimit: { toField: minutesToField, parse: fieldToMinutes },
 }
 const FIELD_KEYS = Object.keys(FIELDS) as Field[]
 
@@ -55,7 +46,7 @@ export interface SpeedQueueSheetProps {
 
 /**
  * qBittorrent's own speed limits, from Settings: the global ones and the alternative ones the
- * switch puts in force, then its queue and when seeding stops, loaded when the sheet opens. A save outlives the sheet (`useSaves`): opened
+ * switch puts in force, then its queue, loaded when the sheet opens. A save outlives the sheet (`useSaves`): opened
  * again while it's on its way, the sheet shows what's sent; its outcome closes the sheet or says
  * the failure in it while it's open, else it's a toast.
  */
@@ -107,10 +98,7 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
   const sent = (key: Field) => !!shown && (shown.queueing || !COUNTS.includes(key as Count))
   const values =
     shown && (Object.fromEntries(FIELD_KEYS.map((key) => [key, sent(key) ? changed(key, shown.initial[key], shown.text[key], failure?.sent[key] !== undefined) : undefined])) as Values)
-  // While qBittorrent's action at a seeding limit removes torrents, a limit set here would set it
-  // off: a new one isn't sent, so nothing Kinopeer sends removes a torrent. Emptying one is.
-  const refused = !!values && !!data && removes(data.limitAction) && SEEDING.some((key) => (values[key] ?? -1) >= 0)
-  const valid = !!values && FIELD_KEYS.every((key) => values[key] !== null) && !refused
+  const valid = !!values && FIELD_KEYS.every((key) => values[key] !== null)
 
   const edit = (key: Field, value: string) => setFields((current) => current && { ...current, text: { ...current.text, [key]: value } })
 
@@ -163,7 +151,6 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
                 onQueueing={(queueing) => setFields((current) => current && { ...current, queueing })}
                 onChange={edit}
               />
-              <SeedingGroup action={data.limitAction} refused={refused} text={shown.text} values={values} readOnly={saving} onChange={edit} />
             </>
           )}
         </form>
@@ -182,7 +169,7 @@ function fieldsOf(given: Partial<SpeedAndQueue>, language: string): Fields {
 
 /**
  * What to send for a field: undefined when its text is as it was, so a value set elsewhere that the
- * field rounds (a limit in KiB/s, a time in odd minutes) stays exactly as it was; `resend` is for a
+ * field rounds (a limit in KiB/s) stays exactly as it was; `resend` is for a
  * field a failed save sent, which qBittorrent may have taken, and goes out whatever its text.
  */
 function changed(key: Field, initial: string, text: string, resend: boolean): number | null | undefined {
@@ -285,48 +272,3 @@ function QueueGroup({ queueing, text, values, readOnly, onQueueing, onChange }: 
   )
 }
 
-interface SeedingGroupProps extends Omit<SpeedGroupProps, 'group'> {
-  action: SpeedAndQueue['limitAction']
-  /** A new limit typed while the action removes torrents, which isn't sent. */
-  refused: boolean
-}
-
-/**
- * When seeding stops: at a ratio, after a time in hours, either or neither (seeding without end).
- * The hint says what qBittorrent does at the limit, as set there: Kinopeer only shows another
- * action, in the warning's color when it removes torrents.
- */
-function SeedingGroup({ action, refused, text, values, readOnly, onChange }: SeedingGroupProps) {
-  const { t, i18n } = useTranslation()
-  const id = useId()
-  const language = i18n.resolvedLanguage ?? i18n.language
-  const wrong = (key: Seeding) => values[key] === null && !isUnfinished(text[key])
-  const groupWrong = wrong('ratioLimit') || wrong('seedingLimit')
-  return (
-    <section className="ks-field" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
-      <h3 id={`${id}-title`} className="t-label">
-        {t('seeding.title')}
-      </h3>
-      <div className="ks-field-pair">
-        {(['ratioLimit', 'seedingLimit'] as const).map((key) => (
-          <Input
-            key={key}
-            label={t(`seeding.${key}`)}
-            inputMode="decimal"
-            value={text[key]}
-            readOnly={readOnly}
-            error={wrong(key)}
-            onChange={(event) => onChange(key, event.target.value)}
-          />
-        ))}
-      </div>
-      <p id={`${id}-hint`} className={groupWrong || refused ? 't-cap c-err' : removes(action) ? 't-cap c-warn' : 't-cap c3'}>
-        {groupWrong
-          ? t('seeding.invalid', { ratio: MAX_RATIO.toLocaleString(language, { useGrouping: false }), hours: MAX_HOURS })
-          : refused
-            ? t('seeding.removesRefused')
-            : t('seeding.hint', { context: action === 'superSeed' ? 'unknown' : action })}
-      </p>
-    </section>
-  )
-}

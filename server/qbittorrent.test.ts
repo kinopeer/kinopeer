@@ -304,9 +304,7 @@ describe('qbittorrentMiddleware', () => {
     ['the folder for incomplete torrents', { temp_path: '/downloads/temp' }],
     ['the speed limits', { dl_limit: 2_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 2_147_483_647 }],
     ['the queue', { queueing_enabled: true, max_active_downloads: 3, max_active_uploads: -1, max_active_torrents: 2_147_483_647 }],
-    ['the seeding limits', { max_ratio_enabled: true, max_ratio: 9998, max_seeding_time_enabled: true, max_seeding_time: 525_600 }],
-    ['the seeding limits off', { max_ratio_enabled: false, max_ratio: -1, max_seeding_time_enabled: false, max_seeding_time: -1 }],
-    ['the smallest ratio and time, and no torrents active', { max_ratio: 0.01, max_seeding_time: 1, max_active_downloads: 0 }],
+    ['no torrents active', { max_active_downloads: 0 }],
   ])('sends on a change of %s, written anew', async (_, preferences) => {
     const qbt = await fakeQbittorrent()
     const base = await kinopeer({ url: qbt.base, credentials: () => ({ username: 'admin', password: 'pass word' }) })
@@ -342,19 +340,9 @@ describe('qbittorrentMiddleware', () => {
     ['a count under -1', new URLSearchParams({ json: '{"max_active_downloads":-2}' })],
     ['a count that isn’t whole', new URLSearchParams({ json: '{"max_active_torrents":2.5}' })],
     ['a count past qBittorrent’s int', new URLSearchParams({ json: '{"max_active_uploads":2147483648}' })],
-    // 5.3 takes a string as a ratio of 0, which stops every finished torrent at once.
-    ['a ratio that isn’t a number', new URLSearchParams({ json: '{"max_ratio":"2"}' })],
-    ['a ratio past qBittorrent’s bound', new URLSearchParams({ json: '{"max_ratio":9999}' })],
-    // 0 stops every finished torrent at once on 5.3: no limit Kinopeer sets.
-    ['a ratio of 0', new URLSearchParams({ json: '{"max_ratio":0}' })],
-    ['a seeding time of 0', new URLSearchParams({ json: '{"max_seeding_time":0}' })],
-    ['a ratio under 0 but -1', new URLSearchParams({ json: '{"max_ratio":-0.5}' })],
-    ['a ratio limit switched by a number', new URLSearchParams({ json: '{"max_ratio_enabled":1}' })],
-    ['a seeding time past a year', new URLSearchParams({ json: '{"max_seeding_time":525601}' })],
-    ['a seeding time that isn’t whole', new URLSearchParams({ json: '{"max_seeding_time":1.5}' })],
-    ['a seeding time under 0 but -1', new URLSearchParams({ json: '{"max_seeding_time":-2}' })],
-    ['a seeding time switched by a string', new URLSearchParams({ json: '{"max_seeding_time_enabled":"false"}' })],
-    // Kinopeer never sets what happens at the limit: it can remove torrents and their files.
+    // Seeding limits aren't set from Kinopeer: a torrent's own action at one can remove it (#824).
+    ['a seeding limit, which Kinopeer doesn’t set (#824)', new URLSearchParams({ json: '{"max_ratio":2}' })],
+    ['a seeding time', new URLSearchParams({ json: '{"max_seeding_time":60}' })],
     ['the action at a seeding limit', new URLSearchParams({ json: '{"max_ratio_act":0}' })],
     ['a speed limit that isn’t a number', new URLSearchParams({ json: '{"dl_limit":"1000"}' })],
     ['a speed limit below 0', new URLSearchParams({ json: '{"up_limit":-1}' })],

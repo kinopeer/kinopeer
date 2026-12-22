@@ -49,19 +49,14 @@ export function isUnfinished(text: string): boolean {
   return /^[.,]$/.test(text.trim())
 }
 
-/** A decimal as typed, either separator, either side of it possibly empty (`5.`, `,5`). */
-export function decimalOf(text: string): number | null {
-  return /^(\d+([.,]\d*)?|[.,]\d+)$/.test(text) ? Number(text.replace(',', '.')) : null
-}
-
 /** The field's text as bytes/s: 0 for an empty field or 0, null when it isn't a decimal number or
  *  is out of qBittorrent's range. Either side of the separator may be empty (`5.`, `,5`), as while
  *  typing a decimal. */
 export function fieldToLimit(text: string): number | null {
   const trimmed = text.trim()
   if (!trimmed) return 0
-  const value = decimalOf(trimmed)
-  if (value === null) return null
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)) return null
+  const value = Number(trimmed.replace(',', '.'))
   const bytes = Math.round(value * MB)
   return (value > 0 && bytes < MIN_MB * MB) || bytes > MAX_MB * MB ? null : bytes
 }

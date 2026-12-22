@@ -490,20 +490,8 @@ describe('the folders Settings changes', () => {
     expect(lastCall().url).toBe('/qbt/api/v2/app/preferences')
   })
 
-  it('reads the queue and the seeding limits from the same preferences', async () => {
-    respond(
-      JSON.stringify({
-        queueing_enabled: false,
-        max_active_downloads: 3,
-        max_active_uploads: -1,
-        max_active_torrents: 0,
-        max_ratio_enabled: true,
-        max_ratio: 1.5,
-        max_seeding_time_enabled: true,
-        max_seeding_time: 90,
-        max_ratio_act: 3,
-      }),
-    )
+  it('reads the queue from the same preferences', async () => {
+    respond(JSON.stringify({ queueing_enabled: false, max_active_downloads: 3, max_active_uploads: -1, max_active_torrents: 0 }))
     await expect(getSpeedAndQueue()).resolves.toEqual({
       download: 0,
       upload: 0,
@@ -513,49 +501,22 @@ describe('the folders Settings changes', () => {
       activeDownloads: 3,
       activeUploads: -1,
       activeTorrents: 0,
-      ratioLimit: 1.5,
-      seedingLimit: 90,
-      limitAction: 'removeFiles',
     })
   })
 
-  it('reads a seeding limit that’s off as none, whatever value 5.3 keeps, and what qBittorrent leaves out as its defaults', async () => {
-    respond(JSON.stringify({ max_ratio_enabled: false, max_ratio: 2, max_seeding_time_enabled: false, max_seeding_time: 60, max_active_downloads: '3', max_active_torrents: -2 }))
-    await expect(getSpeedAndQueue()).resolves.toMatchObject({ queueing: true, activeDownloads: -1, activeTorrents: -1, ratioLimit: -1, seedingLimit: -1, limitAction: 'unknown' })
+  it('reads what qBittorrent leaves out as its defaults, and a count that isn’t a number of 0 or more as none', async () => {
+    respond(JSON.stringify({ max_active_downloads: '3', max_active_torrents: -2 }))
+    await expect(getSpeedAndQueue()).resolves.toMatchObject({ queueing: true, activeDownloads: -1, activeTorrents: -1 })
   })
 
-  it.each([
-    [0, 'stop'],
-    [1, 'remove'],
-    [2, 'superSeed'],
-    [3, 'removeFiles'],
-    // 4.6 keeps what it's sent, so another program may have left one qBittorrent doesn't know.
-    [4, 'unknown'],
-  ])('reads the action at a seeding limit %i as %s', async (act, action) => {
-    respond(JSON.stringify({ max_ratio_act: act }))
-    await expect(getSpeedAndQueue()).resolves.toMatchObject({ limitAction: action })
-  })
-
-  it('sets the queue and each seeding limit with its switch, -1 turning one off, never the action at the limit', async () => {
+  it('sets the queue in one call, -1 for no limit', async () => {
     respond('')
-    await setSpeedAndQueue({ queueing: true, activeDownloads: 5, activeUploads: -1, activeTorrents: 8, ratioLimit: 2, seedingLimit: -1 })
+    await setSpeedAndQueue({ queueing: true, activeDownloads: 5, activeUploads: -1, activeTorrents: 8 })
     expect(JSON.parse(new URLSearchParams(String(lastCall().init.body)).get('json') ?? '')).toEqual({
       queueing_enabled: true,
       max_active_downloads: 5,
       max_active_uploads: -1,
       max_active_torrents: 8,
-      max_ratio_enabled: true,
-      max_ratio: 2,
-      max_seeding_time_enabled: false,
-      max_seeding_time: -1,
-    })
-    respond('')
-    await setSpeedAndQueue({ ratioLimit: -1, seedingLimit: 1440 })
-    expect(JSON.parse(new URLSearchParams(String(lastCall().init.body)).get('json') ?? '')).toEqual({
-      max_ratio_enabled: false,
-      max_ratio: -1,
-      max_seeding_time_enabled: true,
-      max_seeding_time: 1440,
     })
   })
 

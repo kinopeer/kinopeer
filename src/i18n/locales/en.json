@@ -243,18 +243,7 @@
     "activeTorrents": "Active in all",
     "hint": "Torrents past these wait in the queue. Active in all caps the other two. Empty: no limit.",
     "offHint": "Off, every torrent starts at once.",
-    "invalid": "Enter a whole number up to {{max}}."
-  },
-  "seeding": {
-    "title": "Stop seeding",
-    "ratioLimit": "Ratio",
-    "seedingLimit": "Seeding time, h",
-    "hint_stop": "Empty: seeds without end. At either limit qBittorrent stops the torrent, and its files stay.",
-    "hint_remove": "At either limit qBittorrent removes the torrent, keeping its files, as set in it.",
-    "hint_removeFiles": "At either limit qBittorrent removes the torrent and its files, as set in it.",
-    "removesRefused": "qBittorrent removes torrents at a limit, as set in it: change that in qBittorrent first, or leave the limits as they are or empty.",
-    "hint_unknown": "At either limit qBittorrent does what’s set in it.",
-    "invalid": "Enter a ratio above 0 to {{ratio}} and up to {{hours}} hours."
+    "invalid": "Enter a whole number from 1 to {{max}}."
   },
   "speed": {
     "title": "Speed and queue",

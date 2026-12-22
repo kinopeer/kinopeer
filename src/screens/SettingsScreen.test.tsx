@@ -249,7 +249,7 @@ describe('SettingsScreen', () => {
   })
 
   it('opens qBittorrent’s speed and queue from their row in the download defaults, asking for them only then', async () => {
-    vi.mocked(qbt.getSpeedAndQueue).mockResolvedValue({ download: 0, upload: 0, altDownload: 10_240, altUpload: 10_240, queueing: true, activeDownloads: 3, activeUploads: 3, activeTorrents: 5, ratioLimit: -1, seedingLimit: -1, limitAction: 'stop' })
+    vi.mocked(qbt.getSpeedAndQueue).mockResolvedValue({ download: 0, upload: 0, altDownload: 10_240, altUpload: 10_240, queueing: true, activeDownloads: 3, activeUploads: 3, activeTorrents: 5 })
     renderScreen()
     expect(await within(screen.getByRole('combobox', { name: 'Movies category' })).findByRole('option', { name: 'Anime' })).toBeInTheDocument()
     expect(qbt.getSpeedAndQueue).not.toHaveBeenCalled()
@@ -259,7 +259,7 @@ describe('SettingsScreen', () => {
     const sheet = screen.getByRole('dialog', { name: 'Speed and queue' })
     expect(await within(sheet).findByRole('group', { name: 'Alternative' })).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog', { name: 'Speed limits' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Speed and queue' })).not.toBeInTheDocument()
   })
 
   it('lists the categories in the download defaults by name, whatever order qBittorrent answers in', async () => {

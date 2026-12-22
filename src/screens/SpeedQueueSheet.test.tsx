@@ -24,7 +24,7 @@ const SAVED = 'Speed and queue saved'
 
 /**
  * qBittorrent's own defaults: no limits, and 10 KiB/s each way for the alternative ones; the queue
- * on with 3 downloads, 3 seeding and 5 in all, and seeding without end, stopped at a limit.
+ * on with 3 downloads, 3 seeding and 5 in all.
  */
 const DEFAULTS: SpeedAndQueue = {
   download: 0,
@@ -35,9 +35,6 @@ const DEFAULTS: SpeedAndQueue = {
   activeDownloads: 3,
   activeUploads: 3,
   activeTorrents: 5,
-  ratioLimit: -1,
-  seedingLimit: -1,
-  limitAction: 'stop',
 }
 
 /** Settings' row and the sheet it opens. */
@@ -222,7 +219,7 @@ describe('SpeedQueueSheet', () => {
     await type(field(sheet, 'Regular', 'Download, MB/s'), '3')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     expect(await within(sheet).findByRole('alert', { name: saying(/^Couldn’t save the speed and queue settings\./) })).toBeInTheDocument()
-    expect(screen.queryByRole('status', { name: saying('Couldn’t save qBittorrent’s speed limits. Open them again to check.') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(FAILED_CLOSED) })).not.toBeInTheDocument()
 
     // qBittorrent may have taken it: the field goes out again, as none.
     await type(field(sheet, 'Regular', 'Download, MB/s'), '')
@@ -327,17 +324,14 @@ describe('SpeedQueueSheet', () => {
   })
 })
 
-describe('SpeedQueueSheet’s queue and seeding', () => {
+describe('SpeedQueueSheet’s queue', () => {
   const QUEUE_HINT = 'Torrents past these wait in the queue. Active in all caps the other two. Empty: no limit.'
-  const STOP_HINT = 'Empty: seeds without end. At either limit qBittorrent stops the torrent, and its files stay.'
   const queue = (sheet: HTMLElement) => within(sheet).getByRole('group', { name: 'Queue' })
-  const seeding = (sheet: HTMLElement) => within(sheet).getByRole('group', { name: 'Stop seeding' })
   const count = (sheet: HTMLElement, name: 'Downloading' | 'Seeding' | 'Active in all') => within(queue(sheet)).getByRole('textbox', { name })
-  const limit = (sheet: HTMLElement, name: 'Ratio' | 'Seeding time, h') => within(seeding(sheet)).getByRole('textbox', { name })
   const queueSwitch = (sheet: HTMLElement) => within(sheet).getByRole('switch', { name: 'Limit how many run at once' })
   const save = (sheet: HTMLElement) => userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
 
-  it('shows the queue and the seeding limits as qBittorrent has them, each with what it does', async () => {
+  it('shows the queue as qBittorrent has it, with what it does', async () => {
     const sheet = await openSheet()
     await within(sheet).findByRole('group', { name: 'Queue' })
     expect(queueSwitch(sheet)).toBeChecked()
@@ -345,23 +339,16 @@ describe('SpeedQueueSheet’s queue and seeding', () => {
     expect(count(sheet, 'Seeding')).toHaveValue('3')
     expect(count(sheet, 'Active in all')).toHaveValue('5')
     expect(queue(sheet)).toHaveAccessibleDescription(QUEUE_HINT)
-    expect(limit(sheet, 'Ratio')).toHaveValue('')
-    expect(limit(sheet, 'Seeding time, h')).toHaveValue('')
-    expect(seeding(sheet)).toHaveAccessibleDescription(STOP_HINT)
+    expect(within(sheet).queryByRole('group', { name: 'Stop seeding' })).not.toBeInTheDocument()
   })
 
-  it('sends only the counts and limits changed, an emptied one as none, the time in minutes', async () => {
-    getLimits.mockResolvedValue({ ...DEFAULTS, ratioLimit: 2, seedingLimit: 90 })
+  it('sends only the counts changed, an emptied one as none', async () => {
     const sheet = await openSheet()
-    // 90 minutes, in hours.
-    expect(await within(sheet).findByRole('textbox', { name: 'Seeding time, h' })).toHaveValue('1.5')
-    expect(limit(sheet, 'Ratio')).toHaveValue('2')
+    await within(sheet).findByRole('group', { name: 'Queue' })
     await type(count(sheet, 'Downloading'), '6')
     await type(count(sheet, 'Seeding'), '')
-    await type(limit(sheet, 'Ratio'), '')
-    await type(limit(sheet, 'Seeding time, h'), '24')
     await save(sheet)
-    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ activeDownloads: 6, activeUploads: -1, ratioLimit: -1, seedingLimit: 1440 })
+    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ activeDownloads: 6, activeUploads: -1 })
   })
 
   it('turns the queue off, its counts gone with it, and sends that alone', async () => {
@@ -385,72 +372,25 @@ describe('SpeedQueueSheet’s queue and seeding', () => {
     expect(setLimits).toHaveBeenCalledExactlyOnceWith({ queueing: true })
   })
 
-  it('says why a count or a limit is wrong under its group and doesn’t save', async () => {
+  it.each(['Downloading', 'Seeding', 'Active in all'] as const)('says why a count, %s, is wrong under the queue and doesn’t save', async (name) => {
     const sheet = await openSheet()
     await within(sheet).findByRole('group', { name: 'Queue' })
-    await type(count(sheet, 'Active in all'), '2.5')
-    expect(queue(sheet)).toHaveAccessibleDescription('Enter a whole number up to 9999.')
-    expect(seeding(sheet)).toHaveAccessibleDescription(STOP_HINT)
-    await type(count(sheet, 'Active in all'), '5')
-    await type(limit(sheet, 'Ratio'), '0')
-    expect(seeding(sheet)).toHaveAccessibleDescription('Enter a ratio above 0 to 9998 and up to 8760 hours.')
-    expect(queue(sheet)).toHaveAccessibleDescription(QUEUE_HINT)
+    await type(count(sheet, name), '0')
+    expect(queue(sheet)).toHaveAccessibleDescription('Enter a whole number from 1 to 9999.')
+    expect(within(queue(sheet)).getByText('Enter a whole number from 1 to 9999.')).toHaveClass('c-err')
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
-    // A wrong count of a queue turned off isn't sent, nor said.
-    await type(limit(sheet, 'Ratio'), '')
+    await type(count(sheet, name), '4')
+    expect(queue(sheet)).toHaveAccessibleDescription(QUEUE_HINT)
+  })
+
+  it('neither says nor sends a wrong count of a queue turned off', async () => {
+    const sheet = await openSheet()
+    await within(sheet).findByRole('group', { name: 'Queue' })
     await type(count(sheet, 'Downloading'), 'x')
     await userEvent.click(queueSwitch(sheet))
     expect(queue(sheet)).toHaveAccessibleDescription('Off, every torrent starts at once.')
     await save(sheet)
     expect(setLimits).toHaveBeenCalledExactlyOnceWith({ queueing: false })
-  })
-
-  it.each([
-    ['removeFiles', 'At either limit qBittorrent removes the torrent and its files, as set in it.', 'c-warn'],
-    ['remove', 'At either limit qBittorrent removes the torrent, keeping its files, as set in it.', 'c-warn'],
-    ['superSeed', 'At either limit qBittorrent does what’s set in it.', 'c3'],
-    ['unknown', 'At either limit qBittorrent does what’s set in it.', 'c3'],
-  ] as const)('shows another action at the limit, %s, as qBittorrent has it', async (limitAction, hint, color) => {
-    getLimits.mockResolvedValue({ ...DEFAULTS, limitAction })
-    const sheet = await openSheet()
-    await within(sheet).findByRole('group', { name: 'Stop seeding' })
-    expect(seeding(sheet)).toHaveAccessibleDescription(hint)
-    expect(within(seeding(sheet)).getByText(hint)).toHaveClass(color)
-  })
-
-  it.each(['superSeed', 'unknown'] as const)('sets a limit where qBittorrent’s action at it, %s, removes nothing, and never sends the action', async (limitAction) => {
-    getLimits.mockResolvedValue({ ...DEFAULTS, limitAction })
-    const sheet = await openSheet()
-    await within(sheet).findByRole('group', { name: 'Stop seeding' })
-    await type(limit(sheet, 'Ratio'), '2')
-    await save(sheet)
-    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ ratioLimit: 2 })
-  })
-
-  it.each([
-    ['removeFiles', 'Ratio', '2'],
-    ['remove', 'Seeding time, h', '24'],
-  ] as const)('refuses a new limit while qBittorrent’s action at it, %s, removes torrents, and says to change it there first', async (limitAction, name, text) => {
-    getLimits.mockResolvedValue({ ...DEFAULTS, limitAction, ratioLimit: 5 })
-    const sheet = await openSheet()
-    await within(sheet).findByRole('group', { name: 'Stop seeding' })
-    await type(limit(sheet, name), text)
-    const refusal = 'qBittorrent removes torrents at a limit, as set in it: change that in qBittorrent first, or leave the limits as they are or empty.'
-    expect(seeding(sheet)).toHaveAccessibleDescription(refusal)
-    expect(within(seeding(sheet)).getByText(refusal)).toHaveClass('c-err')
-    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
-    fireEvent.submit(limit(sheet, name).closest('form')!)
-    expect(setLimits).not.toHaveBeenCalled()
-  })
-
-  it('still empties a limit, and saves the other groups with the limits untouched, while qBittorrent’s action removes torrents', async () => {
-    getLimits.mockResolvedValue({ ...DEFAULTS, limitAction: 'removeFiles', ratioLimit: 5, seedingLimit: 60 })
-    const sheet = await openSheet()
-    await within(sheet).findByRole('group', { name: 'Stop seeding' })
-    await type(count(sheet, 'Downloading'), '4')
-    await type(limit(sheet, 'Ratio'), '')
-    await save(sheet)
-    expect(setLimits).toHaveBeenCalledExactlyOnceWith({ activeDownloads: 4, ratioLimit: -1 })
   })
 
   it('shows the queue as it’s being sent when opened again while the save is on its way', async () => {
