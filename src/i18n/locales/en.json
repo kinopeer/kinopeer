@@ -247,8 +247,8 @@
   },
   "seeding": {
     "title": "Stop seeding",
-    "ratioLimit": "At ratio",
-    "seedingLimit": "After, hours",
+    "ratioLimit": "Ratio",
+    "seedingLimit": "Seeding time, h",
     "hint_stop": "Empty: seeds without end. At either limit qBittorrent stops the torrent, and its files stay.",
     "hint_remove": "At either limit qBittorrent removes the torrent, its files staying, as set in qBittorrent.",
     "hint_removeFiles": "At either limit qBittorrent removes the torrent and its files, as set in qBittorrent.",

@@ -264,8 +264,8 @@
   },
   "seeding": {
     "title": "Остановить раздачу",
-    "ratioLimit": "При рейтинге",
-    "seedingLimit": "Через, часов",
+    "ratioLimit": "Рейтинг",
+    "seedingLimit": "Время раздачи, ч",
     "hint_stop": "Пусто — раздаётся без конца. На любом из пределов qBittorrent остановит раздачу, а файлы останутся.",
     "hint_remove": "На любом из пределов qBittorrent удалит торрент, оставив файлы, — так задано в qBittorrent.",
     "hint_removeFiles": "На любом из пределов qBittorrent удалит торрент вместе с файлами — так задано в qBittorrent.",
