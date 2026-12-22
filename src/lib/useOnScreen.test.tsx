@@ -30,6 +30,16 @@ describe('useOnScreen', () => {
     expect(onSeen).toHaveBeenCalledOnce()
   })
 
+  it('calls for its own element, not another watched one', () => {
+    const page = stubOnScreen()
+    const [first, second] = [vi.fn(), vi.fn()]
+    render(<Row active onSeen={first} />)
+    render(<Row active onSeen={second} />)
+    page.show(screen.getAllByText('The row')[1], 1)
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledOnce()
+  })
+
   it('watches nothing until it’s active, nor once the element is gone', () => {
     const page = stubOnScreen()
     const onSeen = vi.fn()

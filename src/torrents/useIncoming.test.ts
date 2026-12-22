@@ -33,7 +33,7 @@ describe('useIncoming', () => {
     warn()
     resetIncoming()
     const { result } = renderHook(() => useIncoming())
-    expect(result.current.none).toBe(false)
+    expect(result.current).toEqual({ none: false, seen: false })
     act(() => noteIncoming(NONE, START + HOLD_MS + 1500))
     expect(result.current.none).toBe(true)
   })
