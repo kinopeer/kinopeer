@@ -270,8 +270,9 @@ test('qBittorrent’s speed and queue, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('speed-dark-ru.png')
 
   // The queue, under the speed limits.
-  await sheet.getByRole('group', { name: 'Очередь' }).scrollIntoViewIfNeeded()
-  await expect(sheet.getByRole('group', { name: 'Очередь' }).getByRole('textbox', { name: 'Всего активных' })).toHaveValue('5')
+  const total = sheet.getByRole('group', { name: 'Очередь' }).getByRole('textbox', { name: 'Всего активных' })
+  await total.scrollIntoViewIfNeeded()
+  await expect(total).toHaveValue('5')
   await settle(page)
   await expect(page).toHaveScreenshot('speed-queue-dark-ru.png')
 })
