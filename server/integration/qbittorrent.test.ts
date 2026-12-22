@@ -55,6 +55,8 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   prepareFolder: () => client.prepareFolder('/downloads/new'),
   setDefaultSavePath: () => client.setDefaultSavePath('/downloads/new'),
   setAutoTmm: () => client.setAutoTmm(true),
+  setIncompleteApart: () => client.setIncompleteApart(true),
+  setIncompleteFolder: () => client.setIncompleteFolder('/downloads/incomplete'),
   createCategory: () => client.createCategory('Anime', '/downloads/anime'),
   removeCategories: () => client.removeCategories(['Movies']),
   setCategoryFolder: () => client.setCategoryFolder({ name: 'Movies', savePath: '/downloads/movies', download_path: '/downloads/incomplete' }, '/downloads/films'),
@@ -207,6 +209,16 @@ describe('qBittorrent client through /qbt', () => {
     await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: true, categoryPaths: true })
     await client.setAutoTmm(false)
     await expect(client.getFolders()).resolves.toMatchObject({ autoTmm: false, categoryPaths: false })
+  })
+
+  it('keeps incomplete torrents apart and changes their folder, and reads both back', async () => {
+    await startKinopeer()
+    await expect(client.getFolders()).resolves.toMatchObject({ downloadPath: false, incompleteFolder: '/downloads/temp' })
+    await client.setIncompleteApart(true)
+    await client.setIncompleteFolder('/downloads/incomplete')
+    await expect(client.getFolders()).resolves.toMatchObject({ downloadPath: true, incompleteFolder: '/downloads/incomplete' })
+    await client.setIncompleteApart(false)
+    await expect(client.getFolders()).resolves.toMatchObject({ downloadPath: false, incompleteFolder: '/downloads/incomplete' })
   })
 
   it('creates and deletes categories, and passes on the refusal of a taken name', async () => {

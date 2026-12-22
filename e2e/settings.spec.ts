@@ -234,10 +234,12 @@ test('Live Activity set up, the iPhone refused the last one, dark, Russian', asy
   await expect(page).toHaveScreenshot('live-activity-connected-dark-ru.png')
 })
 
-test('qBittorrent’s folders, dark, Russian', async ({ page }) => {
-  await openApp(page, '/settings')
+test('qBittorrent’s folders, incomplete downloads apart, dark, Russian', async ({ page }) => {
+  await openApp(page, '/settings', { incompleteApart: true })
   await page.getByRole('button', { name: /^Папки qBittorrent/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Папки qBittorrent' })
+  await expect(sheet.getByRole('switch', { name: 'Держать недокачанное отдельно' })).toBeChecked()
+  await expect(sheet.getByRole('button', { name: /^Недокачанное/ })).toBeVisible()
   await expect(sheet.getByRole('button', { name: /^TV Shows/ })).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('folders-dark-ru.png')

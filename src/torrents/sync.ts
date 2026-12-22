@@ -43,6 +43,7 @@ const TORRENT_FIELDS = [
   'tags',
   'save_path',
   'content_path',
+  'download_path',
   'added_on',
   'completion_on',
   'priority',

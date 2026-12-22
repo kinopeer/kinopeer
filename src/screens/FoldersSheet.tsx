@@ -1,10 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   getFolders,
   prepareFolder,
   removeCategories,
   setAutoTmm,
+  setIncompleteApart,
+  setIncompleteFolder,
   setCategoryFolder,
   setDefaultSavePath,
   unreachable,
@@ -20,7 +23,7 @@ import { Sheet, SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { Toggle } from '../components/Toggle'
 import { qbtFailedText, unreachableText } from '../lib/unreachable'
-import { useRequest } from '../lib/useRequest'
+import { useRequest, type RequestState } from '../lib/useRequest'
 import { useSaves } from '../lib/useSaves'
 import { forgetCategoryDefaults, type SharedOutcome } from '../settings/settings'
 import { categoryFolder, isAbsolute, knownFolders, sameFolder } from '../torrents/folders'
@@ -40,16 +43,17 @@ import {
 import './FoldersSheet.css'
 
 /**
- * What the sheet shows past its list: the folder being changed, qBittorrent's default save path or
- * a category's, as the list had it, or the form of a new category.
+ * What the sheet shows past its list: the folder being changed, qBittorrent's default save path, a
+ * category's, as the list had it, or the one for incomplete downloads, or the form of a new category.
  */
-type Editing = { category?: Category; creating?: boolean; starters?: boolean }
+type Editing = { category?: Category; incomplete?: boolean; creating?: boolean; starters?: boolean }
 
 /** What the sheet shows: the list, a folder by its `keyOf`, the new category's form, or nothing while it's closed. */
 const LIST = 'list'
 const CLOSED = 'closed'
 const NEW = 'new'
 const STARTERS = 'starters'
+const INCOMPLETE = 'incomplete'
 
 function keyOf(category?: Category): string {
   return category ? `category:${category.name}` : 'default'
@@ -58,14 +62,18 @@ function keyOf(category?: Category): string {
 function shownOf(editing: Editing | null): string {
   if (!editing) return LIST
   if (editing.starters) return STARTERS
+  if (editing.incomplete) return INCOMPLETE
   return editing.creating ? NEW : keyOf(editing.category)
 }
 
-/** The saves of qBittorrent's folders (`useSaves`), by `keyOf`, with the folder sent. */
+/** The saves of qBittorrent's folders (`useSaves`), by `shownOf`, with the folder sent. */
 const FOLDER_SAVES = 'folder'
 /** The save of automatic management for new torrents (`useSaves`), its one target, with the value sent. */
 const AUTO_TMM_SAVES = 'autoTmm'
-const AUTO_TMM = 'qbittorrent'
+/** The save of incomplete downloads kept apart (`useSaves`), its one target, with the value sent. */
+const INCOMPLETE_APART_SAVES = 'incompleteApart'
+/** A switch's one target. */
+const SWITCH = 'qbittorrent'
 /** The save of a new category (`useSaves`), its one target `NEW`, with its name and folder. */
 const CREATE_SAVES = 'createCategory'
 /** The save of the categories for movies and series (`useSaves`), its one target `STARTERS`, with both. */
@@ -92,7 +100,7 @@ function withSubcategories(name: string, folders: Folders): string[] {
 }
 
 /** Saves a folder, made first, and says why qBittorrent didn't take it, if it didn't. */
-async function saveFolder(category: Category | undefined, folder: string): Promise<FolderFailure | undefined> {
+async function saveFolder({ category, incomplete }: Editing, folder: string): Promise<FolderFailure | undefined> {
   // The category's own step: its folder is made by then.
   let categoryStep = false
   try {
@@ -101,6 +109,7 @@ async function saveFolder(category: Category | undefined, folder: string): Promi
     if (folder) await prepareFolder(folder)
     categoryStep = category !== undefined
     if (category) await setCategoryFolder(category, folder)
+    else if (incomplete) await setIncompleteFolder(folder)
     else await setDefaultSavePath(folder)
     return undefined
   } catch (error) {
@@ -163,27 +172,13 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     return false
   })
 
-  // What a save of automatic management settled to, over the folders it was saved on: the list
-  // stays as it is rather than loading again, and the next load says what qBittorrent has.
-  const [autoTmmSaved, setAutoTmmSaved] = useState<{ on: boolean; over: Folders }>()
+  // The switches: what a save settled to, over the folders it was saved on.
   const loaded = useRef(folders.data)
   useEffect(() => {
     loaded.current = folders.data
   })
-  const autoTmmSaving = useSaves<boolean>(AUTO_TMM_SAVES, (outcome, on) => {
-    // Settled while the folders load, it may be newer than their answer: they're asked again
-    // (closed, nothing is: opened again, they load anew).
-    if (outcome.ok) {
-      if (loaded.current) setAutoTmmSaved({ on, over: loaded.current })
-      else folders.retry()
-    }
-    // A switch has no place to say a failure: its caller says it in a toast.
-    return false
-  })
-  const switchAutoTmm = async (on: boolean) => {
-    const settled = await autoTmmSaving.send(AUTO_TMM, on, () => setAutoTmm(on))
-    if (settled && !settled.ok) toast.show(qbtFailedText(t, settled.error), { icon: 'alert' })
-  }
+  const autoTmm = useFolderSwitch(AUTO_TMM_SAVES, setAutoTmm, (data) => data.autoTmm, folders, loaded)
+  const incompleteApart = useFolderSwitch(INCOMPLETE_APART_SAVES, setIncompleteApart, (data) => data.downloadPath, folders, loaded)
 
   // A category created or deleted: the list shows what qBittorrent has now, at once when it's
   // shown, else when it's back, and what else lists them asks again.
@@ -294,9 +289,10 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
     onClose()
   }
 
-  const save = async (category: Category | undefined, folder: string) => {
+  const save = async (target: Editing, folder: string) => {
+    const { category } = target
     setFailure(undefined)
-    const settled = await saving.send(keyOf(category), folder, () => saveFolder(category, folder))
+    const settled = await saving.send(shownOf(target), folder, () => saveFolder(target, folder))
     if (!settled) return
     const said = settled.ok ? settled.result : 'common.qbtFailed'
     if (said === undefined) toast.show(t('folders.saved'), { icon: 'folder' })
@@ -309,16 +305,14 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
 
   const data = folders.data
   const key = shownOf(editing)
-  const sendingAutoTmm = autoTmmSaving.pending(AUTO_TMM)
-  const autoTmm = sendingAutoTmm ?? (autoTmmSaved && autoTmmSaved.over === data ? autoTmmSaved.on : data?.autoTmm)
   // qBittorrent puts new torrents in the default folder whatever their category's says.
-  const unused = !!data && data.categories.length > 0 && !autoTmm && !data.categoryPathsInManualMode
+  const unused = !!data && data.categories.length > 0 && !autoTmm.on && !data.categoryPathsInManualMode
   return (
     <SheetPresence>
       <Sheet
         open={open}
         onClose={close}
-        title={editing ? (editing.starters ? t('folders.starters') : editing.creating ? t('folders.newCategory') : (editing.category?.name ?? t('folders.default'))) : t('move.known')}
+        title={editing ? titleOf(editing, t) : t('move.known')}
         leading={editing && <IconButton icon="chevron-left" label={t('common.back')} iconSize={24} onClick={back} />}
       >
         {editing?.starters && data ? (
@@ -334,10 +328,11 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
           <FolderForm
             folders={data}
             category={editing.category}
+            incomplete={editing.incomplete}
             sending={saving.pending(key)}
             deleting={deleting.pending(key) !== undefined}
             failure={failure as FolderFailure | undefined}
-            onSave={(folder) => void save(editing.category, folder)}
+            onSave={(folder) => void save(editing, folder)}
             onDelete={() => {
               setDeleteFailure(undefined)
               setConfirming(true)
@@ -351,10 +346,21 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
               </Banner>
             )}
             {folders.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('folders.loading')} />}
-            {data && <AutoTmmSwitch on={!!autoTmm} unused={unused} busy={sendingAutoTmm !== undefined} onChange={(on) => void switchAutoTmm(on)} />}
+            {data && (
+              <FolderSwitch
+                label={t('folders.autoTmm')}
+                hint={t(unused ? 'folders.unused' : 'folders.autoTmmHint')}
+                warn={unused}
+                {...autoTmm}
+              />
+            )}
+            {data && <FolderSwitch label={t('folders.incompleteApart')} hint={t('folders.incompleteApartHint')} {...incompleteApart} />}
             {data && (
               <ul className="folders-list">
                 <FolderRow label={t('folders.default')} folder={data.defaultPath} onClick={() => show({})} />
+                {incompleteApart.on && (
+                  <FolderRow label={t('folders.incomplete')} folder={data.incompleteFolder} onClick={() => show({ incomplete: true })} />
+                )}
                 {data.categories.map((category) => (
                   <FolderRow
                     key={category.name}
@@ -396,23 +402,82 @@ export function FoldersSheet({ open, onClose, onCategoriesChanged }: FoldersShee
   )
 }
 
+function titleOf(editing: Editing, t: TFunction): string {
+  if (editing.starters) return t('folders.starters')
+  if (editing.creating) return t('folders.newCategory')
+  if (editing.incomplete) return t('folders.incomplete')
+  return editing.category?.name ?? t('folders.default')
+}
+
 /**
- * qBittorrent's automatic management for new torrents, in words of what it does: their category's
- * folder. First in the sheet, since it decides what the folders under it do; while categories'
- * folders go unused, its hint says so.
+ * One of qBittorrent's preferences the sheet switches, saved through `useSaves` by its kind, so it
+ * stays busy while it's sent wherever the sheet is opened: what a save settled to shows over the
+ * folders it was saved on, rather than the list loading again, and the next load says what
+ * qBittorrent has. A failure is a toast, since a switch has no place to say it.
  */
-function AutoTmmSwitch({ on, unused, busy, onChange }: { on: boolean; unused: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+function useFolderSwitch(
+  kind: string,
+  set: (on: boolean) => Promise<void>,
+  read: (folders: Folders) => boolean,
+  folders: RequestState<Folders>,
+  loaded: RefObject<Folders | undefined>,
+) {
   const { t } = useTranslation()
+  const toast = useToast()
+  const [saved, setSaved] = useState<{ on: boolean; over: Folders }>()
+  const saving = useSaves<boolean>(kind, (outcome, on) => {
+    // Settled while the folders load, it may be newer than their answer: they're asked again
+    // (closed, nothing is: opened again, they load anew).
+    if (outcome.ok) {
+      if (loaded.current) setSaved({ on, over: loaded.current })
+      else folders.retry()
+    }
+    return false
+  })
+  const sending = saving.pending(SWITCH)
+  const data = folders.data
+  const on = sending ?? (saved && saved.over === data ? saved.on : data !== undefined && read(data))
+  return {
+    on,
+    busy: sending !== undefined,
+    onChange: async (next: boolean) => {
+      const settled = await saving.send(SWITCH, next, () => set(next))
+      if (settled && !settled.ok) toast.show(qbtFailedText(t, settled.error), { icon: 'alert' })
+    },
+  }
+}
+
+/**
+ * A switch over the folders, first in the sheet, since it decides what the folders under it do:
+ * automatic management for new torrents, in words of what it does (their category's folder), and
+ * incomplete downloads in a folder of their own. A hint says what it does; `warn` when it's why
+ * something goes unused.
+ */
+function FolderSwitch({
+  label,
+  hint,
+  warn = false,
+  on,
+  busy,
+  onChange,
+}: {
+  label: string
+  hint: string
+  warn?: boolean
+  on: boolean
+  busy: boolean
+  onChange: (on: boolean) => void
+}) {
   const hintId = useId()
   return (
     <div className="folders-toggle">
       <span className="folders-toggle-text">
-        <span className="t-body">{t('folders.autoTmm')}</span>
-        <span id={hintId} className={unused ? 't-cap c-warn' : 't-cap c3'}>
-          {t(unused ? 'folders.unused' : 'folders.autoTmmHint')}
+        <span className="t-body">{label}</span>
+        <span id={hintId} className={warn ? 't-cap c-warn' : 't-cap c3'}>
+          {hint}
         </span>
       </span>
-      <Toggle label={t('folders.autoTmm')} checked={on} disabled={busy} aria-describedby={hintId} onChange={onChange} />
+      <Toggle label={label} checked={on} disabled={busy} aria-describedby={hintId} onChange={onChange} />
     </div>
   )
 }
@@ -436,6 +501,8 @@ interface FolderFormProps {
   folders: Folders
   /** The category whose folder this is; none for the default save path. */
   category?: Category
+  /** The folder for incomplete downloads, in place of the default save path. */
+  incomplete?: boolean
   /** The folder being saved for it, while it's sent. */
   sending?: string
   /** While the category is being deleted. */
@@ -447,9 +514,9 @@ interface FolderFormProps {
 }
 
 /** One folder, typed in full or picked from the ones qBittorrent knows, and saved to qBittorrent. */
-function FolderForm({ folders, category, sending, deleting, failure, onSave, onDelete }: FolderFormProps) {
+function FolderForm({ folders, category, incomplete = false, sending, deleting, failure, onSave, onDelete }: FolderFormProps) {
   const { t } = useTranslation()
-  const current = category ? categoryFolder(category.name, folders) : folders.defaultPath
+  const current = category ? categoryFolder(category.name, folders) : incomplete ? folders.incompleteFolder : folders.defaultPath
   // Where the category's torrents go without a folder of its own.
   const inDefault = category
     ? categoryFolder(category.name, {
@@ -462,6 +529,7 @@ function FolderForm({ folders, category, sending, deleting, failure, onSave, onD
   const busy = sending !== undefined || deleting
   const target = value.trim()
 
+  // qBittorrent moves incomplete torrents to a new folder for them as it does for the default save path.
   const relocates = category ? folders.relocateOnCategoryPathChange : folders.relocateOnDefaultPathChange
   return (
     <form

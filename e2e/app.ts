@@ -48,6 +48,8 @@ export interface AppOptions {
   altSpeedLimits?: boolean
   /** qBittorrent's automatic management is off for new torrents, its own default, so categories' folders aren't used. */
   autoTmmOff?: boolean
+  /** qBittorrent keeps incomplete downloads in a folder of their own, `/downloads/temp`; off is its own default. */
+  incompleteApart?: boolean
   /** qBittorrent has no categories, as on a fresh install. */
   noCategories?: boolean
   /** The server rejects the login sent from the connect screen as a wrong login or password. */
@@ -176,7 +178,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       if (pathname === '/qbt/api/v2/app/defaultSavePath') return route.fulfill({ body: '/downloads' })
       // Automatic management on unless asked, so new torrents go to their category's folder, as the add sheet shows;
       // a download limit, and qBittorrent's default alternative ones.
-      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240 })
+      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', temp_path_enabled: !!options.incompleteApart, temp_path: '/downloads/temp', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240 })
       if (pathname === '/qbt/api/v2/torrents/categories') {
         if (options.noCategories) return json(route, {})
         return json(route, {

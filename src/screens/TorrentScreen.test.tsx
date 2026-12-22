@@ -242,6 +242,22 @@ describe('TorrentScreen', () => {
     expect(getTorrentTrackers).toHaveBeenCalledWith('dune', expect.any(AbortSignal))
   })
 
+  it.each([
+    ['incomplete, in qBittorrent’s folder for incomplete downloads', { progress: 0.5, download_path: '/data/incomplete' }, '/data/incomplete'],
+    ['complete, its files moved', { progress: 1, download_path: '/data/incomplete' }, undefined],
+    ['incomplete, with no such folder', { progress: 0.5, download_path: '' }, undefined],
+  ])('names where the files are until complete among the details when %s', async (_, fields, until) => {
+    getTorrentTrackers.mockResolvedValue([])
+    getMainData.mockResolvedValue(snapshot(fields))
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    // The folder's row has rendered, so a missing row is a real one.
+    expect(screen.getByText('Folder', { selector: 'dt' }).nextElementSibling).toHaveTextContent('/data/movies')
+    const row = screen.queryByText('Until complete', { selector: 'dt' })
+    if (until) expect(row?.nextElementSibling).toHaveTextContent(until)
+    else expect(row).not.toBeInTheDocument()
+  })
+
   it.each([0, -1])('lists only the speed limits that are set among the details (no upload limit reported as %i)', async (none) => {
     getTorrentTrackers.mockResolvedValue([])
     getMainData.mockResolvedValue(snapshot({ dl_limit: 2_500_000, up_limit: none }))

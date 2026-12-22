@@ -68,6 +68,8 @@ export interface Torrent {
   tags: string
   save_path: string
   content_path: string
+  /** Where its files are kept until it's complete, empty when that's its save path (qBittorrent 4.4+). */
+  download_path?: string
   added_on: number
   completion_on: number
   /** Queue position; -1 when queueing is off or the torrent is seeding. */
@@ -201,6 +203,8 @@ export interface Folders extends SaveLocations {
    * when `a` is deleted (on in 5.2+, which no longer reports it; off by default up to 5.1).
    */
   subcategoryTree: boolean
+  /** The folder for incomplete torrents ("Keep incomplete torrents in"), used while `downloadPath` is on. */
+  incompleteFolder: string
 }
 
 /** 0: skip, 1: normal, 6: high, 7: maximum. */

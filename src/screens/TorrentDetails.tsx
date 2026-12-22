@@ -226,6 +226,10 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
     },
     { key: 'ratio', label: t('torrent.ratio'), value: ratio },
     { key: 'path', label: t('common.folder'), value: torrent.save_path, mono: true },
+    // Kept in qBittorrent's folder for incomplete downloads until complete, the files are there.
+    ...(torrent.download_path && torrent.progress < 1
+      ? [{ key: 'download-path', label: t('torrent.untilComplete'), value: torrent.download_path, mono: true }]
+      : []),
     {
       key: 'added',
       label: t('torrent.added'),

@@ -252,6 +252,9 @@ const PREFERENCES = new Map<string, (value: unknown) => boolean>([
   ['save_path', (value) => typeof value === 'string'],
   // New torrents under automatic management, so a category's folder takes effect (#794).
   ['auto_tmm_enabled', (value) => typeof value === 'boolean'],
+  // Incomplete torrents in a folder of their own, and that folder (#808).
+  ['temp_path_enabled', (value) => typeof value === 'boolean'],
+  ['temp_path', (value) => typeof value === 'string'],
   // The global and alternative speed limits, in bytes/s, 0 for none (#796).
   ['dl_limit', isSpeedLimit],
   ['up_limit', isSpeedLimit],
