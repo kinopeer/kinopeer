@@ -44,6 +44,9 @@ describe('ratioToField and fieldToRatio', () => {
     ['9999', null],
     // Not a limit on either version: 4.6 never stops at 0, 5.3 at once.
     ['0', null],
+    // Rounded to 0: still no limit to set.
+    ['0.004', null],
+    ['0.005', 0.01],
     ['1/2', null],
   ])('reads %j as %j', (text, ratio) => {
     expect(fieldToRatio(text)).toBe(ratio)

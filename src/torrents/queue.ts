@@ -35,9 +35,11 @@ export function ratioToField(ratio: number, language: string): string {
 export function fieldToRatio(text: string): number | null {
   const trimmed = text.trim()
   if (!trimmed) return -1
-  const ratio = decimalOf(trimmed)
-  // qBittorrent 4.6 doesn't stop at 0, and 5.3 stops at once: neither is a limit to set here.
-  return ratio !== null && ratio > 0 && ratio <= MAX_RATIO ? Math.round(ratio * 100) / 100 : null
+  const typed = decimalOf(trimmed)
+  const ratio = typed === null ? null : Math.round(typed * 100) / 100
+  // qBittorrent 4.6 doesn't stop at 0, and 5.3 stops at once: neither is a limit to set here, also
+  // when what's typed rounds to it.
+  return ratio !== null && ratio > 0 && ratio <= MAX_RATIO ? ratio : null
 }
 
 /** A seeding time in minutes as the field's text in hours, empty for none. */

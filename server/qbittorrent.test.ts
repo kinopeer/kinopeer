@@ -306,7 +306,7 @@ describe('qbittorrentMiddleware', () => {
     ['the queue', { queueing_enabled: true, max_active_downloads: 3, max_active_uploads: -1, max_active_torrents: 2_147_483_647 }],
     ['the seeding limits', { max_ratio_enabled: true, max_ratio: 9998, max_seeding_time_enabled: true, max_seeding_time: 525_600 }],
     ['the seeding limits off', { max_ratio_enabled: false, max_ratio: -1, max_seeding_time_enabled: false, max_seeding_time: -1 }],
-    ['a ratio and a time of 0', { max_ratio: 0.5, max_seeding_time: 0, max_active_downloads: 0 }],
+    ['the smallest ratio and time, and no torrents active', { max_ratio: 0.01, max_seeding_time: 1, max_active_downloads: 0 }],
   ])('sends on a change of %s, written anew', async (_, preferences) => {
     const qbt = await fakeQbittorrent()
     const base = await kinopeer({ url: qbt.base, credentials: () => ({ username: 'admin', password: 'pass word' }) })
@@ -345,6 +345,9 @@ describe('qbittorrentMiddleware', () => {
     // 5.3 takes a string as a ratio of 0, which stops every finished torrent at once.
     ['a ratio that isn’t a number', new URLSearchParams({ json: '{"max_ratio":"x"}' })],
     ['a ratio past qBittorrent’s bound', new URLSearchParams({ json: '{"max_ratio":9999}' })],
+    // 0 stops every finished torrent at once on 5.3: no limit Kinopeer sets.
+    ['a ratio of 0', new URLSearchParams({ json: '{"max_ratio":0}' })],
+    ['a seeding time of 0', new URLSearchParams({ json: '{"max_seeding_time":0}' })],
     ['a ratio under 0 but -1', new URLSearchParams({ json: '{"max_ratio":-0.5}' })],
     ['a ratio limit switched by a number', new URLSearchParams({ json: '{"max_ratio_enabled":1}' })],
     ['a seeding time past a year', new URLSearchParams({ json: '{"max_seeding_time":525601}' })],
