@@ -529,8 +529,11 @@ function FolderForm({ folders, category, incomplete = false, sending, deleting, 
   const busy = sending !== undefined || deleting
   const target = value.trim()
 
-  // qBittorrent moves incomplete torrents to a new folder for them as it does for the default save path.
+  // A new folder for incomplete torrents follows the default save path's setting: moved, the
+  // incomplete ones in it; switched to manual mode, every torrent in no category or in one that
+  // follows this folder, finished ones too (qBittorrent's `SessionImpl::setDownloadPath`).
   const relocates = category ? folders.relocateOnCategoryPathChange : folders.relocateOnDefaultPathChange
+  const toManual = incomplete ? 'folders.incompleteToManual' : 'folders.toManual'
   return (
     <form
       className="folders-body"
@@ -541,7 +544,7 @@ function FolderForm({ folders, category, incomplete = false, sending, deleting, 
     >
       <FolderField value={value} onChange={setValue} folders={knownFolders(folders)} readOnly={busy} />
       <p className="t-cap c3">{t('folders.creates')}</p>
-      <p className="t-cap c2">{t(relocates ? 'folders.relocates' : 'folders.toManual')}</p>
+      <p className="t-cap c2">{t(relocates ? 'folders.relocates' : toManual)}</p>
       {category && <p className="t-cap c3">{t('folders.inDefaultNote', { folder: inDefault })}</p>}
       {/* Only finished files for a media server whose library is outside this folder, not around it. */}
       {incomplete && <p className="t-cap c3">{t('folders.incompleteNote')}</p>}

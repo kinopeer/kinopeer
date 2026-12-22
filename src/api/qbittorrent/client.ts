@@ -413,8 +413,10 @@ export async function setIncompleteApart(on: boolean): Promise<void> {
 }
 
 /**
- * Sets the folder for incomplete torrents. Those under automatic management in it move to the new
- * one or go to manual mode, as "When Default Save Path changed" says, as for the default save path.
+ * Sets the folder for incomplete torrents. As "When Default Save Path changed" says, the incomplete
+ * ones under automatic management in it move to the new one, or every torrent under automatic
+ * management in no category or in a category that follows this folder goes to manual mode,
+ * finished ones too (qBittorrent's `SessionImpl::setDownloadPath`).
  */
 export async function setIncompleteFolder(path: string): Promise<void> {
   await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify({ temp_path: path }) } })

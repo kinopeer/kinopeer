@@ -775,8 +775,11 @@ describe('FoldersSheet’s incomplete downloads', () => {
     const field = await edit(sheet, /^Incomplete downloads/)
     expect(screen.getByRole('dialog', { name: 'Incomplete downloads' })).toBe(sheet)
     expect(field).toHaveValue('/downloads/temp')
-    // What a new folder does to the torrents in this one, as for the default save path.
-    expect(within(sheet).getByText(/^qBittorrent will switch torrents under automatic management that are in this folder to manual mode/)).toBeInTheDocument()
+    // What a new folder does as the default save path's setting says: switched to manual mode,
+    // not only the torrents in this folder (qBittorrent's `SessionImpl::setDownloadPath`).
+    expect(
+      within(sheet).getByText('qBittorrent will switch torrents under automatic management to manual mode, finished ones too, as its settings say, and their files stay where they are.'),
+    ).toBeInTheDocument()
     // Only finished files for a media server that doesn't look into it.
     expect(within(sheet).getByText('A media server mustn’t look into this folder: keep it out of its libraries.')).toBeInTheDocument()
 
@@ -789,6 +792,14 @@ describe('FoldersSheet’s incomplete downloads', () => {
     expect(setDefaultSavePath).not.toHaveBeenCalled()
     expect(await screen.findByRole('status', { name: saying('Folder saved') })).toBeInTheDocument()
     expect(await within(sheet).findByRole('button', { name: 'Incomplete downloads/media/incomplete' })).toBeInTheDocument()
+  })
+
+  it('says a new folder moves the files of the incomplete torrents in this one, where qBittorrent’s settings say so', async () => {
+    getFolders.mockResolvedValue({ ...APART, relocateOnDefaultPathChange: true })
+    const sheet = await openSheet()
+    await edit(sheet, /^Incomplete downloads/)
+    expect(within(sheet).getByText(/^qBittorrent will move the files of torrents under automatic management that are in this folder/)).toBeInTheDocument()
+    expect(within(sheet).queryByText(/finished ones too/)).not.toBeInTheDocument()
   })
 
   it('keeps their folder busy with what’s sent when it’s opened again, apart from the default one', async () => {
