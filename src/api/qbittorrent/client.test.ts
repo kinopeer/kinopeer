@@ -520,7 +520,7 @@ describe('the folders Settings changes', () => {
   })
 
   it('reads a seeding limit that’s off as none, whatever value 5.3 keeps, and what qBittorrent leaves out as its defaults', async () => {
-    respond(JSON.stringify({ max_ratio_enabled: false, max_ratio: 2, max_seeding_time_enabled: false, max_seeding_time: 60, max_active_downloads: 'x', max_active_torrents: -2 }))
+    respond(JSON.stringify({ max_ratio_enabled: false, max_ratio: 2, max_seeding_time_enabled: false, max_seeding_time: 60, max_active_downloads: '3', max_active_torrents: -2 }))
     await expect(getSpeedAndQueue()).resolves.toMatchObject({ queueing: true, activeDownloads: -1, activeTorrents: -1, ratioLimit: -1, seedingLimit: -1, limitAction: 'unknown' })
   })
 

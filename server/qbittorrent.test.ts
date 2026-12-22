@@ -343,7 +343,7 @@ describe('qbittorrentMiddleware', () => {
     ['a count that isn’t whole', new URLSearchParams({ json: '{"max_active_torrents":2.5}' })],
     ['a count past qBittorrent’s int', new URLSearchParams({ json: '{"max_active_uploads":2147483648}' })],
     // 5.3 takes a string as a ratio of 0, which stops every finished torrent at once.
-    ['a ratio that isn’t a number', new URLSearchParams({ json: '{"max_ratio":"x"}' })],
+    ['a ratio that isn’t a number', new URLSearchParams({ json: '{"max_ratio":"2"}' })],
     ['a ratio past qBittorrent’s bound', new URLSearchParams({ json: '{"max_ratio":9999}' })],
     // 0 stops every finished torrent at once on 5.3: no limit Kinopeer sets.
     ['a ratio of 0', new URLSearchParams({ json: '{"max_ratio":0}' })],
