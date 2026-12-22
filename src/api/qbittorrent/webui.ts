@@ -126,3 +126,29 @@ export async function getWebuiUsername(signal?: AbortSignal): Promise<string | u
   )
   return typeof username === 'string' && username !== '' ? username : undefined
 }
+
+/**
+ * How long qBittorrent keeps a browser signed in without a request (`web_ui_session_timeout`, in
+ * seconds; 3600 by default), for every browser and program that signs in to it (#802). Undefined when
+ * qBittorrent's answer has none.
+ */
+export async function getWebuiSessionTimeout(signal?: AbortSignal): Promise<number | undefined> {
+  const { web_ui_session_timeout: seconds } = await withTimeout(PREFERENCES_TIMEOUT_MS, signal ?? new AbortController().signal, async (signal) =>
+    (await (await webuiTransport('/app/preferences', { method: 'GET', signal })).json()) as { web_ui_session_timeout?: unknown },
+  )
+  return Number.isInteger(seconds) ? (seconds as number) : undefined
+}
+
+/**
+ * Sets `web_ui_session_timeout`: the sessions already open follow it at once (checked on 5.2.0 and
+ * 5.3.1). Throws as `storeClientData` does.
+ */
+export async function setWebuiSessionTimeout(seconds: number): Promise<void> {
+  await withTimeout(PREFERENCES_TIMEOUT_MS, new AbortController().signal, (signal) =>
+    webuiTransport('/app/setPreferences', {
+      method: 'POST',
+      body: new URLSearchParams({ json: JSON.stringify({ web_ui_session_timeout: seconds }) }),
+      signal,
+    }),
+  )
+}

@@ -1,0 +1,148 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as webui from '../api/qbittorrent/webui'
+import { ToastProvider } from '../components/Toast'
+import { namesTheFailedLink } from '../test/failedLinks'
+import { held } from '../test/held'
+import { saying } from '../test/render'
+import { WebuiSessionSheet } from './WebuiSessionSheet'
+
+vi.mock('../api/qbittorrent/webui', async (importOriginal) => ({
+  ...(await importOriginal<typeof webui>()),
+  getWebuiSessionTimeout: vi.fn(),
+  setWebuiSessionTimeout: vi.fn(),
+}))
+
+const getTimeout = vi.mocked(webui.getWebuiSessionTimeout)
+const setTimeoutTo = vi.mocked(webui.setWebuiSessionTimeout)
+
+/** Settings' row and the sheet it opens. */
+function Harness() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Session
+      </button>
+      <WebuiSessionSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+async function openSheet() {
+  render(<Harness />, { wrapper: ToastProvider })
+  return reopen()
+}
+
+async function reopen() {
+  await userEvent.click(screen.getByRole('button', { name: 'Session' }))
+  return screen.getByRole('dialog', { name: 'Stay signed in' })
+}
+
+/** A toast over the sheet, which stays open. */
+const toast = (text: string | RegExp) => screen.findByRole('status', { name: saying(text) })
+
+const choice = (sheet: HTMLElement, name: string) => within(sheet).getByRole('radio', { name })
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.stubGlobal('__WEBUI__', true)
+  getTimeout.mockResolvedValue(3600)
+  setTimeoutTo.mockResolvedValue()
+})
+
+describe('WebuiSessionSheet', () => {
+  it("shows qBittorrent's length among the choices, with who it's for", async () => {
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    for (const name of ['A day', 'A week', 'A month']) expect(choice(sheet, name)).toHaveAttribute('aria-checked', 'false')
+    expect(within(sheet).getByText(/For every browser and program that signs in to this qBittorrent/)).toBeInTheDocument()
+    expect(within(sheet).queryByText(/set elsewhere/)).not.toBeInTheDocument()
+  })
+
+  it('shows a length set elsewhere as it is, with no choice picked', async () => {
+    getTimeout.mockResolvedValue(7200)
+    const sheet = await openSheet()
+    expect(await within(sheet).findByText('Now 2 hours, set elsewhere.')).toBeInTheDocument()
+    for (const name of ['An hour', 'A day', 'A week', 'A month']) expect(choice(sheet, name)).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('says no limit for one qBittorrent never ends', async () => {
+    getTimeout.mockResolvedValue(0)
+    const sheet = await openSheet()
+    expect(await within(sheet).findByText('Now with no limit, set elsewhere.')).toBeInTheDocument()
+  })
+
+  it('sends a choice at once, shows it while on its way and once taken, and sends nothing more meanwhile', async () => {
+    const sending = held()
+    setTimeoutTo.mockReturnValue(sending.promise)
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(choice(sheet, 'A week'))
+    expect(setTimeoutTo).toHaveBeenCalledExactlyOnceWith(604_800)
+    expect(choice(sheet, 'A week')).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(choice(sheet, 'A month'))
+    expect(setTimeoutTo).toHaveBeenCalledOnce()
+    sending.resolve()
+    await waitFor(() => expect(choice(sheet, 'A week')).toHaveAttribute('aria-checked', 'true'))
+    expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('opened again, shows what qBittorrent answers then, not what was saved before', async () => {
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(choice(sheet, 'A day'))
+    await waitFor(() => expect(choice(sheet, 'A day')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    // Another device set it back meanwhile.
+    getTimeout.mockResolvedValue(3600)
+    const again = await reopen()
+    await waitFor(() => expect(choice(again, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    expect(choice(again, 'A day')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('keeps what qBittorrent has when a save fails, and says it in a toast', async () => {
+    setTimeoutTo.mockRejectedValue(new TypeError('Failed to fetch'))
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(choice(sheet, 'A month'))
+    expect(await toast('Couldn’t reach qBittorrent. Try again.')).toBeInTheDocument()
+    expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('asks qBittorrent again from the failure', async () => {
+    getTimeout.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const sheet = await openSheet()
+    const alert = await within(sheet).findByRole('alert')
+    expect(alert).toHaveTextContent('Couldn’t reach qBittorrent. Try again.')
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    expect(getTimeout).toHaveBeenCalledTimes(2)
+  })
+})
+
+namesTheFailedLink('qBittorrent’s session length, when it can’t be loaded', {
+  service: 'qbittorrent',
+  builds: ['webui'],
+  show: async (error) => {
+    getTimeout.mockRejectedValue(error)
+    const sheet = await openSheet()
+    return within(sheet).findByRole('alert')
+  },
+  says: { service: 'Couldn’t reach qBittorrent' },
+})
+
+namesTheFailedLink('qBittorrent’s session length, when its save fails', {
+  service: 'qbittorrent',
+  builds: ['webui'],
+  show: async (error) => {
+    setTimeoutTo.mockRejectedValue(error)
+    const sheet = await openSheet()
+    await waitFor(() => expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(choice(sheet, 'A week'))
+    return toast(/Couldn’t reach/)
+  },
+  says: { service: 'Couldn’t reach qBittorrent' },
+})

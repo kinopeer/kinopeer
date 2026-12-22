@@ -50,6 +50,7 @@ import { QbittorrentLoginForm } from './QbittorrentLoginForm'
 import { QbittorrentPasswordForm } from './QbittorrentPasswordForm'
 import { canSetQbittorrentPassword } from './qbittorrentPassword'
 import { WebuiPasswordSheet } from './WebuiPasswordSheet'
+import { WebuiSessionSheet } from './WebuiSessionSheet'
 import { TelegramForm } from './TelegramForm'
 import { ActionRow } from './ActionRow'
 import { AllowedHostsSettings } from './AllowedHostsSettings'
@@ -210,6 +211,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const [qbittorrentView, setQbittorrentView] = useState<'login' | 'password'>('login')
   const [loginNeeded, setLoginNeeded] = useState<'not-kept' | 'login-rejected'>()
   const [changingWebuiPassword, setChangingWebuiPassword] = useState(false)
+  const [changingSession, setChangingSession] = useState(false)
   const [prowlarrKeyVersion, setProwlarrKeyVersion] = useState(0)
   const [changingPassword, setChangingPassword] = useState(false)
   const [switchingInterface, setSwitchingInterface] = useState(false)
@@ -612,6 +614,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         <Section id="settings-sign-in" title={t('settings.signIn')}>
           <ul className="ks-card settings-rows">
             <ActionRow icon="key" label={t('settings.changePassword')} hint={t('webui.passwordHint')} onClick={() => setChangingWebuiPassword(true)} />
+            <ActionRow icon="log-out" label={t('webui.session')} hint={t('webui.sessionRowHint')} onClick={() => setChangingSession(true)} />
           </ul>
         </Section>
       )}
@@ -827,6 +830,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
         </Sheet>
       </SheetPresence>
       {__WEBUI__ && <WebuiPasswordSheet open={changingWebuiPassword} onClose={() => setChangingWebuiPassword(false)} />}
+      {__WEBUI__ && <WebuiSessionSheet open={changingSession} onClose={() => setChangingSession(false)} />}
       <SheetPresence>
         <Sheet
           open={editingProwlarrKey}

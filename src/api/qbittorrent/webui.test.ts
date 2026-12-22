@@ -8,7 +8,9 @@ import {
   loadClientData,
   logIn,
   storeClientData,
+  getWebuiSessionTimeout,
   getWebuiUsername,
+  setWebuiSessionTimeout,
   setWebuiPassword,
   turnOffAlternativeWebui,
 } from './webui'
@@ -228,5 +230,29 @@ describe('getWebuiUsername', () => {
   it.each([[{}], [{ web_ui_username: '' }], [{ web_ui_username: 7 }]])('answers none for %j', async (answer) => {
     fetchMock.mockResolvedValueOnce(Response.json(answer))
     await expect(getWebuiUsername()).resolves.toBeUndefined()
+  })
+})
+
+describe('getWebuiSessionTimeout', () => {
+  it("reads how long qBittorrent keeps a browser signed in from its preferences", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ web_ui_session_timeout: 86_400, save_path: '/downloads' }))
+    await expect(getWebuiSessionTimeout()).resolves.toBe(86_400)
+    expect(String(fetchMock.mock.calls[0][0])).toBe('api/v2/app/preferences')
+  })
+
+  it.each([[{}], [{ web_ui_session_timeout: '3600' }], [{ web_ui_session_timeout: 1.5 }]])('answers none for %j', async (answer) => {
+    fetchMock.mockResolvedValueOnce(Response.json(answer))
+    await expect(getWebuiSessionTimeout()).resolves.toBeUndefined()
+  })
+})
+
+describe('setWebuiSessionTimeout', () => {
+  it('sets web_ui_session_timeout alone, in a form\'s json, with the page\'s session', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+    await setWebuiSessionTimeout(604_800)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('api/v2/app/setPreferences')
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' })
+    expect(JSON.parse(new URLSearchParams(String(init!.body)).get('json')!)).toEqual({ web_ui_session_timeout: 604_800 })
   })
 })

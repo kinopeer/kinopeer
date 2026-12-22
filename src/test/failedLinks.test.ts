@@ -72,6 +72,7 @@ const PLACES: Record<string, string> = {
   'src/screens/TitleScreen.tsx': 'src/screens/TitleScreen.test.tsx',
   'src/screens/TorrentDetails.tsx': 'src/screens/TorrentScreen.test.tsx',
   'src/screens/WebuiConnectScreen.tsx': 'src/screens/WebuiConnectScreen.test.tsx',
+  'src/screens/WebuiSessionSheet.tsx': 'src/screens/WebuiSessionSheet.test.tsx',
 }
 
 /** The modules that read who failed but show nothing of it themselves, and why. */
