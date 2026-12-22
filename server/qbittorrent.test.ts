@@ -327,6 +327,8 @@ describe('qbittorrentMiddleware', () => {
   // preferences src/api/qbittorrent/client.ts changes, each with a value of its kind.
   it.each<[string, RequestInit['body'], string?]>([
     ['another preference', new URLSearchParams({ json: '{"web_ui_password":"x"}' })],
+    // The WebUI build sets it from the page; with the server, the server signs in again itself (#802).
+    ['how long qBittorrent keeps a browser signed in', new URLSearchParams({ json: '{"web_ui_session_timeout":86400}' })],
     ['another preference beside the save path', new URLSearchParams({ json: '{"save_path":"/a","web_ui_username":"x"}' })],
     ['a second json', 'json=%7B%22save_path%22%3A%22%2Fa%22%7D&json=%7B%22web_ui_password%22%3A%22x%22%7D'],
     ['another field beside json', new URLSearchParams({ json: '{"save_path":"/a"}', web_ui_password: 'x' })],
