@@ -299,6 +299,8 @@ export interface SettingsConfig {
   tmdbTimeoutMs?: number
   /** How long qBittorrent or Prowlarr may take to answer a check; ADDRESS_CHECK_TIMEOUT_MS by default. */
   checkTimeoutMs?: number
+  /** What `ServerSettings.incoming` says, fixed while the server runs (#799). */
+  incoming?: ServerSettings['incoming']
   /** The container Kinopeer runs in, for the hints of a failed check (#509); none outside one. */
   container?: Container
   /** What Find reads and the ports it tries (#511): the real system and the usual ports by default (tests). */
@@ -494,6 +496,7 @@ async function snapshot(stored: StoredSettings, config: SettingsConfig): Promise
     push: { devices: config.pushDevices?.() ?? 0 },
     liveActivity: { device: stored.liveActivity?.device ?? null, refused: stored.liveActivity?.refused ?? null },
     notifications: config.notifications?.() ?? false,
+    ...(config.incoming && { incoming: config.incoming }),
     // Not while settings.json can't be read: a switch saved off would read as on (#641).
     ...(!config.store.unreadable && { telemetry: telemetryStatus(stored.telemetry, config.envTelemetry, stored.installId, stored.telemetryNoticed, stored.telemetryDismissed) }),
     // Not while settings.json can't be read either: a switch saved off would read as on, and the check doesn't run.

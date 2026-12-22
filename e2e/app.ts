@@ -88,6 +88,12 @@ export interface AppOptions {
    * without it the server says nothing of updates, as on Umbrel.
    */
   updates?: UpdateStatus
+  /**
+   * qBittorrent says no peer has connected since it started, for longer than this browser waits
+   * before it warns (#799). `port` is the one it listens at, 0 for a new one at every start, else
+   * 6881, and `published` whether the package publishes it, as the Compose file does.
+   */
+  noIncoming?: { port?: number; published?: boolean }
   /** The allowed addresses as /api/settings says them (#745); without them, no section, as a server before 1.5. */
   allowedHosts?: AllowedHostsStatus
   /** qBittorrent's and Prowlarr's addresses were saved from the app, not set in the server's environment. */
@@ -164,6 +170,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
           route,
           mainData(torrents, {
             use_alt_speed_limits: options.altSpeedLimits ?? false,
+            ...(options.noIncoming && { connection_status: 'firewalled', dl_info_data: 48 * 1024 ** 3, up_info_data: 6 * 1024 ** 3 }),
             ...(options.freeSpace === undefined ? {} : { free_space_on_disk: options.freeSpace }),
           }),
         )
@@ -178,7 +185,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       if (pathname === '/qbt/api/v2/app/defaultSavePath') return route.fulfill({ body: '/downloads' })
       // Automatic management on unless asked, so new torrents go to their category's folder, as the add sheet shows;
       // a download limit, and qBittorrent's default alternative ones.
-      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', temp_path_enabled: !!options.incompleteApart, temp_path: '/downloads/temp', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240, queueing_enabled: true, max_active_downloads: 3, max_active_uploads: 3, max_active_torrents: 5 })
+      if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', temp_path_enabled: !!options.incompleteApart, temp_path: '/downloads/temp', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240, queueing_enabled: true, max_active_downloads: 3, max_active_uploads: 3, max_active_torrents: 5, listen_port: options.noIncoming?.port ?? 6881 })
       if (pathname === '/qbt/api/v2/torrents/categories') {
         if (options.noCategories) return json(route, {})
         return json(route, {
@@ -252,6 +259,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         ...(options.push && { push: { devices: options.push.device === 'on' ? 1 : 0 } }),
         ...(options.liveActivity && { liveActivity: options.liveActivity }),
         ...(options.updates && { updates: options.updates }),
+        ...(options.noIncoming && { incoming: { hidden: false, published: options.noIncoming.published ?? false } }),
         ...(options.allowedHosts && { allowedHosts: options.allowedHosts }),
         ...((telegram || options.liveActivity) && { notifications: Boolean(telegram?.chat) || Boolean(options.liveActivity?.device) }),
       })
@@ -412,6 +420,13 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
       installCard: options.installCard,
     },
   )
+  if (options.noIncoming) {
+    // Two hours into the wait, with nothing moved at its start: past both of the warning's limits.
+    await page.addInitScript(() => {
+      if (localStorage.getItem('kinopeer.incoming')) return
+      localStorage.setItem('kinopeer.incoming', JSON.stringify({ wait: { since: Date.now() - 2 * 3_600_000, moved: 0 }, seen: false }))
+    })
+  }
   await sampleTracing(page, options.traced ?? false)
   if (options.serviceWorkerAnswers) {
     await page.addInitScript(() => Object.defineProperty(navigator.serviceWorker, 'controller', { get: () => ({}) }))

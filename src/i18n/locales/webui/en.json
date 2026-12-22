@@ -30,6 +30,7 @@
     "sessionHint": "For every browser and program that signs in to this qBittorrent. Longer is handier on your own devices; shorter is safer if others use the browser or qBittorrent is open to the internet.",
     "sessionOther": "Now {{length}}, set elsewhere.",
     "sessionUnlimited": "Now with no limit, set elsewhere.",
+    "incomingDocker": "…qBittorrent runs in Docker Desktop or rootless Docker. It can’t tell there where peers come from, so the warning may stay with the port open.",
     "sessionLoading": "Loading",
     "switchInterface": "Switch to qBittorrent’s interface",
     "switchInterfaceHint": "Turns Kinopeer off in qBittorrent, on every device",

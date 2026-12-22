@@ -224,6 +224,7 @@ export const PREFERENCES = {
   save_path_changed_tmm_enabled: false,
   category_changed_tmm_enabled: false,
   refresh_interval: 1500,
+  listen_port: 6881,
 }
 
 /**

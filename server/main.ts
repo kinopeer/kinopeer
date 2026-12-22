@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
-import { container, type ContainerSystem } from './container.ts'
+import { container, hidesPeers, type ContainerSystem } from './container.ts'
 import { serverVersion, startErrorReports, type ErrorReporter } from './errorReports.ts'
 import { RefusedHosts, allowedHosts, allowedHostsWarning, hostCheck, mergeAllowed, savedAllowed } from './hostCheck.ts'
 import { PACKAGE_INSTALL_METHODS, installMethod } from '../src/logic/installMethod.ts'
@@ -291,6 +291,10 @@ export function kinopeerServer(
     liveActivities,
     notifyApp,
     container: inside,
+    incoming: {
+      hidden: hidesPeers(env, options.container),
+      published: ['compose', 'umbrel'].includes(installMethod(env.KINOPEER_INSTALL)),
+    },
     find: options.find,
     envTelemetry,
     updates: updates && { install: updates.install, env: envUpdateCheck, available: updates.check.available },
