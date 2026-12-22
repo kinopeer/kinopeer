@@ -129,14 +129,16 @@ export async function getWebuiUsername(signal?: AbortSignal): Promise<string | u
 
 /**
  * How long qBittorrent keeps a browser signed in without a request (`web_ui_session_timeout`, in
- * seconds; 3600 by default), for every browser and program that signs in to it (#802). Undefined when
- * qBittorrent's answer has none.
+ * seconds; 3600 by default), for every browser and program that signs in to it (#802). An answer
+ * without it as a whole number throws `QbittorrentError`, so the sheet says the answer failed rather
+ * than show nothing; anything else throws as `storeClientData` does.
  */
-export async function getWebuiSessionTimeout(signal?: AbortSignal): Promise<number | undefined> {
+export async function getWebuiSessionTimeout(signal?: AbortSignal): Promise<number> {
   const { web_ui_session_timeout: seconds } = await withTimeout(PREFERENCES_TIMEOUT_MS, signal ?? new AbortController().signal, async (signal) =>
     (await (await webuiTransport('/app/preferences', { method: 'GET', signal })).json()) as { web_ui_session_timeout?: unknown },
   )
-  return Number.isInteger(seconds) ? (seconds as number) : undefined
+  if (!Number.isInteger(seconds)) throw new QbittorrentError('qBittorrent sent no web_ui_session_timeout', 200)
+  return seconds as number
 }
 
 /**

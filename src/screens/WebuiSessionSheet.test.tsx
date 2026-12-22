@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QbittorrentError } from '../api/qbittorrent/errors'
 import * as webui from '../api/qbittorrent/webui'
 import { ToastProvider } from '../components/Toast'
 import { namesTheFailedLink } from '../test/failedLinks'
@@ -143,6 +144,12 @@ describe('WebuiSessionSheet', () => {
     await userEvent.click(choice(sheet, 'A month'))
     expect(await toast('Couldn’t reach qBittorrent. Try again.')).toBeInTheDocument()
     expect(choice(sheet, 'An hour')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it("says qBittorrent's answer failed when it has no length, rather than show nothing", async () => {
+    getTimeout.mockRejectedValueOnce(new QbittorrentError('qBittorrent sent no web_ui_session_timeout', 200))
+    const sheet = await openSheet()
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('Couldn’t reach qBittorrent. Try again.')
   })
 
   it('asks qBittorrent again from the failure', async () => {

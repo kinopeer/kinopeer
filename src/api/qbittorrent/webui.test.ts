@@ -240,9 +240,10 @@ describe('getWebuiSessionTimeout', () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe('api/v2/app/preferences')
   })
 
-  it.each([[{}], [{ web_ui_session_timeout: '3600' }], [{ web_ui_session_timeout: 1.5 }]])('answers none for %j', async (answer) => {
+  // So the sheet says qBittorrent's answer failed, with Try again, rather than showing nothing.
+  it.each([[{}], [{ web_ui_session_timeout: '3600' }], [{ web_ui_session_timeout: 1.5 }]])('throws for %j', async (answer) => {
     fetchMock.mockResolvedValueOnce(Response.json(answer))
-    await expect(getWebuiSessionTimeout()).resolves.toBeUndefined()
+    await expect(getWebuiSessionTimeout()).rejects.toBeInstanceOf(QbittorrentError)
   })
 })
 
