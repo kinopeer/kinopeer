@@ -253,6 +253,7 @@
     "hint_remove": "At either limit qBittorrent removes the torrent, its files staying, as set in qBittorrent.",
     "hint_removeFiles": "At either limit qBittorrent removes the torrent and its files, as set in qBittorrent.",
     "hint_superSeed": "At either limit qBittorrent switches the torrent to super seeding, as set in qBittorrent.",
+    "removesRefused": "qBittorrent removes torrents at a limit, as set in it: change that in qBittorrent first, or leave the limits as they are or empty.",
     "hint_unknown": "At either limit qBittorrent does what’s set in it.",
     "invalid": "Enter a ratio above 0 up to {{ratio}} and hours up to {{hours}}, or leave them empty."
   },

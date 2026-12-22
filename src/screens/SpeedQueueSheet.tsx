@@ -28,6 +28,12 @@ type Count = 'activeDownloads' | 'activeUploads' | 'activeTorrents'
 const COUNTS: Count[] = ['activeDownloads', 'activeUploads', 'activeTorrents']
 type Seeding = 'ratioLimit' | 'seedingLimit'
 type Field = Limit | Count | Seeding
+const SEEDING: Seeding[] = ['ratioLimit', 'seedingLimit']
+
+/** Whether qBittorrent's action at a seeding limit removes the torrent, with its files or without. */
+function removes(action: SpeedAndQueue['limitAction']): boolean {
+  return action === 'remove' || action === 'removeFiles'
+}
 /** Each field: its text for qBittorrent's value, and what its text sends (null when it's wrong). */
 const FIELDS: Record<Field, { toField: (value: number, language: string) => string; parse: (text: string) => number | null }> = {
   download: { toField: globalLimitToField, parse: fieldToLimit },
@@ -101,7 +107,10 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
   const sent = (key: Field) => !!shown && (shown.queueing || !COUNTS.includes(key as Count))
   const values =
     shown && (Object.fromEntries(FIELD_KEYS.map((key) => [key, sent(key) ? changed(key, shown.initial[key], shown.text[key], failure?.sent[key] !== undefined) : undefined])) as Values)
-  const valid = !!values && FIELD_KEYS.every((key) => values[key] !== null)
+  // While qBittorrent's action at a seeding limit removes torrents, a limit set here would set it
+  // off: a new one isn't sent, so nothing Kinopeer sends removes a torrent. Emptying one is.
+  const refused = !!values && !!data && removes(data.limitAction) && SEEDING.some((key) => (values[key] ?? -1) >= 0)
+  const valid = !!values && FIELD_KEYS.every((key) => values[key] !== null) && !refused
 
   const edit = (key: Field, value: string) => setFields((current) => current && { ...current, text: { ...current.text, [key]: value } })
 
@@ -154,7 +163,7 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
                 onQueueing={(queueing) => setFields((current) => current && { ...current, queueing })}
                 onChange={edit}
               />
-              <SeedingGroup action={data.limitAction} text={shown.text} values={values} readOnly={saving} onChange={edit} />
+              <SeedingGroup action={data.limitAction} refused={refused} text={shown.text} values={values} readOnly={saving} onChange={edit} />
             </>
           )}
         </form>
@@ -278,6 +287,8 @@ function QueueGroup({ queueing, text, values, readOnly, onQueueing, onChange }: 
 
 interface SeedingGroupProps extends Omit<SpeedGroupProps, 'group'> {
   action: SpeedAndQueue['limitAction']
+  /** A new limit typed while the action removes torrents, which isn't sent. */
+  refused: boolean
 }
 
 /**
@@ -285,13 +296,12 @@ interface SeedingGroupProps extends Omit<SpeedGroupProps, 'group'> {
  * The hint says what qBittorrent does at the limit, as set there: Kinopeer only shows another
  * action, in the warning's color when it removes torrents.
  */
-function SeedingGroup({ action, text, values, readOnly, onChange }: SeedingGroupProps) {
+function SeedingGroup({ action, refused, text, values, readOnly, onChange }: SeedingGroupProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const language = i18n.resolvedLanguage ?? i18n.language
   const wrong = (key: Seeding) => values[key] === null && !isUnfinished(text[key])
   const groupWrong = wrong('ratioLimit') || wrong('seedingLimit')
-  const removes = action === 'remove' || action === 'removeFiles'
   return (
     <section className="ks-field" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
       <h3 id={`${id}-title`} className="t-label">
@@ -310,8 +320,12 @@ function SeedingGroup({ action, text, values, readOnly, onChange }: SeedingGroup
           />
         ))}
       </div>
-      <p id={`${id}-hint`} className={groupWrong ? 't-cap c-err' : removes ? 't-cap c-warn' : 't-cap c3'}>
-        {groupWrong ? t('seeding.invalid', { ratio: MAX_RATIO.toLocaleString(language, { useGrouping: false }), hours: MAX_HOURS }) : t('seeding.hint', { context: action })}
+      <p id={`${id}-hint`} className={groupWrong || refused ? 't-cap c-err' : removes(action) ? 't-cap c-warn' : 't-cap c3'}>
+        {groupWrong
+          ? t('seeding.invalid', { ratio: MAX_RATIO.toLocaleString(language, { useGrouping: false }), hours: MAX_HOURS })
+          : refused
+            ? t('seeding.removesRefused')
+            : t('seeding.hint', { context: action })}
       </p>
     </section>
   )
