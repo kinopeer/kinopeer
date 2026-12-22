@@ -457,7 +457,36 @@ export interface GlobalSpeedLimits {
   altUpload: number
 }
 
-/** Each limit's preference. */
+/**
+ * What qBittorrent does at a seeding limit (`max_ratio_act`): stops the torrent (0, its default),
+ * removes it (1), switches it to super seeding (2) or removes it with its files (3). Kinopeer only
+ * shows it: another action is set elsewhere, and Kinopeer never sets one that removes anything.
+ */
+export type LimitAction = 'stop' | 'remove' | 'superSeed' | 'removeFiles' | 'unknown'
+const LIMIT_ACTIONS: LimitAction[] = ['stop', 'remove', 'superSeed', 'removeFiles']
+
+/**
+ * qBittorrent's queue and seeding limits: whether the queue is on, how many torrents download,
+ * seed and are active in all at once (-1 for no limit), and when seeding stops: at a ratio, after
+ * a time in minutes (each -1 while it's off), and what happens then.
+ */
+export interface Queue {
+  queueing: boolean
+  activeDownloads: number
+  activeUploads: number
+  activeTorrents: number
+  ratioLimit: number
+  seedingLimit: number
+  limitAction: LimitAction
+}
+
+/** The speed and queue sheet's settings, from one read of qBittorrent's preferences. */
+export type SpeedAndQueue = GlobalSpeedLimits & Queue
+
+/** What the sheet sets: anything but the action at the limit. */
+export type SpeedAndQueueChange = Partial<Omit<SpeedAndQueue, 'limitAction'>>
+
+/** Each speed limit's preference. */
 const SPEED_LIMIT_KEYS = {
   download: 'dl_limit',
   upload: 'up_limit',
@@ -465,31 +494,61 @@ const SPEED_LIMIT_KEYS = {
   altUpload: 'alt_up_limit',
 } as const satisfies Record<keyof GlobalSpeedLimits, string>
 
+/** Each queue setting's preference. */
+const QUEUE_KEYS = {
+  queueing: 'queueing_enabled',
+  activeDownloads: 'max_active_downloads',
+  activeUploads: 'max_active_uploads',
+  activeTorrents: 'max_active_torrents',
+} as const
+
 /** A limit as qBittorrent reports it: none (0, or -1, which it takes too) as 0. */
 function limitOf(value: unknown): number {
   return typeof value === 'number' && value > 0 ? value : 0
 }
 
-/** qBittorrent's speed limits, from its preferences. */
-export async function getGlobalSpeedLimits(signal?: AbortSignal): Promise<GlobalSpeedLimits> {
+/** A count or a seeding limit as qBittorrent reports it: anything but a number of 0 or more as -1, none. */
+function countOf(value: unknown): number {
+  return typeof value === 'number' && value >= 0 ? value : -1
+}
+
+/** qBittorrent's speed limits and its queue, from its preferences. */
+export async function getSpeedAndQueue(signal?: AbortSignal): Promise<SpeedAndQueue> {
   const preferences = (await (await request('/app/preferences', { signal })).json()) as Record<string, unknown>
   return {
     download: limitOf(preferences.dl_limit),
     upload: limitOf(preferences.up_limit),
     altDownload: limitOf(preferences.alt_dl_limit),
     altUpload: limitOf(preferences.alt_up_limit),
+    // On unless qBittorrent says otherwise, as from 5.0 by default.
+    queueing: preferences.queueing_enabled !== false,
+    activeDownloads: countOf(preferences.max_active_downloads),
+    activeUploads: countOf(preferences.max_active_uploads),
+    activeTorrents: countOf(preferences.max_active_torrents),
+    // A limit counts only while it's on: 4.6 reports -1 then, 5.3 the last value.
+    ratioLimit: preferences.max_ratio_enabled === true ? countOf(preferences.max_ratio) : -1,
+    seedingLimit: preferences.max_seeding_time_enabled === true ? countOf(preferences.max_seeding_time) : -1,
+    limitAction: LIMIT_ACTIONS[preferences.max_ratio_act as number] ?? 'unknown',
   }
 }
 
 /**
- * Sets the limits given, in one call, leaving the rest as they are. qBittorrent 4.6 and 5.3 keep
- * a limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024).
+ * Sets what's given, in one call, leaving the rest as they are. qBittorrent 4.6 and 5.3 keep a
+ * speed limit in whole KiB/s, rounded down, but at least 1 KiB/s (1000 B/s is kept as 1024). A
+ * seeding limit goes with its switch, -1 turning it off, since 4.6 drops a value set while it's off.
  */
-export async function setGlobalSpeedLimits(change: Partial<GlobalSpeedLimits>): Promise<void> {
-  // A limit not given is left out: JSON has no undefined.
-  const preferences = Object.fromEntries(
-    (Object.keys(change) as (keyof GlobalSpeedLimits)[]).map((key) => [SPEED_LIMIT_KEYS[key], change[key]]),
-  )
+export async function setSpeedAndQueue(change: SpeedAndQueueChange): Promise<void> {
+  const preferences: Record<string, number | boolean> = {}
+  for (const key of Object.keys(SPEED_LIMIT_KEYS) as (keyof GlobalSpeedLimits)[]) {
+    if (change[key] !== undefined) preferences[SPEED_LIMIT_KEYS[key]] = change[key]
+  }
+  for (const key of Object.keys(QUEUE_KEYS) as (keyof typeof QUEUE_KEYS)[]) {
+    if (change[key] !== undefined) preferences[QUEUE_KEYS[key]] = change[key]
+  }
+  if (change.ratioLimit !== undefined) Object.assign(preferences, { max_ratio_enabled: change.ratioLimit >= 0, max_ratio: change.ratioLimit })
+  if (change.seedingLimit !== undefined) {
+    Object.assign(preferences, { max_seeding_time_enabled: change.seedingLimit >= 0, max_seeding_time: change.seedingLimit })
+  }
   await request('/app/setPreferences', { method: 'POST', params: { json: JSON.stringify(preferences) } })
 }
 
