@@ -3,6 +3,7 @@
     "signInTitle": "Sign in to qBittorrent",
     "signInBody": "Kinopeer runs in qBittorrent’s Web UI: sign in with its username and password.",
     "signInFailed": "qBittorrent didn’t sign you in. Try again.",
+    "temporaryPassword": "qBittorrent makes up a new temporary password each time it starts, until you set a permanent one. It’s in qBittorrent’s log.",
     "storeFull": "qBittorrent’s store for web interfaces is full: it holds 1 MiB for all of them. Another interface used with this qBittorrent may have filled it.",
     "keyStoreFull": "The key wasn’t saved. $t(webui.storeFull)",
     "prowlarrStoreFull": "Prowlarr’s address and key weren’t saved. $t(webui.storeFull)",

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as settings from '../api/settings'
+import { getWebuiUsername } from '../api/qbittorrent/webui'
 import { QbittorrentError, UnauthorizedError } from '../api/qbittorrent/errors'
 import { SettingsError, type ServerSettings } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
@@ -14,9 +15,12 @@ vi.mock('../api/settings', async (importOriginal) => ({
   setQbittorrentPassword: vi.fn(),
 }))
 
+vi.mock('../api/qbittorrent/webui', () => ({ getWebuiUsername: vi.fn() }))
+
 const setQbittorrentPassword = vi.mocked(settings.setQbittorrentPassword)
 
 beforeEach(() => {
+  vi.mocked(getWebuiUsername).mockReset()
   setQbittorrentPassword.mockResolvedValue()
 })
 
@@ -56,22 +60,33 @@ describe('QbittorrentPasswordScreen', () => {
     expect(onDone).toHaveBeenCalledOnce()
   })
 
-  it.each([
-    ['not-kept', /qBittorrent took the new password, but Kinopeer couldn’t keep it/],
-    ['login-rejected', /qBittorrent didn’t accept the login Kinopeer has/],
-  ] as const)('asks for qBittorrent’s login again when the server answers %s, and goes on once it’s saved', async (code, text) => {
-    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(code === 'not-kept' ? 500 : 409, code))
-    const { onDone, signIn } = renderScreen()
-    await setPassword()
-
+  /** Signs in on the form that takes the step's place, once it says why. */
+  async function signInAgain(why: RegExp) {
     expect(await screen.findByRole('heading', { name: 'Connect qBittorrent' })).toBeInTheDocument()
-    expect(screen.getByRole('alert', { name: saying(text) })).toBeInTheDocument()
-    expect(onDone).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert', { name: saying(why) })).toBeInTheDocument()
     await userEvent.type(screen.getByRole('textbox', { name: 'Username' }), 'admin')
     await userEvent.type(screen.getByLabelText('Password'), 'battery staple')
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+  }
+
+  it('asks for qBittorrent’s login again when Kinopeer couldn’t keep the password set, and goes on once it’s saved', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(500, 'not-kept'))
+    const { onDone, signIn } = renderScreen()
+    await setPassword()
+    expect(onDone).not.toHaveBeenCalled()
+    await signInAgain(/qBittorrent took the new password, but Kinopeer couldn’t keep it/)
     expect(signIn).toHaveBeenCalledWith('admin', 'battery staple')
     expect(onDone).toHaveBeenCalledOnce()
+  })
+
+  it('asks for qBittorrent’s login again when qBittorrent refused it, and offers the password again once it’s saved, since none was set (#830)', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(409, 'login-rejected'))
+    const { onDone, signIn } = renderScreen()
+    await setPassword()
+    await signInAgain(/qBittorrent didn’t accept the login Kinopeer has/)
+    expect(signIn).toHaveBeenCalledWith('admin', 'battery staple')
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled()
   })
 
   describe('in the WebUI build', () => {
@@ -82,6 +97,20 @@ describe('QbittorrentPasswordScreen', () => {
       await setPassword()
       expect(await findToastOnPage('Password changed. Sign in to qBittorrent with it from now on.')).toBeInTheDocument()
       expect(onDone).toHaveBeenCalledOnce()
+    })
+
+    it('files the password under qBittorrent’s own username when no login was typed here (#830)', async () => {
+      vi.mocked(getWebuiUsername).mockResolvedValue('kino')
+      const { container } = render(<QbittorrentPasswordScreen signIn={vi.fn()} onDone={() => {}} onSessionEnded={() => {}} />, { wrapper: ToastProvider })
+      await vi.waitFor(() => expect(container.querySelector('input[autocomplete="username"]')).toHaveValue('kino'))
+      // The session is qBittorrent's: no current password to ask for.
+      expect(screen.queryByLabelText('Current qBittorrent password')).not.toBeInTheDocument()
+    })
+
+    it('asks qBittorrent for no username after a login typed here', () => {
+      renderScreen()
+      expect(getWebuiUsername).not.toHaveBeenCalled()
+      expect(document.querySelector('input[autocomplete="username"]')).toHaveValue('admin')
     })
 
     it('hands the app qBittorrent’s session that ended while the step showed, saying nothing went wrong with the password', async () => {
