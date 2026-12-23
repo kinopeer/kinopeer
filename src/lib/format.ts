@@ -8,12 +8,16 @@ export const ETA_INFINITY = 8_640_000
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const
 const NBSP = '\u00a0'
+const WORD_JOINER = '\u2060'
 
 export interface Formatters {
   /** Decimal units, as in the design: 1.2 GB, 845 MB. */
   size: (bytes: number) => string
   /** Bytes per second: 4.3 MB/s. */
   speed: (bytesPerSecond: number) => string
+  /** A speed limit, given in MB/s, as the number a person sets rather than a measured speed: 1 MB/s,
+   *  2.5 MB/s, and 500 KB/s for 0.5. */
+  limit: (megabytesPerSecond: number) => string
   /** Seconds left: 12 min, 1h 5m, 2d 3h; ∞ when unknown. */
   eta: (seconds: number) => string
   /** A known length in seconds, e.g. a runtime: 48 min, 2h 46m. */
@@ -32,12 +36,16 @@ export interface Formatters {
 // language builds one on every call: Downloads formats a few sizes per torrent on every poll.
 const numberFormats = new Map<string, Intl.NumberFormat>()
 
-/** The number with that many digits after the point, in the language's style; its formatter is kept. */
-function formatNumber(value: number, language: string, digits: number): string {
-  const key = `${language}|${digits}`
+/** The number with that many digits after the point, in the language's style; its formatter is kept.
+ *  `typed`: that many at most and no grouping, as a person types it. */
+function formatNumber(value: number, language: string, digits: number, typed = false): string {
+  const key = `${language}|${digits}|${typed}`
   let format = numberFormats.get(key)
   if (!format) {
-    format = new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    format = new Intl.NumberFormat(
+      language,
+      typed ? { maximumFractionDigits: digits, useGrouping: false } : { minimumFractionDigits: digits, maximumFractionDigits: digits },
+    )
     numberFormats.set(key, format)
   }
   return format.format(value)
@@ -68,6 +76,12 @@ export function createFormatters(t: TFunction, language: string): Formatters {
   return {
     size,
     speed: (bytesPerSecond) => t('format.speed', { value: size(bytesPerSecond) }),
+    limit: (megabytesPerSecond) => {
+      const [value, unit] = megabytesPerSecond < 1 ? ([megabytesPerSecond * 1000, 'KB'] as const) : ([megabytesPerSecond, 'MB'] as const)
+      const text = t('format.speed', { value: `${formatNumber(value, language, 3, true)}${NBSP}${t(`format.${unit}`)}` })
+      // A limit stands in sentences, which wrap, and a line may break after a slash, leaving the unit's last letter alone.
+      return text.replace('/', `/${WORD_JOINER}`)
+    },
     eta: (seconds) =>
       !Number.isFinite(seconds) || seconds <= 0 || seconds >= ETA_INFINITY ? t('format.etaUnknown') : duration(seconds),
     duration,

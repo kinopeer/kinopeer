@@ -3,6 +3,7 @@ import type { ServerState } from '../api/qbittorrent'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '../components/Toast'
 import { useFormatters } from '../lib/format'
+import { globalLimitInMb } from '../torrents/speedLimits'
 import { useAltSpeedLimits, type AltSpeedLimits } from '../torrents/useAltSpeedLimits'
 import type { MainDataState } from '../torrents/useMainData'
 import { TOAST_KEYS } from './toastKeys'
@@ -15,7 +16,7 @@ export function useAltSpeedSwitch(main: MainDataState): AltSpeedLimits {
   const { t } = useTranslation()
   const toast = useToast()
   const format = useFormatters()
-  const limit = useCallback((bytes: number | undefined) => (bytes ? format.speed(bytes) : t('speedLimits.none')), [format, t])
+  const limit = useCallback((bytes: number | undefined) => (bytes ? format.limit(globalLimitInMb(bytes)) : t('speedLimits.none')), [format, t])
   const altSpeed = useAltSpeedLimits(
     main,
     useCallback(() => toast.show(t('speedLimits.failed'), { icon: 'alert', key: TOAST_KEYS.altSpeed }), [toast, t]),

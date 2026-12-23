@@ -23,7 +23,7 @@ const MAIN: MainDataState = {
 }
 
 const FAILED = 'Couldn’t switch the speed limits. Try again.'
-const ON = 'Alternative speed limits: ↓ 10.2 KB/s ↑ no limit'
+const ON = 'Alternative speed limits: ↓ 10 KB/\u2060s ↑ no limit'
 /** When each switch is taken, which the polls' `requestedAt` is compared with. */
 const NOW = 5_000
 
@@ -62,17 +62,26 @@ describe('useAltSpeedSwitch', () => {
     rerender(on)
     const toast = await screen.findByRole('status', { name: saying(ON) })
     // Each arrow kept with its value by a no-break space, so a line breaks between the two speeds.
-    expect(toast.textContent).toContain('↓\u00a010.2')
+    expect(toast.textContent).toContain('↓\u00a010')
     expect(toast.textContent).toContain('↑\u00a0no limit')
     expect(screen.getAllByRole('status', { name: saying(ON) })).toHaveLength(1)
     // Said once: a later poll with other limits says nothing more.
     rerender({ ...on, data: { ...on.data!, server: { ...on.data!.server, up_rate_limit: 20_480 } }, requestedAt: NOW + 2 })
-    expect(screen.queryByRole('status', { name: saying('Alternative speed limits: ↓ 10.2 KB/s ↑ 20.5 KB/s') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying('Alternative speed limits: ↓ 10 KB/\u2060s ↑ 20 KB/\u2060s') })).not.toBeInTheDocument()
     // Turning them off takes it back and says nothing.
     await act(async () => result.current.toggle())
     expect(screen.queryByRole('status', { name: saying(ON) })).not.toBeInTheDocument()
     rerender({ ...on, data: { ...on.data!, server: { use_alt_speed_limits: false, dl_rate_limit: 0, up_rate_limit: 0 } }, requestedAt: NOW + 2 })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('says a limit as the number typed for it in Settings, which qBittorrent keeps a little under', async () => {
+    toggle.mockResolvedValue()
+    const { result, rerender } = renderHook((main: MainDataState) => useAltSpeedSwitch(main), { wrapper: ToastProvider, initialProps: MAIN })
+    await act(async () => result.current.toggle())
+    // 1 and 2.5 MB/s, as qBittorrent keeps them.
+    rerender({ ...MAIN, data: { ...MAIN.data!, server: { use_alt_speed_limits: true, dl_rate_limit: 999_424, up_rate_limit: 2_499_584 } }, requestedAt: NOW + 1 })
+    expect(await screen.findByRole('status', { name: saying('Alternative speed limits: ↓ 1 MB/\u2060s ↑ 2.5 MB/\u2060s') })).toBeInTheDocument()
   })
 
   it('says nothing when the poll after the switch shows qBittorrent kept them off', async () => {

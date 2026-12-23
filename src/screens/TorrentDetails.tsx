@@ -19,7 +19,7 @@ import { useIsDesktop } from '../lib/useIsDesktop'
 import { useRequest } from '../lib/useRequest'
 import { inIncompleteFolder } from '../torrents/folders'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
-import { ownLimits } from '../torrents/speedLimits'
+import { limitInMb, ownLimits } from '../torrents/speedLimits'
 import { downloadStatus, isRunning } from '../torrents/status'
 import { useTitleMatches } from '../torrents/useTitleMatches'
 import { trackerHosts } from '../torrents/trackers'
@@ -215,10 +215,10 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
     { key: 'down', label: t('common.downloadSpeed'), value: downloading ? format.speed(torrent.dlspeed) : '—' },
     { key: 'up', label: t('common.uploadSpeed'), value: format.speed(torrent.upspeed) },
     ...(torrentLimits?.download !== undefined
-      ? [{ key: 'dl-limit', label: t('limits.downloadRow'), value: format.speed(torrentLimits.download) }]
+      ? [{ key: 'dl-limit', label: t('limits.downloadRow'), value: format.limit(limitInMb(torrentLimits.download)) }]
       : []),
     ...(torrentLimits?.upload !== undefined
-      ? [{ key: 'up-limit', label: t('limits.uploadRow'), value: format.speed(torrentLimits.upload) }]
+      ? [{ key: 'up-limit', label: t('limits.uploadRow'), value: format.limit(limitInMb(torrentLimits.upload)) }]
       : []),
     {
       key: 'peers',

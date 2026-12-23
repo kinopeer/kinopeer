@@ -117,7 +117,7 @@ describe('TorrentActionsSheet on desktop', () => {
 
   it('says the torrent’s own limits under Speed limits, and nothing without them', () => {
     const { unmount } = renderActions({ torrent: { ...TORRENT, dl_limit: 5_000_000, up_limit: -1 } })
-    expect(screen.getByRole('menuitem', { name: 'Speed limits' })).toHaveAccessibleDescription('Download up to 5.0\u00a0MB/s')
+    expect(screen.getByRole('menuitem', { name: 'Speed limits' })).toHaveAccessibleDescription('Download up to 5\u00a0MB/\u2060s')
     unmount()
 
     renderActions({ torrent: { ...TORRENT, dl_limit: 0, up_limit: -1 } })
@@ -538,7 +538,7 @@ describe('TorrentActionsSheet on a phone', () => {
 
   it('says the torrent’s own limits under Speed limits on a phone too, and nothing without them', () => {
     const { unmount } = renderActions({ torrent: { ...TORRENT, dl_limit: 0, up_limit: 500_000 } })
-    expect(screen.getByRole('button', { name: 'Speed limits' })).toHaveAccessibleDescription('Upload up to 500\u00a0KB/s')
+    expect(screen.getByRole('button', { name: 'Speed limits' })).toHaveAccessibleDescription('Upload up to 500\u00a0KB/\u2060s')
     unmount()
 
     renderActions({ torrent: { ...TORRENT, dl_limit: -1, up_limit: 0 } })

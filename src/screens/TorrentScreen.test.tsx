@@ -278,8 +278,17 @@ describe('TorrentScreen', () => {
     renderScreen()
     await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
     // The download limit's row has rendered, so the upload limit's absence is a real one.
-    expect(screen.getByText('Download limit', { selector: 'dt' }).nextElementSibling).toHaveTextContent('2.5 MB/s')
+    expect(screen.getByText('Download limit', { selector: 'dt' }).nextElementSibling).toHaveTextContent('2.5 MB/\u2060s')
     expect(screen.queryByText('Upload limit', { selector: 'dt' })).not.toBeInTheDocument()
+  })
+
+  it('lists the speed limits among the details as the numbers typed for them', async () => {
+    getTorrentTrackers.mockResolvedValue([])
+    getMainData.mockResolvedValue(snapshot({ dl_limit: 2_000_000, up_limit: 1_000_000 }))
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    expect(screen.getByText('Download limit', { selector: 'dt' }).nextElementSibling).toHaveTextContent('2 MB/\u2060s')
+    expect(screen.getByText('Upload limit', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1 MB/\u2060s')
   })
 
   it('sets the speed limits from the More menu and lists them among the details right away', async () => {
@@ -299,7 +308,7 @@ describe('TorrentScreen', () => {
     // What the sheet sends is its own tests' business; here, that it's for this torrent.
     expect(vi.mocked(api.setSpeedLimits).mock.calls[0][0]).toEqual(['dune'])
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect((await screen.findByText('Upload limit', { selector: 'dt' })).nextElementSibling).toHaveTextContent('500 KB/s')
+    expect((await screen.findByText('Upload limit', { selector: 'dt' })).nextElementSibling).toHaveTextContent('500 KB/\u2060s')
   })
 
   it('goes back to Downloads with a toast after deleting', async () => {

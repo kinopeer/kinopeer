@@ -59,10 +59,10 @@ describe('DownloadCard', () => {
 
   it('marks the torrent’s own speed limits, whatever it is doing', () => {
     const downloading = renderCard({}, { ...DUNE_TORRENT, dl_limit: 5_000_000 })
-    expect(downloading.card.getByRole('img', { name: 'Speed limit: download up to 5.0\u00a0MB/s' })).toBeInTheDocument()
+    expect(downloading.card.getByRole('img', { name: 'Speed limit: download up to 5\u00a0MB/\u2060s' })).toBeInTheDocument()
 
     const paused = renderCard({}, { ...DUNE_TORRENT, hash: 'alien', state: 'stoppedDL', progress: 0.1, up_limit: 500_000 })
-    expect(paused.card.getByRole('img', { name: 'Speed limit: upload up to 500\u00a0KB/s' })).toBeInTheDocument()
+    expect(paused.card.getByRole('img', { name: 'Speed limit: upload up to 500\u00a0KB/\u2060s' })).toBeInTheDocument()
   })
 
   it('opens the actions from More, as a menu where there is a pause button', async () => {
