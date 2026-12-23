@@ -104,11 +104,11 @@ qBittorrent and TMDB need no setup. Downloads go into that `downloads` folder, `
 
 **qBittorrent trusts Kinopeer without a password, and nothing else.** On its first start, the file sets qBittorrent up to let in Kinopeer's container, at its fixed address `172.30.97.10`, without a password, so you don't need the temporary one qBittorrent makes up on every start until a password is set. Everyone else needs a password, and qBittorrent's own web UI isn't reachable from outside Docker. To have qBittorrent ask Kinopeer for a password too, turn that trust off in qBittorrent's own web UI, the only place it can be turned off:
 
-1. Uncomment the `8080:8080` line under `qbittorrent` in `docker-compose.yml`, run `docker compose up -d` and open `http://<your server>:8080`. Keep both numbers the same: qBittorrent refuses an address with a port that isn't its own.
-2. Sign in as `admin` with the temporary password, the last one in `docker compose logs qbittorrent`.
-3. In **Tools → Options → Web UI**, turn off **Bypass authentication for clients in whitelisted IP subnets** and save.
-4. Open Kinopeer and sign in to qBittorrent with the same login. Kinopeer keeps it, and offers right after to set a permanent password.
-5. Comment the line out again and run `docker compose up -d`: qBittorrent's own web UI isn't needed any more.
+1. Uncomment the `8080:8080` line under `qbittorrent` in `docker-compose.yml`, run `docker compose up -d` and open `http://<your server>:8080`. Keep the two numbers equal, since qBittorrent refuses an address with a port that isn't its own; if 8080 is taken on your server, write `8090:8090` and add `QBT_WEBUI_PORT: 8090` under qBittorrent's `environment:`, and in step 4 change that variable to `8080` rather than remove it, since qBittorrent keeps the last port it was given.
+2. Sign in as `admin` with the temporary password from `docker compose logs qbittorrent`.
+3. In **Tools → Options → Web UI**, turn off **Bypass authentication for clients in whitelisted IP subnets** and press **Save**.
+4. Put the file back as it was before step 1 and run `docker compose up -d`: qBittorrent's own web UI is closed again.
+5. Open Kinopeer. It asks for qBittorrent's login: `admin` with the temporary password, a new one since step 4 restarted qBittorrent, from the same log. Kinopeer keeps the login and offers right after to set a permanent password (so does Settings → Connections → qBittorrent).
 
 **Settings**, all optional, go into the `.env` file:
 
@@ -295,7 +295,7 @@ and reload. Moving or deleting the `kinopeer-webui` folder doesn't reliably brin
 
 Each of these needs Kinopeer's own server, which this install does without:
 
-- **Notifications.** Kinopeer sends no push or Telegram notifications and shows no Live Activities here. qBittorrent can e-mail you instead when a download finishes: Tools → Options… → Downloads → **Email notification upon download completion**.
+- **Notifications.** Kinopeer sends no push or Telegram notifications and shows no Live Activities here. qBittorrent can e-mail you instead when a download finishes. That's set in its own interface, so best before you turn Kinopeer on: Tools → Options… → Downloads → **Email notification upon download completion**.
 - **A login of Kinopeer's own.** qBittorrent's login is the login, with qBittorrent's ban after wrong passwords.
 - **qBittorrent's address in the app.** Kinopeer is on qBittorrent's own address, so there's none to set or find.
 - **Keys kept from the browser.** The browser calls TMDB and Prowlarr itself, so it holds their keys, which qBittorrent keeps: anyone with qBittorrent's login or a browser extension on the page can read them. Keep Prowlarr on your home network, over HTTPS where you can.
