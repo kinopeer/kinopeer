@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QbittorrentError } from '../api/qbittorrent'
 import * as settings from '../api/settings'
 import { SettingsError } from '../api/settings'
+import { getSettings, resetSettings } from '../settings/settings'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { saying } from '../test/render'
 import { QbittorrentPasswordForm } from './QbittorrentPasswordForm'
@@ -16,6 +17,8 @@ vi.mock('../api/settings', async (importOriginal) => ({
 const setQbittorrentPassword = vi.mocked(settings.setQbittorrentPassword)
 
 beforeEach(() => {
+  localStorage.clear()
+  resetSettings()
   setQbittorrentPassword.mockResolvedValue()
 })
 
@@ -46,6 +49,18 @@ describe('QbittorrentPasswordForm', () => {
     await set('tmpPass1', 'battery staple')
     expect(setQbittorrentPassword).toHaveBeenCalledExactlyOnceWith('tmpPass1', 'battery staple')
     expect(onChanged).toHaveBeenCalledOnce()
+  })
+
+  it('counts a password set anywhere as the answer to the offer of one, and a refused one not (#830)', async () => {
+    setQbittorrentPassword.mockRejectedValueOnce(new SettingsError(409, 'login-rejected'))
+    const { onLoginNeeded, onChanged } = renderForm({ knownCurrent: 'tmpPass1' })
+    await set('', 'battery staple')
+    expect(onLoginNeeded).toHaveBeenCalledWith('login-rejected')
+    expect(getSettings().passwordOfferAnswered).toBe(false)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(onChanged).toHaveBeenCalledOnce()
+    expect(getSettings().passwordOfferAnswered).toBe(true)
   })
 
   it('asks for the current password, then qBittorrent’s 6 characters, then the same password twice, before sending anything', async () => {

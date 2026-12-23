@@ -117,6 +117,32 @@ describe('WebuiConnectScreen', () => {
     expect(password).not.toHaveAccessibleDescription()
   })
 
+  it('says after a refused login that the temporary password changes with each start and where it is, while the next one is typed (#830)', async () => {
+    const hint = saying('qBittorrent makes up a new temporary password each time it starts, until you set a permanent one. It’s in qBittorrent’s log.')
+    logIn.mockResolvedValueOnce('invalid').mockResolvedValueOnce('banned')
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
+    expect(screen.queryByRole('status', { name: hint })).not.toBeInTheDocument()
+    await fillAndSubmit()
+    expect(await screen.findByRole('status', { name: hint })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Password'), 'x')
+    expect(screen.getByRole('status', { name: hint })).toBeInTheDocument()
+
+    // A ban isn't about which password it was.
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert', { name: saying(/Too many failed attempts/) })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: hint })).not.toBeInTheDocument()
+  })
+
+  it('takes the word about the temporary password back when qBittorrent doesn’t answer the next login (#830)', async () => {
+    logIn.mockResolvedValueOnce('invalid').mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })
+    await fillAndSubmit()
+    expect(await screen.findByRole('status', { name: saying(/temporary password/) })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert', { name: saying('qBittorrent isn’t answering') })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(/temporary password/) })).not.toBeInTheDocument()
+  })
+
   it('explains a ban', async () => {
     logIn.mockResolvedValue('banned')
     render(<WebuiConnectScreen onRetry={() => {}} onSignedIn={() => {}} />, { wrapper: ToastProvider })

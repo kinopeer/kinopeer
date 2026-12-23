@@ -33,7 +33,7 @@ import { downloadStatus } from './torrents/status'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
-import { getSettings, updateSettings } from './settings/settings'
+import { updateSettings, usePasswordOfferAnswered } from './settings/settings'
 import { useNoIncoming } from './screens/useNoIncoming'
 import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
@@ -69,22 +69,23 @@ function SignedIn() {
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
-  // A login with a password typed on the connect screen, perhaps qBittorrent's temporary one (#800):
-  // the login while the offer to set a permanent password shows, before onboarding's steps. Kinopeer
-  // can't tell a temporary password from a permanent one, so the offer shows once in this browser,
-  // answered or not, and Settings has it after that.
-  const [passwordOffer, setPasswordOffer] = useState<{ username: string; password: string }>()
-  const offerPassword = (username: string, password: string) => {
-    // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
-    if (!password || getSettings().passwordOfferAnswered) return
-    updateSettings({ passwordOfferAnswered: true })
-    setPasswordOffer({ username: username.trim(), password })
-  }
+  // The last login with a password typed on the connect screen, perhaps qBittorrent's temporary one
+  // (#800), for the offer to set a permanent password, before onboarding's steps. Kinopeer can't
+  // tell a temporary password from a permanent one, so the offer is made until it's answered once in
+  // this browser (`passwordOfferAnswered`), and Settings has it after that.
+  const [typedLogin, setTypedLogin] = useState<{ username: string; password: string }>()
+  const passwordAnswered = usePasswordOfferAnswered()
+  // Answered, the offer is over for the page, and the password isn't kept in it any longer.
+  if (passwordAnswered && typedLogin) setTypedLogin(undefined)
+  // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
+  const offerPassword = (username: string, password: string) => setTypedLogin(password ? { username: username.trim(), password } : undefined)
+  // The WebUI build's first setup offers it without a login typed here too (`setupSteps`, #830).
+  const offering = setup.step === 'password' || typedLogin !== undefined
   const signInFromConnect = (username: string, password: string, url?: string) =>
     signIn(username, password, url, (settings) => {
       if (canSetQbittorrentPassword(settings)) offerPassword(username, password)
     })
-  const screensShowing = session.status === 'connected' && setup.step === 'done' && passwordOffer === undefined
+  const screensShowing = session.status === 'connected' && setup.step === 'done' && !offering
   usePageviews(location.pathname, screensShowing)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
@@ -103,12 +104,12 @@ function SignedIn() {
       return connecting
     case 'connected': {
       if (setup.step === 'checking') return connecting
-      if (passwordOffer !== undefined) return (
+      if (offering) return (
           <QbittorrentPasswordScreen
-            username={passwordOffer.username}
-            password={passwordOffer.password}
-            signIn={signIn}
-            onDone={() => setPasswordOffer(undefined)}
+            username={typedLogin?.username}
+            password={typedLogin?.password}
+            signIn={signInFromConnect}
+            onDone={() => updateSettings({ passwordOfferAnswered: true })}
             // The step stays as it is under qBittorrent's login, and shows again after it.
             onSessionEnded={() => void recheck()}
           />
