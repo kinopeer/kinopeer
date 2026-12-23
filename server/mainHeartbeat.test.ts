@@ -36,9 +36,9 @@ describe("the server's jobs", () => {
   it('start the usage heartbeat with the telemetry consent and the facts of this install, and stop it', async () => {
     const stores = dataStores(join(root, 'on'))
     await loadStores(stores)
-    const kinopeer = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', KINOPEER_INSTALL: 'umbrel' }, stores)
+    const kinopeer = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off', KINOPEER_INSTALL: 'umbrel' }, stores, { official: true })
     expect(serverHeartbeat).toHaveBeenCalledOnce()
-    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].checkout).toBeUndefined()
+    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].silent).toBe(false)
     expect(startHeartbeat).not.toHaveBeenCalled()
     const stop = kinopeer.startJobs()
     expect(startHeartbeat).toHaveBeenCalledOnce()
@@ -88,12 +88,12 @@ describe("the server's jobs", () => {
     await stop()
   })
 
-  it("start no heartbeat from a checkout's Vite servers", async () => {
+  it("start no heartbeat where the build isn't an official one (#838)", async () => {
     vi.mocked(serverHeartbeat).mockClear()
     startHeartbeat.mockClear()
-    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off')), { checkout: true }).startJobs()
-    // Told it's a checkout, so its start starts no checks and Settings shows none as going (server/usage.test.ts).
-    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].checkout).toBe(true)
+    const stop = kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'off'))).startJobs()
+    // Told to be silent, so its start starts no checks and Settings shows none as going (server/usage.test.ts).
+    expect(vi.mocked(serverHeartbeat).mock.calls[0][0].silent).toBe(true)
     await stop()
   })
 })

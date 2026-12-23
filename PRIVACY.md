@@ -30,7 +30,7 @@ Sentry and PostHog keep no IP address and no location finer than the country.
 
 ## When
 
-Nothing is sent, or kept to send later, until Kinopeer has told you about it once: a line on the first screens you see when setting it up, or a window over Downloads, shown until you close it. An install whose interface is never opened sends nothing.
+Nothing is sent, or kept to send later, until Kinopeer has told you about it once: a line on the first screens you see when setting it up, or a window over Downloads, shown until you close it. An install whose interface is never opened sends nothing, and neither does a Kinopeer you build from its source yourself.
 
 ## How long it's kept
 

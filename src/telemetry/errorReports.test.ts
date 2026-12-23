@@ -31,9 +31,9 @@ describe('startErrorReports', () => {
     expect(client).not.toHaveBeenCalled()
   })
 
-  it('starts nothing in a checkout’s dev server', () => {
+  it('starts nothing in a build that isn’t official (#838)', () => {
     const client = vi.fn()
-    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, dev: true, dsn: TELEMETRY_PROJECTS.sentryDsn, start: client })
+    startErrorReports({ consent: () => ({ errors: true }), version: '1.3.0', webui: false, silent: true, dsn: TELEMETRY_PROJECTS.sentryDsn, start: client })
     expect(client).not.toHaveBeenCalled()
   })
 
@@ -256,7 +256,7 @@ describe('the SDK as started', () => {
 describe('exampleErrorReport', () => {
   it.each<[string, Partial<ErrorReportsDeps>]>([
     ['no DSN', { dsn: '' }],
-    ['a checkout’s dev server', { dev: true }],
+    ['a build that isn’t official', { silent: true }],
   ])('makes none where the reports don’t start: %s', async (_, deps) => {
     vi.resetModules()
     const fresh = await import('./errorReports')

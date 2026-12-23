@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { baseOf } from './address.ts'
 import { AuthStore, authMode, envPassword, kinopeerAuth } from './auth.ts'
 import { container, hidesPeers, type ContainerSystem } from './container.ts'
+import { isOfficialBuild } from './officialBuild.ts'
 import { serverVersion, startErrorReports, type ErrorReporter } from './errorReports.ts'
 import { RefusedHosts, allowedHosts, allowedHostsWarning, hostCheck, mergeAllowed, savedAllowed } from './hostCheck.ts'
 import { PACKAGE_INSTALL_METHODS, installMethod, type InstallMethod } from '../src/logic/installMethod.ts'
@@ -224,11 +225,12 @@ export function kinopeerServer(
     notifyIntervalMs?: number
     stopWithinMs?: number
     /**
-     * A checkout's servers (Vite's dev and preview servers, the tests'), which are no install: no
-     * usage heartbeat, no update check (Settings still shows its switch) and no telemetry relay, so no checkout sends to Kinopeer's Sentry and PostHog
-     * projects: a built page's sends there (preview's, the tests') get a 404, which it drops, and the
-     * dev server's page captures nothing in the first place (#668).
+     * The build served is an official one (`isOfficialBuild`), a release's or an edge build's: only then
+     * a usage heartbeat and the telemetry relay, so nothing else sends to Kinopeer's Sentry and PostHog
+     * projects (#838).
      */
+    official?: boolean
+    /** A checkout's servers (Vite's dev and preview servers, the tests'), which are no install: no update check (Settings still shows its switch). */
     checkout?: boolean
   } = {},
 ): KinopeerServer {
@@ -320,7 +322,7 @@ export function kinopeerServer(
       },
     })
   // Its checks run with the jobs; what it sent, Settings reads (#652).
-  const heartbeat = serverHeartbeat({ consent, facts: heartbeatFacts, checkout: options.checkout })
+  const heartbeat = serverHeartbeat({ consent, facts: heartbeatFacts, silent: !options.official })
   return {
     routes: [
       // First, so every answer has them, a 404 included.
@@ -330,7 +332,7 @@ export function kinopeerServer(
       health,
       // Not behind the login, so the sign-in screen's errors are reported too: it passes only to
       // Kinopeer's own Sentry and PostHog projects, which anyone can send to directly.
-      ...(options.checkout ? [] : [telemetryRelayMiddleware()]),
+      ...(options.official ? [telemetryRelayMiddleware()] : []),
       auth.middleware,
       settingsMiddleware(settings),
       heartbeatMiddleware(heartbeat),
@@ -429,16 +431,19 @@ async function main() {
   const root = resolve(env.KINOPEER_DIST || resolve(dirname(fileURLToPath(import.meta.url)), '../dist'))
   const stores = dataStores(resolve(env.KINOPEER_DATA_DIR || 'data'))
   await loadStores(stores)
-  const kinopeer = kinopeerServer(env, stores)
+  // A build from a checkout sends no telemetry, `npm start`'s included (#838).
+  const official = await isOfficialBuild(root)
+  const kinopeer = kinopeerServer(env, stores, { official })
   await kinopeer.prepare()
-  // Only the production server reports errors: neither the dev server of a checkout nor the tests.
-  const errors = startErrorReports(
-    {
-      consent: kinopeer.telemetry.consent,
-      version: serverVersion(VERSION, env.KINOPEER_COMMIT),
-    },
-    process,
-  )
+  const errors = official
+    ? startErrorReports(
+        {
+          consent: kinopeer.telemetry.consent,
+          version: serverVersion(VERSION, env.KINOPEER_COMMIT),
+        },
+        process,
+      )
+    : undefined
   const server = createApp(root, kinopeer, errors)
   const stopJobs = kinopeer.startJobs()
 

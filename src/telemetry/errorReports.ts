@@ -42,8 +42,8 @@ export interface ErrorReportsDeps {
   /** Kinopeer's version, with the commit for an edge build. */
   version: string
   webui: boolean
-  /** A checkout's dev server (`import.meta.env.DEV`), which reports nothing: only the builds do. */
-  dev?: boolean
+  /** A build that isn't an official one (`isOfficialBuild`), which reports nothing (#838). */
+  silent?: boolean
   /** Kinopeer's Sentry DSN; empty starts nothing. */
   dsn?: string
   /** The page's address, which an event goes under as its route's template. */
@@ -79,10 +79,10 @@ export const LOAD_EVERY_MS = 60_000
 /** What the started reports scrub every event against, which Settings' example is scrubbed against too. */
 let reporting: { page: RoutePage; build: ErrorBuild; version: string; url: () => string } | undefined
 
-/** Starts the SDK, unless there's no DSN yet or it's a dev server; it sends nothing as it starts, only an event. */
+/** Starts the SDK, unless there's no DSN yet or it isn't an official build; it sends nothing as it starts, only an event. */
 export function startErrorReports(deps: ErrorReportsDeps): void {
   const dsn = deps.dsn ?? SENTRY_DSN
-  if (!dsn || deps.dev) return
+  if (!dsn || deps.silent) return
   const build: ErrorBuild = deps.webui ? 'webui' : 'app'
   const url = deps.url ?? (() => window.location.href)
   // The page the routes are read against, which a single-page app stays on, and Kinopeer's own services
@@ -150,7 +150,7 @@ export function startErrorReports(deps: ErrorReportsDeps): void {
  * Settings' example error report (#652): a made-up error's event as the SDK would hand it over
  * (`exampleSdkEvent`), scrubbed as `beforeSend` scrubs every event, against the same page, build and
  * address, with the install ID the reports go with now. Undefined where no reports start (no DSN, a
- * checkout's dev server).
+ * build that isn't official).
  */
 export function exampleErrorReport(installId: string | null, now = Date.now()): Record<string, unknown> | undefined {
   if (!reporting) return undefined

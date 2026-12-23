@@ -209,6 +209,18 @@ jobs:
           cache-from: type=gha,scope=edge
           cache-to: type=gha,scope=edge,mode=max
 
+      # Without the mark neither the page nor the server sends telemetry, and nothing else would say so (#838).
+      # The files are copied out of a container that never runs, so an arm64 image needs no emulation.
+      - if: steps.check.outputs.build == 'true'
+        name: Check the image is an official build
+        env:
+          BUILT: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker create --platform linux/arm64 --name built "$BUILT"
+          docker cp built:/app/dist/index.html built.html
+          docker rm built
+          grep -qF '<meta name="kinopeer-build" content="official">' built.html || { echo "::error::The image would send no telemetry: its index.html has no official build's mark"; exit 1; }
+
       - if: steps.check.outputs.build == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

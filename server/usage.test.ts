@@ -188,11 +188,11 @@ describe('serverHeartbeat: its checks', () => {
 })
 
 describe('serverHeartbeat: what Settings shows (#652)', () => {
-  function heartbeat(initial: TelemetryConsent | undefined = ON, apiKey = 'phc_test', checkout = false) {
+  function heartbeat(initial: TelemetryConsent | undefined = ON, apiKey = 'phc_test', silent = false) {
     let consent: TelemetryConsent | undefined = initial
     const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
     const read = vi.fn(async () => FACTS)
-    const made = serverHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send, checkout })
+    const made = serverHeartbeat({ consent: () => consent, facts: read, apiKey, fetch: send, silent })
     const sentBody = () => JSON.parse(String(send.mock.calls.at(-1)?.[1]?.body)).batch.at(-1)
     return { made, send, read, sentBody, setConsent: (next: TelemetryConsent | undefined) => (consent = next) }
   }
@@ -242,9 +242,9 @@ describe('serverHeartbeat: what Settings shows (#652)', () => {
 
   it.each<[string, string, boolean]>([
     ['without a project key', '', false],
-    ["in a checkout's servers", 'phc_test', true],
-  ])('starts no checks %s, and shows none as going, reading no facts', async (_, apiKey, checkout) => {
-    const { made, send, read } = heartbeat(ON, apiKey, checkout)
+    ["in a build that isn't official", 'phc_test', true],
+  ])('starts no checks %s, and shows none as going, reading no facts', async (_, apiKey, silent) => {
+    const { made, send, read } = heartbeat(ON, apiKey, silent)
     onTestFinished(made.start())
     await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_MS)
     expect(send).not.toHaveBeenCalled()

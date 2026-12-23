@@ -27,8 +27,8 @@ export interface UsageStatisticsOptions {
   readonly consent?: UsageConsentSource
   readonly apiKey?: string
   readonly fetch?: typeof fetch
-  /** A checkout's dev server (`import.meta.env.DEV`), which sends nothing: only the builds do. */
-  readonly dev?: boolean
+  /** A build that isn't an official one (`isOfficialBuild`), which sends nothing (#838). */
+  readonly silent?: boolean
 }
 
 /** How often a page that stays open sends what it has. */
@@ -85,7 +85,7 @@ export function previewUsage<E extends UsageEventName>(event: E, properties: Usa
   return usage?.capture.preview(event, properties)
 }
 
-/** Whether the page's usage statistics started: none in a checkout's dev server or without a project key. */
+/** Whether the page's usage statistics started: none in a build that isn't official or without a project key. */
 export function usageStarted(): boolean {
   return usage !== undefined
 }
@@ -122,7 +122,7 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
   const { consent = SETTINGS_CONSENT } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
   // Without a key (a fork that empties it) there's nothing to send to.
-  if (!apiKey || options.dev) return () => {}
+  if (!apiKey || options.silent) return () => {}
   // Undefined until known, and false until the install has seen the notice: nothing is kept till then.
   const allowed = () => consent.current()?.usage === true
   const capture = createUsageCapture({

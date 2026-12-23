@@ -14,6 +14,7 @@ import {
   duneTorrent,
   torrentFiles,
 } from './fixtures.ts'
+import { asOfficialBuild } from './officialBuild.ts'
 import { sampleTracing } from './tracing.ts'
 import { expect } from './test.ts'
 import type { AuthStatus } from '../src/api/auth/types.ts'
@@ -395,6 +396,7 @@ export async function openApp(page: Page, path: string, options: AppOptions = {}
  * servers. For a test that runs the clock itself (e2e/performance/).
  */
 export async function prepareApp(page: Page, options: AppOptions = {}): Promise<void> {
+  await asOfficialBuild(page)
   await page.addInitScript(
     ({ theme, lang, downloadsView, releaseFilters, installCard }) => {
       localStorage.setItem('kinopeer.theme', theme)
