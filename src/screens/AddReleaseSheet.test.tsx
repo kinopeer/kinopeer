@@ -356,7 +356,7 @@ describe('AddReleaseSheet', () => {
     expect(within(sheet).getByRole('button', { name: /^Download/ })).toBeDisabled()
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Try again' }))
 
-    expect(await within(sheet).findByText(/Magnet link: all files/)).toBeInTheDocument()
+    expect(await within(sheet).findByText('Magnet link: all files are downloaded. You can skip files on the torrent’s page later.')).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: /Files:/ })).not.toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: /^Download · 50\.0\sGB$/ }))
     expect(addRelease).toHaveBeenCalledWith({ kind: 'magnet', uri: 'magnet:?xt=urn:btih:abc' }, expect.anything(), undefined)
@@ -570,7 +570,7 @@ describe('AddReleaseSheet', () => {
     getMainData.mockResolvedValue({ rid: 1, server_state: { free_space_on_disk: 10e9 } })
     const { onAdded } = renderSheet()
     const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
-    expect(await within(sheet).findByText(/Prowlarr gave a link qBittorrent fetches itself, so all files are downloaded/)).toBeInTheDocument()
+    expect(await within(sheet).findByText('Prowlarr gave a link qBittorrent fetches itself, so all files are downloaded. You can skip files on the torrent’s page later. If the torrent doesn’t show up in downloads, qBittorrent couldn’t fetch the link: try another release.')).toBeInTheDocument()
     expect(within(sheet).queryByText(/Magnet link: all files/)).not.toBeInTheDocument()
     expect(
       await within(sheet).findByRole('status', { name: saying(/40\.0\sGB short of this download\. Free up space before it finishes\./) }),

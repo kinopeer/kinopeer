@@ -235,6 +235,16 @@ describe('Kinopeer’s environment', () => {
 })
 
 describe("qBittorrent's ports", () => {
+  it('offer the web UI at the port qBittorrent itself listens at, since it refuses an address with another', () => {
+    // The line is a comment until the person uncomments it, so it's read as they'd leave it.
+    const uncommented = readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8').replace(/^( +)# (- "\d+:\d+")$/m, '$1$2')
+    const webUi = `${seededConf()['WebUI/Port']}:${seededConf()['WebUI/Port']}`
+
+    expect((parse(uncommented) as Compose).services.qbittorrent?.ports).toEqual(['6881:6881', '6881:6881/udp', webUi])
+    // The image writes this one over the settings' port.
+    expect(service('qbittorrent').environment).not.toHaveProperty('QBT_WEBUI_PORT')
+  })
+
   it('publish the peers’ port, not the web UI, which lets Kinopeer’s address in without a password', () => {
     expect((service('qbittorrent').ports ?? []).map(containerPort)).toEqual([6881, 6881])
     expect(seededConf()['BitTorrent/Session\\Port']).toBe('6881')
