@@ -389,7 +389,7 @@ describe('ConnectScreen', () => {
         await fillAddress('http://qbittorrent:8080')
         expect(
           within(screen.getByRole('status', { name: saying('qBittorrent doesn’t let Kinopeer in without a login') })).getByText(
-            'Enter qBittorrent’s login here. If you haven’t set its password yet, that’s admin with the temporary password from its log, which changes at every start until you set one. Or, with its auth bypass: qBittorrent sees Kinopeer at 172.18.0.5, and adding 172.18.0.0/16 to the subnets it lets in without a login would let Kinopeer in, and everything else that comes from that subnet too.',
+            'Enter qBittorrent’s login here. With no password set, that’s admin and the temporary one from its log (4.6.1 and later), new at every start: set your own when Kinopeer offers it, or in qBittorrent, Tools → Options → Web UI. Or, with its auth bypass: qBittorrent sees Kinopeer at 172.18.0.5, and adding 172.18.0.0/16 to the subnets it lets in without a login would let Kinopeer in, and everything else that comes from that subnet too.',
           ),
         ).toBeInTheDocument()
       })

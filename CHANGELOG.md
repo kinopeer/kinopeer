@@ -24,7 +24,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 ### Fixed
 
 - The Docker Compose install's steps for having qBittorrent ask Kinopeer for a password work: they published qBittorrent's own web UI at port 8081, where qBittorrent answers only "Unauthorized". The file and the README now use 8080, its own port, and the README says what to do when 8080 is taken. If you uncommented the `8081:8080` line, make it `8080:8080`. ([#801](https://github.com/kinopeer/kinopeer/issues/801))
-- Two texts no longer send you to qBittorrent for what Kinopeer does: when qBittorrent asks for a login, the connect screen says the temporary password from its log will do, and that it changes at every start until you set one, and the add sheet says a magnet link's files can be skipped on the torrent's page. ([#801](https://github.com/kinopeer/kinopeer/issues/801))
+- Two texts no longer send you to qBittorrent for what Kinopeer does: when qBittorrent asks for a login, the connect screen says the temporary password from its log will do, that it's a new one at every start, and where to set your own, and the add sheet says a magnet link's files can be skipped on the torrent's page. ([#801](https://github.com/kinopeer/kinopeer/issues/801))
 - A torrent's speed limit is shown as the number you typed, 5 MB/s or 1.25 MB/s, rather than rounded like a measured speed (5.0 MB/s, 1.3 MB/s), in its details and in its More menu. ([#831](https://github.com/kinopeer/kinopeer/issues/831))
 - On a torrent's page, a category too long for its row is cut with an ellipsis, and the Category label beside it stays whole, rather than the name being drawn over it. ([#803](https://github.com/kinopeer/kinopeer/issues/803))
 
