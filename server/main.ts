@@ -435,15 +435,14 @@ async function main() {
   const official = await isOfficialBuild(root)
   const kinopeer = kinopeerServer(env, stores, { official })
   await kinopeer.prepare()
-  const errors = official
-    ? startErrorReports(
-        {
-          consent: kinopeer.telemetry.consent,
-          version: serverVersion(VERSION, env.KINOPEER_COMMIT),
-        },
-        process,
-      )
-    : undefined
+  const errors = startErrorReports(
+    {
+      official,
+      consent: kinopeer.telemetry.consent,
+      version: serverVersion(VERSION, env.KINOPEER_COMMIT),
+    },
+    process,
+  )
   const server = createApp(root, kinopeer, errors)
   const stopJobs = kinopeer.startJobs()
 

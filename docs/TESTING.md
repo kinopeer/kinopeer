@@ -1091,7 +1091,7 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`, and both
   telemetry switches off, `KINOPEER_ERROR_REPORTS=off` and `KINOPEER_USAGE_STATISTICS=off`, so no
   journey sends to Kinopeer's Sentry and PostHog projects, the page's batches and errors or the
-  server's heartbeat, but for each in the one journey that turns it on, and the update check off,
+  server's heartbeat, but for each in the journeys that turn it on, and the update check off,
   `KINOPEER_UPDATE_CHECK=off`, so none asks GitHub for its latest release), and in
   front of it a reverse proxy on the tests' `baseURL` that stands in for Umbrel's app_proxy: a
   page load gets a session cookie, and every other request without it is redirected to a sign-in

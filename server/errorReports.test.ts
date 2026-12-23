@@ -35,7 +35,7 @@ function fakeProcess() {
   const on = vi.fn((event: string, handler: (error: Error) => void) => {
     if (event === 'uncaughtException') listener = handler
   })
-  return { process: { on, exit } as never, exit, raise: (error: Error) => listener?.(error) }
+  return { process: { on, exit } as never, on, exit, raise: (error: Error) => listener?.(error) }
 }
 
 describe('errorReporter', () => {
@@ -250,15 +250,22 @@ describe('startErrorReports', () => {
     const { process, exit, raise } = fakeProcess()
     const sentry = vi.fn(async () => new Response('{}', { status: 200 }))
     const reporter = startErrorReports(
-      { consent: () => ({ errors: true, installId: null }), version: '1.3.0', dsn: TELEMETRY_PROJECTS.sentryDsn, projects: TELEMETRY_PROJECTS, fetch: sentry as typeof fetch },
+      { official: true, consent: () => ({ errors: true, installId: null }), version: '1.3.0', dsn: TELEMETRY_PROJECTS.sentryDsn, projects: TELEMETRY_PROJECTS, fetch: sentry as typeof fetch },
       process,
       () => {},
     )
     raise(new Error('x'))
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
     expect(sentry).toHaveBeenCalledOnce()
-    await reporter.report(new Error('x'), WHERE)
+    await reporter?.report(new Error('x'), WHERE)
     expect(sentry).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes no reporter where the build isn’t an official one, and leaves an uncaught exception to Node (#838)', () => {
+    const { process, on } = fakeProcess()
+    const deps = { consent: () => ({ errors: true, installId: null }), version: '1.3.0', dsn: TELEMETRY_PROJECTS.sentryDsn, projects: TELEMETRY_PROJECTS, fetch: vi.fn<typeof fetch>() }
+    expect(startErrorReports({ ...deps, official: false }, process)).toBeUndefined()
+    expect(on).not.toHaveBeenCalled()
   })
 })
 

@@ -142,8 +142,12 @@ export function errorReporter(deps: ErrorReporterDeps): ErrorReporter {
   }
 }
 
-/** The production server's reporter, its uncaught exceptions reported too: `main()` alone calls it. */
-export function startErrorReports(deps: ErrorReporterDeps, process: Pick<NodeJS.Process, 'on' | 'exit'>, log?: (error: unknown) => void): ErrorReporter {
+/**
+ * The production server's reporter, its uncaught exceptions reported too: `main()` alone calls it. None
+ * where the build it serves isn't an official one (`isOfficialBuild`, #838): an uncaught exception is Node's then.
+ */
+export function startErrorReports(deps: ErrorReporterDeps & { official: boolean }, process: Pick<NodeJS.Process, 'on' | 'exit'>, log?: (error: unknown) => void): ErrorReporter | undefined {
+  if (!deps.official) return undefined
   const reporter = errorReporter(deps)
   reportUncaught(reporter, process, log)
   return reporter
