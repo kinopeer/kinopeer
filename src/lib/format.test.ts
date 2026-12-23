@@ -11,6 +11,7 @@ describe('size', () => {
     expect(size(0)).toBe('0\u00a0B')
     expect(size(512)).toBe('512\u00a0B')
     expect(size(1_500)).toBe('1.5\u00a0KB')
+    expect(size(5_000_000)).toBe('5.0\u00a0MB')
     expect(size(845_000_000)).toBe('845\u00a0MB')
     expect(size(4_380_000_000)).toBe('4.38\u00a0GB')
     expect(size(21_400_000_000)).toBe('21.4\u00a0GB')
