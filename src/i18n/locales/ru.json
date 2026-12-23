@@ -73,7 +73,7 @@
     "localhostBody_host": "$t(container.localhostInside) Из контейнера этот компьютер виден как {{address}}. Если {{service}} работает в контейнере в общей сети Docker, введите вместо этого имя его контейнера.",
     "useHostAddress": "Подставить этот адрес",
     "bypassTitle": "qBittorrent не пускает Kinopeer без логина",
-    "bypassBody": "Задайте пароль в qBittorrent (Инструменты → Настройки → Веб-интерфейс) и введите логин. Или через обход авторизации: qBittorrent видит Kinopeer как {{address}}, и если добавить {{subnet}} в подсети без логина, он пустит и Kinopeer, и всё остальное из этой подсети."
+    "bypassBody": "Введите логин qBittorrent. Если пароль вы ещё не задавали, это admin и временный пароль из журнала qBittorrent. Или через обход авторизации: qBittorrent видит Kinopeer как {{address}}, и если добавить {{subnet}} в подсети без логина, он пустит и Kinopeer, и всё остальное из этой подсети."
   },
   "find": {
     "button": "Найти {{service}}",
@@ -485,7 +485,7 @@
     "fetching": "Получаем торрент…",
     "checking": "Проверяем загрузки…",
     "fetchFailed": "Не удалось получить торрент из Prowlarr.",
-    "magnetFiles": "Magnet-ссылка: скачаются все файлы. Лишние можно отключить позже в qBittorrent.",
+    "magnetFiles": "Magnet-ссылка: скачаются все файлы. Лишние можно отключить потом на странице торрента.",
     "notAdded": "qBittorrent не добавил торрент.",
     "addFailed": "$t(add.notAdded) Возможно, он уже есть в загрузках.",
     "alreadyAdded": "Уже в загрузках",

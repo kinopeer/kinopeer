@@ -356,7 +356,7 @@ describe('AddReleaseSheet', () => {
     expect(within(sheet).getByRole('button', { name: /^Download/ })).toBeDisabled()
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Try again' }))
 
-    expect(await within(sheet).findByText(/Magnet link: all files/)).toBeInTheDocument()
+    expect(await within(sheet).findByText('Magnet link: all files are downloaded. You can skip files on the torrent’s page later.')).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: /Files:/ })).not.toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: /^Download · 50\.0\sGB$/ }))
     expect(addRelease).toHaveBeenCalledWith({ kind: 'magnet', uri: 'magnet:?xt=urn:btih:abc' }, expect.anything(), undefined)

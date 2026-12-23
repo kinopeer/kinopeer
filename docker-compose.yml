@@ -97,9 +97,10 @@ services:
       # For other peers to connect.
       - "6881:6881"
       - "6881:6881/udp"
-      # qBittorrent's own web UI isn't needed with Kinopeer. To open it at port 8081, set a password
-      # in qBittorrent first (the README says how), then uncomment:
-      # - "8081:8080"
+      # qBittorrent's own web UI isn't needed with Kinopeer. To open it at port 8080, uncomment this and
+      # sign in as admin with the temporary password from its log (the README says when you'd need to).
+      # The two numbers stay the same: qBittorrent refuses an address with a port that isn't its own.
+      # - "8080:8080"
     volumes:
       - qbittorrent-config:/config
       - ${DOWNLOADS_DIR:-./downloads}:/downloads

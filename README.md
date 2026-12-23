@@ -102,12 +102,13 @@ qBittorrent and TMDB need no setup. Downloads go into that `downloads` folder, `
 
 **Let other peers connect.** Downloads work without it, but may be slower, and a rare torrent may find no one to download from. The file publishes qBittorrent's port for peers, 6881; on your router, forward 6881, TCP and UDP, to this server. With a VPN or without a public IP address from your provider, forwarding on the router doesn't help: the VPN has to open the port, or the provider give you an address. Settings → Connections says when no peer has connected for a while, except in Docker Desktop and rootless Docker, which hide from qBittorrent where peers come from, and in a Docker that maps user IDs, which looks the same to Kinopeer; another Docker in a virtual machine may hide it too, and the warning then stays with the port open.
 
-**qBittorrent trusts Kinopeer without a password, and nothing else.** On its first start, the file sets qBittorrent up to let in Kinopeer's container, at its fixed address `172.30.97.10`, without a password, so you don't need the temporary one qBittorrent makes up on every start until a password is set. Everyone else needs a password, and qBittorrent's own web UI isn't reachable from outside Docker. To have qBittorrent ask Kinopeer for a password too:
+**qBittorrent trusts Kinopeer without a password, and nothing else.** On its first start, the file sets qBittorrent up to let in Kinopeer's container, at its fixed address `172.30.97.10`, without a password, so you don't need the temporary one qBittorrent makes up on every start until a password is set. Everyone else needs a password, and qBittorrent's own web UI isn't reachable from outside Docker. To have qBittorrent ask Kinopeer for a password too, turn that trust off in qBittorrent's own web UI, the only place it can be turned off:
 
-1. Uncomment the `8081:8080` line under `qbittorrent` in `docker-compose.yml`, run `docker compose up -d` and open `http://<your server>:8081`.
-2. Sign in as `admin` with the temporary password from `docker compose logs qbittorrent`.
-3. In **Tools → Options → Web UI**, set a password and turn off **Bypass authentication for clients in whitelisted IP subnets**.
-4. Kinopeer then asks for qBittorrent's login once and keeps it.
+1. Uncomment the `8080:8080` line under `qbittorrent` in `docker-compose.yml`, run `docker compose up -d` and open `http://<your server>:8080`. Keep both numbers the same: qBittorrent refuses an address with a port that isn't its own.
+2. Sign in as `admin` with the temporary password, the last one in `docker compose logs qbittorrent`.
+3. In **Tools → Options → Web UI**, turn off **Bypass authentication for clients in whitelisted IP subnets** and save.
+4. Open Kinopeer and sign in to qBittorrent with the same login. Kinopeer keeps it, and offers right after to set a permanent password.
+5. Comment the line out again and run `docker compose up -d`: qBittorrent's own web UI isn't needed any more.
 
 **Settings**, all optional, go into the `.env` file:
 
