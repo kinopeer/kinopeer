@@ -57,11 +57,12 @@ export interface Settings {
   /** How releases are ordered. */
   releaseSort: Sort
   /**
-   * The offer to set a permanent qBittorrent password (#800) was answered in this browser: set, or
-   * said to be permanent already. Kinopeer can't tell qBittorrent's temporary password from a permanent
-   * one, and in the WebUI build qBittorrent's login comes back whenever its session ends, so without
-   * this the offer would follow every login; Settings offers it after that. An offer only shown doesn't
-   * count, so a reload under it brings it back (#830).
+   * The offer to set a permanent qBittorrent password (#800) was answered in this browser: set, there
+   * or in Settings, or said to be permanent already. Kinopeer can't tell qBittorrent's temporary
+   * password from a permanent one, and in the WebUI build qBittorrent's login comes back whenever its
+   * session ends, so without this the offer would follow every login; Settings offers it after that.
+   * An offer only shown doesn't count (#830): after a reload the WebUI build's first setup makes it
+   * again, elsewhere the next login typed.
    */
   passwordOfferAnswered: boolean
 }

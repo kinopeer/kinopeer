@@ -961,6 +961,13 @@ describe('App', () => {
     act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_STORAGE_KEY, storageArea: localStorage })))
   }
 
+  /** This browser's storage cleared in another tab. */
+  function clearInAnotherTab() {
+    localStorage.clear()
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage })))
+    expect(getSettings().passwordOfferAnswered).toBe(false)
+  }
+
   it('brings qBittorrent’s login back when its session ends under the offer in the WebUI build, and the offer after it (#800)', async () => {
     vi.stubGlobal('__WEBUI__', true)
     vi.mocked(webui.logIn).mockResolvedValue('ok')
@@ -1034,6 +1041,49 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
   })
 
+  it('offers the password with the login typed again after qBittorrent refused the one Kinopeer has, and not after a sign-in with no password (#830)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.setQbittorrentPassword).mockRejectedValue(new serverSettings.SettingsError(409, 'login-rejected'))
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    const signIn = async (password: string) => {
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+      await userEvent.type(screen.getByLabelText('Password'), password)
+      await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    }
+    const setPassword = async () => {
+      await userEvent.type(await screen.findByLabelText('New password'), 'battery staple')
+      await userEvent.type(screen.getByLabelText('Repeat the password'), 'battery staple')
+      await userEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    }
+    renderApp()
+    await signIn('tmpPass1')
+    await setPassword()
+    await signIn('tmpPass2')
+    await setPassword()
+    expect(serverSettings.setQbittorrentPassword).toHaveBeenLastCalledWith('tmpPass2', 'battery staple')
+
+    // Let in without a login: no password to change, so the app goes on, the offer still unanswered.
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    expect(getSettings().passwordOfferAnswered).toBe(false)
+  })
+
+  it('keeps an answered offer away for the page when another tab clears the browser’s storage (#830)', async () => {
+    onTestFinished(initSettingsSync())
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    renderApp()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+    await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'It’s permanent already' }))
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    clearInAnotherTab()
+    expect(screen.getByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+  })
+
   it('offers a permanent password again after the next login when the page was closed with the offer unanswered (#830)', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
     vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
@@ -1104,6 +1154,9 @@ describe('App', () => {
       expect(await offer()).toBeInTheDocument()
       answerInAnotherTab()
       expect(await screen.findByRole('heading', { name: 'Connect Prowlarr' })).toBeInTheDocument()
+      // Answered for the page: the browser's storage cleared meanwhile brings no step back.
+      clearInAnotherTab()
+      expect(screen.getByRole('heading', { name: 'Connect Prowlarr' })).toBeInTheDocument()
     })
   })
 

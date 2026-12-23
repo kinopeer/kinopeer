@@ -10,6 +10,7 @@ import { failureOf } from '../api/connectionFailure'
 import { failureText } from '../lib/failureText'
 import { unreachableText } from '../lib/unreachable'
 import { throttledText } from '../logic/throttledText'
+import { updateSettings } from '../settings/settings'
 
 export interface QbittorrentPasswordFormProps {
   /** qBittorrent's username, for the browser's password manager to file the new password under. */
@@ -78,6 +79,8 @@ export function QbittorrentPasswordForm({ username, knownCurrent, secondary, onC
     setError(null)
     try {
       await setQbittorrentPassword(current, password)
+      // Set here or in Settings, it's permanent: no login after it needs the offer (#800).
+      updateSettings({ passwordOfferAnswered: true })
       onChanged()
     } catch (e) {
       setSubmitting(false)

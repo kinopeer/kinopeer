@@ -29,13 +29,14 @@ export function setupSteps(settings: ServerSettings): SetupStep[] {
  * The onboarding step to show once qBittorrent is connected: 'checking' until the server says,
  * 'done' once each was saved or skipped. A skipped step is asked again on the next visit, not
  * when the session is checked again within this one. The password's is the exception: asked until it's
- * answered in this browser (`passwordOfferAnswered`), in this tab or another. A server that can't say
- * (an older build) never blocks the app.
+ * answered in this browser (`passwordOfferAnswered`), in this tab or another, and then gone for the
+ * page. A server that can't say (an older build) never blocks the app.
  */
 export function useSetupSteps(enabled: boolean) {
   const [steps, setSteps] = useState<SetupStep[] | null>(null)
   const known = steps !== null
   const passwordAnswered = usePasswordOfferAnswered()
+  if (passwordAnswered && steps?.includes('password')) setSteps(steps.filter((each) => each !== 'password'))
 
   useEffect(() => {
     // Asked once per page: a session lost and found again (a recheck, Retry) brings back no step
@@ -54,6 +55,6 @@ export function useSetupSteps(enabled: boolean) {
   }, [enabled, known])
 
   const finish = useCallback((step: SetupStep) => setSteps((current) => current?.filter((each) => each !== step) ?? current), [])
-  const step: SetupStep | 'checking' | 'done' = steps === null ? 'checking' : (steps.find((each) => each !== 'password' || !passwordAnswered) ?? 'done')
+  const step: SetupStep | 'checking' | 'done' = steps === null ? 'checking' : (steps.at(0) ?? 'done')
   return { step, finish }
 }

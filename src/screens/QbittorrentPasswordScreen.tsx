@@ -20,7 +20,7 @@ export interface QbittorrentPasswordScreenProps {
   password?: string
   /** Saves qBittorrent's login on the server (`useQbitSession`'s `signIn`), for a password Kinopeer didn't keep. */
   signIn: (username: string, password: string) => Promise<ServerSettings>
-  /** Set, skipped, or signed in again: the app goes on. */
+  /** Set, permanent already, or signed in with the one set: the app goes on. */
   onDone: () => void
   /** In the WebUI build, qBittorrent's session ended while the step showed: the app checks it again. */
   onSessionEnded: () => void
@@ -51,7 +51,8 @@ export function QbittorrentPasswordScreen({ username, password, signIn, onDone, 
             </div>
           }
           onSubmit={(name, typed) => signIn(name, typed)}
-          onSaved={onDone}
+          // Refused, no password was set: the step comes back, with the login just typed. Not kept, one was.
+          onSaved={loginNeeded === 'not-kept' ? onDone : () => setLoginNeeded(undefined)}
           onEnvAddress={onDone}
         />
       </main>

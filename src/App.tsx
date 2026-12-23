@@ -75,12 +75,12 @@ function SignedIn() {
   // this browser (`passwordOfferAnswered`), and Settings has it after that.
   const [typedLogin, setTypedLogin] = useState<{ username: string; password: string }>()
   const passwordAnswered = usePasswordOfferAnswered()
-  const offerPassword = (username: string, password: string) => {
-    // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
-    if (password) setTypedLogin({ username: username.trim(), password })
-  }
+  // Answered, the offer is over for the page, and the password isn't kept in it any longer.
+  if (passwordAnswered && typedLogin) setTypedLogin(undefined)
+  // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
+  const offerPassword = (username: string, password: string) => setTypedLogin(password ? { username: username.trim(), password } : undefined)
   // The WebUI build's first setup offers it without a login typed here too (`setupSteps`, #830).
-  const offering = setup.step === 'password' || (typedLogin !== undefined && !passwordAnswered)
+  const offering = setup.step === 'password' || typedLogin !== undefined
   const signInFromConnect = (username: string, password: string, url?: string) =>
     signIn(username, password, url, (settings) => {
       if (canSetQbittorrentPassword(settings)) offerPassword(username, password)
@@ -108,7 +108,7 @@ function SignedIn() {
           <QbittorrentPasswordScreen
             username={typedLogin?.username}
             password={typedLogin?.password}
-            signIn={signIn}
+            signIn={signInFromConnect}
             onDone={() => updateSettings({ passwordOfferAnswered: true })}
             // The step stays as it is under qBittorrent's login, and shows again after it.
             onSessionEnded={() => void recheck()}
