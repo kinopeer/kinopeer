@@ -42,7 +42,7 @@ export function relayBatchUrl(webui: boolean): string {
   return `${webui ? TELEMETRY_RELAY : ''}${RELAY_PATHS.posthog}/batch/`
 }
 
-let usage: { capture: UsageCapture; allowed: () => boolean } | undefined
+let usage: { capture: UsageCapture; allowed: () => boolean; follow: UsageConsentSource['follow'] } | undefined
 
 /** How many usage events Settings shows at most, the newest. */
 export const SHOWN_EVENTS = 10
@@ -107,6 +107,14 @@ export function usageAllowed(): boolean {
 }
 
 /**
+ * Calls `listener` on each change of the consent `usageAllowed` reads; gives back the unsubscribe. Never
+ * called where the page's statistics didn't start.
+ */
+export function followUsageAllowed(listener: () => void): () => void {
+  return usage?.follow(listener) ?? (() => {})
+}
+
+/**
  * Starts the page's usage statistics; gives back the stop, after which nothing is sent. One start
  * runs at a time (`main.tsx` starts it once): a later start takes `captureUsage` over from an earlier one.
  */
@@ -130,7 +138,7 @@ export function startUsageStatistics(options: UsageStatisticsOptions = {}): () =
     build: __WEBUI__ ? 'webui' : 'server',
     onSend: keepSent,
   })
-  const started = { capture, allowed }
+  const started = { capture, allowed, follow: consent.follow }
   usage = started
   const flush = () => void capture.flush()
   const onVisibility = () => {
