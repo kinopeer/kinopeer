@@ -73,7 +73,7 @@
     "localhostBody_host": "$t(container.localhostInside) From the container, that computer is at {{address}}. If {{service}} runs in a container on a shared Docker network, enter that container’s name instead.",
     "useHostAddress": "Use this address",
     "bypassTitle": "qBittorrent doesn’t let Kinopeer in without a login",
-    "bypassBody": "Enter qBittorrent’s login here. With no password set, that’s admin and the temporary one from its log (4.6.1 and later), new at every start: set your own when Kinopeer offers it, or in qBittorrent, Tools → Options → Web UI. Or, with its auth bypass: qBittorrent sees Kinopeer at {{address}}, and adding {{subnet}} to the subnets it lets in without a login would let Kinopeer in, and everything else that comes from that subnet too."
+    "bypassBody": "Enter qBittorrent’s login here. With no password set, that’s admin and the temporary one from its log (4.6.1 and later). It changes at every start, so set your own: when Kinopeer offers it, or in qBittorrent, Tools → Options → Web UI. Or, with its auth bypass: qBittorrent sees Kinopeer at {{address}}, and adding {{subnet}} to the subnets it lets in without a login would let Kinopeer in, and everything else that comes from that subnet too."
   },
   "find": {
     "button": "Find {{service}}",
