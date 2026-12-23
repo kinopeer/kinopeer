@@ -45,6 +45,10 @@ jobs:
       - run: npm run build:webui
         env:
           KINOPEER_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      # Without the mark the page sends no telemetry, and nothing else would say so (#838).
+      - name: Check the WebUI is an official build
+        run: |
+          grep -qF '<meta name="kinopeer-build" content="official">' dist-webui/public/index.html || { echo "::error::The WebUI would send no telemetry: its index.html has no official build's mark"; exit 1; }
       # -X leaves out the files' owner and other extra attributes, which the unpacked folder doesn't need.
       - name: Zip the WebUI
         run: |
@@ -154,6 +158,17 @@ jobs:
           # No GitHub Actions cache: any job on main can write to it (CI runs npm ci with every dev
           # dependency there), so a layer planted in it would ship to every install. The image is
           # built only from the Dockerfile and the tag's code.
+
+      # Without the mark neither the page nor the server sends telemetry, and nothing else would say so (#838).
+      # One platform is enough: the Dockerfile builds dist/ once, on the runner's own, for every one.
+      - name: Check the image is an official build
+        env:
+          BUILT: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker create --platform linux/amd64 --name built "$BUILT"
+          docker cp built:/app/dist/index.html built.html
+          docker rm built
+          grep -qF '<meta name="kinopeer-build" content="official">' built.html || { echo "::error::The image would send no telemetry: its index.html has no official build's mark"; exit 1; }
 
       - name: Get the WebUI's zip
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

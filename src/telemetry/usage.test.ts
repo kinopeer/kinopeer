@@ -8,7 +8,7 @@ type Consent = ReturnType<UsageConsentSource['current']>
 const INSTALL_ID = '6f1c1c0e-2b1a-4c55-9a43-0d3a3f0b9e11'
 
 /** `unknown`: the switch not known yet (a default parameter would take `undefined` for its default). */
-function setup(initial: Consent | 'unknown' = { usage: true, installId: INSTALL_ID }, apiKey = 'phc_test', dev = false) {
+function setup(initial: Consent | 'unknown' = { usage: true, installId: INSTALL_ID }, apiKey = 'phc_test', silent = false) {
   let consent: Consent = initial === 'unknown' ? undefined : initial
   const listeners = new Set<() => void>()
   const source: UsageConsentSource = {
@@ -19,7 +19,7 @@ function setup(initial: Consent | 'unknown' = { usage: true, installId: INSTALL_
     },
   }
   const send = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
-  const stop = startUsageStatistics({ consent: source, apiKey, fetch: send, dev })
+  const stop = startUsageStatistics({ consent: source, apiKey, fetch: send, silent })
   onTestFinished(stop)
   const setConsent = (next: Consent) => {
     consent = next
@@ -142,7 +142,7 @@ describe('startUsageStatistics', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it("sends nothing from a checkout's dev server", () => {
+  it("sends nothing from a build that isn't official (#838)", () => {
     const { send } = setup({ usage: true, installId: INSTALL_ID }, 'phc_test', true)
     captureUsage('$pageview', { $pathname: '/' })
     hide()

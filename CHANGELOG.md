@@ -20,6 +20,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 ### Changed
 
 - A sheet whose content changes while it's open, such as Name for a media server once its list of files has loaded, glides to its new height instead of jumping, on a phone and on desktop. With reduced motion turned on in your system, it still changes at once. ([#789](https://github.com/kinopeer/kinopeer/pull/789))
+- A Kinopeer built from its source, rather than a released one, sends no error reports or usage statistics ([#838](https://github.com/kinopeer/kinopeer/issues/838)).
 
 ### Fixed
 

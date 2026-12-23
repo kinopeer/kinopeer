@@ -95,8 +95,8 @@ async function start(options: ResetOptions): Promise<Stand> {
       TMDB_PROXY_URL: '',
       TMDB_IMAGE_URL: `${tmdb.base}/t/p`,
       // Off, so no journey sends to Kinopeer's Sentry and PostHog projects through the server's relay
-      // (`ResetOptions.usageStatistics`, `errorReports`); each unset for the one journey that checks
-      // what the page sends, which the switch then sends, as an install's does.
+      // (`ResetOptions.usageStatistics`, `errorReports`); each unset for the journeys that check
+      // what the page sends, or that a build a checkout makes sends nothing (#838).
       ...(!options.errorReports && { KINOPEER_ERROR_REPORTS: 'off' }),
       ...(!options.usageStatistics && { KINOPEER_USAGE_STATISTICS: 'off' }),
       // Off, so no journey asks GitHub for Kinopeer's latest release (server/updateCheck.ts).

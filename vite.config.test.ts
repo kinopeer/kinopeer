@@ -4,14 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { build, createServer, loadEnv, preview, resolveConfig } from 'vite'
+import { build, createServer, loadEnv, preview, resolveConfig, type Plugin } from 'vite'
 import { refusal } from './server/hostCheck.ts'
 import { tmdbProxy } from './server/main.ts'
+import { isOfficialBuild } from './server/officialBuild.ts'
 import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLICY } from './server/securityHeaders.ts'
 import { getWithHost } from './server/test/fakes.ts'
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from 'vitest/node'
 import { KINOPEER_PAGE_MARK } from './src/pwa/swWebui.ts'
-import { chunkFileName, inlineTouchIconPlugin, sentryPlugins, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
+import { chunkFileName, inlineTouchIconPlugin, officialBuildPlugin, sentryPlugins, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
 
 /**
  * `npm run dev` and `npm run preview` from this config. loadEnv lets process.env win over
@@ -81,14 +82,14 @@ const preflight = (port: number) =>
   })
 
 /** A build of an entry and its lazy chunk with Sentry's plugin given no token, into the folder it resolves to. */
-async function buildApp(): Promise<string> {
+async function buildApp(...plugins: Plugin[]): Promise<string> {
   const root = join(dir, 'app')
   await mkdir(root)
   await writeFile(join(root, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
   await writeFile(join(root, 'main.js'), 'document.title = "Kinopeer"; void import("./later.js")')
   await writeFile(join(root, 'later.js'), 'export const later = 1')
   const outDir = join(root, 'out')
-  await build({ root, configFile: false, logLevel: 'silent', build: { outDir }, plugins: [sentryPlugins(undefined)] })
+  await build({ root, configFile: false, logLevel: 'silent', build: { outDir }, plugins: [sentryPlugins(undefined), ...plugins] })
   return outDir
 }
 
@@ -256,6 +257,21 @@ describe('vite.config.ts', () => {
     expect(files.filter((file) => !file.endsWith('.js'))).toStrictEqual([])
     for (const file of files) expect(await readFile(join(out, 'assets', file), 'utf8')).toMatch(/_sentryDebugIds\[\w+\]\s*=\s*[`'"][\da-f-]{36}[`'"]/)
     expect(sent).not.toHaveBeenCalled()
+  })
+
+  // Neither the page nor the server sends telemetry without the mark (src/telemetry/officialBuild.ts, server/officialBuild.ts).
+  it('marks a build given the workflows’ Sentry token as an official one, both builds alike, and no other (#838)', async () => {
+    const marked = async (token: string, mode: string) => {
+      vi.stubEnv('KINOPEER_SENTRY_AUTH_TOKEN', token)
+      return (await resolveConfig(options, 'build', mode)).plugins.some(({ name }) => name === 'kinopeer-official-build')
+    }
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'from-the-shell')
+    expect([await marked('a-token', 'production'), await marked('a-token', 'webui')]).toStrictEqual([true, true])
+    expect([await marked('', 'production'), await marked('', 'webui')]).toStrictEqual([false, false])
+  })
+
+  it('writes the official build’s mark into its index.html as the server reads it (#838)', async () => {
+    expect(await isOfficialBuild(await buildApp(officialBuildPlugin()))).toBe(true)
   })
 
   // The plugin would only log a failed upload, and name a Sentry release by the commit to finalize.

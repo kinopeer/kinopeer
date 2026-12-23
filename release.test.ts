@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
+import { OFFICIAL_BUILD_TAG } from './src/logic/telemetryConfig.ts'
 
 const ROOT = import.meta.dirname
 
@@ -35,6 +36,24 @@ const notes = (version: string): string => {
     return ''
   }
 }
+
+describe('What the workflows publish', () => {
+  // Without the mark an install sends no telemetry, and nothing else would say so (#838).
+  it.each([
+    ['release.yml', 'webui', 'npm run build:webui', 'Check the WebUI is an official build', 'Zip the WebUI'],
+    ['release.yml', 'release', 'Build and push the image', 'Check the image is an official build', 'Create the GitHub Release'],
+    ['edge.yml', 'edge', 'Build and push the image', 'Check the image is an official build', 'Point Kinopeer Edge at the new image'],
+  ])('%s checks for the official build’s mark in its %s job, after "%s" and before it goes out', (file, job, built, check, out) => {
+    const workflow = parse(read(`.github/workflows/${file}`)) as { jobs: Record<string, { steps: { name?: string; run?: string }[] }> }
+    const { steps } = workflow.jobs[job]
+    const at = (name: string) => steps.findIndex((step) => (step.name ?? step.run) === name)
+
+    expect(steps[at(check)].run).toContain(`grep -qF '${OFFICIAL_BUILD_TAG}'`)
+    expect(at(built)).toBeGreaterThan(-1)
+    expect(at(check)).toBeGreaterThan(at(built))
+    expect(at(out)).toBeGreaterThan(at(check))
+  })
+})
 
 describe('versionsSince', () => {
   it('takes the released sections after the last version without notes, a patch of an older one too, not Unreleased or the ones before', () => {

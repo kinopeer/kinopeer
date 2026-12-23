@@ -1,5 +1,6 @@
 import type { Request } from '@playwright/test'
 import { SENTRY_DSN } from '../../src/logic/telemetryConfig.ts'
+import { asOfficialBuild } from '../officialBuild.ts'
 import { PROXY_DENIED_HEADER, resetStand, standState } from './control.ts'
 import { expect, test } from './test.ts'
 
@@ -21,6 +22,7 @@ test.afterEach(async () => {
  */
 test('the page sends an error thrown in it to Kinopeer’s relay, without its message', async ({ page }) => {
   await resetStand({ errorReports: true })
+  await asOfficialBuild(page)
   const envelopes: Request[] = []
   await page.route('**/relay/sentry', async (route) => {
     envelopes.push(route.request())

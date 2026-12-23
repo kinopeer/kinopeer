@@ -31,7 +31,7 @@ beforeAll(async () => {
   // The proxy off, so nothing here calls the real one, and the login off, as on Umbrel; its own
   // tests below turn it on.
   // Outside a container, wherever the tests run, since the settings say what the engine hides (#799).
-  server = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'data')), { container: { ...systemOnDisk, exists: () => false } }))
+  server = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'data')), { container: { ...systemOnDisk, exists: () => false }, official: true }))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   app = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
@@ -78,7 +78,7 @@ describe('createApp', () => {
 
   it('holds every route of the server behind the login, but the app, its version, the health check and the telemetry relay', async () => {
     const data = join(root, 'login-on')
-    const guarded = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '' }, dataStores(data)))
+    const guarded = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '' }, dataStores(data), { official: true }))
     await new Promise<void>((resolve) => guarded.listen(0, '127.0.0.1', resolve))
     const base = `http://127.0.0.1:${(guarded.address() as AddressInfo).port}`
     await writeFile(join(root, 'version.json'), '{"version":"1.0.0"}')
@@ -102,8 +102,8 @@ describe('createApp', () => {
     }
   })
 
-  it("mounts no telemetry relay on a checkout's servers, which are no install, so a page's sends get a 404 (#668)", async () => {
-    const checkout = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'checkout')), { checkout: true }))
+  it("mounts no telemetry relay where the build isn't an official one, so a page's sends get a 404 (#838)", async () => {
+    const checkout = createApp(root, kinopeerServer({ TMDB_PROXY_URL: '', KINOPEER_AUTH: 'off' }, dataStores(join(root, 'checkout'))))
     await new Promise<void>((resolve) => checkout.listen(0, '127.0.0.1', resolve))
     const base = `http://127.0.0.1:${(checkout.address() as AddressInfo).port}`
     try {

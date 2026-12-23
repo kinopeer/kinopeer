@@ -17,6 +17,7 @@ import { ErrorBoundary } from './screens/ErrorBoundary'
 import { getLanguagePreference, initLanguage, resolveLanguage, showLanguage } from './i18n/language'
 import { initSettingsSync } from './settings/settings'
 import { startErrorReports } from './telemetry/errorReports'
+import { isOfficialBuild } from './telemetry/officialBuild'
 import { ScreenTraces } from './telemetry/ScreenTraces'
 import { loadTelemetryConsent, telemetryConsent } from './api/settings/telemetry'
 import { startUsageStatistics } from './telemetry/usage'
@@ -25,12 +26,14 @@ import { initTheme } from './theme/theme'
 // Before anything reads the address or sends a request: the app routes it without the proxy's
 // parameter, and a request a sign-in proxy redirects loads the page through it.
 startProxySignIn()
+// Only a release's or an edge build's page sends telemetry (#838).
+const silent = !isOfficialBuild()
 startErrorReports({
   consent: telemetryConsent,
   load: loadTelemetryConsent,
   version: __APP_VERSION__,
   webui: __WEBUI__,
-  dev: import.meta.env.DEV,
+  silent,
 })
 initTheme()
 initLanguage()
@@ -40,7 +43,7 @@ startUpdateChecks()
 trackInputModality()
 trackKeyboardInset()
 // Captures nothing until the settings say usage statistics may be sent.
-startUsageStatistics({ dev: import.meta.env.DEV })
+startUsageStatistics({ silent })
 
 // The first render waits for the texts of the language it shows, so neither the keys nor another
 // language flash first. Without them (the file unreachable) it renders anyway, with the keys.

@@ -19,7 +19,7 @@ export interface ShownHeartbeatOptions {
   readonly torrents?: () => number | undefined
 }
 
-/** Undefined where nothing would be sent at all (the WebUI build's dev server, a build with no project key). */
+/** Undefined where nothing would be sent at all (a WebUI build that isn't official, a build with no project key). */
 export async function loadShownHeartbeat(options: ShownHeartbeatOptions = {}, signal?: AbortSignal): Promise<ShownEvent | undefined> {
   if (!__WEBUI__) return getShownHeartbeat(signal)
   // Nothing to make one with, and no request for it.

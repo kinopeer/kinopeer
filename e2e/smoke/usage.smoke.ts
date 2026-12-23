@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 import { POSTHOG_PROJECT_KEY } from '../../src/logic/telemetryConfig.ts'
+import { asOfficialBuild } from '../officialBuild.ts'
 import { PROXY_DENIED_HEADER, resetStand, standState } from './control.ts'
 import { expect, test } from './test.ts'
 
@@ -33,6 +34,7 @@ interface Batch {
  */
 test('the page sends the screens opened to Kinopeer’s relay as it is hidden', async ({ page }) => {
   await resetStand({ usageStatistics: true })
+  await asOfficialBuild(page)
   const batches: Request[] = []
   await page.route('**/relay/posthog/batch/', async (route) => {
     batches.push(route.request())
@@ -62,6 +64,31 @@ test('the page sends the screens opened to Kinopeer’s relay as it is hidden', 
     expect.objectContaining({ event: '$pageview', distinct_id: settings?.installId, properties: expect.objectContaining({ $pathname: '/search' }) }),
   ])
   expect(refused).toEqual([])
+})
+
+/** The build a checkout makes, as `npm start` serves it: both switches on and the install told, it sends nothing (#838). */
+test('a checkout’s own build sends neither the screens opened nor an error', async ({ page }) => {
+  await resetStand({ usageStatistics: true, errorReports: true })
+  const sent: string[] = []
+  await page.route('**/relay/**', async (route) => {
+    sent.push(route.request().url())
+    await route.fulfill({ status: 200, body: '{}' })
+  })
+  const thrown = page.waitForEvent('pageerror')
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Загрузки' })).toBeVisible()
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error('The Matrix')
+    })
+  })
+  await thrown
+  await hide(page)
+  // The server tells the build the same way: it sends no heartbeat, so it has none to show.
+  const heartbeat = await page.evaluate(() => fetch('/api/telemetry/heartbeat').then((response) => response.json() as Promise<unknown>))
+  expect(heartbeat).toBeNull()
+  expect(sent).toEqual([])
 })
 
 /**

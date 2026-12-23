@@ -9,6 +9,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { TMDB_PROXY_EDGE, dataStores, kinopeerServer, loadStores, tmdbProxy, type KinopeerServer } from './server/main.ts'
 import { SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLICY, contentSecurityPolicy } from './server/securityHeaders.ts'
 import type { TestSequencer, TestSpecification, Vitest } from 'vitest/node'
+import { OFFICIAL_BUILD_META } from './src/logic/telemetryConfig.ts'
 import { relatedFilesFirst } from './scripts/test-order/testOrder.ts'
 
 /**
@@ -263,6 +264,21 @@ export function sentryPlugins(authToken: string | undefined) {
   })
 }
 
+/**
+ * Marks an official build's index.html, a release's or an edge build's, without which neither the page
+ * nor the server that serves it sends telemetry (#838): a stand from a checkout is no install, and
+ * would count as a new one each time. A build is official when it has Sentry's token, which only the
+ * release and edge workflows give one, each failing without it, so a release can't lose the mark
+ * unnoticed; both also look for it in what they publish.
+ */
+export function officialBuildPlugin(): Plugin {
+  return {
+    name: 'kinopeer-official-build',
+    apply: 'build',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { ...OFFICIAL_BUILD_META }, injectTo: 'head' }],
+  }
+}
+
 function buildTarget(mode: string): { webui: boolean; outDir: string } {
   const webui = mode === WEBUI_MODE
   return { webui, outDir: webui ? 'dist-webui/public' : 'dist' }
@@ -306,10 +322,11 @@ export default defineConfig(({ mode, command }) => {
       versionFilePlugin(appVersion),
       inlineTouchIconPlugin(),
       ...(target.webui ? [webuiPolicyPlugin()] : []),
+      ...(env.KINOPEER_SENTRY_AUTH_TOKEN ? [officialBuildPlugin()] : []),
       ...(command === 'build' ? [sentryPlugins(env.KINOPEER_SENTRY_AUTH_TOKEN)] : []),
       // A checkout runs main's code, which only the edge worker of the TMDB proxy keeps up with: the
       // release worker gets a new path at the release (docs/DEVELOPMENT.md → The TMDB proxy).
-      // No usage heartbeat and no telemetry relay from a checkout: it's no install (server/main.ts).
+      // No update check from a checkout: it's no install (server/main.ts).
       serverRoutesPlugin(kinopeerServer({ KINOPEER_TMDB_PROXY: TMDB_PROXY_EDGE, ...env }, stores, { checkout: true })),
     ],
     test: {

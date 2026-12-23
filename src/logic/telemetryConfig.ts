@@ -17,6 +17,15 @@ export const POSTHOG_PROJECT_KEY = 'phc_nMgthmAagnhUWVue2YLEBV5xUo9LVSPLA2Bm7qzR
 /** PostHog Cloud EU's ingestion host (Frankfurt), where the relay sends the events it passes. */
 export const POSTHOG_HOST = 'https://eu.i.posthog.com'
 
+/**
+ * The mark in an official build's index.html, a release's or an edge build's (`officialBuildPlugin` in
+ * vite.config.ts), without which neither the page nor the server sends telemetry (#838).
+ */
+export const OFFICIAL_BUILD_META = { name: 'kinopeer-build', content: 'official' } as const
+
+/** The mark as Vite writes it, which the server and the workflows' checks look for. */
+export const OFFICIAL_BUILD_TAG = `<meta name="${OFFICIAL_BUILD_META.name}" content="${OFFICIAL_BUILD_META.content}">`
+
 /** The path every relay path starts with, which error reports read a call to the relay from. */
 export const RELAY_BASE = '/relay'
 

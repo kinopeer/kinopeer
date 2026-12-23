@@ -39,18 +39,18 @@ export interface HeartbeatOptions {
   readonly fetch?: typeof fetch
   readonly firstMs?: number
   readonly checkMs?: number
-  /** A checkout's servers (Vite's, the tests'), which are no install: no checks, and nothing shown as going (#668). */
-  readonly checkout?: boolean
+  /** A server whose build isn't an official one (`isOfficialBuild`), a checkout's: no checks, and nothing shown as going (#838). */
+  readonly silent?: boolean
 }
 
 export interface ServerHeartbeat {
-  /** Starts the checks, none in a checkout or without a key; gives back the stop, after which nothing more is sent. */
+  /** Starts the checks, none where it's silent or without a key; gives back the stop, after which nothing more is sent. */
   start(): () => void
   /**
    * The heartbeat as Settings shows it (#652): the last one sent, else one made now from the facts
    * as it would go, through the same capture, so it says what a sent one would. When it was sent is
    * kept in memory only, so after a restart it's one made now until the next goes. Undefined where
-   * none goes at all (a checkout's servers, no project key).
+   * none goes at all (a build that isn't official, no project key).
    */
   shown(): Promise<ShownEvent | undefined>
 }
@@ -60,7 +60,7 @@ export function serverHeartbeat(options: HeartbeatOptions): ServerHeartbeat {
   const { consent } = options
   const apiKey = options.apiKey ?? POSTHOG_PROJECT_KEY
   const allowed = () => consent()?.usage === true
-  const sends = Boolean(apiKey) && !options.checkout
+  const sends = Boolean(apiKey) && !options.silent
   let last: ShownEvent | undefined
   let reading: Promise<HeartbeatFacts> | undefined
   const capture = createUsageCapture({

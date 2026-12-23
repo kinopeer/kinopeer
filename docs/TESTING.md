@@ -788,7 +788,7 @@ name lookups, route out and interfaces) the test fakes (without it the server ru
 container, even where the tests run in one), `find` for what Find (#511) reads and the ports it tries
 (`SettingsConfig['find']`; without it, the real system with no networks of its own, `NO_NETWORKS`, so
 no test sweeps the network it runs on), `notifyIntervalMs` for how often the notifier's pass runs once
-the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat or the update check, since the stand is a checkout's server (`checkout`), which mounts no telemetry relay either, so no test sends to Kinopeer's PostHog project or asks GitHub for its latest release; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
+the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat or the telemetry relay, which only an official build has (#838), or the update check, since the stand is a checkout's server (`checkout`), so no test sends to Kinopeer's PostHog project or asks GitHub for its latest release; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
 about another route needs no session; a test of the login unsets it (`env: { KINOPEER_AUTH:
 undefined }`).
 
@@ -1072,7 +1072,9 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   statistics (#668), `main.tsx`'s `startUsageStatistics`, which no unit test runs: with them on and
   the install told, opening screens sends nothing, and hiding the page sends the screens opened as
   one batch to Kinopeer's relay, with the project key and under the install's ID, answered in the
-  browser (`page.route`, the service worker blocked for it) so nothing leaves the test. Error
+  browser (`page.route`, the service worker blocked for it) so nothing leaves the test, on a page
+  marked as an official build's (`asOfficialBuild`, #838); one as a checkout builds it sends neither
+  that nor an error. Error
   reports (#666), `main.tsx`'s `startErrorReports`, which no unit test runs either: with them on
   and the install told, an error thrown in the page goes as an envelope to Kinopeer's relay, for
   Kinopeer's DSN, under the install's ID and without its message, answered in the browser the same
@@ -1089,7 +1091,7 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   `PROWLARR_URL`, `TMDB_API_URL` and `TMDB_IMAGE_URL`, and no login or key unless asked, Kinopeer's own login off too: `KINOPEER_AUTH`, and both
   telemetry switches off, `KINOPEER_ERROR_REPORTS=off` and `KINOPEER_USAGE_STATISTICS=off`, so no
   journey sends to Kinopeer's Sentry and PostHog projects, the page's batches and errors or the
-  server's heartbeat, but for each in the one journey that turns it on, and the update check off,
+  server's heartbeat, but for each in the journeys that turn it on, and the update check off,
   `KINOPEER_UPDATE_CHECK=off`, so none asks GitHub for its latest release), and in
   front of it a reverse proxy on the tests' `baseURL` that stands in for Umbrel's app_proxy: a
   page load gets a session cookie, and every other request without it is redirected to a sign-in
