@@ -3,10 +3,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLanguagePreference } from '../i18n/language'
 import { DESKTOP_QUERY } from '../lib/breakpoints'
 import { setThemePreference } from '../theme/theme'
-import { captureUsage } from './usage'
+import { captureUsage, followUsageAllowed } from './usage'
 import { usePageviews } from './usePageviews'
 
-vi.mock('./usage', () => ({ captureUsage: vi.fn() }))
+vi.mock('./usage', () => ({ captureUsage: vi.fn(), followUsageAllowed: vi.fn() }))
+
+/** Whether usage statistics may be sent, as every test starts; `allow` changes it and tells who follows it. */
+let allowed = true
+const followers = new Set<() => void>()
+function allow(next: boolean) {
+  allowed = next
+  for (const follower of [...followers]) follower()
+}
+/** The screens the statistics took, not those captured while they may not be sent. */
+const taken: (string | undefined)[] = []
 
 /**
  * A browser tab in English with the theme following the system, in the phone's layout (no
@@ -16,7 +26,17 @@ const SETUP = { language: 'en', theme: 'system', display: 'browser', layout: 'ph
 
 describe('usePageviews', () => {
   beforeEach(() => {
-    vi.mocked(captureUsage).mockClear()
+    allowed = true
+    followers.clear()
+    taken.length = 0
+    vi.mocked(captureUsage).mockReset().mockImplementation((_, properties) => {
+      if (allowed) taken.push((properties as { $pathname?: string }).$pathname)
+      return allowed
+    })
+    vi.mocked(followUsageAllowed).mockReset().mockImplementation((listener) => {
+      followers.add(listener)
+      return () => followers.delete(listener)
+    })
   })
 
   it("captures the route's template, never the path", () => {
@@ -49,6 +69,52 @@ describe('usePageviews', () => {
     rerender({ showing: false })
     rerender({ showing: true })
     expect(captureUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts the screen still open once usage statistics may be sent, and only once', () => {
+    allowed = false
+    renderHook(() => usePageviews('/', true))
+    expect(taken).toEqual([])
+    act(() => allow(true))
+    expect(taken).toEqual(['/'])
+    act(() => allow(false))
+    act(() => allow(true))
+    expect(taken).toEqual(['/'])
+  })
+
+  it('counts no screen left before usage statistics may be sent', () => {
+    allowed = false
+    const { rerender } = renderHook(({ path }) => usePageviews(path, true), { initialProps: { path: '/' } })
+    rerender({ path: '/search' })
+    act(() => allow(true))
+    expect(taken).toEqual(['/search'])
+  })
+
+  it("counts nothing once usage statistics may be sent while the app's screens aren't showing, and the screen once they show again", () => {
+    allowed = false
+    const { rerender } = renderHook(({ showing }) => usePageviews('/', showing), { initialProps: { showing: true } })
+    rerender({ showing: false })
+    act(() => allow(true))
+    expect(taken).toEqual([])
+    rerender({ showing: true })
+    expect(taken).toEqual(['/'])
+  })
+
+  it('counts a screen come back to from one that was not counted', () => {
+    const { rerender } = renderHook(({ path }) => usePageviews(path, true), { initialProps: { path: '/' } })
+    act(() => allow(false))
+    rerender({ path: '/settings' })
+    rerender({ path: '/' })
+    act(() => allow(true))
+    expect(taken).toEqual(['/', '/'])
+  })
+
+  it('counts nothing once the page is gone', () => {
+    allowed = false
+    const { unmount } = renderHook(() => usePageviews('/', true))
+    unmount()
+    act(() => allow(true))
+    expect(taken).toEqual([])
   })
 
   it('captures nothing for a path that is none of the routes', () => {

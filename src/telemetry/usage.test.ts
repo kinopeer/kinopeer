@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { holdTelemetry, takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import type { TelemetryStatus } from '../api/settings/types'
-import { captureUsage, FLUSH_EVERY_MS, forgetShownUsage, previewUsage, relayBatchUrl, SHOWN_EVENTS, shownUsage, startUsageStatistics, usageAllowed, type UsageConsentSource } from './usage'
+import { captureUsage, FLUSH_EVERY_MS, followUsageAllowed, forgetShownUsage, previewUsage, relayBatchUrl, SHOWN_EVENTS, shownUsage, startUsageStatistics, usageAllowed, type UsageConsentSource } from './usage'
 
 type Consent = ReturnType<UsageConsentSource['current']>
 
@@ -383,5 +383,24 @@ describe('previewUsage', () => {
   it('is nothing without a project key, which sends nothing', () => {
     setup(undefined, '')
     expect(previewUsage('heartbeat', { install_method: 'webui' })).toBeUndefined()
+  })
+})
+
+describe('followUsageAllowed', () => {
+  it('tells each change of the consent until unsubscribed, the switch already read as changed', () => {
+    const { setConsent } = setup({ usage: false, installId: INSTALL_ID })
+    const seen: boolean[] = []
+    const unfollow = followUsageAllowed(() => seen.push(usageAllowed()))
+    setConsent({ usage: true, installId: INSTALL_ID })
+    setConsent({ usage: false, installId: INSTALL_ID })
+    unfollow()
+    setConsent({ usage: true, installId: INSTALL_ID })
+    expect(seen).toEqual([true, false])
+  })
+
+  it("follows nothing where the page's statistics didn't start", () => {
+    const { listeners } = setup(undefined, 'phc_test', true)
+    followUsageAllowed(() => {})()
+    expect(listeners.size).toBe(0)
   })
 })

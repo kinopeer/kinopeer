@@ -65,7 +65,8 @@ vi.mock('./api/settings', async (importOriginal) => {
 
 vi.mock('./telemetry/usage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./telemetry/usage')>()),
-  captureUsage: vi.fn(),
+  // Taken, as with usage statistics on: a pageview that isn't is captured again.
+  captureUsage: vi.fn(() => true),
 }))
 
 vi.mock('./telemetry/webuiHeartbeat', () => ({ startWebuiHeartbeat: vi.fn(() => () => {}) }))

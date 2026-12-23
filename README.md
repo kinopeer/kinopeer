@@ -346,7 +346,7 @@ Every event carries the install ID (where none could be kept, a random ID for th
 | `language` | The interface's language | `en`, `ru` |
 | `theme` | The theme chosen, or following the system | `system`, `dark`, `light` |
 | `display` | Opened in a browser tab, or as the app installed to the Home Screen or the Dock | `browser`, `app` |
-| `layout` | The layout the screen opened in: the phone's, or the desktop's in a window at least 1024px wide | `phone`, `desktop` |
+| `layout` | The layout the screen is counted in: the phone's, or the desktop's in a window at least 1024px wide | `phone`, `desktop` |
 
 `heartbeat`: Once a day per install, by Kinopeer's server, or in the Alternative WebUI by the page: how many installs are active and how they're set up.
 
