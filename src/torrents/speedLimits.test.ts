@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '../i18n'
 import { createFormatters } from '../lib/format'
-import { changedLimit, describeLimits, fieldToLimit, globalLimitToField, isUnfinished, limitToField, ownLimits } from './speedLimits'
+import { changedLimit, describeLimits, fieldToLimit, globalLimitInMb, globalLimitToField, isUnfinished, limitToField, ownLimits } from './speedLimits'
 
 describe('limitToField and fieldToLimit', () => {
   it('shows a limit in MB/s and no limit as an empty field', () => {
@@ -93,6 +93,16 @@ describe('globalLimitToField', () => {
   })
 })
 
+describe('globalLimitInMb', () => {
+  it('is the number the field shows, and 0 for no limit', () => {
+    expect(globalLimitInMb(999_424)).toBe(1)
+    // 1024 KiB/s, set in qBittorrent, which no two decimals are kept as.
+    expect(globalLimitInMb(1_048_576)).toBe(1.049)
+    expect(globalLimitInMb(0)).toBe(0)
+    expect(globalLimitInMb(undefined)).toBe(0)
+  })
+})
+
 describe('changedLimit', () => {
   it('leaves out a field whose text is as it was, so a KiB-based limit survives', () => {
     expect(changedLimit(limitToField(512_000, 'en'), '0.512')).toBeUndefined()
@@ -126,10 +136,10 @@ describe('describeLimits', () => {
   const format = createFormatters(i18n.t, 'en')
 
   it('says the limits under the More menu’s item without naming them again', () => {
-    expect(describeLimits({ download: 25_000_000 }, 'value', i18n.t, format)).toBe('Download up to 25.0 MB/s')
-    expect(describeLimits({ upload: 1_000_000 }, 'value', i18n.t, format)).toBe('Upload up to 1.0 MB/s')
+    expect(describeLimits({ download: 25_000_000 }, 'value', i18n.t, format)).toBe('Download up to 25 MB/\u2060s')
+    expect(describeLimits({ upload: 1_000_000 }, 'value', i18n.t, format)).toBe('Upload up to 1 MB/\u2060s')
     expect(describeLimits({ download: 5_000_000, upload: 500_000 }, 'value', i18n.t, format)).toBe(
-      'Download up to 5.0 MB/s, upload up to 500 KB/s',
+      'Download up to 5 MB/\u2060s, upload up to 500 KB/\u2060s',
     )
   })
 })

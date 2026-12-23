@@ -45,6 +45,23 @@ describe('speed', () => {
   })
 })
 
+describe('limit', () => {
+  it.each([
+    [1, '1 MB/s', '1 МБ/с'],
+    [2.5, '2.5 MB/s', '2,5 МБ/с'],
+    [1.049, '1.049 MB/s', '1,049 МБ/с'],
+    [2147, '2147 MB/s', '2147 МБ/с'],
+    [0.5, '500 KB/s', '500 КБ/с'],
+    [0.999, '999 KB/s', '999 КБ/с'],
+    [0.001, '1 KB/s', '1 КБ/с'],
+  ])('writes %d MB/s as a number a person sets, %s, in KB/s below 1', (megabytes, inEnglish, inRussian) => {
+    // Kept on one line: a no-break space before the unit and a word joiner after its slash.
+    const unbroken = (text: string) => text.replace(' ', '\u00a0').replace('/', '/\u2060')
+    expect(en().limit(megabytes)).toBe(unbroken(inEnglish))
+    expect(ru().limit(megabytes)).toBe(unbroken(inRussian))
+  })
+})
+
 describe('eta', () => {
   it('rounds to minutes, hours and days', () => {
     const { eta } = en()

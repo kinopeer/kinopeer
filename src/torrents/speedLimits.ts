@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { Formatters } from '../lib/format'
 
-/** Limits are entered in MB/s, the unit `format.speed` shows (decimal, like the rest of the app). */
+/** Limits are entered in MB/s, decimal like the rest of the app's units. */
 const MB = 1_000_000
 
 /** The field's bounds in MB/s. qBittorrent keeps a limit in an int (2 147 483 647 B/s): a larger one
@@ -9,15 +9,27 @@ const MB = 1_000_000
 export const MIN_MB = 0.001
 export const MAX_MB = 2147
 
-/** A limit in bytes/s as the field's text, with the language's decimal separator: empty when there
- *  is none. Three decimals keep qBittorrent's smallest limit, 1 KiB/s, from showing as 0. */
-export function limitToField(bytes: number | undefined, language: string): string {
-  // Also when qBittorrent doesn't report it or sends something else, so the field doesn't show NaN.
-  if (bytes === undefined || !(bytes > 0)) return ''
+/**
+ * A torrent's own limit in bytes/s as the number of MB/s it reads as, in its field and wherever it's
+ * shown (`format.limit`): 0 when there is none. Three decimals keep qBittorrent's smallest limit,
+ * 1 KiB/s, from showing as 0.
+ */
+export function limitInMb(bytes: number | undefined): number {
+  // Also when qBittorrent doesn't report it or sends something else, so nothing shows NaN.
+  if (bytes === undefined || !(bytes > 0)) return 0
   // Kept within the field's bounds, so what it fills is what it takes back. A limit above the
   // maximum, set elsewhere, stays as it is while its field is untouched.
-  const value = Math.min(Math.max(MIN_MB, Math.round((bytes / MB) * 1000) / 1000), MAX_MB)
-  return value.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false })
+  return Math.min(Math.max(MIN_MB, Math.round((bytes / MB) * 1000) / 1000), MAX_MB)
+}
+
+/** A number of MB/s as a field's text, with the language's decimal separator: empty for no limit. */
+function fieldText(megabytes: number, language: string): string {
+  return megabytes ? megabytes.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false }) : ''
+}
+
+/** A torrent's own limit in bytes/s as the field's text. */
+export function limitToField(bytes: number | undefined, language: string): string {
+  return fieldText(limitInMb(bytes), language)
 }
 
 /**
@@ -30,18 +42,21 @@ function keptGlobally(bytes: number): number {
 }
 
 /**
- * A global limit as the field's text: the shortest number of MB/s qBittorrent keeps as this limit,
- * so 5 MB/s, kept as 4 999 168 B/s, reads 5 again rather than 4.999; else as `limitToField`.
+ * A global limit, the alternative ones included, as `limitInMb`: the shortest number of MB/s
+ * qBittorrent keeps as this limit, so 5 MB/s, kept as 4 999 168 B/s, reads 5 again rather than 4.999.
  */
-export function globalLimitToField(bytes: number | undefined, language: string): string {
-  // Three decimals, no limit and a limit past the field's maximum are `limitToField`'s own.
+export function globalLimitInMb(bytes: number | undefined): number {
+  // Three decimals, no limit and a limit past the field's maximum are `limitInMb`'s own.
   for (const digits of [0, 1, 2]) {
     const value = Math.round(((bytes ?? 0) / MB) * 10 ** digits) / 10 ** digits
-    if (value > 0 && value <= MAX_MB && keptGlobally(Math.round(value * MB)) === bytes) {
-      return value.toLocaleString(language, { maximumFractionDigits: 3, useGrouping: false })
-    }
+    if (value > 0 && value <= MAX_MB && keptGlobally(Math.round(value * MB)) === bytes) return value
   }
-  return limitToField(bytes, language)
+  return limitInMb(bytes)
+}
+
+/** A global limit as the field's text. */
+export function globalLimitToField(bytes: number | undefined, language: string): string {
+  return fieldText(globalLimitInMb(bytes), language)
 }
 
 /** A lone decimal separator: the start of a decimal like `,5`, not a number yet but no mistake either. */
@@ -85,14 +100,15 @@ export function ownLimits(torrent: { dl_limit: number; up_limit: number }): OwnL
  * hint), or the same named as speed limits (`mark`, the mark's accessible name).
  */
 export function describeLimits(limits: OwnLimits, kind: 'mark' | 'value', t: TFunction, format: Formatters): string {
+  const limit = (bytes: number) => format.limit(limitInMb(bytes))
   if (limits.download === undefined) {
-    const speed = format.speed(limits.upload)
+    const speed = limit(limits.upload)
     return kind === 'mark' ? t('limits.markUpload', { speed }) : t('limits.valueUpload', { speed })
   }
   if (limits.upload === undefined) {
-    const speed = format.speed(limits.download)
+    const speed = limit(limits.download)
     return kind === 'mark' ? t('limits.markDownload', { speed }) : t('limits.valueDownload', { speed })
   }
-  const values = { download: format.speed(limits.download), upload: format.speed(limits.upload) }
+  const values = { download: limit(limits.download), upload: limit(limits.upload) }
   return kind === 'mark' ? t('limits.markBoth', values) : t('limits.valueBoth', values)
 }
