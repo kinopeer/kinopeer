@@ -3,7 +3,7 @@
     "signInTitle": "Вход в qBittorrent",
     "signInBody": "Kinopeer работает в веб-интерфейсе qBittorrent: войдите с его логином и паролем.",
     "signInFailed": "qBittorrent не дал войти. Попробуйте ещё раз.",
-    "temporaryPassword": "Пока постоянный пароль не задан, qBittorrent при каждом запуске придумывает новый временный. Он в журнале qBittorrent.",
+    "temporaryPassword": "Пока постоянный пароль не задан, qBittorrent при каждом запуске придумывает новый временный. Он записан в журнале qBittorrent.",
     "storeFull": "Хранилище qBittorrent для веб-интерфейсов заполнено: на все интерфейсы в нём 1 МиБ. Возможно, его заполнил другой интерфейс, с которым работает этот qBittorrent.",
     "keyStoreFull": "Ключ не сохранён. $t(webui.storeFull)",
     "prowlarrStoreFull": "Адрес и ключ Prowlarr не сохранены. $t(webui.storeFull)",
