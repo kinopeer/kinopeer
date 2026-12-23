@@ -110,13 +110,13 @@ describe('DownloadRow', () => {
     const downloading = renderRow({}, { ...DUNE_TORRENT, dl_limit: 5_000_000, up_limit: 500_000 })
     expect(
       within(downloading.cells[5]).getByRole('img', {
-        name: 'Speed limits: download up to 5.0\u00a0MB/s, upload up to 500\u00a0KB/s',
+        name: 'Speed limits: download up to 5\u00a0MB/\u2060s, upload up to 500\u00a0KB/\u2060s',
       }),
     ).toBeInTheDocument()
 
     const paused = renderRow({ showQueue: false }, { ...DUNE_TORRENT, hash: 'alien', state: 'stoppedDL', dl_limit: 5_000_000 })
     expect(paused.cells[4]).toHaveTextContent(/^—↓$/)
-    expect(within(paused.cells[4]).getByRole('img', { name: 'Speed limit: download up to 5.0\u00a0MB/s' })).toBeInTheDocument()
+    expect(within(paused.cells[4]).getByRole('img', { name: 'Speed limit: download up to 5\u00a0MB/\u2060s' })).toBeInTheDocument()
   })
 
   it('marks a torrent started past the queue in the speed cell, the status cell having no room for it', () => {

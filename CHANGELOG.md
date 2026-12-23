@@ -23,6 +23,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Fixed
 
+- A torrent's speed limit is shown as the number you typed, 5 MB/s or 1.25 MB/s, rather than rounded like a measured speed (5.0 MB/s, 1.3 MB/s), in its details and in its More menu. ([#831](https://github.com/kinopeer/kinopeer/issues/831))
 - On a torrent's page, a category too long for its row is cut with an ellipsis, and the Category label beside it stays whole, rather than the name being drawn over it. ([#803](https://github.com/kinopeer/kinopeer/issues/803))
 
 ## 1.5.0 - 2026-12-18
