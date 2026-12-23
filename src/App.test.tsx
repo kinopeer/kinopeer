@@ -102,8 +102,8 @@ beforeEach(() => {
   vi.mocked(matchesApi.saveMatches).mockImplementation(async (changes) => changes as matchesApi.Matches)
   vi.mocked(api.getTorrentFiles).mockResolvedValue([])
   vi.mocked(api.deleteTorrents).mockResolvedValue()
-  // The offer of a permanent password asks for it where no login was typed here.
-  vi.mocked(webui.getWebuiUsername).mockResolvedValue('admin')
+  // The offer of a permanent password asks for it where no login was typed here; another than the tests type.
+  vi.mocked(webui.getWebuiUsername).mockResolvedValue('kino')
   vi.mocked(serverSettings.getServerSettings).mockResolvedValue({ tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null })
 })
 
@@ -955,6 +955,12 @@ describe('App', () => {
     auth: { enabled: true, source: 'saved' },
   }
 
+  /** The offer answered in another tab, whose save reaches this one as a storage event. */
+  function answerInAnotherTab() {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ passwordOfferAnswered: true }))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_STORAGE_KEY, storageArea: localStorage })))
+  }
+
   it('brings qBittorrent’s login back when its session ends under the offer in the WebUI build, and the offer after it (#800)', async () => {
     vi.stubGlobal('__WEBUI__', true)
     vi.mocked(webui.logIn).mockResolvedValue('ok')
@@ -1012,6 +1018,20 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Set qBittorrent’s password' })).not.toBeInTheDocument()
     later.unmount()
+  })
+
+  it('takes the offer after a typed login back once another tab answered it (#830)', async () => {
+    onTestFinished(initSettingsSync())
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(SAVED_LOGIN)
+    vi.mocked(serverSettings.saveQbittorrentLogin).mockResolvedValue(SAVED_LOGIN)
+    getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError())
+    renderApp()
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Username' }), 'admin')
+    await userEvent.type(screen.getByLabelText('Password'), 'tmpPass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('heading', { name: 'Set qBittorrent’s password' })).toBeInTheDocument()
+    answerInAnotherTab()
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
   })
 
   it('offers a permanent password again after the next login when the page was closed with the offer unanswered (#830)', async () => {
@@ -1082,8 +1102,7 @@ describe('App', () => {
       onTestFinished(initSettingsSync())
       renderApp()
       expect(await offer()).toBeInTheDocument()
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ passwordOfferAnswered: true }))
-      act(() => void window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_STORAGE_KEY, storageArea: localStorage })))
+      answerInAnotherTab()
       expect(await screen.findByRole('heading', { name: 'Connect Prowlarr' })).toBeInTheDocument()
     })
   })

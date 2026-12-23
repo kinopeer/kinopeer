@@ -33,7 +33,7 @@ import { downloadStatus } from './torrents/status'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
-import { getSettings, updateSettings, usePasswordOfferAnswered } from './settings/settings'
+import { updateSettings, usePasswordOfferAnswered } from './settings/settings'
 import { useNoIncoming } from './screens/useNoIncoming'
 import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
@@ -69,15 +69,15 @@ function SignedIn() {
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
   useNewScreenAtTop(screenKey)
-  // A login with a password typed on the connect screen, perhaps qBittorrent's temporary one (#800),
-  // kept while the offer to set a permanent password shows, before onboarding's steps. Kinopeer can't
+  // The last login with a password typed on the connect screen, perhaps qBittorrent's temporary one
+  // (#800), for the offer to set a permanent password, before onboarding's steps. Kinopeer can't
   // tell a temporary password from a permanent one, so the offer is made until it's answered once in
   // this browser (`passwordOfferAnswered`), and Settings has it after that.
   const [typedLogin, setTypedLogin] = useState<{ username: string; password: string }>()
   const passwordAnswered = usePasswordOfferAnswered()
   const offerPassword = (username: string, password: string) => {
     // No password, as with qBittorrent's auth bypass: none qBittorrent made up, nothing to change.
-    if (password && !getSettings().passwordOfferAnswered) setTypedLogin({ username: username.trim(), password })
+    if (password) setTypedLogin({ username: username.trim(), password })
   }
   // The WebUI build's first setup offers it without a login typed here too (`setupSteps`, #830).
   const offering = setup.step === 'password' || (typedLogin !== undefined && !passwordAnswered)
@@ -109,10 +109,7 @@ function SignedIn() {
             username={typedLogin?.username}
             password={typedLogin?.password}
             signIn={signIn}
-            onDone={() => {
-              updateSettings({ passwordOfferAnswered: true })
-              setTypedLogin(undefined)
-            }}
+            onDone={() => updateSettings({ passwordOfferAnswered: true })}
             // The step stays as it is under qBittorrent's login, and shows again after it.
             onSessionEnded={() => void recheck()}
           />
