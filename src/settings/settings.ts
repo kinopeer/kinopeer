@@ -57,10 +57,11 @@ export interface Settings {
   /** How releases are ordered. */
   releaseSort: Sort
   /**
-   * The offer to set a permanent qBittorrent password after a login typed in Kinopeer was shown in
-   * this browser (#800), answered or not. Kinopeer can't tell qBittorrent's temporary password from a
-   * permanent one, and in the WebUI build qBittorrent's login comes back whenever its session ends, so
-   * without this the offer would follow every login; Settings offers it after that.
+   * The offer to set a permanent qBittorrent password (#800) was answered in this browser: set, or
+   * said to be permanent already. Kinopeer can't tell qBittorrent's temporary password from a permanent
+   * one, and in the WebUI build qBittorrent's login comes back whenever its session ends, so without
+   * this the offer would follow every login; Settings offers it after that. An offer only shown doesn't
+   * count, so a reload under it brings it back (#830).
    */
   passwordOfferAnswered: boolean
 }
@@ -315,6 +316,14 @@ export function useSettings(): [Settings, (changes: Partial<Settings>) => void] 
   useEffect(loadServerSettings, [])
   const settings = useSyncExternalStore(subscribe, getSettings)
   return [settings, useCallback((changes: Partial<Settings>) => updateSettings(changes), [])]
+}
+
+/**
+ * Whether this browser answered the offer of a permanent password, in this tab or another. Apart from
+ * `useSettings`, which loads the server's settings: the app reads this before qBittorrent connects.
+ */
+export function usePasswordOfferAnswered(): boolean {
+  return useSyncExternalStore(subscribe, () => getSettings().passwordOfferAnswered)
 }
 
 /** The TMDB language tag to request: the chosen one, or the interface language's. */

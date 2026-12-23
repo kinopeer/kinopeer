@@ -42,17 +42,22 @@ describe('setupSteps in the WebUI build', () => {
   const nothingKept = { tmdbKey: null, prowlarr: null, downloads: {}, telemetry: {}, installId: null, telemetryNoticed: false, telemetryDismissed: false }
   beforeEach(() => vi.stubGlobal('__WEBUI__', true))
 
-  it("asks for Prowlarr alone where Kinopeer's TMDB proxy answers the page, which has no login of Kinopeer's own", () => {
-    expect(setupSteps(asServerSettings(nothingKept, true))).toEqual(['prowlarr'])
+  it("offers a permanent qBittorrent password, then asks for Prowlarr, where Kinopeer's TMDB proxy answers the page, which has no login of Kinopeer's own", () => {
+    expect(setupSteps(asServerSettings(nothingKept, true))).toEqual(['password', 'prowlarr'])
   })
 
-  it("asks for a TMDB key of the user's own first where the proxy doesn't answer the page", () => {
-    expect(setupSteps(asServerSettings(nothingKept, false))).toEqual(['tmdb', 'prowlarr'])
-    expect(setupSteps(asServerSettings({ ...nothingKept, tmdbKey: 'own-key' }, false))).toEqual(['prowlarr'])
+  it("asks for a TMDB key of the user's own before Prowlarr where the proxy doesn't answer the page", () => {
+    expect(setupSteps(asServerSettings(nothingKept, false))).toEqual(['password', 'tmdb', 'prowlarr'])
+    expect(setupSteps(asServerSettings({ ...nothingKept, tmdbKey: 'own-key' }, false))).toEqual(['password', 'prowlarr'])
   })
 
   it("asks nothing once qBittorrent keeps Prowlarr's address and key", () => {
     expect(setupSteps(asServerSettings({ ...nothingKept, prowlarr: { url: 'http://192.168.1.20:9696', apiKey: 'k' } }, true))).toEqual([])
+  })
+
+  it("offers no password to an install with Prowlarr connected, a TMDB key missing or not (#830)", () => {
+    const prowlarr = { url: 'http://192.168.1.20:9696', apiKey: 'k' }
+    expect(setupSteps(asServerSettings({ ...nothingKept, prowlarr }, false))).toEqual(['tmdb'])
   })
 })
 

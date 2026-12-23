@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as settings from '../api/settings'
+import { getWebuiUsername } from '../api/qbittorrent/webui'
 import { QbittorrentError, UnauthorizedError } from '../api/qbittorrent/errors'
 import { SettingsError, type ServerSettings } from '../api/settings'
 import { ToastProvider } from '../components/Toast'
@@ -14,9 +15,12 @@ vi.mock('../api/settings', async (importOriginal) => ({
   setQbittorrentPassword: vi.fn(),
 }))
 
+vi.mock('../api/qbittorrent/webui', () => ({ getWebuiUsername: vi.fn() }))
+
 const setQbittorrentPassword = vi.mocked(settings.setQbittorrentPassword)
 
 beforeEach(() => {
+  vi.mocked(getWebuiUsername).mockReset()
   setQbittorrentPassword.mockResolvedValue()
 })
 
@@ -82,6 +86,20 @@ describe('QbittorrentPasswordScreen', () => {
       await setPassword()
       expect(await findToastOnPage('Password changed. Sign in to qBittorrent with it from now on.')).toBeInTheDocument()
       expect(onDone).toHaveBeenCalledOnce()
+    })
+
+    it('files the password under qBittorrent’s own username when no login was typed here (#830)', async () => {
+      vi.mocked(getWebuiUsername).mockResolvedValue('kino')
+      const { container } = render(<QbittorrentPasswordScreen signIn={vi.fn()} onDone={() => {}} onSessionEnded={() => {}} />, { wrapper: ToastProvider })
+      await vi.waitFor(() => expect(container.querySelector('input[autocomplete="username"]')).toHaveValue('kino'))
+      // The session is qBittorrent's: no current password to ask for.
+      expect(screen.queryByLabelText('Current qBittorrent password')).not.toBeInTheDocument()
+    })
+
+    it('asks qBittorrent for no username after a login typed here', () => {
+      renderScreen()
+      expect(getWebuiUsername).not.toHaveBeenCalled()
+      expect(document.querySelector('input[autocomplete="username"]')).toHaveValue('admin')
     })
 
     it('hands the app qBittorrent’s session that ended while the step showed, saying nothing went wrong with the password', async () => {

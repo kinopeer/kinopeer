@@ -59,6 +59,9 @@ function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: (username: string, 
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<FormError>(null)
+  // The last login's password was refused, perhaps qBittorrent's temporary one from before a restart
+  // (#830): apart from `error`, which goes as the fields change, so the form doesn't jump under the typing.
+  const [refused, setRefused] = useState(false)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -74,9 +77,11 @@ function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: (username: string, 
         return onSignedIn(username, password)
       }
       setError(result)
+      setRefused(result === 'invalid')
     } catch (e) {
       // qBittorrent refusing in some other way, else nothing answered (fetch's TypeError, or the login's time limit).
       setError(e instanceof QbittorrentError ? 'failed' : 'unreachable')
+      setRefused(false)
     }
     setSubmitting(false)
   }
@@ -92,6 +97,7 @@ function QbittorrentSignInForm({ onSignedIn }: { onSignedIn: (username: string, 
         <p className="t-body c2">{t('webui.signInBody')}</p>
       </div>
 
+      {refused && <Banner tone="info">{t('webui.temporaryPassword')}</Banner>}
       {error === 'banned' && <Banner tone="error">{t('connect.banned')}</Banner>}
       {error === 'unreachable' && (
         <Banner tone="error" title={t('noAnswer.qbittorrent')}>
