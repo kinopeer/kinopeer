@@ -241,6 +241,8 @@ describe("qBittorrent's ports", () => {
     const webUi = `${seededConf()['WebUI/Port']}:${seededConf()['WebUI/Port']}`
 
     expect((parse(uncommented) as Compose).services.qbittorrent?.ports).toEqual(['6881:6881', '6881:6881/udp', webUi])
+    // The image writes this one over the settings' port.
+    expect(service('qbittorrent').environment).not.toHaveProperty('QBT_WEBUI_PORT')
   })
 
   it('publish the peers’ port, not the web UI, which lets Kinopeer’s address in without a password', () => {
