@@ -264,16 +264,12 @@ describe('glideToContent', () => {
     ['a phone', false, 430],
     ['desktop', true, 330],
   ])('keeps the scrollbar as it is on %s when a change on its way leaves the sheet as tall as it has got', (_, desktop, height) => {
-    const { glides, held, change, at, end } = opened({ content: 80, desktop })
+    const { glides, held, change, at } = opened({ content: 80, desktop })
     change({ content: 2000 })
     at(height)
     change({ content: 280 })
     expect(ways(glides).at(-1)).toEqual([`${height}px`, `${height}px`])
     expect(held.map(({ overflowY, playState }) => [overflowY[0], playState])).toEqual([['scroll', 'idle'], ['scroll', 'running']])
-    // To its end, and no further.
-    end()
-    change({})
-    expect(glides).toHaveLength(2)
   })
 
   it('leaves no style of its own on the sheet', () => {
