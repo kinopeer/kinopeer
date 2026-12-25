@@ -69,6 +69,18 @@ function kinopeer(
   )
 }
 
+/**
+ * Has the server's own limit of `ms` (`AbortSignal.timeout(ms)`) run out once `reached` resolves, not
+ * by the clock: a busy machine can use up a short limit before the call has reached the service, which
+ * then has no connection to see closed (#841). Vitest puts the real one back after each test.
+ */
+function limitEndsOnce(reached: Promise<void>, ms: number): void {
+  const limit = new AbortController()
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((asked) => (asked === ms ? limit.signal : timeout(asked)))
+  void reached.then(() => limit.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')))
+}
+
 /** The PUT a browser sends to save `body` in Settings. */
 function saving(body: unknown, contentType = 'application/json'): RequestInit {
   return { method: 'PUT', headers: { 'Content-Type': contentType }, body: JSON.stringify(body) }
@@ -210,9 +222,10 @@ describe('settingsMiddleware: qBittorrent login', () => {
   it('gives the check up when qBittorrent takes the connection and doesn’t answer in time (#508)', async () => {
     const qbittorrent = await silentService()
     const app = await kinopeer(new SettingsStore(dir), { qbittorrentUrl: qbittorrent.base, checkTimeoutMs: 50 })
+    limitEndsOnce(qbittorrent.received, 50)
     const response = await putLogin(app, { username: '', password: '' })
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
-    expect(await settlesWithin(qbittorrent.closed, 1000)).toBe(true)
+    await qbittorrent.closed
   })
 })
 
@@ -586,12 +599,13 @@ describe('settingsMiddleware', () => {
   it('says TMDB is unreachable when it doesn’t answer the key check in time, and gives the check up', async () => {
     const tmdb = await silentService()
     const app = await kinopeer(new SettingsStore(dir), { apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
+    limitEndsOnce(tmdb.received, 50)
 
     const response = await putKey(app, 'good-key')
 
     expect(response.status).toBe(502)
     expect(await response.json()).toEqual({ error: 'unreachable' })
-    expect(await settlesWithin(tmdb.closed, 1000)).toBe(true)
+    await tmdb.closed
   })
 
   it('rejects malformed requests', async () => {
@@ -811,9 +825,10 @@ describe('settingsMiddleware: Prowlarr key', () => {
 
   it('gives the check up when Prowlarr takes the connection and doesn’t answer in time (#508)', async () => {
     const prowlarr = await silentService()
+    limitEndsOnce(prowlarr.received, 50)
     const response = await put(await app(new SettingsStore(dir), { url: prowlarr.base, checkTimeoutMs: 50 }), 'good-key')
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
-    expect(await settlesWithin(prowlarr.closed, 1000)).toBe(true)
+    await prowlarr.closed
   })
 
   it('forgets a saved key, so the one in config.xml applies again', async () => {
