@@ -10,7 +10,13 @@
   gap: var(--space-2);
 }
 
+/* A path wider than the sheet wraps inside its chip, so its end, which tells folders apart, stays in
+   view. The padding keeps a one-line chip at the chips' own height. */
 .folder-field-chips .ks-chip {
   max-width: 100%;
+  height: auto;
+  padding-block: var(--space-2);
+  white-space: normal;
   overflow-wrap: anywhere;
+  border-radius: var(--r-lg);
 }

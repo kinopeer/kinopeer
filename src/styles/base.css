@@ -99,11 +99,9 @@ h4 {
 .t-body { font: var(--t-body); }
 .t-label { font: var(--t-label); }
 .t-cap { font: var(--t-cap); }
-.t-micro { font: var(--t-micro); letter-spacing: var(--t-micro-tracking); text-transform: uppercase; }
 .t-mono { font: var(--t-mono); letter-spacing: 0; }
 
 /* Text colors */
-.c1 { color: var(--text); }
 .c2 { color: var(--text2); }
 .c3 { color: var(--text3); }
 .ca { color: var(--accent-text); }
@@ -112,7 +110,6 @@ h4 {
 .ks-num { font-variant-numeric: tabular-nums; }
 .ks-trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ks-clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ks-clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ks-hscroll { overflow-x: auto; scrollbar-width: none; }
 .ks-hscroll::-webkit-scrollbar { display: none; }
 .ks-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }

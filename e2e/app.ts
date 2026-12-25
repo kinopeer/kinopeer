@@ -22,6 +22,8 @@ import type { Release } from '../src/api/prowlarr/types.ts'
 import type { AllowedHostsStatus, LiveActivityStatus, TelegramFoundChat, TelegramStatus, UpdateStatus } from '../src/api/settings/types.ts'
 import type { Torrent } from '../src/api/qbittorrent/types.ts'
 
+const LONG_CATEGORY = 'Documentaries and concert recordings from festivals'
+
 export interface AppOptions {
   theme?: 'dark' | 'light'
   /** Interface language; Intl formatting follows the context's `locale`. */
@@ -53,6 +55,8 @@ export interface AppOptions {
   incompleteApart?: boolean
   /** qBittorrent has no categories, as on a fresh install. */
   noCategories?: boolean
+  /** One more category, with a name too long for one line of a sheet and no folder of its own. */
+  longCategory?: boolean
   /** The server rejects the login sent from the connect screen as a wrong login or password. */
   wrongLogin?: boolean
   /**
@@ -192,6 +196,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
         return json(route, {
           Movies: { name: 'Movies', savePath: '/downloads/movies' },
           'TV Shows': { name: 'TV Shows', savePath: '/downloads/tv' },
+          ...(options.longCategory && { [LONG_CATEGORY]: { name: LONG_CATEGORY, savePath: '' } }),
         })
       }
       // A name qBittorrent doesn't allow is refused, as qBittorrent refuses it.

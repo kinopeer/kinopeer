@@ -240,6 +240,17 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('move-keyboard-dark-ru.png')
   })
 
+  // The end of the path tells folders apart, so it wraps inside the chip rather than being cut (#804).
+  test('moving the files, with a folder longer than the sheet is wide', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid', longCategory: true })
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Перенести файлы…' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Перенести файлы' })
+    await expect(sheet.getByRole('button', { name: '/downloads/Documentaries and concert recordings from festivals' })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('move-long-folder-dark-ru.png')
+  })
+
   test('moving the files', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'grid' })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
