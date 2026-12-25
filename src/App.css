@@ -135,3 +135,17 @@ button.text-link {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* An address wraps rather than being cut: two may differ only in the port, at the end. */
+.find-address-list > .ks-btn {
+  height: auto;
+  min-height: 36px; /* a small button's (Button.css) */
+  max-width: 100%;
+  padding-block: var(--space-1);
+  white-space: normal;
+  text-align: start;
+}
+
+.find-address-list > .ks-btn > span {
+  min-width: 0;
+}

@@ -59,7 +59,7 @@ export function FindAddress({ service, onPick, onRefused }: FindAddressProps) {
             <div className="find-address-list">
               {found.map((address) => (
                 <Button key={address} variant="tonal" size="sm" onClick={() => onPick(address)}>
-                  <span className="ks-trunc">{address}</span>
+                  <span>{address}</span>
                 </Button>
               ))}
             </div>

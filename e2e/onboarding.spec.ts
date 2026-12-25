@@ -185,6 +185,19 @@ test.describe('onboarding, phone', () => {
     await expect(page).toHaveScreenshot('connect-address-found-dark-ru.png')
   })
 
+  // Two addresses may differ only in the port, so a long one wraps rather than being cut (#804).
+  test('long addresses found, on a 320px phone, dark, Russian', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openOnboarding(page, 'address')
+    const host = 'http://qbittorrent-nox.media-server.svc.cluster.local'
+    await page.route('/api/settings/qbittorrent/find', (route) => route.fulfill({ json: { addresses: [`${host}:8080`, `${host}:18080`] } }))
+    await page.getByRole('button', { name: 'Найти qBittorrent' }).click()
+    await expect(page.getByRole('button', { name: `${host}:18080` })).toBeVisible()
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('connect-address-found-long-320-dark-ru.png')
+  })
+
   test('a wrong password, dark, Russian', async ({ page }) => {
     await openOnboarding(page, 'connect', { wrongLogin: true })
     await page.getByRole('textbox', { name: 'Логин' }).fill('admin')
