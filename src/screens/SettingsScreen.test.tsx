@@ -449,6 +449,16 @@ describe('SettingsScreen', () => {
       expect(kept()).toEqual({ none: true, seen: true })
     })
 
+    it('counts as seen while qBittorrent is checked again too, since the card goes on warning (#828)', async () => {
+      renderScreen()
+      await within(connection('qBittorrent')).findByRole('button', { name: 'What to do' })
+      vi.mocked(qbt.getAppVersion).mockReturnValue(new Promise(() => {}))
+      await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: 'Test' }))
+      expect(kept().seen).toBe(false)
+      page.show(within(connection('qBittorrent')).getByRole('button', { name: 'What to do' }), 1)
+      expect(kept().seen).toBe(true)
+    })
+
     it('keeps the warning the dot led to while the page’s stale settings are asked again, and when that fails', async () => {
       sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, await serverSettings.getServerSettings())
       const now = Date.now()
@@ -2051,6 +2061,22 @@ describe('SettingsScreen: Telegram', () => {
     const next = { ...settings({ ...CONNECTED, refused: 'token' }), downloads: { notify: true } }
     await act(async () => asked.resolve(next))
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(next)
+  })
+
+  it('asks for the settings again when Telegram refuses a test while it shows the last ones, since they didn’t come (#828)', async () => {
+    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
+    vi.mocked(serverSettings.getServerSettings)
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValue(settings({ ...CONNECTED, refused: 'chat' }))
+    vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
+    vi.mocked(serverSettings.testTelegram).mockRejectedValue(new serverSettings.SettingsError(422, 'chat-rejected'))
+    renderScreen()
+    await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
+    expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
+    await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
+    expect(await within(connection('Telegram')).findByRole('status', { name: saying(chatRefused) })).toBeInTheDocument()
+    expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the chat Telegram refused a test message for in the page’s settings, so Settings opened again within the minute warns of it', async () => {

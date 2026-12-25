@@ -279,13 +279,20 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
     document.getElementById('settings-privacy')?.scrollIntoView?.({ block: 'start' })
     void navigate(location.pathname, { replace: true, state: null })
   }, [toPrivacy, navigate, location.pathname])
-  /** Keeps settings the client didn't keep itself (a refusal's, the login turned off) as the page's. */
-  const keepServer = (changed: ServerSettings) => sharedRequests.set<ServerSettings>(SERVER_SETTINGS_KEY, changed)
   /**
-   * The page's settings as they are now, for a request that settles after its render: a save may have
-   * come in meanwhile. None while a request for them is on its way, whose answer is the page's next.
+   * Has the page's settings learn what an answer without settings said (a refusal, the login turned
+   * off): `change` gives them changed, or undefined to leave them. They're taken as they are now, since
+   * a save may have come in after this render. While a request for them is on its way, its answer is
+   * the page's next and says it itself; where the last one failed, the page shows an older answer
+   * (`last`), so they're asked for again rather than that one kept as fresh.
    */
-  const latestServer = () => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
+  const learnServer = (change: (latest: ServerSettings) => ServerSettings | undefined) => {
+    const latest = sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
+    if (latest) {
+      const changed = change(latest)
+      if (changed) sharedRequests.set<ServerSettings>(SERVER_SETTINGS_KEY, changed)
+    } else if (serverLoad.error !== undefined) serverLoad.retry()
+  }
   const updates = server?.updates
   // No section where every address is let in (Umbrel's package), where there's nothing to allow, nor
   // in the WebUI build, which has no server of its own.
@@ -296,13 +303,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // the server keeps, its notifications.
   const auth = __WEBUI__ || loginOff ? undefined : server?.auth
   // Nothing in the Sign-in section can work any more: it goes, and the page's answer says so too,
-  // so Settings opened again doesn't offer it. With a request for them on its way, its answer is the
-  // page's next and says it itself: keeping one now would put a partial answer in its place.
+  // so Settings opened again doesn't offer it.
   const loginTurnedOff = () => {
     setChangingPassword(false)
     setLoginOff(true)
-    const latest = latestServer()
-    if (latest) keepServer({ ...latest, auth: { enabled: false } })
+    learnServer((latest) => ({ ...latest, auth: { enabled: false } }))
     toast.show(t('settings.signInTurnedOff'))
   }
   const names = (categoryList ?? []).map((category) => category.name).sort((a, b) => a.localeCompare(b))
@@ -746,13 +751,8 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
                 if (saved !== 'token' && telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
               }}
               onRefused={(refused) => {
-                const latest = latestServer()
-                // Always there: the sheet is open only with Telegram's status, which every answer since has too.
-                if (latest?.telegram) {
-                  const changed = { ...latest, telegram: { ...latest.telegram, refused } }
-                  // The refusal's 422 carries no settings, so the page's shared answer learns it here.
-                  keepServer(changed)
-                }
+                // The refusal's 422 carries no settings, so the page's shared answer learns it here.
+                learnServer((latest) => latest.telegram && { ...latest, telegram: { ...latest.telegram, refused } })
                 // The card names a refused token through its own check, which may have passed before. A refused chat
                 // shows Telegram answers (the server asked it which part it refused), which a failed check said it didn't.
                 if (refused === 'token' || telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
@@ -771,12 +771,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             <LiveActivityForm
               liveActivity={liveActivity}
               onRefused={(refused, device) => {
-                const latest = latestServer()
-                // Only for the device tested: another saved meanwhile (from another browser, say) wasn't refused.
-                if (latest?.liveActivity && latest.liveActivity.device === device) {
-                  // The refusal's 422 carries no settings, so the page's shared answer learns it here.
-                  keepServer({ ...latest, liveActivity: { ...latest.liveActivity, refused } })
-                }
+                // The refusal's 422 carries no settings, so the page's shared answer learns it here, only for the
+                // device tested: another saved meanwhile (from another browser, say) wasn't refused.
+                learnServer((latest) =>
+                  latest.liveActivity?.device === device ? { ...latest, liveActivity: { ...latest.liveActivity, refused } } : undefined,
+                )
               }}
               onTurnedOff={() => {
                 setEditingLiveActivity(false)

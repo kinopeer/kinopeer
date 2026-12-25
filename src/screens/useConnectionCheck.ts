@@ -19,7 +19,8 @@ export function useConnectionCheck<T>(
   options?: RequestOptions & { subject?: string },
 ): ConnectionCheck<T> {
   const subject = options?.subject
-  const request = useRequest(key, load, options)
+  // A bot turned off and set up again has the key it had, but not the token its last check was of.
+  const request = useRequest(key, load, { ...options, forgetOnLeave: true })
   const { data, error, loading, retry } = request
   const version = useSyncExternalStore(connectionChecks.follow, () => connectionChecks.version(checked))
   // Set while rendering, as `useRequest` does, so no render shows the answer of what was replaced.

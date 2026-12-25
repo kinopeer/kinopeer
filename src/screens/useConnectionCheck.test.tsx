@@ -79,4 +79,23 @@ describe('useConnectionCheck', () => {
     expect(connectionChecks.last('telegram')).toBeUndefined()
     expect(load).toHaveBeenCalledTimes(2)
   })
+
+  it('shows nothing of the token before when its bot is turned off and set up again', async () => {
+    const load = vi.fn<Load>().mockResolvedValueOnce('one').mockRejectedValueOnce(new Error('token refused')).mockReturnValue(new Promise(() => {}))
+    const { result, rerender } = check(load, 'one_bot')
+    await waitFor(() => expect(result.current.shown).toEqual({ data: 'one' }))
+    act(() => result.current.retry())
+    await waitFor(() => expect(result.current.shown?.error).toEqual(new Error('token refused')))
+    // As Settings runs it: the forget takes the bot away, and a save brings it back with a new token.
+    act(() => {
+      connectionChecks.replaced('telegram')
+      rerender({ bot: null })
+    })
+    act(() => {
+      connectionChecks.replaced('telegram')
+      rerender({ bot: 'one_bot' })
+    })
+    expect(result.current).toMatchObject({ loading: true, shown: undefined })
+    expect(connectionChecks.last('telegram', 'one_bot')).toBeUndefined()
+  })
 })
