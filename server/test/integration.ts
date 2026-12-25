@@ -11,6 +11,7 @@ import { vi } from 'vitest'
 import { systemOnDisk, type ContainerSystem } from '../container.ts'
 import { systemOnDisk as findOnDisk, type FindSystem } from '../find.ts'
 import { dataStores, kinopeerServer, type DataStores } from '../main.ts'
+import { LoginThrottle } from '../loginThrottle.ts'
 import type { SettingsConfig } from '../settings.ts'
 import { closeServers, fakeNotifyApp, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serveTmdbProxy } from './fakes.ts'
 
@@ -186,9 +187,12 @@ export async function startKinopeer(options: StandOptions = {}): Promise<Stand> 
     ...options.env,
   }
   const stores = dataStores(env.KINOPEER_DATA_DIR!)
+  // The sign-in lock's clock stands still, so the wait it answers with is the whole lock, however
+  // long the machine takes to answer (#816).
+  const signInThrottle = new LoginThrottle(() => 0)
   // As server/main.ts does: auth.json is read by the login itself.
   await Promise.all([stores.settings.load(), stores.matches.load(), stores.push.load()])
-  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND, notifyIntervalMs: options.notifyIntervalMs, stopWithinMs: options.stopWithinMs, checkout: true })
+  const { routes, startJobs } = kinopeerServer(env, stores, { container: options.container ?? OUTSIDE_A_CONTAINER, find: options.find ?? NOWHERE_TO_FIND, notifyIntervalMs: options.notifyIntervalMs, stopWithinMs: options.stopWithinMs, signInThrottle, checkout: true })
   const received: ReceivedRequest[] = []
   // The production server's chain (server/main.ts) without the static files: the routes in order,
   // then 404, as the dev server's own fallback would answer an unknown API path.

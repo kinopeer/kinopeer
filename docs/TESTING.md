@@ -795,7 +795,8 @@ container, even where the tests run in one), `find` for what Find (#511) reads a
 no test sweeps the network it runs on or waits for its resolver), `notifyIntervalMs` for how often the notifier's pass runs once
 the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat or the telemetry relay, which only an official build has (#838), or the update check, since the stand is a checkout's server (`checkout`), so no test sends to Kinopeer's PostHog project or asks GitHub for its latest release; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
 about another route needs no session; a test of the login unsets it (`env: { KINOPEER_AUTH:
-undefined }`).
+undefined }`). The sign-in lock's clock stands still on the stand, so the wait it answers with is the
+whole lock however long the machine takes; a lock that ends is `LoginThrottle`'s own test.
 
 The clients call `fetch('/qbt/api/…')` with a path, as in the browser, which Node's `fetch` can't
 resolve, so the stand stubs `globalThis.fetch` with an adapter: a request for a path goes to the
