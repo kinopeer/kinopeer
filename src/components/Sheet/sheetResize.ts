@@ -69,7 +69,9 @@ export function glideToContent(dialog: HTMLElement): () => void {
       from = dialog.offsetHeight
       content.style.height = inner.style.marginBottom = ''
     }
-    if (from === to) return
+    // One on its way that the change left at its new height already glides on in place: let go here, the
+    // scrollbar it holds could go in this report and wrap the content anew, for the same error (#818).
+    if (from === to && !gliding) return
     // A scrollbar that takes up room (Windows) stays as it will be at rest: one that came or went on
     // the way would wrap the content anew. A change on its way leaves it as it is to the glide's end:
     // wrapped anew in this report, the content raises the same error.

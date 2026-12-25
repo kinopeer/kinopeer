@@ -22,6 +22,13 @@ import type { Release } from '../src/api/prowlarr/types.ts'
 import type { AllowedHostsStatus, LiveActivityStatus, TelegramFoundChat, TelegramStatus, UpdateStatus } from '../src/api/settings/types.ts'
 import type { Torrent } from '../src/api/qbittorrent/types.ts'
 
+/** Categories with names longer than a phone is wide: one of ordinary words, its subcategory and one that's a single word. */
+export const LONG_CATEGORIES = {
+  'Documentaries and concert recordings from festivals': '/downloads/Documentaries and concert recordings from festivals',
+  'Documentaries and concert recordings from festivals/2024': '/downloads/Documentaries and concert recordings from festivals/2024',
+  documentaries_and_concert_recordings_from_festivals: '/downloads/documentaries_and_concert_recordings_from_festivals',
+}
+
 export interface AppOptions {
   theme?: 'dark' | 'light'
   /** Interface language; Intl formatting follows the context's `locale`. */
@@ -53,6 +60,8 @@ export interface AppOptions {
   incompleteApart?: boolean
   /** qBittorrent has no categories, as on a fresh install. */
   noCategories?: boolean
+  /** qBittorrent's categories, each with its folder, instead of Movies and TV Shows. */
+  categories?: Record<string, string>
   /** The server rejects the login sent from the connect screen as a wrong login or password. */
   wrongLogin?: boolean
   /**
@@ -191,10 +200,8 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', temp_path_enabled: !!options.incompleteApart, temp_path: '/downloads/temp', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240, queueing_enabled: true, max_active_downloads: 3, max_active_uploads: 3, max_active_torrents: 5, listen_port: options.noIncoming?.port ?? 6881 })
       if (pathname === '/qbt/api/v2/torrents/categories') {
         if (options.noCategories) return json(route, {})
-        return json(route, {
-          Movies: { name: 'Movies', savePath: '/downloads/movies' },
-          'TV Shows': { name: 'TV Shows', savePath: '/downloads/tv' },
-        })
+        const categories = options.categories ?? { Movies: '/downloads/movies', 'TV Shows': '/downloads/tv' }
+        return json(route, Object.fromEntries(Object.entries(categories).map(([name, savePath]) => [name, { name, savePath }])))
       }
       // A name qBittorrent doesn't allow is refused, as qBittorrent refuses it.
       if (pathname === '/qbt/api/v2/torrents/createCategory') {

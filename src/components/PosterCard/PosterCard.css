@@ -37,7 +37,6 @@
 .ks-pcard-title {
   font: var(--t-label);
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 /* Room on the right for the action, which sits over the text. */

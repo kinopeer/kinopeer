@@ -41,6 +41,7 @@ export function FolderField({ value, onChange, folders, readOnly }: FolderFieldP
                 key={folder}
                 selected={sameFolder(folder) === sameFolder(target)}
                 disabled={readOnly}
+                wrap
                 onClick={() => onChange(folder)}
               >
                 {folder}

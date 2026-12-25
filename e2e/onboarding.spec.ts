@@ -185,6 +185,36 @@ test.describe('onboarding, phone', () => {
     await expect(page).toHaveScreenshot('connect-address-found-dark-ru.png')
   })
 
+  // Two addresses may differ only in the port, so a long one wraps rather than being cut (#804).
+  test('long addresses found, on a 320px phone, dark, Russian', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openOnboarding(page, 'address')
+    const host = 'http://qbittorrent-nox.media-server.svc.cluster.local'
+    await page.route('/api/settings/qbittorrent/find', (route) => route.fulfill({ json: { addresses: [`${host}:8080`, `${host}:18080`] } }))
+    await page.getByRole('button', { name: 'Найти qBittorrent' }).click()
+    await expect(page.getByRole('button', { name: `${host}:18080` })).toBeVisible()
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('connect-address-found-long-320-dark-ru.png')
+  })
+
+  // The hint's button is too long to stand beside its text on a phone, so it goes under it (#804).
+  test('localhost in a container, the host’s address offered, on a 320px phone, dark, Russian', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openOnboarding(page, 'address')
+    await page.route('/api/settings/qbittorrent', (route) =>
+      route.fulfill({ status: 502, json: { error: 'unreachable', failure: 'refused', container: { hostAddress: 'http://host.docker.internal:8080' } } }),
+    )
+    await page.getByRole('textbox', { name: 'Адрес qBittorrent' }).fill('http://localhost:8080')
+    await page.getByRole('button', { name: 'Подключить' }).click()
+    const use = page.getByRole('button', { name: 'Подставить этот адрес' })
+    await expect(use).toBeVisible()
+    await use.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('connect-localhost-320-dark-ru.png')
+  })
+
   test('a wrong password, dark, Russian', async ({ page }) => {
     await openOnboarding(page, 'connect', { wrongLogin: true })
     await page.getByRole('textbox', { name: 'Логин' }).fill('admin')

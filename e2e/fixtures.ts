@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { DUNE_TORRENT, duneTorrent as duneTorrentBytes, shogunTorrent as shogunTorrentBytes } from '../src/test/fixtures.ts'
 
-export { DUNE_TORRENT, GB, GUESSED, LONG_OVERVIEW_ID, NOW, RELEASES, TITLES, TORRENTS, details, duneFiles, mainData, page, torrent, torrentFiles } from '../src/test/fixtures.ts'
+export { DUNE_TORRENT, GB, GUESSED, LONG_OVERVIEW_ID, NOW, RELEASES, TITLES, TORRENTS, details, duneFiles, mainData, movieFiles, page, torrent, torrentFiles } from '../src/test/fixtures.ts'
 
 /** A .torrent for the Shōgun release, as `route.fulfill` wants it. */
 export function shogunTorrent(): Buffer {
@@ -18,7 +18,7 @@ export function shogunTorrent(): Buffer {
  * dictionary, which is the file's last key (bencoded keys are sorted: announce, info), so it runs
  * from after the key to the outer dictionary's closing `e`.
  */
-function infoHash(bytes: Buffer): string {
+export function infoHash(bytes: Buffer): string {
   const info = bytes.subarray(bytes.indexOf('4:info') + '4:info'.length, bytes.length - 1)
   return createHash('sha1').update(info).digest('hex')
 }

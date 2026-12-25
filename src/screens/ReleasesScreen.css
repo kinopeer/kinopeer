@@ -206,7 +206,6 @@
   background: none;
   color: var(--text);
   text-align: left;
-  word-break: break-word;
 }
 
 .rel-badges {

@@ -332,7 +332,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
           <Poster src={posterUrl(title.posterPath ?? null, 'w185')} className="add-poster" />
           <div className="add-release-text">
             <div className="t-label add-title">{title.name}</div>
-            <div className="t-cap ks-clamp2 c2 add-name">{release.title}</div>
+            <div className="t-cap ks-clamp2 c2">{release.title}</div>
             <div className="add-badges">
               {qualityBadges(info, sourceName(t)).map((badge) => (
                 <Badge key={badge.label} kind={badge.kind}>
@@ -426,6 +426,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
                     <FilterChip
                       key={option.name}
                       selected={option.name === category}
+                      wrap
                       onClick={() => setChosenCategory(option.name)}
                     >
                       {option.name || t('category.none')}

@@ -33,10 +33,6 @@
   color: var(--text);
 }
 
-.add-name {
-  word-break: break-word;
-}
-
 .add-badges {
   display: flex;
   gap: var(--space-1);
@@ -140,7 +136,6 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .add-foot {

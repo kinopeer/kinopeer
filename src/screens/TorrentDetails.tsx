@@ -274,7 +274,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
         <div className="torrent-head">
           <Poster src={poster} className="torrent-poster" />
           <div className="torrent-head-text">
-            <Heading id={titleId} className="t-h2 torrent-title">
+            <Heading id={titleId} className="t-h2">
               {title}
             </Heading>
             {match && <p className="t-cap torrent-release c3">{torrent.name}</p>}
@@ -368,7 +368,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
               {details.map((row) => (
                 <div key={row.key} className="ks-kv">
                   <dt>{row.label}</dt>
-                  <dd className={row.mono ? 't-mono torrent-kv-long' : 'ks-num'}>{row.value}</dd>
+                  <dd className={row.mono ? 't-mono' : 'ks-num'}>{row.value}</dd>
                 </div>
               ))}
             </dl>

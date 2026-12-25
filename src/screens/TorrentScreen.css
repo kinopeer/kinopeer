@@ -88,10 +88,6 @@
   gap: var(--space-1);
 }
 
-.torrent-title {
-  overflow-wrap: anywhere;
-}
-
 .torrent-release {
   word-break: break-all;
 }
@@ -215,10 +211,6 @@
   margin: 0;
   text-align: right;
   min-width: 0;
-}
-
-.torrent-kv-long {
-  overflow-wrap: anywhere;
 }
 
 /* Files */
