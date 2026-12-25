@@ -60,9 +60,9 @@ From the checkout in Docker Desktop on the Mac, with Prowlarr's macOS app runnin
 
 ### The TMDB proxy's cache (#617)
 
-**When:** `tmdb-proxy/**`, once the edge worker has run that change for two days (its answers are kept a day, perhaps two with the cache's tiers).
+**When:** `tmdb-proxy/**`. On the edge worker once the Edge run that deployed the change has passed, and on `tmdb.kinopeer.com`, which 1.3.0 and later call, right after the tag's run. Nothing to wait out: each version of a worker starts with an empty cache (`docs/DEVELOPMENT.md` → The TMDB proxy).
 
-`curl -s -o /dev/null -D - https://tmdb-edge.kinopeer.com/3/configuration` and the same with `-H 'Origin: http://192.168.1.10:8080'`. Only a `cf-cache-status: HIT` shows a kept answer, so ask each again after a `MISS` or `EXPIRED` (the worker's own answer) until it's a `HIT`. It passes when the first's `HIT` has `vary: Origin`, an `etag` of the worker's own (`W/"` and a short code, not TMDB's long hash) and no `last-modified`, and the second's `HIT` has `access-control-allow-origin: http://192.168.1.10:8080` and `access-control-expose-headers: Retry-After`. After the tag, the same on `tmdb.kinopeer.com` two days after the release worker's deploy, which 1.3.0 and later call.
+`curl -s -o /dev/null -D - https://tmdb-edge.kinopeer.com/3/configuration` and the same with `-H 'Origin: http://192.168.1.10:8080'`. Only a `cf-cache-status: HIT` shows a kept answer, so ask each again after a `MISS` or `EXPIRED` (the worker's own answer), or a `BYPASS` (the deploy is still reaching Cloudflare's locations), until it's a `HIT`. It passes when the first's `HIT` has `vary: Origin`, an `etag` of the worker's own (`W/"` and a short code, not TMDB's long hash) and no `last-modified`, and the second's `HIT` has `access-control-allow-origin: http://192.168.1.10:8080` and `access-control-expose-headers: Retry-After`.
 
 ### The release workflow's actions
 

@@ -4,10 +4,10 @@
 // never in this file. Each environment declares all of its settings, since bindings aren't inherited.
 //
 // - cache: Workers Cache in front of the worker keeps TMDB's answers by the worker's Cache-Control
-//   and runs it only on a miss. Unlike the Cache API, it works on workers.dev too. Shared across worker
-//   versions, since every deploy makes one and a cold cache each time would send every call
-//   to TMDB; a change to what an answer looks like reaches cached ones within their time, a day,
-//   since the worker passes on no ETag of TMDB's and gives each answer one of its own (worker.ts, #617).
+//   and runs it only on a miss. Unlike the Cache API, it works on workers.dev too. Each worker
+//   version has a cache of its own (`cross_version_cache` off), so a deploy starts with an empty one
+//   and no answer an older worker stored outlives it (#617). A worker deploys only when what it runs
+//   changed, so filling the cache again costs TMDB little (docs/DEVELOPMENT.md → The TMDB proxy).
 // - observability off: no request logs, since the proxy sees each install's IP and its searches.
 // - secrets: a deploy fails unless the worker has TMDB_API_KEY, there already or in the deploy's
 //   --secrets-file (.github/workflows/tmdb-proxy.yml), so a worker never goes out without the key.
@@ -26,7 +26,7 @@
   "compatibility_date": "2026-11-04",
   "workers_dev": true,
   "preview_urls": false,
-  "cache": { "enabled": true, "cross_version_cache": true },
+  "cache": { "enabled": true, "cross_version_cache": false },
   "observability": { "enabled": false },
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1003", "simple": { "limit": 100, "period": 10 } }],
   "env": {
@@ -34,7 +34,7 @@
       "name": "kinopeer-tmdb-edge",
       "workers_dev": false,
       "routes": [{ "pattern": "tmdb-edge.kinopeer.com", "custom_domain": true }],
-      "cache": { "enabled": true, "cross_version_cache": true },
+      "cache": { "enabled": true, "cross_version_cache": false },
       "observability": { "enabled": false },
       "secrets": { "required": ["TMDB_API_KEY"] },
       "ratelimits": [{ "name": "LIMITER", "namespace_id": "1005", "simple": { "limit": 100, "period": 10 } }]
@@ -43,7 +43,7 @@
       "name": "kinopeer-tmdb",
       "workers_dev": false,
       "routes": [{ "pattern": "tmdb.kinopeer.com", "custom_domain": true }],
-      "cache": { "enabled": true, "cross_version_cache": true },
+      "cache": { "enabled": true, "cross_version_cache": false },
       "observability": { "enabled": false },
       "secrets": { "required": ["TMDB_API_KEY"] },
       "ratelimits": [{ "name": "LIMITER", "namespace_id": "1004", "simple": { "limit": 100, "period": 10 } }]
