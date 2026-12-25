@@ -40,6 +40,15 @@ test.describe('search, phone', () => {
     await expect(page).toHaveScreenshot('results-more-failed-dark-ru.png')
   })
 
+  // A release's name pasted as the query, one word wider than the screen, breaks (#804).
+  test('no results for a long word on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openApp(page, '/search?q=Unknown_Nature_Documentary_Collection_2024_2160p')
+    await expect(page.getByRole('heading', { name: /Unknown_Nature/ })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('no-results-long-320-dark-ru.png')
+  })
+
   test('the field and the filters stay at the top while the results scroll', async ({ page }) => {
     await openSearch(page, '/search?q=%D0%B0', 'Дюна')
     await page.evaluate(() => window.scrollTo(0, 300))

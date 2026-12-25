@@ -32,7 +32,6 @@
   border-radius: var(--r-sm);
   background: var(--sunken);
   border: 1px solid var(--border);
-  overflow-wrap: anywhere;
 }
 
 .names-to {

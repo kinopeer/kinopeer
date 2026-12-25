@@ -28,6 +28,11 @@
   font: var(--t-label);
 }
 
+/* A folder's path in the text wraps inside the toast. */
+.ks-toast > span {
+  min-width: 0;
+}
+
 .ks-toast > .ks-ic {
   color: var(--toast-accent);
   flex: none;

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, DESKTOP_RAIL, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
 import { TITLES } from './fixtures.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
@@ -248,6 +248,19 @@ test.describe('downloads, phone', () => {
     await expect(sheet.getByRole('group', { name: 'Папки qBittorrent' })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('move-dark-ru.png')
+  })
+
+  // A folder too long for the sheet wraps rather than being cut, since two may differ only at the end (#804).
+  test('moving the files, long folders on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openDownloads(page, { downloadsView: 'grid', categories: LONG_CATEGORIES })
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Перенести файлы…' }).click()
+    const known = page.getByRole('dialog', { name: 'Перенести файлы' }).getByRole('group', { name: 'Папки qBittorrent' })
+    // The last of them, in the middle of the sheet, clear of its footer.
+    await known.getByRole('button', { name: Object.values(LONG_CATEGORIES)[2] }).evaluate((chip) => chip.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('move-long-320-dark-ru.png')
   })
 
   test('sort and filter sheet', async ({ page }) => {

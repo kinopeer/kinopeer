@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, DESKTOP_RAIL, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { GB, NOW, RELEASES, shogunInfoHash, torrent } from './fixtures.ts'
 
 /**
@@ -175,6 +175,32 @@ test.describe('releases, phone', () => {
     await page.getByRole('button', { name: /^100\+ \d+$/ }).click()
     await expect(page.getByRole('button', { name: '720p 0' })).toBeVisible()
     await expect(page).toHaveScreenshot('filters-dim-dark-ru.png')
+  })
+
+  // The chip of a filter that's on is cut to the screen, with its cross in reach (#804).
+  test('a long indexer filtered by, on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    const indexer = 'Indexer B (Documentaries & Concerts, private mirror)'
+    await openReleases(page, { releases: RELEASES.map((release) => (release.indexer === 'Indexer B' ? { ...release, indexer } : release)) })
+    await page.getByRole('button', { name: /^Фильтры/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Indexer B/ }).click()
+    await page.getByRole('button', { name: /^Показать/ }).click()
+    await expect(page.getByRole('button', { name: `Убрать фильтр ${indexer}` })).toBeInViewport({ ratio: 1 })
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('filter-long-320-dark-ru.png')
+  })
+
+  // A category and its subcategory may differ only at the end, so they wrap rather than being cut (#804).
+  test('adding a release, long categories on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openReleases(page, { categories: LONG_CATEGORIES })
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    await page.getByRole('button', { name: 'Параметры' }).click()
+    // Into the middle of the sheet, clear of its footer.
+    await page.getByRole('button', { name: Object.keys(LONG_CATEGORIES)[1] }).evaluate((chip) => chip.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-categories-long-320-dark-ru.png')
   })
 
   test('adding a release, then picking its files', async ({ page }) => {

@@ -43,7 +43,6 @@
   border: 1px solid var(--border);
   color: var(--text2);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .telemetry-sent-loading {

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { BRIDGE_HEADERS, DESKTOP, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
+import { BRIDGE_HEADERS, DESKTOP, LONG_CATEGORIES, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
 import { DUNE, GB, GUESSED, TORRENTS, torrentFiles } from './fixtures.ts'
 
 test('downloading series with its files, dark, Russian', async ({ page }) => {
@@ -113,6 +113,18 @@ test('changing the category, which moves the files, dark, Russian', async ({ pag
   await expect(sheet.getByText('qBittorrent перенесёт файлы в /downloads/movies.')).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('category-dark-ru.png')
+})
+
+// A name that's one long word breaks, and the sheet doesn't scroll sideways (#804).
+test('changing the category, long names on a 320px phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openApp(page, '/torrent/a2', { categories: LONG_CATEGORIES })
+  await page.getByRole('button', { name: /^Категория: / }).click()
+  await expect(page.getByRole('dialog', { name: 'Категория' }).getByText(Object.keys(LONG_CATEGORIES)[2], { exact: true })).toBeVisible()
+  // Off the row the click on the page's row left it over, which would show its hover.
+  await page.mouse.move(0, 0)
+  await settle(page)
+  await expect(page).toHaveScreenshot('category-long-320-dark-ru.png')
 })
 
 test('keeping the files in the category’s folder, which moves them there, dark, Russian', async ({ page }) => {

@@ -46,7 +46,6 @@
 .downloads-title-row > h1,
 .downloads-title {
   flex: 1;
-  min-width: 0;
 }
 
 /* The phone's title with the poll's ring right after it, so the ring reads as the data's state
@@ -55,13 +54,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-/* Where the row is too narrow for the whole title (English on a 320px phone), the title gives way
-   rather than the ring, which would otherwise overflow onto the buttons. */
-.downloads-title > h1 {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0; /* where the row is too narrow for the whole title (a 320px phone), the title is cut rather than the ring pushed onto the buttons */
 }
 
 /* The poll's ring after the title, a little smaller than the title row's 22px icons. */
@@ -369,7 +362,6 @@
 
 .dl-title {
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .dl-heading {
@@ -488,7 +480,6 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  overflow-wrap: anywhere;
   font: var(--t-body);
   font-weight: 600;
 }
