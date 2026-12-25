@@ -31,7 +31,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - A torrent's speed limit is shown as the number you typed, 5 MB/s or 1.25 MB/s, rather than rounded like a measured speed (5.0 MB/s, 1.3 MB/s), in its details and in its More menu. ([#831](https://github.com/kinopeer/kinopeer/issues/831))
 - On a torrent's page, a category too long for its row is cut with an ellipsis, and the Category label beside it stays whole, rather than the name being drawn over it. ([#803](https://github.com/kinopeer/kinopeer/issues/803))
 - Settings no longer jumps each time it opens: while a connection is checked again, on opening or on Test, its card keeps what it said last and only its icon turns, and the Telegram, push notifications and Live Activity cards stay in place. The first check after Kinopeer is loaded, or after an address or a key is changed, still says Checking…. ([#828](https://github.com/kinopeer/kinopeer/issues/828))
-- On a phone, the names and messages of the cards in Settings → Connections no longer break in the middle of a word: where a message doesn't fit on one line beside the card's buttons, the buttons go under it, so a long one also has the card's whole width. ([#827](https://github.com/kinopeer/kinopeer/issues/827))
+- On a narrow phone, the names and messages of the cards in Settings → Connections no longer break in the middle of a word: where a word doesn't fit beside the card's buttons, the buttons go under the text. On a phone, a long error or warning goes above the buttons too, rather than in a narrow column beside them. ([#827](https://github.com/kinopeer/kinopeer/issues/827))
 
 ## 1.5.0 - 2026-12-18
 

@@ -271,20 +271,18 @@ const LONG_STATES: AppOptions = {
   liveActivity: { device: 'IOABCDEFGH234567', refused: 'device' },
 }
 
-// Telegram's two messages: Russian words broke in both, English ones only in the bot's name, which the shorter one says.
-for (const lang of ['ru', 'en'] as const) {
-  for (const refused of ['chat', null] as const) {
-    test(`the connection cards’ words stay whole on narrow phones, Telegram ${refused ? 'refused' : 'connected'}, ${lang === 'ru' ? 'Russian' : 'English'}`, async ({ page }) => {
-      await openApp(page, '/settings', { ...LONG_STATES, telegram: { ...CONNECTED, refused }, lang })
-      await expect(page.locator('.ks-conn')).toHaveCount(6)
-      await expect(page.getByText(lang === 'ru' ? /^Этот порт никто не слушает/ : /^Nothing listens on this port/)).toBeVisible()
-      await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
-      for (const width of [320, 340, 360, 375, 390, 412, 430]) {
-        await page.setViewportSize({ width, height: 844 })
-        expect(await brokenWords(page), `at ${width}px`).toEqual([])
-      }
-    })
-  }
+// Telegram's two messages in Russian, whose words broke in both; in English only the bot's name did, which the shorter one says.
+for (const [lang, refused] of [['ru', 'chat'], ['ru', null], ['en', null]] as const) {
+  test(`the connection cards’ words stay whole on narrow phones, Telegram ${refused ? 'refused' : 'connected'}, ${lang === 'ru' ? 'Russian' : 'English'}`, async ({ page }) => {
+    await openApp(page, '/settings', { ...LONG_STATES, telegram: { ...CONNECTED, refused }, lang })
+    await expect(page.locator('.ks-conn')).toHaveCount(6)
+    await expect(page.getByText(lang === 'ru' ? /^Этот порт никто не слушает/ : /^Nothing listens on this port/)).toBeVisible()
+    await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
+    for (const width of [320, 340, 360, 375, 390, 412, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(await brokenWords(page), `at ${width}px`).toEqual([])
+    }
+  })
 }
 
 test('the connection cards’ longest states on a narrow phone, dark, Russian', async ({ page }) => {
