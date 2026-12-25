@@ -21,6 +21,7 @@ import type { FindSystem } from './find.ts'
 import { NO_NETWORKS } from './test/integration.ts'
 import { RefusedHosts, allowedHosts } from './hostCheck.ts'
 import { FAILURES_PER_LOCK, FIRST_LOCK_MS, LoginThrottle } from './loginThrottle.ts'
+import { stillClock } from './test/clock.ts'
 import { NOTIFY_DEVICE, NOTIFY_TOKEN, fakeNotifyApp, OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, sendWithHost, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 let dir: string
@@ -67,18 +68,6 @@ function kinopeer(
       hosts: options.hosts,
     }),
   )
-}
-
-/**
- * Has the server's own limit of `ms` (`AbortSignal.timeout(ms)`) run out once `reached` resolves, not
- * by the clock: a busy machine can use up a short limit before the call has reached the service, which
- * then has no connection to see closed (#841). Vitest puts the real one back after each test.
- */
-function limitEndsOnce(reached: Promise<void>, ms: number): void {
-  const limit = new AbortController()
-  const timeout = AbortSignal.timeout.bind(AbortSignal)
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation((asked) => (asked === ms ? limit.signal : timeout(asked)))
-  void reached.then(() => limit.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')))
 }
 
 /** The PUT a browser sends to save `body` in Settings. */
@@ -222,8 +211,11 @@ describe('settingsMiddleware: qBittorrent login', () => {
   it('gives the check up when qBittorrent takes the connection and doesn’t answer in time (#508)', async () => {
     const qbittorrent = await silentService()
     const app = await kinopeer(new SettingsStore(dir), { qbittorrentUrl: qbittorrent.base, checkTimeoutMs: 50 })
-    limitEndsOnce(qbittorrent.received, 50)
-    const response = await putLogin(app, { username: '', password: '' })
+    await stillClock(app)
+    const answered = putLogin(app, { username: '', password: '' })
+    await qbittorrent.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
     await qbittorrent.closed
   })
@@ -599,9 +591,12 @@ describe('settingsMiddleware', () => {
   it('says TMDB is unreachable when it doesn’t answer the key check in time, and gives the check up', async () => {
     const tmdb = await silentService()
     const app = await kinopeer(new SettingsStore(dir), { apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
-    limitEndsOnce(tmdb.received, 50)
+    await stillClock(app)
 
-    const response = await putKey(app, 'good-key')
+    const answered = putKey(app, 'good-key')
+    await tmdb.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
 
     expect(response.status).toBe(502)
     expect(await response.json()).toEqual({ error: 'unreachable' })
@@ -825,8 +820,12 @@ describe('settingsMiddleware: Prowlarr key', () => {
 
   it('gives the check up when Prowlarr takes the connection and doesn’t answer in time (#508)', async () => {
     const prowlarr = await silentService()
-    limitEndsOnce(prowlarr.received, 50)
-    const response = await put(await app(new SettingsStore(dir), { url: prowlarr.base, checkTimeoutMs: 50 }), 'good-key')
+    const base = await app(new SettingsStore(dir), { url: prowlarr.base, checkTimeoutMs: 50 })
+    await stillClock(base)
+    const answered = put(base, 'good-key')
+    await prowlarr.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
     await prowlarr.closed
   })

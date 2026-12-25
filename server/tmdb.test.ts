@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkTmdbKey, tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
+import { stillClock } from './test/clock.ts'
 import { abandon, closeServers, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 /** Kinopeer's side: the middleware under test. */
@@ -18,18 +19,6 @@ function getRaw(base: string, path: string): Promise<number> {
       .on('error', reject)
       .end()
   })
-}
-
-/**
- * Puts the time limit of `app`'s bridge on a clock the test moves, until the test ends, so it runs out
- * where the test says, whatever the machine's speed.
- */
-async function stillClock(app: string): Promise<void> {
-  // A first fetch before the fake clock: undici starts its own tick with the global `setTimeout` on a
-  // worker's first fetch, which the fake clock would hold for the rest of the file.
-  await (await fetch(app)).arrayBuffer()
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  onTestFinished(() => void vi.useRealTimers())
 }
 
 afterEach(closeServers)
