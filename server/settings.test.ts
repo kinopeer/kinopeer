@@ -1008,16 +1008,16 @@ describe('settingsMiddleware: Find (#511)', () => {
   const find = (base: string, service: string, init: RequestInit = {}) =>
     fetch(`${base}/api/settings/${service}/find`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', ...init })
 
-  it('lists where qBittorrent and Prowlarr answer, on localhost outside a container', async () => {
+  it('lists where qBittorrent and Prowlarr answer, on this machine outside a container', async () => {
     const qbt = await fakeQbittorrent()
     const prowlarr = await fakeProwlarr()
     const ports = { qbittorrent: [Number(new URL(qbt.base).port)], prowlarr: [Number(new URL(prowlarr.base).port)] }
     const base = await app({ find: { system: NO_NETWORKS, ports } })
 
     const qbittorrent = await find(base, 'qbittorrent')
-    expect([qbittorrent.status, await qbittorrent.json()]).toEqual([200, { addresses: [qbt.base.replace('127.0.0.1', 'localhost')] }])
+    expect([qbittorrent.status, await qbittorrent.json()]).toEqual([200, { addresses: [qbt.base] }])
     const found = await find(base, 'prowlarr')
-    expect([found.status, await found.json()]).toEqual([200, { addresses: [prowlarr.base.replace('127.0.0.1', 'localhost')] }])
+    expect([found.status, await found.json()]).toEqual([200, { addresses: [prowlarr.base] }])
     // Prowlarr is told by its sign-in page, never sent a key.
     expect(prowlarr.seen).toEqual([{ url: '/login', key: undefined }])
   })
@@ -1030,7 +1030,7 @@ describe('settingsMiddleware: Find (#511)', () => {
   it.each([
     ['the host’s address in a container', { hostAddress: async () => '172.17.0.1', sourceFor: async () => undefined }, ['prowlarr:9696', 'host.docker.internal:9696', '172.17.0.1:9696']],
     ['no host’s address in a container whose lookup throws', { hostAddress: () => Promise.reject(new Error('no answer')), sourceFor: async () => undefined }, ['prowlarr:9696', 'host.docker.internal:9696']],
-    ['localhost outside a container', undefined, ['prowlarr:9696', 'localhost:9696']],
+    ['this machine outside a container, by its address, which needs no lookup (#820)', undefined, ['prowlarr:9696', '127.0.0.1:9696']],
   ] as [string, Container | undefined, string[]][])('looks at %s', async (_, container, tried) => {
     const system = recording()
     await find(await app({ container, find: { system, ports: { prowlarr: [9696] } } }), 'prowlarr')

@@ -1092,7 +1092,9 @@ type Handler = (config: SettingsConfig, request: IncomingMessage, response: Serv
 /**
  * Find (#511): where `service` answers, for a form to offer. Refused where an address can't be
  * saved from the app (`addressRefusal`), since the server would otherwise call addresses for
- * anyone. Outside a container the service may be on localhost; inside one, at the host.
+ * anyone. Outside a container the service may be on this machine; inside one, at the host. This
+ * machine is tried by its address, not as `localhost`: a name's lookup waits behind the usual names',
+ * and a resolver slow to say they don't exist would use up its time limit (#820).
  */
 function findAddresses(service: FindService): Handler {
   return async (config, _request, response) => {
@@ -1101,7 +1103,7 @@ function findAddresses(service: FindService): Handler {
     // Before the host's lookup, which may take its 2 s: a browser that leaves meanwhile stops it all.
     const signal = abandoned(response)
     const host = await config.container?.hostAddress().catch(() => undefined)
-    const near = config.container ? ['host.docker.internal', ...(host ? [host] : [])] : ['localhost']
+    const near = config.container ? ['host.docker.internal', ...(host ? [host] : [])] : ['127.0.0.1']
     const addresses = await findService(service, near, signal, { system: config.find?.system, ports: config.find?.ports?.[service] })
     sendJson(response, 200, { addresses } satisfies FoundAddresses)
   }
