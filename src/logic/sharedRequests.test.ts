@@ -81,6 +81,99 @@ describe('createSharedRequests', () => {
     expect(shared.peek('k', 60)).toEqual({ data: 'up' })
   })
 
+  it('gives the last answer however old, while a newer request is on its way, after it failed and after it was given up', async () => {
+    const { shared, later } = setup()
+    expect(shared.last('k')).toBeUndefined()
+    await shared.get('k', () => Promise.resolve('first'), { freshFor: 60 })
+    later(1_000)
+    const { load, reject } = deferred<string>()
+    const failing = shared.get('k', load, { freshFor: 60 })
+    expect(shared.last('k')).toBe('first')
+    reject(new Error('down'))
+    await expect(failing).rejects.toThrow('down')
+    expect(shared.last('k')).toBe('first')
+
+    const controller = new AbortController()
+    const leaving = shared.get('k', deferred<string>().load, { freshFor: 60, signal: controller.signal })
+    controller.abort()
+    await expect(leaving).rejects.toBe(controller.signal.reason)
+    expect(shared.last('k')).toBe('first')
+    // It isn't fresh for that.
+    expect(shared.peek('k', 60)).toBeUndefined()
+
+    shared.set('k', 'saved')
+    expect(shared.last('k')).toBe('saved')
+    shared.clear()
+    expect(shared.last('k')).toBeUndefined()
+  })
+
+  it('tells who follows the last answers of each change until they leave', async () => {
+    const { shared } = setup()
+    const heard: unknown[] = []
+    const leave = shared.followLast(() => heard.push(shared.last('k')))
+    await shared.get('k', () => Promise.resolve('asked'), { freshFor: 60 })
+    shared.set('k', 'saved')
+    void shared.get('k', deferred<string>().load, { freshFor: 60, renew: true })
+    shared.amend<string>('k', (last) => `${last}, refused`)
+    expect(heard).toEqual(['asked', 'saved', 'saved, refused'])
+    leave()
+    shared.set('k', 'later')
+    expect(heard).toHaveLength(3)
+  })
+
+  it('doesn’t take an answer a save’s overtook for the last one', async () => {
+    const { shared } = setup()
+    const { load, resolve } = deferred<string>()
+    const waiting = shared.get('k', load, { freshFor: 60 })
+    shared.set('k', 'saved')
+    resolve('from before')
+    await waiting
+    expect(shared.last('k')).toBe('saved')
+  })
+
+  it('amends a kept answer as a new one, telling its followers', async () => {
+    const { shared, later } = setup()
+    shared.set('k', 'saved')
+    const heard = vi.fn()
+    shared.follow('k', heard)
+    later(1_000)
+    shared.amend<string>('k', (last) => `${last}, refused`)
+    expect(shared.peek('k', 60)).toEqual({ data: 'saved, refused' })
+    expect(shared.last('k')).toBe('saved, refused')
+    expect(heard).toHaveBeenCalledExactlyOnceWith('saved, refused')
+  })
+
+  it('amends only the last answer while a newer one is on its way and after it failed, until one comes', async () => {
+    const { shared, later } = setup()
+    shared.set('k', 'saved')
+    later(1_000)
+    const heard = vi.fn()
+    shared.follow('k', heard)
+    const { load, reject } = deferred<string>()
+    const failing = shared.get('k', load, { freshFor: 60 })
+    shared.amend<string>('k', (last) => `${last}, refused`)
+    expect(shared.last('k')).toBe('saved, refused')
+    reject(new Error('down'))
+    await expect(failing).rejects.toThrow('down')
+    shared.amend<string>('k', (last) => `${last} twice`)
+    expect(shared.last('k')).toBe('saved, refused twice')
+    // Not kept as an answer: the next caller asks.
+    expect(shared.peek('k', Infinity)).toBeUndefined()
+    expect(heard).not.toHaveBeenCalled()
+    await shared.get('k', () => Promise.resolve('fresh'), { freshFor: 60 })
+    expect(shared.last('k')).toBe('fresh')
+  })
+
+  it('amends nothing when the change leaves the answer or there’s none', () => {
+    const { shared } = setup()
+    const change = vi.fn(() => undefined)
+    shared.amend('k', change)
+    expect(change).not.toHaveBeenCalled()
+    shared.set('k', 'saved')
+    shared.amend('k', change)
+    expect(shared.last('k')).toBe('saved')
+  })
+
   it('renews: a new request whatever is on its way or kept, whose answer replaces the kept one', async () => {
     const { shared } = setup()
     const old = deferred<string>()

@@ -1,6 +1,7 @@
 import type { AuthErrorBody, ChangePasswordBody, PasswordBody } from './types'
 import { setSignInNeed } from './signInNeed'
 import { fetchKinopeer } from '../fetchKinopeer'
+import { connectionChecks } from '../../logic/connectionChecks'
 import { sharedRequests } from '../../logic/sharedRequests'
 
 /** Kinopeer's own login (server/auth.ts). */
@@ -68,6 +69,7 @@ export async function signIn(password: string): Promise<void> {
 export async function signOut(): Promise<void> {
   await send('POST', 'logout')
   sharedRequests.clear()
+  connectionChecks.clear()
   setSignInNeed('sign-in')
 }
 

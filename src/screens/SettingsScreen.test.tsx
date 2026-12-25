@@ -11,6 +11,7 @@ import * as tmdb from '../api/tmdb'
 import i18n from '../i18n'
 import { BUG_REPORT_URL, IDEAS_URL, REPO_URL } from '../lib/links'
 import { TAB_RETURN, forgetTabPlaces, saveTabPlace } from '../lib/tabPlaces'
+import { connectionChecks, type Checked } from '../logic/connectionChecks'
 import { sharedRequests } from '../logic/sharedRequests'
 import { held } from '../test/held'
 import * as push from '../pwa/push'
@@ -85,17 +86,21 @@ vi.mock('../api/tmdb', async (importOriginal) => ({
   checkTmdb: vi.fn(),
 }))
 
-/** An answer kept as the page's settings as it comes, as the settings client keeps a save's (`saved`). */
-function kept(answer: Promise<serverSettings.ServerSettings>) {
+/**
+ * An answer kept as the page's settings as it comes, as the settings client keeps a save's (`saved`),
+ * which has the connection whose address or key it `replaced` checked again (`replacing`).
+ */
+function kept(answer: Promise<serverSettings.ServerSettings>, replaced?: Checked) {
   return answer.then((settings) => {
     sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings)
+    if (replaced) connectionChecks.replaced(replaced)
     return settings
   })
 }
 
 /** Answers with these settings, kept as the page's as they come. */
-function keeps(settings: serverSettings.ServerSettings) {
-  return () => kept(Promise.resolve(settings))
+function keeps(settings: serverSettings.ServerSettings, replaced?: Checked) {
+  return () => kept(Promise.resolve(settings), replaced)
 }
 
 /** Back and Forward through the router's history, as the browser's buttons. */
@@ -444,6 +449,16 @@ describe('SettingsScreen', () => {
       expect(kept()).toEqual({ none: true, seen: true })
     })
 
+    it('counts as seen while qBittorrent is checked again too, since the card goes on warning (#828)', async () => {
+      renderScreen()
+      await within(connection('qBittorrent')).findByRole('button', { name: 'What to do' })
+      vi.mocked(qbt.getAppVersion).mockReturnValue(new Promise(() => {}))
+      await userEvent.click(within(connection('qBittorrent')).getByRole('button', { name: 'Test' }))
+      expect(kept().seen).toBe(false)
+      page.show(within(connection('qBittorrent')).getByRole('button', { name: 'What to do' }), 1)
+      expect(kept().seen).toBe(true)
+    })
+
     it('keeps the warning the dot led to while the page’s stale settings are asked again, and when that fails', async () => {
       sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, await serverSettings.getServerSettings())
       const now = Date.now()
@@ -521,6 +536,94 @@ describe('SettingsScreen', () => {
     for (const fn of checks) expect(fn).toHaveBeenCalledTimes(called.some((c) => c === fn) ? 1 : 0)
   })
 
+  describe('checked again (#828)', () => {
+    const never = () => new Promise<never>(() => {})
+    const icon = (name: string) => connection(name).querySelector('.ks-spin')
+
+    it('keeps what each card said while Settings opened again checks it, only the icon turning, until the answer comes', async () => {
+      const answer = held<prowlarr.ProwlarrStatus>()
+      vi.mocked(prowlarr.getProwlarrStatus).mockResolvedValueOnce({ version: '1.24.3', indexers: 0 }).mockReturnValueOnce(answer.promise)
+      vi.mocked(tmdb.checkTmdb).mockRejectedValueOnce(new Error('down')).mockImplementation(never)
+      const first = renderScreen()
+      const warned = (await within(connection('Prowlarr')).findByRole('status', { name: saying(/^Connected/) })).textContent!
+      const failed = await within(connection('TMDB')).findByRole('status', { name: saying('TMDB isn’t answering') })
+      expect(failed).toHaveClass('c-err')
+      first.unmount()
+
+      renderScreen()
+      const card = connection('Prowlarr')
+      expect(card).toHaveClass('is-warn')
+      expect(within(card).getByText(warned)).toBeInTheDocument()
+      expect(icon('Prowlarr')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Test' })).toBeDisabled()
+      expect(connection('TMDB')).toHaveClass('is-err')
+      expect(within(connection('TMDB')).getByText('TMDB isn’t answering')).toBeInTheDocument()
+      expect(icon('TMDB')).toBeInTheDocument()
+      expect(within(connection('TMDB')).getByRole('button', { name: 'Test' })).toBeDisabled()
+
+      await act(async () => answer.resolve({ version: '1.24.3', indexers: 2 }))
+      expect(within(card).getByRole('status')).toHaveTextContent(/^Connected$/)
+      expect(icon('Prowlarr')).not.toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Test' })).toBeEnabled()
+    })
+
+    it('has a screen reader hear that it’s checking on Test, then the answer again though it’s the same', async () => {
+      renderScreen()
+      const status = await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })
+      const before = status.firstElementChild
+      const answer = held<void>()
+      vi.mocked(tmdb.checkTmdb).mockReturnValueOnce(answer.promise)
+      await userEvent.click(within(connection('TMDB')).getByRole('button', { name: 'Test' }))
+      expect(within(status).getByText('Connected')).toHaveAttribute('aria-hidden', 'true')
+      expect(within(status).getByText('Checking…')).toHaveClass('sr-only')
+
+      await act(async () => answer.resolve())
+      expect(status).toHaveTextContent(/^Connected$/)
+      expect(within(status).getByText('Connected')).not.toHaveAttribute('aria-hidden')
+      // An element of its own, so the live region reads it as new.
+      expect(status.firstElementChild).not.toBe(before)
+    })
+
+    it('says a failure in place of a good answer', async () => {
+      renderScreen()
+      await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })
+      vi.mocked(tmdb.checkTmdb).mockRejectedValueOnce(new Error('down'))
+      await userEvent.click(within(connection('TMDB')).getByRole('button', { name: 'Test' }))
+      expect(await within(connection('TMDB')).findByRole('status', { name: saying('TMDB isn’t answering') })).toBeInTheDocument()
+      expect(icon('TMDB')).not.toBeInTheDocument()
+    })
+
+    it('has the rows the server’s settings bring from the first render, and when they don’t come', async () => {
+      const settings: serverSettings.ServerSettings = {
+        ...SERVER_SETTINGS,
+        auth: { enabled: true, source: 'saved' },
+        notifications: true,
+        telegram: { bot: 'kinopeer_home_bot', chat: { name: 'Alex', type: 'private' }, refused: null },
+        liveActivity: { device: 'KP7Q2M', refused: null },
+      }
+      vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings)
+      vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
+      const first = renderScreen()
+      await screen.findByRole('status', { name: saying(/^Sends to/) })
+      first.unmount()
+
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + serverSettings.SERVER_SETTINGS_FRESH_MS)
+      const again = held<serverSettings.ServerSettings>()
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(again.promise)
+      renderScreen()
+      const shown = () => {
+        expect(within(connection('Telegram')).getByText(/^Sends to/)).toBeInTheDocument()
+        expect(connection('Live Activity')).toBeInTheDocument()
+        expect(screen.getByRole('switch', { name: 'Notify when finished' })).toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Sign-in' })).toBeInTheDocument()
+      }
+      shown()
+      await act(async () => again.reject(new Error('down')))
+      shown()
+    })
+  })
+
   it("can't Test a service while it is being checked", async () => {
     vi.mocked(prowlarr.getProwlarrStatus).mockReturnValue(new Promise(() => {}))
     renderScreen()
@@ -557,7 +660,7 @@ describe('SettingsScreen', () => {
   it('says Kinopeer’s key is used, offers the user’s own, and drops the mention once it’s saved', async () => {
     const shared = { tmdb: { configured: true, source: 'shared', fallback: 'shared' }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(shared)
-    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps({ ...shared, tmdb: { configured: true, source: 'saved', fallback: null } }))
+    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps({ ...shared, tmdb: { configured: true, source: 'saved', fallback: null } }, 'tmdb'))
     renderScreen()
 
     expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected · Kinopeer’s key') })).toBeInTheDocument()
@@ -573,7 +676,7 @@ describe('SettingsScreen', () => {
   it('goes back from a saved TMDB key to Kinopeer’s and checks the connection again', async () => {
     const saved = { tmdb: { configured: true, source: 'saved', fallback: 'shared' }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'shared', fallback: 'shared' } }))
+    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'shared', fallback: 'shared' } }, 'tmdb'))
     renderScreen()
     expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
     vi.mocked(tmdb.checkTmdb).mockClear()
@@ -594,7 +697,7 @@ describe('SettingsScreen', () => {
     const saved = { tmdb: { configured: true, source: 'saved', fallback: 'shared' }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
     let finish = (_settings: serverSettings.ServerSettings) => {}
-    vi.mocked(serverSettings.forgetTmdbKey).mockReturnValue(kept(new Promise((resolve) => (finish = resolve))))
+    vi.mocked(serverSettings.forgetTmdbKey).mockReturnValue(kept(new Promise((resolve) => (finish = resolve)), 'tmdb'))
     renderScreen()
     expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
 
@@ -614,7 +717,7 @@ describe('SettingsScreen', () => {
   it('goes back to the server’s TMDB key when it has TMDB_API_KEY', async () => {
     const saved = { tmdb: { configured: true, source: 'saved', fallback: 'env' }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'env', fallback: 'env' } }))
+    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'env', fallback: 'env' } }, 'tmdb'))
     renderScreen()
     expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
 
@@ -643,7 +746,7 @@ describe('SettingsScreen', () => {
 
   it('changes the TMDB key and checks the connection again', async () => {
     vi.mocked(tmdb.checkTmdb).mockRejectedValue(new tmdb.TmdbKeyError(401))
-    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps({ tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null }))
+    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps({ tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null }, 'tmdb'))
     renderScreen()
     expect(await within(connection('TMDB')).findByRole('status', { name: saying('The API key is missing or invalid') })).toBeInTheDocument()
     expect(await within(connection('Prowlarr')).findByRole('status', { name: saying(/^Connected/) })).toBeInTheDocument()
@@ -666,7 +769,7 @@ describe('SettingsScreen', () => {
 
   it('changes the Prowlarr key and checks the connection again', async () => {
     vi.mocked(prowlarr.getProwlarrStatus).mockRejectedValue(new prowlarr.ProwlarrSetupError(503, 'not-configured'))
-    vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps({ tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'saved', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null }))
+    vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps({ tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'saved', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null }, 'prowlarr'))
     renderScreen()
     expect(await within(connection('Prowlarr')).findByRole('status', { name: saying('Not set up, or the API key was rejected') })).toBeInTheDocument()
 
@@ -710,7 +813,7 @@ describe('SettingsScreen', () => {
       prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } },
       qbittorrent: { configured: true, source: 'env', address: { source: 'env' } },
       downloads: null,
-    }))
+    }, 'prowlarr'))
     renderScreen()
     expect(await within(connection('Prowlarr')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
     expect(aboutRow('Prowlarr indexers')).toHaveTextContent(/2$/)
@@ -735,8 +838,8 @@ describe('SettingsScreen', () => {
   it('checks TMDB again after each change of its key, two saves in a row after a forget too', async () => {
     const saved = { tmdb: { configured: true, source: 'saved', fallback: 'shared' }, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'shared', fallback: 'shared' } }))
-    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps(saved))
+    vi.mocked(serverSettings.forgetTmdbKey).mockImplementation(keeps({ ...saved, tmdb: { configured: true, source: 'shared', fallback: 'shared' } }, 'tmdb'))
+    vi.mocked(serverSettings.saveTmdbKey).mockImplementation(keeps(saved, 'tmdb'))
     renderScreen()
     expect(await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
     vi.mocked(tmdb.checkTmdb).mockClear()
@@ -758,8 +861,8 @@ describe('SettingsScreen', () => {
   it('checks Prowlarr again after each change of its key, two saves in a row after a forget too', async () => {
     const saved = { tmdb: { configured: true, source: 'saved', fallback: null }, prowlarr: { configured: true, source: 'saved', serverKey: true, address: { source: 'env' } }, qbittorrent: { configured: true, source: 'env', address: { source: 'env' } }, downloads: null } as const
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(saved)
-    vi.mocked(serverSettings.forgetProwlarrKey).mockImplementation(keeps({ ...saved, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } } }))
-    vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps(saved))
+    vi.mocked(serverSettings.forgetProwlarrKey).mockImplementation(keeps({ ...saved, prowlarr: { configured: true, source: 'env', serverKey: true, address: { source: 'env' } } }, 'prowlarr'))
+    vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps(saved, 'prowlarr'))
     renderScreen()
     expect(await within(connection('Prowlarr')).findByRole('status', { name: saying('Connected') })).toBeInTheDocument()
     vi.mocked(prowlarr.getProwlarrStatus).mockClear()
@@ -1339,7 +1442,7 @@ describe('SettingsScreen', () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
       const saved = fromApp()
       saved.qbittorrent.address = { source: 'saved', url: 'http://192.168.1.20:8080' }
-      vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(saved))
+      vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(saved, 'qbittorrent'))
       renderScreen()
       expect(await screen.findByText(hintFromApp)).toBeInTheDocument()
       await waitFor(() => expect(qbt.getCategories).toHaveBeenCalledOnce())
@@ -1372,7 +1475,7 @@ describe('SettingsScreen', () => {
 
     it('offers none of the old qBittorrent’s categories while the new address’s load is on its way, nor after it fails', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
-      vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(fromApp()))
+      vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(fromApp(), 'qbittorrent'))
       renderScreen()
       const movies = screen.getByRole('combobox', { name: 'Movies category' })
       await within(movies).findByRole('option', { name: 'Anime' })
@@ -1405,7 +1508,7 @@ describe('SettingsScreen', () => {
     it('closes the sheet, says so and shows the settings asked again when the environment set qBittorrent’s address meanwhile', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
       vi.mocked(serverSettings.saveQbittorrentLogin)
-        .mockImplementationOnce(keeps(fromApp()))
+        .mockImplementationOnce(keeps(fromApp(), 'qbittorrent'))
         .mockRejectedValueOnce(new serverSettings.SettingsError(409, 'env-address'))
       renderScreen()
       const change = async () => {
@@ -1433,7 +1536,7 @@ describe('SettingsScreen', () => {
     it('saves qBittorrent’s address when the sheet was closed before the answer, and says so', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
       let answer = (_settings: serverSettings.ServerSettings) => {}
-      vi.mocked(serverSettings.saveQbittorrentLogin).mockReturnValue(kept(new Promise((resolve) => (answer = resolve))))
+      vi.mocked(serverSettings.saveQbittorrentLogin).mockReturnValue(kept(new Promise((resolve) => (answer = resolve)), 'qbittorrent'))
       renderScreen()
       await userEvent.click(await within(connection('qBittorrent')).findByRole('button', { name: changeQbittorrent }))
       const sheet = screen.getByRole('dialog', { name: qbittorrentSheet })
@@ -1480,7 +1583,7 @@ describe('SettingsScreen', () => {
 
     it('changes Prowlarr’s address with its key, the sheet starting at the saved address', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
-      vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps(fromApp()))
+      vi.mocked(serverSettings.saveProwlarrKey).mockImplementation(keeps(fromApp(), 'prowlarr'))
       renderScreen()
       await userEvent.click(await within(connection('Prowlarr')).findByRole('button', { name: changeProwlarr }))
       const sheet = screen.getByRole('dialog', { name: prowlarrSheet })
@@ -1494,7 +1597,7 @@ describe('SettingsScreen', () => {
     it('says the environment’s address wins and asks the settings again when it set Prowlarr’s meanwhile', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
       vi.mocked(serverSettings.saveProwlarrKey)
-        .mockImplementationOnce(keeps(fromApp()))
+        .mockImplementationOnce(keeps(fromApp(), 'prowlarr'))
         .mockRejectedValueOnce(new serverSettings.SettingsError(409, 'env-address'))
       renderScreen()
       const save = async () => {
@@ -1519,7 +1622,7 @@ describe('SettingsScreen', () => {
     it('checks Prowlarr again after each save of its key once the environment’s address won, two in a row too', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue(fromApp())
       vi.mocked(serverSettings.saveProwlarrKey)
-        .mockImplementation(keeps(fromApp({ source: 'env' })))
+        .mockImplementation(keeps(fromApp({ source: 'env' }), 'prowlarr'))
         .mockRejectedValueOnce(new serverSettings.SettingsError(409, 'env-address'))
       renderScreen()
       await userEvent.click(await within(connection('Prowlarr')).findByRole('button', { name: changeProwlarr }))
@@ -1643,7 +1746,7 @@ describe('SettingsScreen', () => {
         settings.qbittorrent.address = { source: 'env' }
         vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings)
         vi.mocked(serverSettings.setQbittorrentPassword).mockRejectedValue(new serverSettings.SettingsError(500, 'not-kept'))
-        vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(settings))
+        vi.mocked(serverSettings.saveQbittorrentLogin).mockImplementation(keeps(settings, 'qbittorrent'))
         renderScreen()
         await userEvent.click(await within(connection('qBittorrent')).findByRole('button', { name: setPassword }))
         await fill(screen.getByRole('dialog', { name: passwordSheet }))
@@ -1773,7 +1876,7 @@ describe('SettingsScreen: Telegram', () => {
 
   it('offers to set Telegram up, asking Telegram nothing, and saves a token from its sheet', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings({ bot: null, chat: null, refused: null }))
-    vi.mocked(serverSettings.saveTelegramToken).mockImplementation(keeps(settings({ bot: 'kinopeer_home_bot', chat: null, refused: null })))
+    vi.mocked(serverSettings.saveTelegramToken).mockImplementation(keeps(settings({ bot: 'kinopeer_home_bot', chat: null, refused: null }), 'telegram'))
     vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
     renderScreen()
     const card = await waitFor(() => connection('Telegram'))
@@ -1817,7 +1920,7 @@ describe('SettingsScreen: Telegram', () => {
     vi.mocked(serverSettings.checkTelegram)
       .mockRejectedValueOnce(new serverSettings.SettingsError(422, 'token-rejected'))
       .mockResolvedValue({ bot: 'kinopeer_home_bot' })
-    vi.mocked(serverSettings.saveTelegramToken).mockImplementation(keeps(settings(CONNECTED)))
+    vi.mocked(serverSettings.saveTelegramToken).mockImplementation(keeps(settings(CONNECTED), 'telegram'))
     renderScreen()
     const rejected = 'Telegram no longer knows the bot’s token. Get a new one from @BotFather and save it here.'
     await waitFor(() => within(connection('Telegram')).getByRole('status', { name: saying(rejected) }))
@@ -1939,7 +2042,7 @@ describe('SettingsScreen: Telegram', () => {
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual({ ...meanwhile, telegram: { ...CONNECTED, refused: 'chat' } })
   })
 
-  it('leaves a refusal to the settings’ next answer when they’re being asked for again as Telegram refuses a test, and checks the token again', async () => {
+  it('says a refusal at once and leaves the settings’ next answer to take its place when they’re being asked for again as Telegram refuses a test, and checks the token again', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
     vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
     const test = held<serverSettings.ServerSettings>()
@@ -1948,18 +2051,87 @@ describe('SettingsScreen: Telegram', () => {
     await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
     await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
     expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(1)
-    // The page's settings asked for again (Settings opened again after a minute, say): none kept meanwhile.
+    // The page's settings asked for again (by a caller once a minute has passed, say): none counts as kept meanwhile.
     const asked = held<serverSettings.ServerSettings>()
-    sharedRequests.clear()
-    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
+    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0, renew: true })
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'token-rejected')))
     // The card names a refused token through its own check, asked again.
     await waitFor(() => expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(2))
     // Nothing kept in place of the answer on its way, which then is the page's: one no keep could make from the render's copy.
+    expect(sharedRequests.last<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY)?.telegram?.refused).toBe('token')
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)).toBeUndefined()
     const next = { ...settings({ ...CONNECTED, refused: 'token' }), downloads: { notify: true } }
     await act(async () => asked.resolve(next))
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(next)
+  })
+
+  it('says nothing of the bot before when another browser set up another one, until that one is checked (#828)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    vi.mocked(serverSettings.checkTelegram).mockRejectedValueOnce(new serverSettings.SettingsError(422, 'token-rejected'))
+    const first = renderScreen()
+    await waitFor(() => expect(connection('Telegram')).toHaveClass('is-err'))
+    first.unmount()
+    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings({ ...CONNECTED, bot: 'another_home_bot' }))
+    vi.mocked(serverSettings.checkTelegram).mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    // Checked again it would say Checking… too, only to a screen reader.
+    expect(connection('Telegram')).toHaveClass('is-loading')
+  })
+
+  describe('refusing a test while the page shows the last settings, the fresh ones not here (#828)', () => {
+    const asked = () => {
+      sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
+      const fresh = held<serverSettings.ServerSettings>()
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(fresh.promise)
+      vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
+      const test = held<serverSettings.ServerSettings>()
+      vi.mocked(serverSettings.testTelegram).mockReturnValue(test.promise)
+      return { fail: () => act(async () => fresh.reject(new Error('down'))), refuse: () => act(async () => test.reject(new serverSettings.SettingsError(422, 'chat-rejected'))) }
+    }
+    const send = async () => {
+      await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
+      await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
+    }
+    const warning = () => within(connection('Telegram')).queryByRole('status', { name: saying(chatRefused) })
+
+    it('warns when they were being asked for, and goes on once that fails', async () => {
+      const { fail, refuse } = asked()
+      renderScreen()
+      await send()
+      await refuse()
+      expect(warning()).toBeInTheDocument()
+      await fail()
+      expect(warning()).toBeInTheDocument()
+    })
+
+    it('warns when they failed after the sheet that sent the test was closed, in Settings opened again too', async () => {
+      const { fail, refuse } = asked()
+      const first = renderScreen()
+      await send()
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Telegram notifications' })).getByRole('button', { name: 'Close' }))
+      await fail()
+      await refuse()
+      expect(warning()).toBeInTheDocument()
+      first.unmount()
+      vi.mocked(serverSettings.getServerSettings).mockClear()
+      renderScreen()
+      expect(connection('Telegram')).toHaveClass('is-warn')
+      // Not taken for fresh: they're asked for again.
+      expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('warns when Settings was left and opened again since the test was sent', async () => {
+      const { fail, refuse } = asked()
+      const first = renderScreen()
+      await send()
+      first.unmount()
+      renderScreen()
+      await fail()
+      expect(connection('Telegram')).toHaveClass('is-ok')
+      await refuse()
+      expect(warning()).toBeInTheDocument()
+    })
   })
 
   it('keeps the chat Telegram refused a test message for in the page’s settings, so Settings opened again within the minute warns of it', async () => {
@@ -2000,7 +2172,7 @@ describe('SettingsScreen: Telegram', () => {
   it('turns notifications off from the sheet: the sheet closes, a toast says so and the card offers to set up again', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
     vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
-    vi.mocked(serverSettings.forgetTelegram).mockImplementation(keeps(settings({ bot: null, chat: null, refused: null })))
+    vi.mocked(serverSettings.forgetTelegram).mockImplementation(keeps(settings({ bot: null, chat: null, refused: null }), 'telegram'))
     renderScreen()
     await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Telegram notifications' })).getByRole('button', { name: 'Turn off' }))
@@ -2080,6 +2252,51 @@ describe('SettingsScreen: push notifications', () => {
     renderScreen()
     await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })
     expect(within(screen.getByRole('region', { name: 'Connections' })).queryByText('Push notifications')).not.toBeInTheDocument()
+  })
+
+  it('says it’s checking, not what an action does, until the browser first answers', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings())
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    expect((await pushCard()).getByRole('status', { name: saying('Checking…') })).toBeInTheDocument()
+  })
+
+  it.each<[string, push.PushState]>([
+    ['on', { kind: 'on', endpoint: ENDPOINT }],
+    ['off', { kind: 'off' }],
+    ['blocked', { kind: 'denied' }],
+    ['not over HTTPS', { kind: 'insecure' }],
+  ])('turns only its icon while the browser is read again, with push %s (#828)', async (_name, state) => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings())
+    vi.mocked(push.pushState).mockResolvedValue(state)
+    const first = renderScreen()
+    const card = () => connection('Push notifications')
+    await waitFor(() => expect(card()).not.toHaveClass('is-loading'))
+    const said = within(card()).getByRole('status').textContent!
+    expect(card().querySelector('.ks-spin')).not.toBeInTheDocument()
+    first.unmount()
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    expect(within(card()).getByText(said)).toBeInTheDocument()
+    expect(card()).not.toHaveClass('is-loading')
+    expect(card().querySelector('.ks-spin')).toBeInTheDocument()
+    // Only the card that's on has Test.
+    expect(within(card()).queryAllByRole<HTMLButtonElement>('button', { name: 'Test' }).filter((button) => !button.disabled)).toEqual([])
+  })
+
+  it('turns only its icon while a test that failed is sent again (#828)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(1))
+    vi.mocked(push.pushState).mockResolvedValue({ kind: 'on', endpoint: ENDPOINT })
+    vi.mocked(push.testPushDevice).mockRejectedValueOnce(new Error('down')).mockReturnValueOnce(new Promise(() => {}))
+    renderScreen()
+    const card = await pushCard()
+    await userEvent.click(await card.findByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(connection('Push notifications')).toHaveClass('is-err'))
+    await waitFor(() => expect(card.getByRole('button', { name: 'Test' })).toBeEnabled())
+    await userEvent.click(card.getByRole('button', { name: 'Test' }))
+    expect(connection('Push notifications')).toHaveClass('is-err')
+    expect(connection('Push notifications').querySelector('.ks-spin')).toBeInTheDocument()
+    expect(card.getByRole('button', { name: 'Test' })).toBeDisabled()
   })
 
   it('reads this device from the browser and turns notifications on in the interface’s language', async () => {
@@ -2241,6 +2458,8 @@ describe('SettingsScreen: push notifications', () => {
     const card = await pushCard()
     await userEvent.click(await card.findByRole('button', { name: 'Test' }))
     expect(card.getByRole('status', { name: saying('Checking…') })).toBeInTheDocument()
+    // In sight it goes on saying what it said, so it keeps its height (#828).
+    expect(card.getByText('On for this device')).toBeInTheDocument()
     expect(card.getByRole('button', { name: 'Turn off push notifications on this device' })).toBeDisabled()
   })
 
@@ -2355,20 +2574,34 @@ describe('SettingsScreen: Live Activity', () => {
     expect(within(card()).getByRole('status', { name: saying('Shows downloads on device IOZZZZZZZZ234567') })).toBeInTheDocument()
   })
 
-  it('leaves a refusal to the settings’ next answer when they’re being asked for again as Notify! refuses a test', async () => {
+  it('says the device was refused while the page shows the last settings, the fresh ones not here (#828)', async () => {
+    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
+    const fresh = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.getServerSettings).mockReturnValue(fresh.promise)
+    vi.mocked(serverSettings.testLiveActivity).mockRejectedValue(new serverSettings.SettingsError(422, 'token-rejected'))
+    renderScreen()
+    const sheet = await openSheet('Change Live Activity')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
+    expect(await within(card()).findByRole('status', { name: saying(TOKEN_REJECTED) })).toBeInTheDocument()
+    await act(async () => fresh.reject(new Error('down')))
+    expect(within(card()).getByRole('status', { name: saying(TOKEN_REJECTED) })).toBeInTheDocument()
+  })
+
+  it('says a refusal at once and leaves the settings’ next answer to take its place when they’re being asked for again as Notify! refuses a test', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
     const test = held<serverSettings.ServerSettings>()
     vi.mocked(serverSettings.testLiveActivity).mockReturnValue(test.promise)
     renderScreen()
     const sheet = await openSheet('Change Live Activity')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
-    // The page's settings asked for again (Settings opened again after a minute, say): none kept meanwhile.
+    // The page's settings asked for again (by a caller once a minute has passed, say): none counts as kept meanwhile.
     const asked = held<serverSettings.ServerSettings>()
-    sharedRequests.clear()
-    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
+    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0, renew: true })
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'device-rejected')))
     expect(await within(sheet).findByRole('status', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
     // Nothing kept in place of the answer on its way, which then is the page's: one no keep could make from the render's copy.
+    expect(within(card()).getByRole('status', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)).toBeUndefined()
     const next = { ...settings({ device: DEVICE, refused: 'device' }), downloads: { notify: true } }
     await act(async () => asked.resolve(next))
