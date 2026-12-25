@@ -117,12 +117,12 @@
   --success-soft: rgba(76, 194, 122, 0.15);
   --warning: #e9a53d;
   --warning-soft: rgba(233, 165, 61, 0.15);
-  --error: #f06a63;
+  --error: #f07871;
   --error-soft: rgba(240, 106, 99, 0.15);
   --on-error: #1c0706;
   --info: #74abf2;
   --info-soft: rgba(116, 171, 242, 0.15);
-  --paused: #939ba1;
+  --paused: #9ca4a9;
   --paused-soft: rgba(147, 155, 161, 0.16);
 
   --track: rgba(255, 255, 255, 0.1);
