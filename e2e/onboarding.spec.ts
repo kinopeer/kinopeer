@@ -203,7 +203,7 @@ test.describe('onboarding, phone', () => {
     await page.setViewportSize({ width: 320, height: 700 })
     await openOnboarding(page, 'address')
     await page.route('/api/settings/qbittorrent', (route) =>
-      route.fulfill({ status: 502, json: { error: 'unreachable', container: { hostAddress: 'http://host.docker.internal:8080' } } }),
+      route.fulfill({ status: 502, json: { error: 'unreachable', failure: 'refused', container: { hostAddress: 'http://host.docker.internal:8080' } } }),
     )
     await page.getByRole('textbox', { name: 'Адрес qBittorrent' }).fill('http://localhost:8080')
     await page.getByRole('button', { name: 'Подключить' }).click()
