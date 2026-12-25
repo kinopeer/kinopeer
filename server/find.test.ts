@@ -205,6 +205,13 @@ describe('opens', () => {
     server.close()
   })
 
+  it('takes a listening port of a name the system resolves for open', async () => {
+    // The system's own lookup, as for a container's name. Nothing else is looked up ahead of it, and the
+    // limits are a minute, so how long the machine's resolver takes doesn't decide it (#820).
+    const port = Number(new URL(await listen((_request, response) => response.end())).port)
+    expect(await opens('localhost', port, 60_000, new AbortController().signal, { lookupMs: 60_000 })).toBe(true)
+  })
+
   it('takes a closed port for not open at once, not after its time limit', async () => {
     const pending = opens('127.0.0.1', Number(new URL(CLOSED_ADDRESS).port), 60_000, new AbortController().signal)
     expect(await settlesWithin(pending, 1000)).toBe(true)
