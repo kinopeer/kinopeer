@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { stubShowPopover } from '../../test/showPopover'
 import { ToastProvider } from './ToastProvider'
 import { useToast, useToastLayer, type Toasts } from './useToast'
 
@@ -10,22 +11,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  Reflect.deleteProperty(HTMLElement.prototype, 'showPopover')
 })
 
 let toasts: Toasts
-
-/** The stacks put into the top layer, in turn, each with what it's in by then. */
-let raised: (string | null)[]
-/** jsdom has no `showPopover`: this one refuses an element out of the page or that's no popover, as browsers do. */
-function stubShowPopover() {
-  raised = []
-  HTMLElement.prototype.showPopover = function (this: HTMLElement) {
-    if (this.popover !== 'manual') throw new DOMException('Not a popover', 'NotSupportedError')
-    if (!this.isConnected) throw new DOMException('Not in the page', 'InvalidStateError')
-    raised.push(this.parentElement!.closest('dialog')?.getAttribute('aria-label') ?? 'page')
-  }
-}
 
 /** Hands the test `show`, to call with whatever message it needs. */
 function Shows() {
@@ -176,7 +164,8 @@ describe('ToastProvider', () => {
 
   // Safari cuts a fixed element off at the edge of a modal that scrolls, a phone's sheet (#868).
   it('puts its stack into the top layer, on the page and in each modal it moves to, so no modal clips it', () => {
-    stubShowPopover()
+    const { shownIn, restore } = stubShowPopover()
+    onTestFinished(restore)
     const app = (open: boolean) => (
       <ToastProvider>
         <Shows />
@@ -185,16 +174,17 @@ describe('ToastProvider', () => {
     )
     const { rerender } = render(app(false))
     act(() => toasts.show('Checking the files'))
-    expect(raised).toEqual(['page'])
+    expect(shownIn).toEqual([null])
     rerender(app(true))
-    expect(raised).toEqual(['page', 'Sheet'])
+    expect(shownIn).toEqual([null, screen.getByRole('dialog', { name: 'Sheet' })])
     // Already there, a second toast in the stack asks for nothing more.
     act(() => toasts.show('Title changed'))
-    expect(raised).toEqual(['page', 'Sheet'])
+    expect(shownIn).toEqual([null, screen.getByRole('dialog', { name: 'Sheet' })])
   })
 
   it('shows a toast on the page when its modal goes away as the toast comes', () => {
-    stubShowPopover()
+    const { shownIn, restore } = stubShowPopover()
+    onTestFinished(restore)
     const app = (modal: boolean) => (
       <ToastProvider>
         <Shows />
@@ -207,6 +197,6 @@ describe('ToastProvider', () => {
       rerender(app(false))
     })
     expect(messages()).toEqual(['Torrent deleted'])
-    expect(raised).toEqual(['page'])
+    expect(shownIn).toEqual([null])
   })
 })

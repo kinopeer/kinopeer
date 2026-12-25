@@ -220,7 +220,7 @@ export function Sheet({
   // After showModal, so the first height it reads is the one it opens at.
   useEffect(() => (open && ref.current ? glideToContent(ref.current) : undefined), [open])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
-  useToastLayer(ref, open)
+  useToastLayer(ref, open, forced)
 
   return (
     <dialog

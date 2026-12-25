@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useLayoutEffect } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubDesktop } from '../../lib/stubDesktop'
 import { stubTouchScreen, swipeMovesPage } from '../../lib/stubTouchScreen'
+import { stubShowPopover } from '../../test/showPopover'
 import { ToastProvider, useToast } from '../Toast'
 import { Dialog } from './Dialog'
 
@@ -91,6 +92,29 @@ describe('Dialog', () => {
       fireEvent(dialog, new Event('close'))
       expect(dialog).toHaveAttribute('open')
     }
+  })
+
+  // Shown again, a dialog is over what was in the top layer before it, the toasts in it included.
+  it('puts its toasts back over it when it opens again after the browser closed it', () => {
+    const { shownIn, restore } = stubShowPopover()
+    onTestFinished(restore)
+    const Toaster = () => {
+      const { show } = useToast()
+      return <button type="button" onClick={() => show('Checking the files')}>Toast</button>
+    }
+    render(
+      <ToastProvider>
+        <Toaster />
+        <Dialog open onClose={() => {}} title="Delete torrent?" actions={null} />
+      </ToastProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Toast', hidden: true }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(shownIn).toEqual([dialog])
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+    expect(shownIn).toEqual([dialog, dialog])
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Checking the files')
   })
 
   it('asks nothing when it closes as its owner closed it', () => {

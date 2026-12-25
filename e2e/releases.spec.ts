@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { GB, NOW, RELEASES, shogunInfoHash, torrent } from './fixtures.ts'
 
 /**
@@ -260,13 +260,11 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('add-starters-end-dark-ru.png')
   })
 
-  test('a toast over the add sheet', async ({ page }) => {
-    // It goes after 4 s (`TOAST_DURATION`), which a slow run could take to the screenshot: it stays here.
-    await page.addInitScript(() => {
-      const { setTimeout } = window
-      window.setTimeout = ((run: () => void, ms?: number, ...rest: []) => (ms === 4000 ? 0 : setTimeout(run, ms, ...rest))) as typeof window.setTimeout
-    })
+  // At the top of the screen, under the status bar, which lies over the page in the installed app (#868).
+  test('a toast over the add sheet, in the installed app', async ({ page }) => {
+    await emulateNotch(page)
     await openReleases(page, { noCategories: true })
+    await keepToasts(page)
     await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
     await page.getByRole('button', { name: 'Параметры' }).click()
     await page.getByRole('button', { name: 'Категории для фильмов и сериалов' }).click()

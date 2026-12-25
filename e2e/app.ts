@@ -491,6 +491,17 @@ export async function settle(page: Page): Promise<void> {
 }
 
 /**
+ * Keeps the toasts shown from now on, which go after 4 s (`TOAST_DURATION`), for a screenshot of one
+ * on a machine however slow. After `openApp`, whose clock puts its own `setTimeout` in the page.
+ */
+export async function keepToasts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const { setTimeout } = window
+    window.setTimeout = ((run: () => void, ms?: number) => (ms === 4000 ? 0 : setTimeout(run, ms))) as typeof window.setTimeout
+  })
+}
+
+/**
  * Waits until the open sheet is where it opens, for a test that puts a pointer on it or reads where it
  * is. `toBeVisible` holds already for a sheet still below the screen, where its opening slide starts,
  * with reduced motion for the frame before its first: a finger put down then lands on the backdrop,

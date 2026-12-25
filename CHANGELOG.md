@@ -37,7 +37,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - In the dark theme, Queued, Paused and Error are easier to read on a selected row in Downloads and in a torrent's More menu, where they had too little contrast. The red and the gray of these statuses are a shade lighter everywhere, error messages and Delete buttons included. ([#860](https://github.com/kinopeer/kinopeer/issues/860))
 - The status on a poster in Downloads' grid, and In downloads at the top of a title's page, can be read over any poster, light ones included. ([#862](https://github.com/kinopeer/kinopeer/issues/862))
 - The text at the top of a title's page and of a torrent's page can be read over any poster, a light one in the dark theme and a dark one in the light theme included. The background there keeps the poster's color, but no longer its light and dark areas. ([#866](https://github.com/kinopeer/kinopeer/issues/866))
-- On an iPhone, a message shown while a sheet is open, such as Category created over the add sheet, shows whole at the top of the screen. Only a strip of it was visible, along the sheet's edge. ([#868](https://github.com/kinopeer/kinopeer/issues/868))
+- On an iPhone, a message shown while a sheet is open, such as Category created over the add sheet, shows whole at the top of the screen, under the status bar in the installed app. Only a strip of it was visible, along the sheet's edge. ([#868](https://github.com/kinopeer/kinopeer/issues/868))
 
 ## 1.5.0 - 2026-12-18
 
