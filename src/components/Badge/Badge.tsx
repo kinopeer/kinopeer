@@ -10,6 +10,8 @@ export interface BadgeProps {
    */
   kind?: 'default' | 'coverage' | 'res' | 'hdr' | 'audio' | 'subs'
   icon?: IconName
+  /** On a picture, as `StatusChip`'s. For the kinds with a tint: `coverage` and `audio`. */
+  opaque?: boolean
   className?: string
   children: ReactNode
 }
@@ -23,9 +25,9 @@ const KIND_CLASS: Record<NonNullable<BadgeProps['kind']>, string | undefined> = 
   subs: 'ks-badge-sub',
 }
 
-export function Badge({ kind = 'default', icon, className, children }: BadgeProps) {
+export function Badge({ kind = 'default', icon, opaque, className, children }: BadgeProps) {
   return (
-    <span className={cx('ks-badge', KIND_CLASS[kind], className)}>
+    <span className={cx('ks-badge', KIND_CLASS[kind], opaque && 'is-opaque', className)}>
       {icon && <Icon name={icon} size={13} />}
       {children}
     </span>

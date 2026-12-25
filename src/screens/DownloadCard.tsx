@@ -52,7 +52,9 @@ export const DownloadCard = memo(function DownloadCard({
             {/* Over the poster: dark tokens in both themes, like the poster's own overlays. */}
             <div className="dl-card-over" data-theme="dark">
               <span className="dl-card-status">
-                <StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>{t(`status.${status}`)}</StatusChip>
+                <StatusChip status={status} opaque pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>
+                  {t(`status.${status}`)}
+                </StatusChip>
                 {/* Here rather than next to the speed: the line under the poster has no room for it. */}
                 <SpeedLimitMark torrent={torrent} className="c2" />
               </span>

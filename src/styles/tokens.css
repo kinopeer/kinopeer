@@ -179,16 +179,24 @@
 
 /* A color's tint, the fill under its text or icon: the color itself, as strong as the theme's
    --tint, so a color changes together with its fill. In each theme's own scope, where var() finds
-   that theme's colors: from :root alone, a dark block in the light theme would get light fills. */
+   that theme's colors: from :root alone, a dark block in the light theme would get light fills.
+   .is-opaque makes them again for one element, over --surface instead of nothing. */
 :root,
 [data-theme='dark'],
-[data-theme='light'] {
-  --accent-soft: color-mix(in srgb, var(--accent) var(--tint), transparent);
-  --success-soft: color-mix(in srgb, var(--success) var(--tint), transparent);
-  --warning-soft: color-mix(in srgb, var(--warning) var(--tint), transparent);
-  --error-soft: color-mix(in srgb, var(--error) var(--tint), transparent);
-  --info-soft: color-mix(in srgb, var(--info) var(--tint), transparent);
-  --paused-soft: color-mix(in srgb, var(--paused) var(--tint), transparent);
+[data-theme='light'],
+.is-opaque {
+  --accent-soft: color-mix(in srgb, var(--accent) var(--tint), var(--tint-under, transparent));
+  --success-soft: color-mix(in srgb, var(--success) var(--tint), var(--tint-under, transparent));
+  --warning-soft: color-mix(in srgb, var(--warning) var(--tint), var(--tint-under, transparent));
+  --error-soft: color-mix(in srgb, var(--error) var(--tint), var(--tint-under, transparent));
+  --info-soft: color-mix(in srgb, var(--info) var(--tint), var(--tint-under, transparent));
+  --paused-soft: color-mix(in srgb, var(--paused) var(--tint), var(--tint-under, transparent));
+}
+
+/* A chip or a badge on a picture, whose text would read or not by what the picture is there (#862).
+   For StatusChip and Badge, through their `opaque`. */
+.is-opaque {
+  --tint-under: var(--surface);
 }
 
 /* The one tint with a hue of its own: an amber dark enough to read on white is a brown, whose tint

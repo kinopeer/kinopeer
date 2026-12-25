@@ -19,7 +19,7 @@ export function InDownloadsMark({ mark }: InDownloadsMarkProps) {
   // the card shows the download icon and the figure, and a screen reader reads the words.
   return (
     <span className="in-dl-mark" data-theme="dark">
-      <Badge kind="coverage" icon="download">
+      <Badge kind="coverage" icon="download" opaque>
         <span className="ks-num" aria-hidden="true">
           {inDownloadsValue(format, mark)}
         </span>

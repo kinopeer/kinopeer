@@ -7,6 +7,8 @@ import './StatusChip.css'
 export interface StatusChipProps {
   status: DownloadStatus
   className?: string
+  /** On a picture: its fill lies on the surface's color, so the text reads over any image. */
+  opaque?: boolean
   /** The localized status label. */
   children: ReactNode
   /** For a torrent started past the queue: the mark's accessible name, after the label. */
@@ -16,9 +18,9 @@ export interface StatusChipProps {
 }
 
 /** Status pill. The shape of the dot differs per status, so it doesn't rely on color alone. */
-export function StatusChip({ status, className, children, pastQueue, pastQueueSaid }: StatusChipProps) {
+export function StatusChip({ status, className, opaque, children, pastQueue, pastQueueSaid }: StatusChipProps) {
   return (
-    <span className={cx('ks-status', `st-${status}`, className)}>
+    <span className={cx('ks-status', `st-${status}`, opaque && 'is-opaque', className)}>
       {children}
       {pastQueue && <Icon name="move-top" size={14} label={pastQueueSaid ? undefined : pastQueue} />}
     </span>
