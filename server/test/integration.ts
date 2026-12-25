@@ -4,11 +4,12 @@
  * src/api reach it the way they reach the dev server.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import { systemOnDisk, type ContainerSystem } from '../container.ts'
-import { systemOnDisk as findOnDisk } from '../find.ts'
+import { systemOnDisk as findOnDisk, type FindSystem } from '../find.ts'
 import { dataStores, kinopeerServer, type DataStores } from '../main.ts'
 import type { SettingsConfig } from '../settings.ts'
 import { closeServers, fakeNotifyApp, fakeProwlarr, fakePushService, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serveTmdbProxy } from './fakes.ts'
@@ -75,7 +76,7 @@ export interface StandOptions {
   container?: ContainerSystem
   /**
    * What Find reads and the ports it tries (#511); without it, the real system with no networks to
-   * scan, so no test sweeps the network it runs on.
+   * scan and no names to look up, so no test sweeps the network it runs on or waits for its resolver.
    */
   find?: SettingsConfig['find']
   /** How often the notifier's pass runs once a test starts the jobs; NOTIFY_INTERVAL_MS without it. */
@@ -87,8 +88,16 @@ export interface StandOptions {
 /** The real system, but no container's marks. */
 const OUTSIDE_A_CONTAINER: ContainerSystem = { ...systemOnDisk, exists: () => false }
 
-/** Find's real system, but no networks of its own to scan. */
-export const NO_NETWORKS = { ...findOnDisk, interfaces: () => ({}) }
+/**
+ * Find's real system, but no networks of its own to scan and no name to look up: how long the
+ * machine's resolver takes to say a usual name doesn't exist, up to 2 s for each service, isn't
+ * the tests' (#820). This machine is tried by its address, so it's found through the real system.
+ */
+export const NO_NETWORKS: FindSystem = {
+  ...findOnDisk,
+  interfaces: () => ({}),
+  opens: (host, port, ms, signal) => (isIP(host) ? findOnDisk.opens(host, port, ms, signal) : Promise.resolve(false)),
+}
 const NOWHERE_TO_FIND: SettingsConfig['find'] = { system: NO_NETWORKS }
 
 export interface Stand {

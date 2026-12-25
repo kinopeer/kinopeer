@@ -11,7 +11,7 @@ screenshot tests and the smoke journeys. Running and releasing are in
 The rules here that any project could use (choosing a layer and the neighbours of a change, a
 test that can fail, the accepted reasons for something uncovered, what to do with a bug and its
 seven `test-gap` classes, keeping a list of blind spots, reviewing a PR's tests and tagging its
-findings) are also the quality system's testing component, **version 2.3 (2026-11-24)**, which other
+findings) are also the quality system's testing component, **version 2.4 (2026-12-25)**, which other
 projects copy. This file is that component's source, not a copy: the component was written from
 it, in project-neutral words, and lives in the owner's private repository (`ai-workspace`,
 `quality-system/testing.md`), which outside contributors can't open, so everything needed to work in
@@ -91,7 +91,7 @@ here, and a layer named wrong keeps the review from checking that it's the lowes
 
 ## Choosing a layer
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 A change is every new behavior and every new branch, error paths included: a status mapped to a
 message, a `.catch` that swallows or reports, an action disabled offline or while busy, a fallback
@@ -111,6 +111,11 @@ neighbours of a change, and answer each that applies with a test or a reason:
 - **Later:** what if the sheet was closed, the screen left, or the torrent went away or was replaced
   before the answer came (#172, #174, #184)? Or the page was reloaded: a reload keeps the history
   entry's `key` and `state` (a `TAB_RETURN` included) but nothing the page held in memory (#243).
+  A view that sends a request or keeps an answer is also opened again, after the request settled,
+  after it failed, or with another form or sheet opened in between, and what a kept answer belongs
+  to changes (an address, a key), with the view open or not: does it say what's true then
+  (`useSaves` and `forgetOnLeave`: `.claude/rules/architecture/screens.md` → A screen's own
+  requests)? #747, #768, #812, #815, #821 and #825 each missed one of these.
 - **Meanwhile:** what if the user presses it again, reopens the sheet or types while the request is
   in flight (#171, #186)? Typing changes more than the text: a field kept in the URL with
   `setParams(…, { replace: true })` gives the history entry a new `location.key` on every keystroke,
@@ -487,7 +492,7 @@ checks the reasons before it looks for missing tests.
 
 ## When we find a bug
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 A bug is two defects: one in the code and one in the tests that let it through. A `fix:` PR answers
 three questions: why it broke, why the tests didn't catch it, and what changes so this class of miss
@@ -575,7 +580,7 @@ journey now presses the real Escape it had skipped.
 
 ## Known blind spots
 
-*The rule in this section's first paragraph is the testing component's, version 2.3 ([above](#testing)); the table is Kinopeer's.*
+*The rule in this section's first paragraph is the testing component's, version 2.4 ([above](#testing)); the table is Kinopeer's.*
 
 What no layer sees. Each is either checked by hand before a release whose changes touch it ([the release's checks](../.claude/skills/release/checks.md))
 or knowingly not checked; a bug from one of them is an `environment` miss,
@@ -605,7 +610,7 @@ server a Node test can (Vite's dev server, #271).
 | TMDB for real: field shapes, missing posters, the language fallback, rate limits | The fake and the fixtures' titles | Only the README screenshots (`npm run screenshots:readme`, through the edge worker's cache unless a key is set) and the test stand see the real API; nothing compares them, so a change in TMDB's answers arrives as a bug report |
 | An app resumed from memory after an update: Safari on iOS keeping the Home Screen app's page, the new service worker taking it over, Umbrel's proxy in front of `version.json` | `src/pwa/updates.test.ts` on layer 2 with `fetch`, `visibilitychange` and the service worker's registration stubbed (#210); every browser test loads a fresh page, which already has the new version | The release's checks: after Umbrel updates Kinopeer Edge, resume the app on the owner's phone from the background and see it reload with the "updated" toast. Only a page that already has the update check can pass: the first update from a build before it can't |
 | The Content-Security-Policy outside Chromium and behind Umbrel's app_proxy: WebKit's enforcement (Safari on iOS and the Mac), and whatever the proxy adds to or changes in the pages | The smoke journeys, which fail on anything the policy blocks in Chromium on the production server (`e2e/smoke/test.ts`), and the screenshot tests, which run under it on `vite preview` | The release's checks: no "Content Security Policy" error in Safari's console on Kinopeer Edge while going through the phone's and the desktop's checks (but for Safari's own "Refused to apply a stylesheet", one per `<select>` on the page, SPEC's decision log), and the app still opening from Umbrel (`frame-ancestors 'none'` would stop it in a frame); for a PR that changes the policy, the same on the `preview-lan` stand |
-| Find (#511) over a real network: a LAN's /24, Docker's network and its DNS for container names, `host.docker.internal` and the gateway, a real qBittorrent or Prowlarr answering there, Prowlarr's `/login` behind a URL base or a proxy | A faked `FindSystem` on layer 4 (the candidates, the dedupe, the parallelism, the abort); the real `opens` on 127.0.0.1, a closed port and a TEST-NET address; the real `identifies` against the fakes; the stand with no networks to scan (`NO_NETWORKS`) | By hand on the owner's Docker, with Kinopeer and qBittorrent on a shared network and on the LAN, before the release that ships it; otherwise knowingly not checked |
+| Find (#511) over a real network: a LAN's /24, how long a machine's resolver takes, Docker's network and its DNS for container names, `host.docker.internal` and the gateway, a real qBittorrent or Prowlarr answering there, Prowlarr's `/login` behind a URL base or a proxy | A faked `FindSystem` on layer 4 (the candidates, the dedupe, the parallelism, the abort); the real `opens` on 127.0.0.1, `localhost` through the system's lookup, a closed port and a TEST-NET address; the real `identifies` against the fakes; the stand with no networks to scan and no names to look up (`NO_NETWORKS`) | By hand on the owner's Docker, with Kinopeer and qBittorrent on a shared network and on the LAN, before the release that ships it; otherwise knowingly not checked |
 | Unraid's template (#512): Community Applications reading it, dockerMan turning it into `docker create`, the container on Unraid's network and the appdata folder's owner | `unraid/template.test.ts`, which reads the template with jsdom's XML parser for the image, port, volume and variables the server reads (found in its sources' syntax trees), and starts the real server with the empty variables Unraid passes, which read as unset: the first visitor sets the password and the app saves both addresses | Knowingly not checked: no session has an Unraid server or VM, so a check by hand would hold every template PR on one the owner may not be able to run. At the first submission, after 1.2.0's tag, CA's own Validate and Scan read the template and the repository |
 | TrueNAS's catalog entry (`ix-dev/community/kinopeer` in `truenas/apps`): its install form, the data in an ixVolume or a host path and that path's owner, Kinopeer running as 568:568, Renovate's update reaching the catalog | Nothing in this repository: the entry lives in TrueNAS's repository, whose CI installs it with its test values and checks its healthcheck on `/healthz`. What stands in here is the release's check of what the entry relies on (`checks.md` → TrueNAS's catalog entry; the list: DEVELOPMENT → Docker) | Knowingly not checked: no session has a TrueNAS, and the entry's steps can change upstream with no PR here |
 | GitHub's real `releases/latest` (#715, #716): the answer's shape, its rate limit for an address without a token, what it does without a `User-Agent`, its CORS answer to the WebUI's page, and which release it names | `server/updateCheck.test.ts` and `src/api/settings/webui.test.ts` answer through a fake `fetch` with the shape GitHub's REST docs give, and the WebUI's smoke journeys with an old release from their fake (CORS checked by hand once, with `curl` and an `Origin`, when #716 was written); edge builds never check (`KINOPEER_COMMIT`), the smoke stand turns the check off, and CI's `docker` job runs the image, which asks GitHub as it starts, but reads only `/healthz` and a page, not what the check found or its log | Knowingly not checked: a check that fails shows nothing and logs `the update check failed`, so the worst case is a notice that doesn't come, not a wrong one; the endpoint and its fields are GitHub's documented, versioned API (`X-GitHub-Api-Version`) |
@@ -786,8 +791,8 @@ TMDB at `TMDB_PROXY_URL`, which is empty otherwise, so no test reaches the deplo
 the server run in a container whose system (`ContainerSystem` in `server/container.ts`: its files,
 name lookups, route out and interfaces) the test fakes (without it the server runs as outside a
 container, even where the tests run in one), `find` for what Find (#511) reads and the ports it tries
-(`SettingsConfig['find']`; without it, the real system with no networks of its own, `NO_NETWORKS`, so
-no test sweeps the network it runs on), `notifyIntervalMs` for how often the notifier's pass runs once
+(`SettingsConfig['find']`; without it, the real system with no networks of its own and no names looked up, `NO_NETWORKS`, so
+no test sweeps the network it runs on or waits for its resolver), `notifyIntervalMs` for how often the notifier's pass runs once
 the test starts the server's jobs (`startJobs`, which the stand hands back and doesn't start itself, without the usage heartbeat or the telemetry relay, which only an official build has (#838), or the update check, since the stand is a checkout's server (`checkout`), so no test sends to Kinopeer's PostHog project or asks GitHub for its latest release; its stop resolves once the Live Activities are ended), `stopWithinMs` for how long that stop waits for them, and the fakes' options. Kinopeer's own login is off on the stand (`KINOPEER_AUTH: 'off'`, as on Umbrel), so a test
 about another route needs no session; a test of the login unsets it (`env: { KINOPEER_AUTH:
 undefined }`).
@@ -851,7 +856,7 @@ here after three new calls in one batch (#309, #323, #334).
 
 ## Reviewing a PR's tests
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 Three steps, each by whoever can do it best:
 
@@ -904,17 +909,24 @@ Three steps, each by whoever can do it best:
    posts its rounds, judges the checks guard's marks, and what it leaves to the coordinator and the
    owner is the `deputy` skill (`.claude/skills/deputy/SKILL.md`). The tests are reviewed with the
    `test-review` skill (`.claude/skills/test-review/SKILL.md`), the code with `/code-review`.
-3. **The author answers each round** that leaves findings open. The round converts the PR to a
-   draft and wakes the author's session (its Auto-fix). The author fixes, then posts one comment
-   headed `Fixes for round <n>`, at the commit the next round should see: each finding fixed (its
-   commit) or declined (why), the tests written for the fixes and what was broken to see each
-   red, each survivor in CI's mutants report at that commit that the `Mutants` line doesn't
-   account for, a merge of `main` and its conflicts, the docs grepped again for what the fixes
-   changed (#230's fix left two sentences stale), and the description's What, Tests and Docs
-   brought to that head, since the retro counts from the description (11 findings in the
-   2026-11-08 batch: #273's What kept the claim its fix removed, #298's Not covered described the
-   step before the fix, #291's Docs list named a hunk a merge of `main` had dropped). Then the
-   author marks the PR ready again, which starts the next round.
+3. **The author answers each round** that leaves findings open. The round converts the PR to a draft
+   and wakes the author's session (its Auto-fix). The author fixes. When the fixes change production
+   code, `/code-review` runs on them as in step 1, in a fresh context, over what they change in the
+   PR's own diff (`git diff <the round's commit> HEAD` before `main` is merged in), told to look for
+   what else uses each thing they change. A fix the round itself suggested is no safer: in the batch
+   of #705–#840 a round's fix brought a new blocking bug eight times in seven PRs (#744, #763, #768,
+   #774, #812, #815, #822), in five of them with a fix the round had offered. It doesn't find
+   everything (#789's author ran it on round 1's fixes, it had 9 findings, and round 2 still found a
+   blocking one). Its result goes into the `Code review` line, as step 1's does. Then the author
+   posts one comment headed `Fixes for round <n>`, at the commit the next round should see: each
+   finding fixed (its commit) or declined (why), the tests written for the fixes and what was broken
+   to see each red, each survivor in CI's mutants report at that commit that the `Mutants` line
+   doesn't account for, a merge of `main` and its conflicts, the docs grepped again for what the
+   fixes changed (#230's fix left two sentences stale), and the description's What, Tests and Docs
+   brought to that head, since the retro counts from the description (11 findings in the 2026-11-08
+   batch: #273's What kept the claim its fix removed, #298's Not covered described the step before
+   the fix, #291's Docs list named a hunk a merge of `main` had dropped). Then the author marks the
+   PR ready again, which starts the next round.
 
 The author opens the PR as a draft, and once step 1 is done marks it ready (`gh pr ready`) and
 turns on auto-merge (`gh pr merge --auto --squash`), each time it marks the PR ready: GitHub
@@ -983,7 +995,7 @@ before it.
 
 ## Improving the system
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 The rules in this file, the skill and the PR template are a system that should need less and less
 correcting. Every review finding says something about it: either the author slipped on a clear

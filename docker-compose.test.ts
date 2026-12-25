@@ -425,9 +425,9 @@ interface Proxy {
 const CONFIG_XML = '<Config>\n  <Port>9696</Port>\n  <ApiKey>0123abcd</ApiKey>\n</Config>\n'
 
 /**
- * Runs the script as Compose hands it to the shell, with /config moved into a temporary folder, curl
- * answered by `FAKE_PROWLARR`, sleep doing nothing and `date +%s` a clock from 0 that moves
- * `secondsPerTry` with each call.
+ * Runs the script as Compose hands it to the shell, with /config and the script's log moved into a
+ * temporary folder of the run's own, curl answered by `FAKE_PROWLARR`, sleep doing nothing and
+ * `date +%s` a clock from 0 that moves `secondsPerTry` with each call.
  */
 const runFlare = ({ configXml = CONFIG_XML, marker = false, proxies = [], down = 0, refuseTag = 0, refuseProxy = 0, secondsPerTry = 1 }: FlareStart = {}) => {
   const folder = mkdtempSync(join(tmpdir(), 'kinopeer-flare-'))
@@ -448,10 +448,11 @@ const runFlare = ({ configXml = CONFIG_XML, marker = false, proxies = [], down =
   writeFileSync(join(bin, 'date'), `#!/bin/sh\nnow=$(cat "$FAKE_STATE/clock")\necho $((now + ${secondsPerTry})) > "$FAKE_STATE/clock"\necho "$now"\n`, { mode: 0o755 })
   const script = flareScript().replaceAll('$$', '$')
   expect(script).toContain('/config/config.xml')
+  expect(script).toContain('/tmp/prowlarr-setup.log')
   let status = 0
   let stderr = ''
   try {
-    execFileSync('sh', ['-c', script.replaceAll('/config/', `${config}/`)], {
+    execFileSync('sh', ['-c', script.replaceAll('/config/', `${config}/`).replace('/tmp/prowlarr-setup.log', `${folder}/prowlarr-setup.log`)], {
       env: { PATH: `${bin}:${process.env.PATH ?? ''}`, FAKE_STATE: state },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
