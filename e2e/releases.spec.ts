@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { GB, NOW, RELEASES, shogunInfoHash, torrent } from './fixtures.ts'
 
 /**
@@ -258,6 +258,24 @@ test.describe('releases, phone', () => {
     await page.getByRole('button', { name: 'Создать' }).evaluate((button) => button.scrollIntoView({ block: 'end' }))
     await settle(page)
     await expect(page).toHaveScreenshot('add-starters-end-dark-ru.png')
+  })
+
+  // At the top of the screen, below the status bar, which lies over the page in the installed app (#868).
+  test('a toast over the add sheet, in the installed app', async ({ page }) => {
+    await emulateNotch(page)
+    await openReleases(page, { noCategories: true })
+    await keepToasts(page)
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    await page.getByRole('button', { name: 'Параметры' }).click()
+    await page.getByRole('button', { name: 'Категории для фильмов и сериалов' }).click()
+    await page.getByRole('button', { name: 'Создать' }).click()
+    await expect(page.getByRole('status')).toHaveText('Категории созданы')
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await atRest(page.getByRole('dialog', { name: 'Добавить в загрузки' }))
+    // Clear of the sheet's footer, which covers half of this switch where the sheet was left.
+    await page.getByRole('switch', { name: 'В начало очереди' }).evaluate((toggle) => toggle.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-toast-dark-ru.png')
   })
 
   test('adding a release larger than the free space', async ({ page }) => {

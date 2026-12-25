@@ -49,7 +49,7 @@ export function Dialog({ open, onClose, title, icon, tone, actions, className, c
     }
   }, [open, forced])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
-  useToastLayer(ref, open)
+  useToastLayer(ref, open, forced)
 
   return (
     <dialog

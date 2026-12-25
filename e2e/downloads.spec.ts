@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
 import { TITLES } from './fixtures.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
@@ -232,6 +232,17 @@ test.describe('downloads, phone', () => {
     await page.mouse.move(0, 0)
     await settle(page)
     await expect(page).toHaveScreenshot('grid-actions-dark-ru.png')
+  })
+
+  test('a toast above the tab bar, dark, Russian', async ({ page }) => {
+    await openDownloads(page)
+    await keepToasts(page)
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Переанонсировать' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Анонс отправлен трекерам' })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('toast-dark-ru.png')
   })
 
   test('the actions sheet closes when dragged down by its poster', async ({ page }) => {

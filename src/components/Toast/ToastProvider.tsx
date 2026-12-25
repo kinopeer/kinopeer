@@ -7,6 +7,19 @@ import { MAX_TOASTS, ToastContext, type ToastOptions } from './useToast'
 /** How long a toast takes to slide in; a toast shown again after that, in another layer, doesn't. */
 const SETTLE_MS = 400
 
+/**
+ * Puts the stack into the top layer as it's rendered, over the modal it's in, which it stays a part
+ * of, so it isn't inert. A modal can clip what's in it, fixed or not: Safari cuts a fixed element off
+ * at the edge of a modal that scrolls, as a phone's sheet does (#868). A stack rendered into a modal
+ * that goes away in the same render is out of the page by now, where `showPopover` throws; it's
+ * rendered again in the layer that's left. A browser without popovers shows it in place.
+ */
+function raise(stack: HTMLDivElement | null) {
+  if (!stack?.isConnected || typeof stack.showPopover !== 'function') return
+  stack.popover = 'manual'
+  stack.showPopover()
+}
+
 interface Shown extends Omit<ToastOptions, 'key'> {
   id: number
   key: string
@@ -23,10 +36,11 @@ interface Shown extends Omit<ToastOptions, 'key'> {
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Shown[]>([])
-  const [layers, setLayers] = useState<HTMLElement[]>([])
+  const [layers, setLayers] = useState<{ modal: HTMLElement; key: string }[]>([])
   // The toasts as last set, read by show and dismiss, which decide what goes before they set them.
   const shown = useRef<Shown[]>([])
   const nextId = useRef(0)
+  const nextLayer = useRef(0)
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>[]>())
 
   const set = useCallback((next: Shown[]) => {
@@ -71,14 +85,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return () => pending.forEach((ids) => ids.forEach(clearTimeout))
   }, [])
 
-  const addLayer = useCallback((layer: HTMLElement) => {
+  // Its own key each time it's added: a modal shown again is over the stack in it, which is then
+  // rendered anew, over the modal.
+  const addLayer = useCallback((modal: HTMLElement) => {
+    nextLayer.current += 1
+    const layer = { modal, key: `layer-${nextLayer.current}` }
     setLayers((current) => [...current, layer])
     return () => setLayers((current) => current.filter((item) => item !== layer))
   }, [])
   const value = useMemo(() => ({ show, dismiss, addLayer }), [show, dismiss, addLayer])
 
   const stack = toasts.length > 0 && (
-    <div className="ks-toasts">
+    <div ref={raise} className="ks-toasts">
       {toasts.map((toast) => (
         <ToastView key={toast.id} message={toast.message} icon={toast.icon} className={cx(toast.settled && 'is-settled')} />
       ))}
@@ -90,7 +108,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext value={value}>
       {children}
-      {top && stack ? createPortal(stack, top) : stack}
+      {top && stack ? createPortal(stack, top.modal, top.key) : stack}
     </ToastContext>
   )
 }

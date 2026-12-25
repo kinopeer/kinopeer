@@ -33,12 +33,15 @@ export function useToast(): Toasts {
   return toasts
 }
 
-/** Makes a modal the place toasts show in while it's open and the top one. Outside a provider, nothing. */
-export function useToastLayer(ref: RefObject<HTMLElement | null>, open = true) {
+/**
+ * Makes a modal the place toasts show in while it's open and the top one. Outside a provider, nothing.
+ * `shownAgain` changes each time the modal is shown again while it's open, which puts it over them.
+ */
+export function useToastLayer(ref: RefObject<HTMLElement | null>, open = true, shownAgain = false) {
   const addLayer = useContext(ToastContext)?.addLayer
   useEffect(() => {
     const layer = ref.current
     if (!open || !layer || !addLayer) return
     return addLayer(layer)
-  }, [ref, open, addLayer])
+  }, [ref, open, shownAgain, addLayer])
 }

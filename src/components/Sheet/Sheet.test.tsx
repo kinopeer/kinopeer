@@ -10,6 +10,7 @@ import { SheetPresence } from './SheetPresence'
 import { Dialog } from '../Dialog'
 import { stretch, STRETCH_MAX } from './sheetDrag'
 import { stubShowModal } from '../../test/showModal'
+import { stubShowPopover } from '../../test/showPopover'
 import { modalStack } from './sheetStack'
 
 /** Every sheet renders inside a presence (#766), which never closes here unless a test's own does. */
@@ -964,6 +965,29 @@ describe('Sheet', () => {
           fireEvent(element, new Event('close'))
           expect(element).toHaveAttribute('open')
         }
+      })
+
+      // Shown again, a dialog is over what was in the top layer before it, the toasts in it included.
+      it('puts its toasts back over it when it opens again after the browser closed it', () => {
+        const { shownIn, restore } = stubShowPopover()
+        onTestFinished(restore)
+        const Toaster = () => {
+          const { show } = useToast()
+          return <button type="button" onClick={() => show('Checking the files')}>Toast</button>
+        }
+        render(
+          <ToastProvider>
+            <Toaster />
+            <Sheet open onClose={vi.fn()} title="Add release">Options</Sheet>
+          </ToastProvider>,
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Toast', hidden: true }))
+        const element = dialog()
+        expect(shownIn).toEqual([element])
+        element.removeAttribute('open')
+        fireEvent(element, new Event('close'))
+        expect(shownIn).toEqual([element, element])
+        expect(within(element).getByRole('status')).toHaveTextContent('Checking the files')
       })
 
       it('asks nothing when the dialog closes as its owner closed it, or after it was opened again', () => {

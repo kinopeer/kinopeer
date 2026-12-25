@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { stubShowPopover } from '../../test/showPopover'
 import { ToastProvider } from './ToastProvider'
 import { useToast, useToastLayer, type Toasts } from './useToast'
 
@@ -159,5 +160,43 @@ describe('ToastProvider', () => {
     expect(screen.getByRole('status')).not.toHaveClass('is-settled')
     act(() => vi.advanceTimersByTime(400))
     expect(screen.getByRole('status')).toHaveClass('is-settled')
+  })
+
+  // Safari cuts a fixed element off at the edge of a modal that scrolls, a phone's sheet (#868).
+  it('puts its stack into the top layer, on the page and in each modal it moves to, so no modal clips it', () => {
+    const { shownIn, restore } = stubShowPopover()
+    onTestFinished(restore)
+    const app = (open: boolean) => (
+      <ToastProvider>
+        <Shows />
+        <Layer open={open} />
+      </ToastProvider>
+    )
+    const { rerender } = render(app(false))
+    act(() => toasts.show('Checking the files'))
+    expect(shownIn).toEqual([null])
+    rerender(app(true))
+    expect(shownIn).toEqual([null, screen.getByRole('dialog', { name: 'Sheet' })])
+    // Already there, a second toast in the stack asks for nothing more.
+    act(() => toasts.show('Title changed'))
+    expect(shownIn).toEqual([null, screen.getByRole('dialog', { name: 'Sheet' })])
+  })
+
+  it('shows a toast on the page when its modal goes away as the toast comes', () => {
+    const { shownIn, restore } = stubShowPopover()
+    onTestFinished(restore)
+    const app = (modal: boolean) => (
+      <ToastProvider>
+        <Shows />
+        {modal && <Layer open />}
+      </ToastProvider>
+    )
+    const { rerender } = render(app(true))
+    act(() => {
+      toasts.show('Torrent deleted')
+      rerender(app(false))
+    })
+    expect(messages()).toEqual(['Torrent deleted'])
+    expect(shownIn).toEqual([null])
   })
 })
