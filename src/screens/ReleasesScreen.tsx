@@ -341,8 +341,10 @@ function ReleaseCard({ row, held, onAdd }: ReleaseCardProps) {
           <Icon name="arrow-down" size={13} />
           {(release.leechers ?? 0).toLocaleString(i18n.language)}
         </span>
-        <IndexerLink release={release} className="rel-indexer" />
-        {release.publishDate && <span className="c3">{format.age(release.publishDate)}</span>}
+        <span className="rel-indexer">
+          <IndexerLink release={release} />
+          {release.publishDate && <span className="c3">{format.age(release.publishDate)}</span>}
+        </span>
       </div>
     </article>
   )

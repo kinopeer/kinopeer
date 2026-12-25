@@ -18,6 +18,16 @@ test('movie, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('movie-dark-ru.png')
 })
 
+// The poster is narrower there, so a usual title's long word has its room (#858).
+test('a title of one long word on a 320px phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openApp(page, '/title/movie/157336')
+  await expect(page.getByRole('heading', { level: 1, name: 'Интерстеллар' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^В загрузках/ })).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('long-word-320-dark-ru.png')
+})
+
 test('series, dark, Russian', async ({ page }) => {
   await openTitle(page, '/title/tv/126308', 'Сёгун')
   await expect(page).toHaveScreenshot('series-dark-ru.png')

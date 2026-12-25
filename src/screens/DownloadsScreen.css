@@ -49,11 +49,6 @@
   min-width: 0;
 }
 
-/* On a 320px phone the count's word is a little wider than its room: it runs into the next button's own padding whole. */
-.downloads-title-row > h1 {
-  overflow-wrap: normal;
-}
-
 /* The phone's title with the poll's ring right after it, so the ring reads as the data's state
    rather than one more of the buttons (#374). */
 .downloads-title {
@@ -69,8 +64,10 @@
 
 .downloads-totals {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: 0 var(--space-4);
+  white-space: nowrap;
   margin-top: -6px; /* tucked under the title row, whose height is its buttons' */
 }
 
@@ -296,6 +293,17 @@
   gap: var(--space-2);
 }
 
+/* The narrowest phones have no room for the selection's count and buttons at their usual widths. */
+@media (max-width: 359px) {
+  .downloads-title-row > .ks-btn {
+    padding: 0 var(--space-2);
+  }
+
+  .downloads-bulk .ks-ic {
+    display: none;
+  }
+}
+
 /* Download row */
 .ks-dl {
   display: flex;
@@ -412,7 +420,9 @@
 /* A download's second row: the speed under the status, the time left under the size. */
 .dl-transfer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  white-space: nowrap;
   gap: var(--space-2);
 }
 

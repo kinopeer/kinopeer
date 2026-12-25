@@ -185,6 +185,38 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('past-queue-actions-dark-ru.png')
   })
 
+  // Each speed and the free space whole, the free space on a line of its own (#858).
+  test('the list on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openDownloads(page)
+    await expect(page).toHaveScreenshot('list-320-dark-ru.png')
+  })
+
+  // The status goes under a title whose word has no room beside it (#858).
+  test('a torrent’s menu, its title a long word, on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openDownloads(page, { torrents: TORRENTS.map((torrent) => (torrent.hash === 'a7' ? { ...torrent, state: 'forcedDL' as const, force_start: true } : torrent)) })
+    await page.getByRole('button', { name: 'Ещё действия: Интерстеллар' }).click()
+    await expect(page.getByRole('dialog', { name: 'Интерстеллар' })).toBeVisible()
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('actions-long-word-320-dark-ru.png')
+  })
+
+  // Its two buttons don't fit one row there, so they go one under the other (#858).
+  test('rechecking a torrent, on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openDownloads(page)
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    // The click below scrolls the menu to its item, by less while the sheet still slides in.
+    await atRest(page.getByRole('dialog'))
+    await page.getByRole('button', { name: /^Перепроверить/ }).click()
+    await expect(page.getByRole('alertdialog', { name: 'Перепроверить файлы?' })).toBeVisible()
+    await page.mouse.move(0, 0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('recheck-320-dark-ru.png')
+  })
+
   test('actions sheet from the grid', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'grid' })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
@@ -265,6 +297,8 @@ test.describe('downloads, phone', () => {
     await page.setViewportSize({ width: 320, height: 700 })
     await openDownloads(page, { downloadsView: 'grid', categories: LONG_CATEGORIES })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    // The click below scrolls the menu to its item, by less while the sheet still slides in.
+    await atRest(page.getByRole('dialog'))
     await page.getByRole('button', { name: 'Перенести файлы…' }).click()
     const known = page.getByRole('dialog', { name: 'Перенести файлы' }).getByRole('group', { name: 'Папки qBittorrent' })
     // The last of them, in the middle of the sheet, clear of its footer.
@@ -314,6 +348,17 @@ test.describe('downloads, phone', () => {
     await expect(page.getByRole('toolbar', { name: 'Выбрано: 2' })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('select-list-dark-ru.png')
+  })
+
+  // The count, a row's speed and time left and the bar's labels are whole there (#858).
+  test('selection in the list, on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await openDownloads(page)
+    await page.getByRole('button', { name: 'Выбрать', exact: true }).click()
+    for (const title of titles('ru').slice(0, 2)) await page.getByRole('checkbox', { name: title }).first().click()
+    await expect(page.getByRole('toolbar', { name: 'Выбрано: 2' })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot('select-list-320-dark-ru.png')
   })
 
   test('selection in the poster grid', async ({ page }) => {

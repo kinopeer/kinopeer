@@ -127,9 +127,24 @@
   }
 }
 
-.ks-sheet-title {
+.ks-sheet-heading {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* The action goes under the title only where the title's longest word doesn't fit beside it. */
+.ks-sheet-title {
+  flex: 1 1 min-content;
+  min-width: 0;
+}
+
+/* Cut on one line, so its length doesn't count as a word of the title's. */
+.ks-sheet-title > .ks-trunc {
+  contain: inline-size;
 }
 
 /* At its own height, and more where a list's sheet keeps its opening height, so the footer stays at
