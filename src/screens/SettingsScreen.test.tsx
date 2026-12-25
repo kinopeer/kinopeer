@@ -2063,6 +2063,19 @@ describe('SettingsScreen: Telegram', () => {
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(next)
   })
 
+  it('says nothing of the bot before when another browser set up another one, until that one is checked (#828)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
+    vi.mocked(serverSettings.checkTelegram).mockRejectedValueOnce(new serverSettings.SettingsError(422, 'token-rejected'))
+    const first = renderScreen()
+    await waitFor(() => expect(connection('Telegram')).toHaveClass('is-err'))
+    first.unmount()
+    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings({ ...CONNECTED, bot: 'another_home_bot' }))
+    vi.mocked(serverSettings.checkTelegram).mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    // Checked again it would say Checking… too, only to a screen reader.
+    expect(connection('Telegram')).toHaveClass('is-loading')
+  })
+
   it('asks for the settings again when Telegram refuses a test while it shows the last ones, since they didn’t come (#828)', async () => {
     sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
@@ -2197,6 +2210,13 @@ describe('SettingsScreen: push notifications', () => {
     renderScreen()
     await within(connection('TMDB')).findByRole('status', { name: saying('Connected') })
     expect(within(screen.getByRole('region', { name: 'Connections' })).queryByText('Push notifications')).not.toBeInTheDocument()
+  })
+
+  it('says it’s checking, not what an action does, until the browser first answers', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings())
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    expect((await pushCard()).getByRole('status', { name: saying('Checking…') })).toBeInTheDocument()
   })
 
   it('reads this device from the browser and turns notifications on in the interface’s language', async () => {

@@ -88,8 +88,6 @@ export function usePushDevice(language: NotifyLanguage): PushCard {
   const busy = saving.pending(DEVICE) ?? null
 
   const run = async (kind: Action, action: () => Promise<PushState | void>) => {
-    // A test keeps what the card says until it settles.
-    if (kind !== 'test') setOutcome(null)
     const settled = await saving.send(DEVICE, kind, action)
     // Counted in usage statistics once the device gets them (only Turn on answers so), whichever card shows the outcome.
     if (settled?.ok && (settled.result as PushState | undefined)?.kind === 'on') captureUsage('notifications_set_up', { channel: 'push' })

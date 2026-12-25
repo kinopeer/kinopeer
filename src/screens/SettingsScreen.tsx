@@ -745,10 +745,10 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
           {telegram && (
             <TelegramForm
               telegram={telegram}
-              onChanged={(_, saved) => {
-                // A chat or a test that went through shows Telegram answers, which a failed check said it didn't.
-                // A token saved is checked anyway.
-                if (saved !== 'token' && telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
+              onChanged={() => {
+                // What went through shows Telegram answers, which a failed check said it didn't. A token saved
+                // is being checked already.
+                if (telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
               }}
               onRefused={(refused) => {
                 // The refusal's 422 carries no settings, so the page's shared answer learns it here.

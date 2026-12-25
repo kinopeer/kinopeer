@@ -216,6 +216,31 @@ describe('usePushDevice: the card shown again (#828)', () => {
     expect(shows('Reading')).toHaveTextContent('false')
   })
 
+  it('goes on saying it when the card renders again before the browser answers', async () => {
+    const { toggle } = renderLeavable()
+    await waitFor(() => expect(shows('State')).toHaveTextContent('off'))
+    await toggle()
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    vi.mocked(push.testPushDevice).mockReturnValue(new Promise(() => {}))
+    await toggle()
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(shows('Busy')).toHaveTextContent('test')
+    expect(shows('State')).toHaveTextContent('off')
+  })
+
+  it('keeps the state when a test settles once Settings was closed, since a test changes none', async () => {
+    const { toggle } = renderLeavable()
+    await waitFor(() => expect(shows('State')).toHaveTextContent('off'))
+    const test = held<void>()
+    vi.mocked(push.testPushDevice).mockReturnValue(test.promise)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    await toggle()
+    await act(async () => test.resolve())
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    await toggle()
+    expect(shows('State')).toHaveTextContent('off')
+  })
+
   it('says the state an action left once Settings was closed, not the one from before it', async () => {
     const { toggle } = renderLeavable()
     await waitFor(() => expect(shows('State')).toHaveTextContent('off'))
