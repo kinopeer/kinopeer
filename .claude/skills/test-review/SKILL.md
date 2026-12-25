@@ -206,14 +206,14 @@ since each one that holds it costs a round of fixes, and one where nothing would
 finding of C or K about the PR's account alone where you checked the claim yourself; the other
 checks keep the severity above:
 - **H:** show what would go wrong by naming who would read the text and the wrong step or belief
-  they'd take from it (a setup or release step run as written, a variable set, a review rule
-  applied, code written against a comment on code in use, a claim about security trusted). It stays
-  should-fix where the text is followed without checking it: a step of a manual check or a release,
-  what the privacy policy or README says leaves the device, a setting offered to users, the stated
-  cause or reach of a known limit, a behavior SPEC gives that the code doesn't have, a changelog
-  entry that claims more than the code does. Where the right fact is already in front of whoever
-  would act on it (in the same paragraph, in the code or the file they'd be editing, in the types or
-  a search for the callers, on the other system's page) and the text is none of these, it's a nit: a
+  they'd take from it. It stays should-fix, wherever else the right fact is, for a text that is
+  followed without checking it: a step of a setup, an install, a manual check or a release, a
+  variable to set, a review rule, a comment that other code is written against, a claim about
+  security, what the privacy policy or README says leaves the device, a setting offered to users,
+  the stated cause or reach of a known limit, a behavior SPEC gives that the code doesn't have, a
+  changelog entry that claims more than the code does. Any other text is a nit where the right fact
+  is already in front of whoever would act on it (in the same paragraph, in the code or the file
+  they'd be editing, in the types or a search for the callers, on the other system's page): a
   leftover sentence, a precision, a prose list that lacks one user, file, screen or journey (a
   release check's list of paths is should-fix only when you show a change it lets skip the check).
   Wording, a comment's place and the phrasing of the description are nits too.
