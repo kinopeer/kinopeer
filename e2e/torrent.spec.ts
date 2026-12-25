@@ -87,6 +87,15 @@ test('no title found, its menu with Match title in the accent, dark, Russian', a
   await expect(page).toHaveScreenshot('no-title-menu-dark-ru.png')
 })
 
+// The status's chip lies on a sheet there, lighter than a card in the dark theme (#860).
+test('a paused torrent’s menu, dark, Russian', async ({ page }) => {
+  await openApp(page, '/torrent/a5')
+  await page.getByRole('button', { name: 'Ещё действия: Оппенгеймер' }).click()
+  await expect(page.getByRole('dialog', { name: 'Оппенгеймер' }).getByText('Пауза', { exact: true })).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('paused-menu-dark-ru.png')
+})
+
 test('fixing the match, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/b1', { torrents: [...TORRENTS, GUESSED] })
   await page.getByRole('button', { name: 'Ещё действия: Начало' }).click()

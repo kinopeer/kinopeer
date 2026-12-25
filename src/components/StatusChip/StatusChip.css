@@ -1,4 +1,7 @@
+/* The fill is opaque, a tint of the status's color over --surface, so what the chip lies on (a selected
+   row's tint, a sheet) doesn't show through and change its contrast (#860). */
 .ks-status {
+  background: color-mix(in srgb, currentColor 15%, var(--surface));
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -20,10 +23,10 @@
   flex: none;
 }
 
-.st-downloading { background: var(--accent-soft); color: var(--accent-text); }
+.st-downloading { color: var(--accent-text); }
 .st-downloading::before { animation: ks-pulse 1.6s ease-in-out infinite; } /* a loop: a period and a swing the motion tokens, made for transitions, don't have */
 
-.st-seeding { background: var(--info-soft); color: var(--info); }
+.st-seeding { color: var(--info); }
 .st-seeding::before {
   width: 0;
   height: 0;
@@ -33,10 +36,10 @@
   border-bottom: 7px solid currentColor;
 }
 
-.st-completed { background: var(--success-soft); color: var(--success); }
+.st-completed { color: var(--success); }
 
 .st-paused,
-.st-queued { background: var(--paused-soft); color: var(--paused); }
+.st-queued { color: var(--paused); }
 .st-paused::before {
   width: 6px;
   height: 8px;
@@ -49,7 +52,7 @@
   height: 7px;
 }
 
-.st-checking { background: var(--warning-soft); color: var(--warning); }
+.st-checking { color: var(--warning); }
 .st-checking::before {
   background: transparent;
   border: 1.5px solid currentColor;
@@ -59,5 +62,5 @@
   animation: ks-spin 1s linear infinite; /* a loop's period: the motion tokens are for transitions */
 }
 
-.st-error { background: var(--error-soft); color: var(--error); }
+.st-error { color: var(--error); }
 .st-error::before { transform: rotate(45deg); }

@@ -341,17 +341,19 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('series-dark-ru.png')
   })
 
-  test('selection in the list', async ({ page }) => {
+  // Every row but the first, so axe reads each status's chip on the selection's tint (#860).
+  test('selection in the list, every status', async ({ page }) => {
     await openDownloads(page)
     await page.getByRole('button', { name: 'Выбрать', exact: true }).click()
-    for (const title of titles('ru').slice(0, 2)) await page.getByRole('checkbox', { name: title }).first().click()
-    await expect(page.getByRole('toolbar', { name: 'Выбрано: 2' })).toBeVisible()
+    await page.getByRole('button', { name: 'Выбрать все' }).click()
+    await page.getByRole('checkbox', { name: titles('ru')[0] }).first().click()
+    await expect(page.getByRole('toolbar', { name: `Выбрано: ${TORRENTS.length - 1}` })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('select-list-dark-ru.png')
   })
 
   // The count, three digits of it, a row's speed and time left and the bar's labels are whole there
-  // (#858). All of them are Downloading: some other statuses are under 4.5:1 on a selected row (#860).
+  // (#858).
   test('selection of many in the list, on a 320px phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
     const torrents = Array.from({ length: 120 }, (_, index) => ({ ...TORRENTS[index % 2], hash: `many${index}`, priority: index + 1 }))
@@ -564,11 +566,13 @@ test.describe('downloads, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-sort-dark-ru.png')
   })
 
-  test('selection beside the sidebar', async ({ page }) => {
+  // Every row but the first, for the statuses' chips, as on a phone (#860).
+  test('selection beside the sidebar, every status', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'list' })
     await page.getByRole('button', { name: 'Выбрать', exact: true }).click()
+    await page.getByRole('button', { name: 'Выбрать все' }).click()
     await page.getByRole('checkbox', { name: titles('ru')[0] }).first().click()
-    await expect(page.getByRole('toolbar', { name: 'Выбрано: 1' })).toBeVisible()
+    await expect(page.getByRole('toolbar', { name: `Выбрано: ${TORRENTS.length - 1}` })).toBeVisible()
     await settle(page)
     await expect(page).toHaveScreenshot('desktop-select-dark-ru.png')
   })

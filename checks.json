@@ -259,6 +259,7 @@
         "no-title-menu-dark-ru": {},
         "past-queue-320-dark-ru": {},
         "paused-320-dark-ru": {},
+        "paused-menu-dark-ru": {},
         "series-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 },
         "series-notify-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 }
       }
