@@ -260,6 +260,26 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('add-starters-end-dark-ru.png')
   })
 
+  test('a toast over the add sheet', async ({ page }) => {
+    // It goes after 4 s (`TOAST_DURATION`), which a slow run could take to the screenshot: it stays here.
+    await page.addInitScript(() => {
+      const { setTimeout } = window
+      window.setTimeout = ((run: () => void, ms?: number, ...rest: []) => (ms === 4000 ? 0 : setTimeout(run, ms, ...rest))) as typeof window.setTimeout
+    })
+    await openReleases(page, { noCategories: true })
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    await page.getByRole('button', { name: 'Параметры' }).click()
+    await page.getByRole('button', { name: 'Категории для фильмов и сериалов' }).click()
+    await page.getByRole('button', { name: 'Создать' }).click()
+    await expect(page.getByRole('status')).toHaveText('Категории созданы')
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await atRest(page.getByRole('dialog', { name: 'Добавить в загрузки' }))
+    // Clear of the sheet's footer, which covers half of this switch where the sheet was left.
+    await page.getByRole('switch', { name: 'В начало очереди' }).evaluate((toggle) => toggle.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    await expect(page).toHaveScreenshot('add-toast-dark-ru.png')
+  })
+
   test('adding a release larger than the free space', async ({ page }) => {
     await openReleases(page, { freeSpace: 48 * GB })
     await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()

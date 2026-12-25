@@ -7,6 +7,20 @@ import { MAX_TOASTS, ToastContext, type ToastOptions } from './useToast'
 /** How long a toast takes to slide in; a toast shown again after that, in another layer, doesn't. */
 const SETTLE_MS = 400
 
+/**
+ * Puts the stack into the top layer as it's rendered, over the modal it's in, which it stays a part
+ * of, so it isn't inert. A modal can clip what's in it, fixed or not: Safari cuts a fixed element off
+ * at the edge of a modal that scrolls, as a phone's sheet does (#868). A stack rendered into a modal
+ * that goes away in the same render is out of the page by now, where `showPopover` throws; it's
+ * rendered again in the layer that's left. A browser without popovers shows it in place, so it's made
+ * one only here: the attribute alone would hide it.
+ */
+function raise(stack: HTMLDivElement | null) {
+  if (!stack?.isConnected || typeof stack.showPopover !== 'function') return
+  stack.popover = 'manual'
+  stack.showPopover()
+}
+
 interface Shown extends Omit<ToastOptions, 'key'> {
   id: number
   key: string
@@ -78,7 +92,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ show, dismiss, addLayer }), [show, dismiss, addLayer])
 
   const stack = toasts.length > 0 && (
-    <div className="ks-toasts">
+    <div ref={raise} className="ks-toasts">
       {toasts.map((toast) => (
         <ToastView key={toast.id} message={toast.message} icon={toast.icon} className={cx(toast.settled && 'is-settled')} />
       ))}

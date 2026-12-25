@@ -171,6 +171,8 @@ const json = (route: Route, body: unknown, status = 200) =>
  */
 async function mockServer(page: Page, options: AppOptions): Promise<void> {
   let torrents = options.torrents ?? TORRENTS
+  /** The categories the test creates, by name, each with its folder. */
+  const created: Record<string, string> = {}
   let polls = 0
   // The Dune movie's files as qBittorrent has them now: its renames go into them.
   let duneNow = duneFiles()
@@ -206,14 +208,16 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       // a download limit, and qBittorrent's default alternative ones.
       if (pathname === '/qbt/api/v2/app/preferences') return json(route, { auto_tmm_enabled: !options.autoTmmOff, save_path: '/downloads', temp_path_enabled: !!options.incompleteApart, temp_path: '/downloads/temp', dl_limit: 25_000_000, up_limit: 0, alt_dl_limit: 10_240, alt_up_limit: 10_240, queueing_enabled: true, max_active_downloads: 3, max_active_uploads: 3, max_active_torrents: 5, listen_port: options.noIncoming?.port ?? 6881 })
       if (pathname === '/qbt/api/v2/torrents/categories') {
-        if (options.noCategories) return json(route, {})
-        const categories = options.categories ?? { Movies: '/downloads/movies', 'TV Shows': '/downloads/tv' }
+        const there = options.noCategories ? {} : (options.categories ?? { Movies: '/downloads/movies', 'TV Shows': '/downloads/tv' })
+        const categories = { ...there, ...created }
         return json(route, Object.fromEntries(Object.entries(categories).map(([name, savePath]) => [name, { name, savePath }])))
       }
       // A name qBittorrent doesn't allow is refused, as qBittorrent refuses it.
       if (pathname === '/qbt/api/v2/torrents/createCategory') {
-        const name = new URLSearchParams(route.request().postData() ?? '').get('category')
-        if (name?.includes('//')) return route.fulfill({ status: 409, headers: BRIDGE_HEADERS, body: 'Unable to create category' })
+        const form = new URLSearchParams(route.request().postData() ?? '')
+        const name = form.get('category') ?? ''
+        if (name.includes('//')) return route.fulfill({ status: 409, headers: BRIDGE_HEADERS, body: 'Unable to create category' })
+        created[name] = form.get('savePath') ?? ''
       }
       if (pathname === '/qbt/api/v2/torrents/files') {
         // The Dune movie's files for its torrent, which naming for a media server renames; the Shōgun series' for the rest.
