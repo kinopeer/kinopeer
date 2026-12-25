@@ -99,8 +99,8 @@ export interface AppOptions {
   allowedHosts?: AllowedHostsStatus
   /** qBittorrent's and Prowlarr's addresses were saved from the app, not set in the server's environment. */
   addressesFromApp?: boolean
-  /** Prowlarr doesn't answer the server's connection check. */
-  prowlarrDown?: boolean
+  /** Prowlarr doesn't answer the server's connection check, `refused` where nothing listens at its port. */
+  prowlarrDown?: boolean | 'refused'
   /** How many indexers Prowlarr has set up, instead of 2. */
   prowlarrIndexers?: number
   /** Indexers Prowlarr says failed during the release search. */
@@ -300,7 +300,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
     (route) => {
       const { pathname } = new URL(route.request().url())
       if (pathname === '/prowlarr/status') {
-        if (options.prowlarrDown) return json(route, { error: 'unreachable' }, 502)
+        if (options.prowlarrDown) return json(route, { error: 'unreachable', failure: options.prowlarrDown === 'refused' ? 'refused' : undefined }, 502)
         return json(route, { version: '2.0.5.5160', indexers: options.prowlarrIndexers ?? 2 })
       }
       if (pathname === '/prowlarr/search') return json(route, options.noReleases ? [] : (options.releases ?? RELEASES))

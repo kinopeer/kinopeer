@@ -41,11 +41,12 @@
   gap: var(--space-2);
 }
 
-/* Connection check row */
+/* Connection check row: its buttons go under the text together where the card is too narrow for both. */
 .ks-conn {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   min-height: 60px;
   padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
   border-radius: var(--r-md);
@@ -65,7 +66,7 @@
   color: var(--text2);
 }
 
-.ks-conn.is-ok .ks-conn-ic {
+.is-ok .ks-conn-ic {
   background: var(--success-soft);
   color: var(--success);
 }
@@ -74,7 +75,7 @@
   border-color: color-mix(in srgb, var(--error) 45%, transparent);
 }
 
-.ks-conn.is-err .ks-conn-ic {
+.is-err .ks-conn-ic {
   background: var(--error-soft);
   color: var(--error);
 }
@@ -83,17 +84,17 @@
   border-color: color-mix(in srgb, var(--warning) 45%, transparent);
 }
 
-.ks-conn.is-warn .ks-conn-ic {
+.is-warn .ks-conn-ic {
   background: var(--warning-soft);
   color: var(--warning);
 }
 
-.ks-conn.is-loading .ks-conn-ic {
+.is-loading .ks-conn-ic {
   color: var(--accent-text);
 }
 
 .settings-conn-text {
-  flex: 1;
+  flex: 1 1 150px; /* What the text keeps beside the buttons: room for its longest words. */
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -103,6 +104,13 @@
 
 .settings-conn-name {
   font-weight: 600;
+}
+
+.settings-conn-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto; /* At the card's end under the text too. */
 }
 
 .settings-card {

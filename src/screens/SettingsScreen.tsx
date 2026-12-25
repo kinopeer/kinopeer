@@ -157,19 +157,23 @@ function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon
           </span>
         )}
       </span>
-      {(state === 'off' || !onTest) && setUpLabel && onEdit ? (
-        <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
-          {setUpLabel}
-        </Button>
-      ) : (
-        <>
-          {onEdit && editLabel && <IconButton icon={editIcon} label={editLabel} disabled={busy} onClick={onEdit} />}
-          {onTest && (
-            <Button variant="secondary" size="sm" disabled={checking} onClick={onTest}>
-              {t('settings.test')}
+      {(onEdit || onTest) && (
+        <span className="settings-conn-actions">
+          {(state === 'off' || !onTest) && setUpLabel && onEdit ? (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
+              {setUpLabel}
             </Button>
+          ) : (
+            <>
+              {onEdit && editLabel && <IconButton icon={editIcon} label={editLabel} disabled={busy} onClick={onEdit} />}
+              {onTest && (
+                <Button variant="secondary" size="sm" disabled={checking} onClick={onTest}>
+                  {t('settings.test')}
+                </Button>
+              )}
+            </>
           )}
-        </>
+        </span>
       )}
     </li>
   )
