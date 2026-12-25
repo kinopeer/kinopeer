@@ -47,6 +47,10 @@
 .downloads-title {
   flex: 1;
   min-width: 0;
+}
+
+/* Not cut: on the narrowest phones a count of three digits runs a little into the next button's padding, whole. */
+.downloads-title-row > h1 {
   white-space: nowrap;
 }
 
