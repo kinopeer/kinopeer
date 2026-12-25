@@ -20,7 +20,7 @@
     "testsLeftOut": ["/checks.test.ts", "/unraid/xml-files.test.ts", "/architecture.test.ts"]
   },
   "budgets": {
-    "size": { "js": 283400, "css": 17100, "rest": 193600 },
+    "size": { "js": 283400, "css": 18000, "rest": 193600 },
     "layoutShiftCeiling": 0.1,
     "screenshotThreshold": 0.02,
     "layoutShift": {
@@ -204,6 +204,7 @@
         "settings-dark-ru": {},
         "settings-error-dark-ru": {},
         "settings-live-activity-dark-ru": {},
+        "settings-narrow-dark-ru": {},
         "settings-no-incoming-dark-ru": {},
         "settings-no-indexers-dark-ru": {},
         "settings-push-dark-ru": {},

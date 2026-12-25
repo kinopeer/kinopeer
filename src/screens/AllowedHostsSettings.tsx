@@ -72,7 +72,7 @@ export function AllowedHostsSettings({ hosts }: { hosts: AllowedHostsStatus }) {
             {hosts.refused.map(({ name, at }) => (
               <li key={name} className="settings-row-static">
                 <span className="settings-row-text">
-                  <span className="t-mono allowed-hosts-name">{name}</span>
+                  <span className="t-mono">{name}</span>
                   <span className="t-cap c3">{t('allowedHosts.refusedAt', { when: since(at, now) })}</span>
                 </span>
                 <Button
@@ -95,7 +95,7 @@ export function AllowedHostsSettings({ hosts }: { hosts: AllowedHostsStatus }) {
         {hosts.env.map((entry) => (
           <li key={`env:${entry}`} className="settings-row-static">
             <span className="settings-row-text">
-              <span className="t-mono allowed-hosts-name">{entry}</span>
+              <span className="t-mono">{entry}</span>
               <span className="t-cap c3">{t('allowedHosts.fromEnv')}</span>
             </span>
           </li>
@@ -103,7 +103,7 @@ export function AllowedHostsSettings({ hosts }: { hosts: AllowedHostsStatus }) {
         {hosts.saved.map((entry) => (
           <li key={`saved:${entry}`} className="settings-row-static">
             <span className="settings-row-text">
-              <span className="t-mono allowed-hosts-name">{entry}</span>
+              <span className="t-mono">{entry}</span>
             </span>
             <IconButton
               icon="trash"
