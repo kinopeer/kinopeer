@@ -99,6 +99,8 @@ export interface AppOptions {
   allowedHosts?: AllowedHostsStatus
   /** qBittorrent's and Prowlarr's addresses were saved from the app, not set in the server's environment. */
   addressesFromApp?: boolean
+  /** TMDB works through Kinopeer's own key, as on an install where nobody entered one. */
+  sharedTmdbKey?: boolean
   /** Prowlarr doesn't answer the server's connection check, `refused` where nothing listens at its port. */
   prowlarrDown?: boolean | 'refused'
   /** How many indexers Prowlarr has set up, instead of 2. */
@@ -233,7 +235,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
       if (route.request().method() === 'PUT') noticed = true
       if (route.request().method() === 'PUT' && new URL(route.request().url()).pathname.endsWith('/dismissed')) dismissed = true
       return json(route, {
-        tmdb: { configured: true, source: 'saved', fallback: null },
+        tmdb: { configured: true, source: options.sharedTmdbKey ? 'shared' : 'saved', fallback: null },
         prowlarr: {
           configured: true,
           source: options.addressesFromApp ? 'saved' : 'env',

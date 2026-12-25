@@ -41,7 +41,7 @@
   gap: var(--space-2);
 }
 
-/* Connection check row: its buttons go under the text together where the text on one line doesn't fit beside them. */
+/* Connection check row: its buttons go under the text together where its longest word doesn't fit beside them. */
 .ks-conn {
   display: flex;
   flex-wrap: wrap;
@@ -52,11 +52,6 @@
   border-radius: var(--r-md);
   background: var(--sunken);
   border: 1px solid var(--border);
-}
-
-/* A lone icon button leaves the text room enough at any width. */
-.ks-conn:not(:has(.ks-btn)) {
-  flex-wrap: nowrap;
 }
 
 .ks-conn-ic {
@@ -99,13 +94,20 @@
 }
 
 .settings-conn-text {
-  flex: 1 1 auto;
+  flex: 1 1 min-content;
   min-width: 0;
   max-width: calc(100% - 36px - var(--space-3)); /* Less the icon and its gap, so a long text wraps beside it rather than under. */
   display: flex;
   flex-direction: column;
-  /* A message may name a bot (@kinopeer_home_bot) longer than the column: it breaks rather than runs under the buttons. */
-  overflow-wrap: anywhere;
+  /* Unlike `anywhere`, it leaves the words whole in min-content; one longer than the card breaks. */
+  overflow-wrap: break-word;
+}
+
+/* A failure's long message takes the card's width rather than a narrow column beside Test. */
+@media (max-width: 539px) {
+  .ks-conn:is(.is-err, .is-warn):has(.ks-btn) .settings-conn-text {
+    flex-basis: auto;
+  }
 }
 
 .settings-conn-name {
@@ -367,11 +369,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr)); /* The longest card name, its icon, a second action and Test on one line; two to a row at 1440px. */
     gap: var(--space-3);
-  }
-
-  /* The buttons stay beside the text, which wraps. */
-  .settings-conn-text {
-    flex-basis: 0;
   }
 
   .settings-card {
