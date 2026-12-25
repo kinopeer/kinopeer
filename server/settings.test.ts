@@ -21,6 +21,7 @@ import type { FindSystem } from './find.ts'
 import { NO_NETWORKS } from './test/integration.ts'
 import { RefusedHosts, allowedHosts } from './hostCheck.ts'
 import { FAILURES_PER_LOCK, FIRST_LOCK_MS, LoginThrottle } from './loginThrottle.ts'
+import { stillClock } from './test/clock.ts'
 import { NOTIFY_DEVICE, NOTIFY_TOKEN, fakeNotifyApp, OTHER_TELEGRAM_TOKEN, RENEWED_TELEGRAM_TOKEN, TELEGRAM_TOKEN, UNKNOWN_TELEGRAM_TOKEN, abandon, closeServers, CLOSED_ADDRESS, sendWithHost, fakeProwlarr, fakeQbittorrent, fakeTelegram, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 let dir: string
@@ -210,9 +211,13 @@ describe('settingsMiddleware: qBittorrent login', () => {
   it('gives the check up when qBittorrent takes the connection and doesn’t answer in time (#508)', async () => {
     const qbittorrent = await silentService()
     const app = await kinopeer(new SettingsStore(dir), { qbittorrentUrl: qbittorrent.base, checkTimeoutMs: 50 })
-    const response = await putLogin(app, { username: '', password: '' })
+    await stillClock(app)
+    const answered = putLogin(app, { username: '', password: '' })
+    await qbittorrent.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
-    expect(await settlesWithin(qbittorrent.closed, 1000)).toBe(true)
+    await qbittorrent.closed
   })
 })
 
@@ -586,12 +591,16 @@ describe('settingsMiddleware', () => {
   it('says TMDB is unreachable when it doesn’t answer the key check in time, and gives the check up', async () => {
     const tmdb = await silentService()
     const app = await kinopeer(new SettingsStore(dir), { apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
+    await stillClock(app)
 
-    const response = await putKey(app, 'good-key')
+    const answered = putKey(app, 'good-key')
+    await tmdb.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
 
     expect(response.status).toBe(502)
     expect(await response.json()).toEqual({ error: 'unreachable' })
-    expect(await settlesWithin(tmdb.closed, 1000)).toBe(true)
+    await tmdb.closed
   })
 
   it('rejects malformed requests', async () => {
@@ -811,9 +820,14 @@ describe('settingsMiddleware: Prowlarr key', () => {
 
   it('gives the check up when Prowlarr takes the connection and doesn’t answer in time (#508)', async () => {
     const prowlarr = await silentService()
-    const response = await put(await app(new SettingsStore(dir), { url: prowlarr.base, checkTimeoutMs: 50 }), 'good-key')
+    const base = await app(new SettingsStore(dir), { url: prowlarr.base, checkTimeoutMs: 50 })
+    await stillClock(base)
+    const answered = put(base, 'good-key')
+    await prowlarr.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
     expect([response.status, await response.json()]).toEqual([502, { error: 'unreachable', failure: 'timeout' }])
-    expect(await settlesWithin(prowlarr.closed, 1000)).toBe(true)
+    await prowlarr.closed
   })
 
   it('forgets a saved key, so the one in config.xml applies again', async () => {

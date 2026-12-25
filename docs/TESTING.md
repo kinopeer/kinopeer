@@ -673,6 +673,11 @@ it uses next to itself.
   `received` (a request reached it) and `closed` (Kinopeer gave that request up);
   `abandon(url, received, init)` sends a request and aborts it once `received` resolves, as a
   browser that leaves does; `settlesWithin(promise, ms)` says whether a promise settled in time.
+  A test that expects a time limit to run out after the request has reached the service, as one that
+  waits for `closed` does, or after the answer has started, runs the limit out itself: a busy
+  machine can use up 50 ms of the real clock before that (#841, #849). `stillClock(app)`
+  (`server/test/clock.ts`) puts the limits on `setTimeout` and `AbortSignal.timeout` on a clock the
+  test then moves. One that expects only the failure needs none of this: it is the same either way.
   `fakeQbittorrent()` is a qBittorrent with one user that hands out SID cookies, can expire them
   and records the requests past the login; behind the login it serves the fixtures' torrents
   (`/torrents/info`, `/sync/maindata` with a delta after the first `rid`), the trackers, and adding

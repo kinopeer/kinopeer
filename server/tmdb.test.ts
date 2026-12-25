@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkTmdbKey, tmdbJson, tmdbMiddleware, type TmdbConfig } from './tmdb.ts'
+import { stillClock } from './test/clock.ts'
 import { abandon, closeServers, fakeTmdb, listen, serve, settlesWithin, silentService } from './test/fakes.ts'
 
 /** Kinopeer's side: the middleware under test. */
@@ -198,14 +199,19 @@ describe('tmdbMiddleware', () => {
   })
 
   it('lets an answer that started in time finish, however long its body takes', async () => {
+    let finish: () => void = () => {}
     const images = await listen((_request, response) => {
       response.setHeader('Content-Type', 'image/jpeg')
       response.write(Buffer.alloc(1000, 1))
-      setTimeout(() => response.end(Buffer.alloc(1000, 2)), 150)
+      finish = () => response.end(Buffer.alloc(1000, 2))
     })
     const app = await kinopeer({ imageBase: images, timeoutMs: 50 })
+    await stillClock(app)
 
+    // The answer has started, then the whole limit passes, then the body ends.
     const response = await fetch(`${app}/tmdb-img/w342/poster.jpg`)
+    vi.advanceTimersByTime(50)
+    finish()
 
     expect(response.status).toBe(200)
     expect((await response.arrayBuffer()).byteLength).toBe(2000)
@@ -236,12 +242,17 @@ describe('tmdbMiddleware', () => {
   it('answers 504 when TMDB doesn’t answer in time, and gives its request up', async () => {
     const tmdb = await silentService()
     const app = await kinopeer({ apiKey: 'abc123', apiBase: `${tmdb.base}/3`, timeoutMs: 50 })
+    await stillClock(app)
 
-    const response = await fetch(`${app}/tmdb/movie/771`)
+    // The limit runs out only once the call has reached TMDB, so there is a request to give up.
+    const answered = fetch(`${app}/tmdb/movie/771`)
+    await tmdb.received
+    vi.advanceTimersByTime(50)
+    const response = await answered
 
     expect(response.status).toBe(504)
     expect(await response.json()).toEqual({ status_message: 'TMDB didn’t answer in time' })
-    expect(await settlesWithin(tmdb.closed, 1000)).toBe(true)
+    await tmdb.closed
   })
 
   // fetch resolves dot segments, encoded ones too, and reads a backslash as a slash, so these would
