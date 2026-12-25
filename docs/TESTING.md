@@ -11,7 +11,7 @@ screenshot tests and the smoke journeys. Running and releasing are in
 The rules here that any project could use (choosing a layer and the neighbours of a change, a
 test that can fail, the accepted reasons for something uncovered, what to do with a bug and its
 seven `test-gap` classes, keeping a list of blind spots, reviewing a PR's tests and tagging its
-findings) are also the quality system's testing component, **version 2.3 (2026-11-24)**, which other
+findings) are also the quality system's testing component, **version 2.4 (2026-12-25)**, which other
 projects copy. This file is that component's source, not a copy: the component was written from
 it, in project-neutral words, and lives in the owner's private repository (`ai-workspace`,
 `quality-system/testing.md`), which outside contributors can't open, so everything needed to work in
@@ -91,7 +91,7 @@ here, and a layer named wrong keeps the review from checking that it's the lowes
 
 ## Choosing a layer
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 A change is every new behavior and every new branch, error paths included: a status mapped to a
 message, a `.catch` that swallows or reports, an action disabled offline or while busy, a fallback
@@ -111,6 +111,11 @@ neighbours of a change, and answer each that applies with a test or a reason:
 - **Later:** what if the sheet was closed, the screen left, or the torrent went away or was replaced
   before the answer came (#172, #174, #184)? Or the page was reloaded: a reload keeps the history
   entry's `key` and `state` (a `TAB_RETURN` included) but nothing the page held in memory (#243).
+  A view that sends a request or keeps an answer is also opened again, after the request settled,
+  after it failed, or with another form or sheet opened in between, and what a kept answer belongs
+  to changes (an address, a key), with the view open or not: does it say what's true then
+  (`useSaves` and `forgetOnLeave`: `.claude/rules/architecture/screens.md` → A screen's own
+  requests)? #747, #768, #812, #815, #821 and #825 each missed one of these.
 - **Meanwhile:** what if the user presses it again, reopens the sheet or types while the request is
   in flight (#171, #186)? Typing changes more than the text: a field kept in the URL with
   `setParams(…, { replace: true })` gives the history entry a new `location.key` on every keystroke,
@@ -487,7 +492,7 @@ checks the reasons before it looks for missing tests.
 
 ## When we find a bug
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 A bug is two defects: one in the code and one in the tests that let it through. A `fix:` PR answers
 three questions: why it broke, why the tests didn't catch it, and what changes so this class of miss
@@ -575,7 +580,7 @@ journey now presses the real Escape it had skipped.
 
 ## Known blind spots
 
-*The rule in this section's first paragraph is the testing component's, version 2.3 ([above](#testing)); the table is Kinopeer's.*
+*The rule in this section's first paragraph is the testing component's, version 2.4 ([above](#testing)); the table is Kinopeer's.*
 
 What no layer sees. Each is either checked by hand before a release whose changes touch it ([the release's checks](../.claude/skills/release/checks.md))
 or knowingly not checked; a bug from one of them is an `environment` miss,
@@ -851,7 +856,7 @@ here after three new calls in one batch (#309, #323, #334).
 
 ## Reviewing a PR's tests
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 Three steps, each by whoever can do it best:
 
@@ -904,17 +909,24 @@ Three steps, each by whoever can do it best:
    posts its rounds, judges the checks guard's marks, and what it leaves to the coordinator and the
    owner is the `deputy` skill (`.claude/skills/deputy/SKILL.md`). The tests are reviewed with the
    `test-review` skill (`.claude/skills/test-review/SKILL.md`), the code with `/code-review`.
-3. **The author answers each round** that leaves findings open. The round converts the PR to a
-   draft and wakes the author's session (its Auto-fix). The author fixes, then posts one comment
-   headed `Fixes for round <n>`, at the commit the next round should see: each finding fixed (its
-   commit) or declined (why), the tests written for the fixes and what was broken to see each
-   red, each survivor in CI's mutants report at that commit that the `Mutants` line doesn't
-   account for, a merge of `main` and its conflicts, the docs grepped again for what the fixes
-   changed (#230's fix left two sentences stale), and the description's What, Tests and Docs
-   brought to that head, since the retro counts from the description (11 findings in the
-   2026-11-08 batch: #273's What kept the claim its fix removed, #298's Not covered described the
-   step before the fix, #291's Docs list named a hunk a merge of `main` had dropped). Then the
-   author marks the PR ready again, which starts the next round.
+3. **The author answers each round** that leaves findings open. The round converts the PR to a draft
+   and wakes the author's session (its Auto-fix). The author fixes. When the fixes change production
+   code, `/code-review` runs on them as in step 1, in a fresh context, over what they change in the
+   PR's own diff (`git diff <the round's commit> HEAD` before `main` is merged in), told to look for
+   what else uses each thing they change. A fix the round itself suggested is no safer: in the batch
+   of #705–#840 a round's fix brought a new blocking bug eight times in seven PRs (#744, #763, #768,
+   #774, #812, #815, #822), in five of them with a fix the round had offered. It doesn't find
+   everything (#789's author ran it on round 1's fixes, it had 9 findings, and round 2 still found a
+   blocking one). Its result goes into the `Code review` line, as step 1's does. Then the author
+   posts one comment headed `Fixes for round <n>`, at the commit the next round should see: each
+   finding fixed (its commit) or declined (why), the tests written for the fixes and what was broken
+   to see each red, each survivor in CI's mutants report at that commit that the `Mutants` line
+   doesn't account for, a merge of `main` and its conflicts, the docs grepped again for what the
+   fixes changed (#230's fix left two sentences stale), and the description's What, Tests and Docs
+   brought to that head, since the retro counts from the description (11 findings in the 2026-11-08
+   batch: #273's What kept the claim its fix removed, #298's Not covered described the step before
+   the fix, #291's Docs list named a hunk a merge of `main` had dropped). Then the author marks the
+   PR ready again, which starts the next round.
 
 The author opens the PR as a draft, and once step 1 is done marks it ready (`gh pr ready`) and
 turns on auto-merge (`gh pr merge --auto --squash`), each time it marks the PR ready: GitHub
@@ -983,7 +995,7 @@ before it.
 
 ## Improving the system
 
-*The testing component's rules, version 2.3, in Kinopeer's words ([above](#testing)).*
+*The testing component's rules, version 2.4, in Kinopeer's words ([above](#testing)).*
 
 The rules in this file, the skill and the PR template are a system that should need less and less
 correcting. Every review finding says something about it: either the author slipped on a clear
