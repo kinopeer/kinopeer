@@ -111,12 +111,11 @@ neighbours of a change, and answer each that applies with a test or a reason:
 - **Later:** what if the sheet was closed, the screen left, or the torrent went away or was replaced
   before the answer came (#172, #174, #184)? Or the page was reloaded: a reload keeps the history
   entry's `key` and `state` (a `TAB_RETURN` included) but nothing the page held in memory (#243).
-  A view that sends a request or keeps an answer is also opened again: while the request is on its
-  way, after it settled, after it failed, with another form or sheet opened in between, and after
-  what the answer belongs to changed (an address, a key), and each time says what's true then
+  A view that sends a request or keeps an answer is also opened again, after the request settled,
+  after it failed, or with another form or sheet opened in between, and what a kept answer belongs
+  to changes (an address, a key), with the view open or not: does it say what's true then
   (`useSaves` and `forgetOnLeave`: `.claude/rules/architecture/screens.md` → A screen's own
-  requests; #747, #768, #812, #815, #821 and #825 answered for the view that closes and missed one
-  of these).
+  requests)? #747, #768, #812, #815, #821 and #825 each missed one of these.
 - **Meanwhile:** what if the user presses it again, reopens the sheet or types while the request is
   in flight (#171, #186)? Typing changes more than the text: a field kept in the URL with
   `setParams(…, { replace: true })` gives the history entry a new `location.key` on every keystroke,
@@ -910,23 +909,24 @@ Three steps, each by whoever can do it best:
    posts its rounds, judges the checks guard's marks, and what it leaves to the coordinator and the
    owner is the `deputy` skill (`.claude/skills/deputy/SKILL.md`). The tests are reviewed with the
    `test-review` skill (`.claude/skills/test-review/SKILL.md`), the code with `/code-review`.
-3. **The author answers each round** that leaves findings open. The round converts the PR to a
-   draft and wakes the author's session (its Auto-fix). The author fixes. When the fixes change
-   production code, `/code-review` runs on them as in step 1, in a fresh context, over
-   `git diff <the round's commit> HEAD`, told to look for what else uses each thing they change. A
-   fix the round itself suggested is no safer: in the batch of #705–#840 a round's fix brought a new
-   blocking bug eight times in seven PRs (#744, #763, #768, #774, #812, #815, #822), in #768 and #815
-   with a fix the round had offered, while #789's author ran it on round 1's fixes and its 9 findings
-   changed the mechanism before the next round. Then the author posts one comment headed
-   `Fixes for round <n>`, at the commit the next round should see: each finding fixed (its commit) or
-   declined (why), what that `/code-review` found, the tests written for the fixes and what was
-   broken to see each red, each survivor in CI's mutants report at that commit that the `Mutants`
-   line doesn't account for, a merge of `main` and its conflicts, the docs grepped again for what the fixes
-   changed (#230's fix left two sentences stale), and the description's What, Tests and Docs
-   brought to that head, since the retro counts from the description (11 findings in the
-   2026-11-08 batch: #273's What kept the claim its fix removed, #298's Not covered described the
-   step before the fix, #291's Docs list named a hunk a merge of `main` had dropped). Then the
-   author marks the PR ready again, which starts the next round.
+3. **The author answers each round** that leaves findings open. The round converts the PR to a draft
+   and wakes the author's session (its Auto-fix). The author fixes. When the fixes change production
+   code, `/code-review` runs on them as in step 1, in a fresh context, over what they change in the
+   PR's own diff (`git diff <the round's commit> HEAD` before `main` is merged in), told to look for
+   what else uses each thing they change. A fix the round itself suggested is no safer: in the batch
+   of #705–#840 a round's fix brought a new blocking bug eight times in seven PRs (#744, #763, #768,
+   #774, #812, #815, #822), in five of them with a fix the round had offered. It doesn't find
+   everything (#789's author ran it on round 1's fixes, it had 9 findings, and round 2 still found a
+   blocking one). Its result goes into the `Code review` line, as step 1's does. Then the author
+   posts one comment headed `Fixes for round <n>`, at the commit the next round should see: each
+   finding fixed (its commit) or declined (why), the tests written for the fixes and what was broken
+   to see each red, each survivor in CI's mutants report at that commit that the `Mutants` line
+   doesn't account for, a merge of `main` and its conflicts, the docs grepped again for what the
+   fixes changed (#230's fix left two sentences stale), and the description's What, Tests and Docs
+   brought to that head, since the retro counts from the description (11 findings in the 2026-11-08
+   batch: #273's What kept the claim its fix removed, #298's Not covered described the step before
+   the fix, #291's Docs list named a hunk a merge of `main` had dropped). Then the author marks the
+   PR ready again, which starts the next round.
 
 The author opens the PR as a draft, and once step 1 is done marks it ready (`gh pr ready`) and
 turns on auto-merge (`gh pr merge --auto --squash`), each time it marks the PR ready: GitHub

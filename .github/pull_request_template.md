@@ -66,7 +66,8 @@ Broken by hand: <!-- what Stryker leaves alone in the changed lines (docs/TESTIN
 Code review: <!-- /code-review on the branch before you mark it ready, in a subagent that hasn't
      seen the work (docs/TESTING.md → Reviewing a PR's tests): the commit it ran at, the count, then
      each finding you declined and why. Its fixes come after that commit. Or "no findings". Run it
-     again on a round's fixes that change production code, and say so here. -->
+     again on a round's fixes that change production code, and add its commit, count and declined
+     findings here. -->
 
 Baselines: <!-- each changed or new PNG — what changed and why, intended or a side effect — diff
      looked at | re-rendered with --update-snapshots=all | new, opened. Or "none". A side effect

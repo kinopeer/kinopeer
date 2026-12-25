@@ -207,22 +207,24 @@ finding of C or K about the PR's account alone where you checked the claim yours
 checks keep the severity above:
 - **H:** show what would go wrong by naming who would read the text and the wrong step or belief
   they'd take from it (a setup or release step run as written, a variable set, a review rule
-  applied, code written against a comment on code in use, a claim about security trusted).
-  It stays should-fix where the text is followed without checking it: a step of a manual check or a
-  release, what the privacy policy or README says leaves the device, a setting offered to users, the
-  stated cause or reach of a known limit, a behavior SPEC gives that the code doesn't have, a
-  changelog entry that claims more than the code does. Where the right fact is already in front of
-  whoever would act on it (in the same paragraph, in the code or the file they'd be editing, in the
-  types or a search for the callers, on the other system's page), it's a nit: a leftover sentence, a
-  precision, a prose list that lacks one user, file, screen or journey (a release check's list of
-  paths is should-fix only when you show a change it lets skip the check). Wording, a comment's
-  place and the phrasing of the description are nits too.
-- **F:** should-fix only when the finding names a break the whole suite lets through: the change
-  to the code behind what the test claims (its title, a comment on an assertion) that leaves every
-  test green, not only this one; or how the test would fail with nothing broken (a race, a
-  real-time wait a slow machine outlasts). Everything else of F is a nit: duplication and structure, a
-  disfavoured query, wait or cleanup that still tells right from wrong or fails loudly, a title or a
-  comment that says more than its body where another test or the same line of code covers the rest.
+  applied, code written against a comment on code in use, a claim about security trusted). It stays
+  should-fix where the text is followed without checking it: a step of a manual check or a release,
+  what the privacy policy or README says leaves the device, a setting offered to users, the stated
+  cause or reach of a known limit, a behavior SPEC gives that the code doesn't have, a changelog
+  entry that claims more than the code does. Where the right fact is already in front of whoever
+  would act on it (in the same paragraph, in the code or the file they'd be editing, in the types or
+  a search for the callers, on the other system's page) and the text is none of these, it's a nit: a
+  leftover sentence, a precision, a prose list that lacks one user, file, screen or journey (a
+  release check's list of paths is should-fix only when you show a change it lets skip the check).
+  Wording, a comment's place and the phrasing of the description are nits too.
+- **F:** should-fix when the finding names a break the whole suite lets through: the change to the
+  code behind what the test claims (its title, a comment on an assertion) that leaves every test
+  green, not only this one (a break in behavior the PR itself adds or changes is A's or K's finding
+  instead, and blocking); when it says how the test would fail with nothing broken (a race, a
+  real-time wait a slow machine outlasts); and for `.skip`, `.only`, `.todo`, `fixme` and `retries`
+  above 0, always. Everything else of F is a nit: duplication and structure, a disfavoured query,
+  wait or cleanup that still tells right from wrong or fails loudly, a title or a comment that says
+  more than its body where another test or the same line of code covers the rest.
 - **C:** a layer the Tests table names wrong (its number or name) for a test that sits on the
   right layer is a nit; a test on the wrong layer (a jsdom assertion about layout, a screen test
   re-checking a component's own behavior) stays should-fix.
