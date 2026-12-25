@@ -1,6 +1,7 @@
 import { request } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../auth.ts'
+import { FIRST_LOCK_MS } from '../loginThrottle.ts'
 import { AuthError, MAX_PASSWORD_LENGTH as CLIENT_MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH as CLIENT_MIN_PASSWORD_LENGTH, changePassword, setSignInNeed, setUpPassword, signIn, signInNeed, signOut } from '../../src/api/auth/index.ts'
 import { SignInRequiredError } from '../../src/api/fetchKinopeer.ts'
 import { getAppVersion } from '../../src/api/qbittorrent/client.ts'
@@ -83,10 +84,9 @@ describe('Kinopeer’s own login through the clients', () => {
     await setUpPassword('correct horse')
     await signOut()
     for (let i = 0; i < 4; i++) await signIn(`wrong ${i}`).catch(() => {})
-    // A quarter of an hour, less the moments the answer took.
-    const quarter = expect.closeTo(15 * 60_000, -3)
-    await expect(signIn('wrong 4')).rejects.toMatchObject({ code: 'invalid-password', retryAfterMs: quarter })
-    await expect(signIn('correct horse')).rejects.toMatchObject({ status: 429, code: 'throttled', retryAfterMs: quarter })
+    // The stand's clock stands still, so none of the lock has passed.
+    await expect(signIn('wrong 4')).rejects.toMatchObject({ code: 'invalid-password', retryAfterMs: FIRST_LOCK_MS })
+    await expect(signIn('correct horse')).rejects.toMatchObject({ status: 429, code: 'throttled', retryAfterMs: FIRST_LOCK_MS })
   })
 
   it('changes the password, and refuses to when KINOPEER_PASSWORD sets it', async () => {
