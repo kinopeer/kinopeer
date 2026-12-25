@@ -6,7 +6,7 @@ What to check before a release (`SKILL.md` → 2. The checks). The first two, an
 
 ### The suite
 
-New duplicates between layers (a statement checked twice without a comment saying what the second layer sees); the coverage totals against the threshold (`npm run test:coverage`; raise the threshold when the totals have grown, `docs/TESTING.md` → Coverage); `npm test` still under its limit on the owner's Mac (`docs/TESTING.md` → Layers, which says where that time goes), and if not, run it again on an idle machine and against the last tag before looking for what got slow; the `visual` job's time over the last ten runs of `main` at the release PR's base against the last measurement, or find what got slow (207–275 s at 551157f on 2026-12-18, with 177 screenshots; 155–200 s with 148 on 2026-11-22); no `flaky` in those runs' logs.
+New duplicates between layers (a statement checked twice without a comment saying what the second layer sees); the coverage totals against the threshold (`npm run test:coverage`; raise the threshold when the totals have grown, `docs/TESTING.md` → Coverage); `npm test` still under its limit on the owner's Mac (`docs/TESTING.md` → Layers, which says where that time goes), and if not, run it again on an idle machine and against the last tag before looking for what got slow; the `visual` job's time over the last ten runs of `main` at the release PR's base against the last measurement, or find what got slow (233–324 s at 8e6cfde0 on 2026-12-25, with 223 screenshots; 207–275 s with 177 on 2026-12-18); no `flaky` in those runs' logs.
 
 ### BuildKit's image
 

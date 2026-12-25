@@ -2,7 +2,9 @@
 
 Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor versions could change behavior and settings.
 
-## Unreleased
+## 1.6.0 - 2026-12-25
+
+qBittorrent's categories, speed limits, queue and permanent password are now set in Kinopeer, which also warns when other peers can't connect to qBittorrent. `docker-compose.yml` changed what a new install starts with and the commented-out port of qBittorrent's own web UI: an existing install keeps working with its file, and can download it again for the new comment (README → Install with Docker Compose → Updating).
 
 ### Added
 
