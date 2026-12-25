@@ -143,7 +143,8 @@ export function opens(
       resolve(open)
     }
     const abort = () => done(false)
-    // setImmediate's callbacks run right after the event loop has read the sockets, where the lookup may have set the next limit.
+    // setImmediate's callbacks run right after the event loop has read the sockets, where the lookup
+    // may have set the connect's limit, after which its own ends nothing.
     const limit = (after: number) => {
       const set = setTimeout(() => setImmediate(() => set === timer && done(false)), after)
       return set
@@ -151,7 +152,6 @@ export function opens(
     // An IP address isn't looked up, so it emits no `lookup` and has the connect's limit from the start.
     let timer = limit(isIP(host) ? ms : lookupMs)
     socket.once('lookup', () => {
-      clearTimeout(timer)
       timer = limit(ms)
     })
     signal.addEventListener('abort', abort)
