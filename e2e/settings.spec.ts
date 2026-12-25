@@ -285,6 +285,19 @@ for (const [lang, refused] of [['ru', 'chat'], ['ru', null], ['en', null]] as co
   })
 }
 
+test('the connection cards’ buttons stay beside a long message where there’s room for both', async ({ page }) => {
+  await openApp(page, '/settings', { ...LONG_STATES, telegram: { ...CONNECTED, refused: 'chat' } })
+  const card = page.locator('.ks-conn', { hasText: 'Этот порт никто не слушает' }).first()
+  await expect(card).toBeVisible()
+  await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
+  for (const width of [540, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    const text = await card.locator('.settings-conn-text').boundingBox()
+    const button = await card.getByRole('button', { name: 'Проверить' }).boundingBox()
+    expect(button!.y, `at ${width}px`).toBeLessThan(text!.y + text!.height)
+  }
+})
+
 test('the connection cards’ longest states on a narrow phone, dark, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await openSettings(page, LONG_STATES, 2)
