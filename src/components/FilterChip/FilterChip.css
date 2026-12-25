@@ -12,6 +12,7 @@
   font: var(--t-label);
   white-space: nowrap;
   flex: none;
+  max-width: 100%;
   transition:
     background-color var(--d-fast) var(--ease),
     border-color var(--d-fast) var(--ease),
@@ -51,6 +52,18 @@
   color: var(--disabled);
   border-color: var(--border);
   cursor: not-allowed;
+}
+
+/* A label too long for the line wraps rather than being cut; the padding keeps a one-line chip at the chips' own height. */
+.ks-chip-wrap {
+  height: auto;
+  padding-block: var(--space-2);
+  border-radius: var(--r-lg);
+  text-align: start;
+}
+
+.ks-chip-wrap > .ks-trunc {
+  white-space: normal;
 }
 
 .ks-chip-solid {

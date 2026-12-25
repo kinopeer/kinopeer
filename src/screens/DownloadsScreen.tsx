@@ -413,7 +413,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             <>
               <div className="downloads-title-row">
                 <div className="downloads-title">
-                  <h1 className="t-h1">{t('nav.downloads')}</h1>
+                  <h1 className="t-h1 ks-trunc">{t('nav.downloads')}</h1>
                   <PollRing poll={main.poll} className="downloads-poll" />
                 </div>
                 <AltSpeedButton main={main} />

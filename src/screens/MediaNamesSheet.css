@@ -32,7 +32,6 @@
   border-radius: var(--r-sm);
   background: var(--sunken);
   border: 1px solid var(--border);
-  overflow-wrap: anywhere;
 }
 
 .names-to {
@@ -44,4 +43,8 @@
 
 .names-arrow {
   flex: none;
+}
+
+.names-name {
+  min-width: 0;
 }

@@ -7,6 +7,10 @@
   padding: var(--space-10) var(--space-8);
 }
 
+.ks-empty > * {
+  max-width: 100%;
+}
+
 .ks-empty-ic {
   width: 72px;
   height: 72px;

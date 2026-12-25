@@ -27,7 +27,6 @@
 
 .folders-path {
   font: var(--t-mono);
-  overflow-wrap: anywhere;
 }
 
 .folders-toggle {

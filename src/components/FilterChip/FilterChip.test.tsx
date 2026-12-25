@@ -16,12 +16,13 @@ describe('FilterChip', () => {
     expect(onClick).toHaveBeenCalled()
   })
 
-  // The classes are the chip's contract with its stylesheet: is-on draws it picked, ks-chip-solid raised over content.
-  it('draws a picked chip and a solid one by their classes', () => {
+  // The classes are the chip's contract with its stylesheet: is-on draws it picked, ks-chip-solid raised over content, ks-chip-wrap wraps a long label.
+  it('draws a picked chip, a solid one and one that wraps by their classes', () => {
     render(
       <>
         <FilterChip selected>Picked</FilterChip>
         <FilterChip solid>Solid</FilterChip>
+        <FilterChip wrap>Wrapping</FilterChip>
       </>,
     )
     const picked = screen.getByRole('button', { name: 'Picked' })
@@ -30,6 +31,8 @@ describe('FilterChip', () => {
     expect(picked).not.toHaveClass('ks-chip-solid')
     expect(solid).toHaveClass('ks-chip-solid')
     expect(solid).not.toHaveClass('is-on')
+    expect(solid).not.toHaveClass('ks-chip-wrap')
+    expect(screen.getByRole('button', { name: 'Wrapping' })).toHaveClass('ks-chip-wrap')
   })
 
   it('is not pressed by default', () => {

@@ -244,7 +244,7 @@ function Rename({ from, to }: { from?: string; to: string }) {
       <span className="t-mono names-to">
         <Icon name="arrow-down" size={14} className="ca names-arrow" />
         <span className="sr-only">{t('names.becomes')} </span>
-        {to}
+        <span className="names-name">{to}</span>
       </span>
     </div>
   )

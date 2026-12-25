@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, BRIDGE_HEADERS, DESKTOP, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
-import { DUNE, GB, GUESSED, TORRENTS, torrentFiles } from './fixtures.ts'
+import { atRest, BRIDGE_HEADERS, DESKTOP, LONG_CATEGORIES, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
+import { DUNE, duneTorrent, GB, GUESSED, infoHash, movieFiles, TORRENTS, torrentFiles } from './fixtures.ts'
 
 test('downloading series with its files, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/a2')
@@ -116,6 +116,18 @@ test('changing the category, which moves the files, dark, Russian', async ({ pag
   await expect(page).toHaveScreenshot('category-dark-ru.png')
 })
 
+// A name that's one long word breaks, and the sheet doesn't scroll sideways (#804).
+test('changing the category, long names on a 320px phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openApp(page, '/torrent/a2', { categories: LONG_CATEGORIES })
+  await page.getByRole('button', { name: /^Категория: / }).click()
+  await expect(page.getByRole('dialog', { name: 'Категория' }).getByText(Object.keys(LONG_CATEGORIES)[2], { exact: true })).toBeVisible()
+  // Off the row the click on the page's row left it over, which would show its hover.
+  await page.mouse.move(0, 0)
+  await settle(page)
+  await expect(page).toHaveScreenshot('category-long-320-dark-ru.png')
+})
+
 test('keeping the files in the category’s folder, which moves them there, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/a2')
   await page.getByRole('switch', { name: 'Хранить в папке категории' }).click()
@@ -140,6 +152,22 @@ test('naming a movie for a media server, dark, Russian', async ({ page }) => {
   await expect(sheet.getByRole('button', { name: 'Переименовать' })).toBeVisible()
   await settle(page)
   await expect(page).toHaveScreenshot('names-dark-ru.png')
+})
+
+// A release's own name may have no place to break: here `_` stands for its hyphens, and the files are named already (#804).
+test('restoring a long original name, on a 320px phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const original = Buffer.from(duneTorrent().toString('latin1').replaceAll('WEB-DL', 'WEB_DL'), 'latin1')
+  const hash = infoHash(original)
+  await openApp(page, '/', { torrents: [{ ...DUNE, hash }] })
+  await page.route('**/qbt/api/v2/torrents/export?*', (route) => route.fulfill({ contentType: 'application/x-bittorrent', headers: BRIDGE_HEADERS, body: original }))
+  await page.route('**/qbt/api/v2/torrents/files?*', (route) => route.fulfill({ headers: BRIDGE_HEADERS, json: movieFiles('Дюна - Часть вторая (2024)') }))
+  await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Назвать для медиасервера' }).click()
+  await page.getByRole('button', { name: 'Вернуть исходные имена' }).click()
+  await expect(page.getByRole('dialog', { name: 'Вернуть исходные имена' }).getByRole('button', { name: 'Вернуть' })).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('names-restore-long-320-dark-ru.png')
 })
 
 test.describe('light, English', () => {

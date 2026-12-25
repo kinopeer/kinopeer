@@ -9,8 +9,3 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-
-.folder-field-chips .ks-chip {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
