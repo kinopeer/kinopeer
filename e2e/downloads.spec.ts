@@ -36,12 +36,15 @@ async function openKeyboard(page: Page, { height, top = 0 }: { height: number; t
 }
 
 /**
- * Waits for the dialog's slide forward (`forward`) or off the screen (`off`) to start, then holds
- * every animation and transition on it and on the sheet in it at their first frame: the dialog
- * steps back by a translate and its sheet by the scale (#773).
+ * Does `act` and holds the dialog's slide forward (`forward`) or off the screen (`off`) that it starts
+ * at its first frame, with every animation and transition on the dialog and on the sheet in it: the
+ * dialog steps back by a translate and its sheet by the scale (#773). It looks at every frame from
+ * before `act`, so the slide is held in the first frame it has, however late the test hears that
+ * `act` is through: looking only then, a loaded machine found the slide over (#790).
  */
-async function holdFirstFrame(dialog: Locator, which: 'forward' | 'off') {
-  await dialog.evaluate(async (element, which) => {
+async function holdFirstFrame(dialog: Locator, which: 'forward' | 'off', act: () => Promise<void>) {
+  const watch = await dialog.evaluateHandle((element, which) => {
+    const seen = { held: false }
     const moving = () => [element, ...element.querySelectorAll(':scope > .ks-sheet-inner')].flatMap((each) => each.getAnimations())
     const started = () =>
       moving().some((animation) =>
@@ -49,13 +52,19 @@ async function holdFirstFrame(dialog: Locator, which: 'forward' | 'off') {
           ? animation.id === 'ks-sheet-forward'
           : (animation.effect as KeyframeEffect | null)?.getKeyframes().at(-1)?.transform === 'translateY(100%)',
       )
-    for (let frame = 0; frame < 120 && !started(); frame++) await new Promise(requestAnimationFrame)
-    if (!started()) throw new Error(`no ${which} slide`)
-    for (const animation of moving()) {
-      animation.pause()
-      animation.currentTime = 0
+    const look = () => {
+      if (!started()) return void requestAnimationFrame(look)
+      for (const animation of moving()) {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      seen.held = true
     }
+    look()
+    return seen
   }, which)
+  await act()
+  await expect.poll(() => watch.evaluate(({ held }) => held), { message: `the ${which} slide starts` }).toBe(true)
 }
 
 /**
@@ -82,8 +91,7 @@ test.describe('downloads, phone, with motion', () => {
   test('the menu comes forward from where it stood back as the sheet over it is cancelled', async ({ page }) => {
     const { menu, top } = await openOverMenu(page, 'Лимиты скорости')
     const back = await top()
-    await page.keyboard.press('Escape')
-    await holdFirstFrame(menu, 'forward')
+    await holdFirstFrame(menu, 'forward', () => page.keyboard.press('Escape'))
     expect(Math.abs((await top()) - back)).toBeLessThan(1)
   })
 
@@ -132,8 +140,8 @@ test.describe('downloads, phone, with motion', () => {
   test('the menu slides off from where it stood back as a delete closes both', async ({ page }) => {
     const { menu, top } = await openOverMenu(page, 'Удалить')
     const back = await top()
-    await page.getByRole('alertdialog', { name: 'Удалить торрент?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
-    await holdFirstFrame(menu, 'off')
+    const confirm = page.getByRole('alertdialog', { name: 'Удалить торрент?' }).getByRole('button', { name: 'Удалить', exact: true })
+    await holdFirstFrame(menu, 'off', () => confirm.click())
     expect(Math.abs((await top()) - back)).toBeLessThan(1)
   })
 })
