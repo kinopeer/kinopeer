@@ -1325,6 +1325,10 @@ has the budgets' rule.
   list has a case on a phone and on desktop, that a narrower size reads only screens of the list,
   and that every screen read has a budget at its size and every budget a screen read there. The reporter
   (`e2e/performance/summary.ts`) adds a table of every load's reading to the job's summary.
+- **A screen opened again.** A case with `reopened` first goes through the app as a person would,
+  every answer landing as it comes, and leaves the screen; then the date moves past the minute the
+  page takes an answer for fresh, the screen's answers are held and its tab is pressed, and only the
+  shifts since are read. The poll that goes on meanwhile isn't held: it comes by the clock.
 - **A new screen** in `screens.ts` gets a case here, with its chain from its code, and a budget,
   which the guard marks among the changes to existing checks. A new late block on a screen (one that appears after the screen's
   first paint because an answer landed) goes into the table below and into a case that shows it.
@@ -1341,6 +1345,7 @@ has the budgets' rule.
 | `series` | As `title`; similar titles once the recommendations come back empty | As `title`, with the series hint and similar titles in place of recommendations | A series in downloads, with similar titles |
 | `releases` | The series' details; Prowlarr's search; which indexers failed during it | The title and year under the heading; the chips and the releases in place of their skeletons, or the empty state with the chips' row emptied in place; how many indexers didn't answer, in the count's line, or with nothing found in a note under the empty state's action (#401) | Every indexer answered; one indexer didn't answer; nothing found; nothing found, one indexer didn't answer |
 | `settings` | The checks of Prowlarr and TMDB and the categories at once: the server's settings and qBittorrent's check are the session's answers, which the page shares (#382) | None: every row is there from the first paint, and the answers change only what the rows say and the category selects' options | Every service answers |
+| `settings`, opened again from its tab two minutes later (`reopened`) | qBittorrent's version, the server's settings, the checks of Prowlarr, TMDB and Telegram at once, then the categories | None: each card says its last answer while it's checked again, and the rows the server's settings bring stay (#828: 0.3577 on a phone and 0.0746 on desktop before) | A long state in every card but TMDB's: no incoming connections, Prowlarr down, Telegram's chat refused, no push without HTTPS, Notify!'s token refused |
 
 On desktop each screen has the same chain, with what the desktop layout adds or does otherwise:
 

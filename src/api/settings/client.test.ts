@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { connectionChecks, type Checked } from '../../logic/connectionChecks'
 import { sharedRequests } from '../../logic/sharedRequests'
-import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, SettingsError, findAddresses, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveQbittorrentLogin, saveTmdbKey, setQbittorrentPassword } from './client'
+import { SERVER_SETTINGS_FRESH_MS, SERVER_SETTINGS_KEY, SettingsError, findAddresses, forgetProwlarrKey, forgetTelegram, forgetTmdbKey, getServerSettings, saveDownloadDefaults, saveProwlarrKey, saveQbittorrentLogin, saveTelegramToken, saveTmdbKey, setQbittorrentPassword } from './client'
 import type { ServerSettings } from './types'
 import { QbittorrentError } from '../qbittorrent/errors'
 
@@ -83,6 +84,28 @@ describe('a change saved on the server', () => {
     fetchMock.mockResolvedValueOnce(answer(settings(true)))
     await change()
     expect(sharedRequests.peek(SERVER_SETTINGS_KEY, SERVER_SETTINGS_FRESH_MS)).toEqual({ data: settings(true) })
+  })
+
+  const CHECKED = ['qbittorrent', 'prowlarr', 'tmdb', 'telegram'] as const
+  const keepAnswers = () => CHECKED.forEach((checked) => connectionChecks.keep(checked, connectionChecks.version(checked), { data: 'old' }))
+  const forgotten = () => CHECKED.filter((checked) => !connectionChecks.last(checked))
+
+  it.each<[string, Checked, () => Promise<unknown>]>([
+    ['saving qBittorrent’s login', 'qbittorrent', () => saveQbittorrentLogin('admin', 'x')],
+    ['saving Prowlarr’s key', 'prowlarr', () => saveProwlarrKey('key')],
+    ['forgetting Prowlarr’s key', 'prowlarr', () => forgetProwlarrKey()],
+    ['saving TMDB’s key', 'tmdb', () => saveTmdbKey('key')],
+    ['forgetting TMDB’s key', 'tmdb', () => forgetTmdbKey()],
+    ['saving Telegram’s token', 'telegram', () => saveTelegramToken('token')],
+    ['forgetting Telegram’s bot', 'telegram', () => forgetTelegram()],
+  ])('%s forgets what its own check answered before, once it went through (#828)', async (_name, checked, change) => {
+    keepAnswers()
+    fetchMock.mockResolvedValueOnce(new Response('{"error":"unreachable"}', { status: 502, headers: { 'Content-Type': 'application/json' } }))
+    await expect(change()).rejects.toBeInstanceOf(SettingsError)
+    expect(forgotten()).toEqual([])
+    fetchMock.mockResolvedValueOnce(answer(settings(true)))
+    await change()
+    expect(forgotten()).toEqual([checked])
   })
 
   it('keeps the page’s settings when a save fails', async () => {

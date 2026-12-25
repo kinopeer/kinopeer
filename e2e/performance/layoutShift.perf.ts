@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { chainOf, ORDER_NAMES, orders } from '../../scripts/layout-shift/answers.ts'
 import { judge, readBudgets, uncased, unmatched, type Budgets } from '../../scripts/layout-shift/budget.ts'
-import { tmdbTag, torrent } from '../../src/test/fixtures.ts'
+import { NOW, tmdbTag, torrent } from '../../src/test/fixtures.ts'
 import type { Torrent } from '../../src/api/qbittorrent/types.ts'
 import { DESKTOP, DESKTOP_RAIL, prepareApp, type AppOptions } from '../app.ts'
 import { holdAnswers, layoutShifts, painted, recordLayoutShifts, type Answer } from './layoutShift.ts'
@@ -68,6 +68,10 @@ const text = (content: string): Shown => (page) => expect(page.getByText(content
 /** The status Connections shows for a service, in its own row: other rows say "Connected" too. */
 const connection = (name: string, status: string | RegExp): Shown => (page) =>
   expect(page.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) }).getByRole('status')).toHaveText(status)
+/** Opens a tab of the app's navigation, the tab bar's or the sidebar's. */
+const tab = (name: string): Shown => (page) => page.getByRole('navigation').getByRole('link', { name }).first().click()
+/** No connection's card is being checked any more: each one's Test can be pressed. */
+const noneChecking: Shown = (page) => expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
 /** Every poster on the page (`Poster`, decorative, so found by its frame) shown and loaded, at least `count` of them. */
 const posters =
   (count: number): Shown =>
@@ -177,6 +181,12 @@ interface Case {
   path?: string
   /** The torrents qBittorrent has, instead of the performance tests' own. */
   torrents?: Torrent[]
+  /**
+   * The screen opened again in the same visit, from its tab, once every answer the page keeps has gone
+   * stale: what it does before that, ending on another screen with nothing of its own on its way. The
+   * reading starts with the tab's click, and `answers` is what the screen asks for then.
+   */
+  reopened?: { before: Shown; tab: string }
   /** What else the mocked services answer: an indexer that failed. */
   app?: Omit<AppOptions, 'torrents'>
   answers: Record<string, Answer>
@@ -413,7 +423,56 @@ const PHONE: Case[] = [
   settingsPage('with Kinopeer’s own login', { auth: { enabled: true, source: 'saved' } }, (page) =>
     expect(page.getByRole('region', { name: 'Вход' })).toBeVisible(),
   ),
+  /** Opened again: each card says its last answer while it's checked again (#828). */
+  settingsAgain(),
 ]
+
+/**
+ * Settings opened again after its answers went stale, with a long state in every connection's card
+ * (#828): the cards said "Checking…" while they were checked again, and what the server's settings
+ * bring (Telegram, push, the Live Activity) went until they came, so everything under them jumped.
+ * Prowlarr's is a failure, which the page's shared answers don't keep.
+ */
+function settingsAgain(): Case {
+  const cards = all(
+    connection('qBittorrent', /^Подключено · нет входящих/),
+    connection('Prowlarr', /^Prowlarr не отвечает/),
+    connection('TMDB', /^Подключено/),
+    connection('Telegram', /^Telegram не доставил/),
+    connection('Live Activity', /^Notify! больше не знает/),
+    (page) => expect(page.getByRole('combobox', { name: 'Категория фильмов' })).toBeEnabled(),
+  )
+  return {
+    screen: 'settings',
+    name: 'opened again, with long states',
+    path: '/',
+    // Tagged ones only: a title guessed is saved by the clock, a second later.
+    torrents: TORRENTS.slice(0, 2),
+    app: {
+      prowlarrDown: true,
+      noIncoming: {},
+      telegram: { bot: 'kinopeer_home_bot', chat: { name: 'Александр', type: 'private' }, refused: 'chat' },
+      push: {},
+      liveActivity: { device: 'KP7Q2M', refused: 'token' },
+      // Its events, sent by the clock, are no answer the screen waits for.
+      usageOff: true,
+    },
+    reopened: {
+      // Downloads first, whose poll says that no peer connects, and Search last, which on a phone polls nothing.
+      before: all(link('Дюна: Часть вторая'), tab('Настройки'), cards, tab('Поиск'), heading('Лучшее за год', 2), posters(1)),
+      tab: 'Настройки',
+    },
+    complete: all(cards, noneChecking),
+    answers: {
+      version: { matches: get('/qbt/api/v2/app/version') },
+      settings: { matches: get('/api/settings') },
+      prowlarrCheck: { matches: get('/prowlarr/status') },
+      tmdbCheck: { matches: get('/tmdb/configuration') },
+      telegramCheck: { matches: get('/api/settings/telegram/check') },
+      categories: { matches: get('/qbt/api/v2/torrents/categories'), after: ['version'] },
+    },
+  }
+}
 
 /** Settings once every service answered, with what else the app's mocks say (`app`) and shows (`also`). */
 function settingsPage(name: string, app?: Case['app'], also?: (page: Page) => Promise<void>): Case {
@@ -579,7 +638,8 @@ const DESKTOP_CASES: Case[] = [
   desktopReleases('nothing found, on the series’ page', [], true),
   /** Nothing found, one indexer didn't answer: the note naming it, as on a phone (#401). */
   desktopReleases('nothing found, an indexer didn’t answer, on the series’ page', ['Indexer C'], true),
-  ...casesOf('settings').map(withSidebar),
+  // Opened again, the sidebar has its torrents already, and its poll goes on as the screen opens.
+  ...casesOf('settings').map((one) => (one.reopened ? one : withSidebar(one))),
 ]
 
 /**
@@ -606,19 +666,34 @@ test('every screen the list names has a case on a phone and on desktop, every sc
 for (const size of Object.keys(VIEWPORTS) as Size[]) {
   test.describe(size, () => {
     test.use({ viewport: VIEWPORTS[size] })
-    for (const { screen, name, path, torrents, app, answers, complete } of CASES[size]) {
+    for (const { screen, name, path, torrents, app, answers, complete, reopened } of CASES[size]) {
       for (const order of orders(chainOf(answers))) {
         test(`${screen}, ${name}: ${ORDER_NAMES[order]}`, async ({ page }, testInfo) => {
           expect(BUDGETS, `budgets.layoutShift in checks.json can't be read:\n${[BUDGETS].flat().join('\n')}`).not.toBeInstanceOf(Array)
           await recordLayoutShifts(page)
+          // Only the date is held, so the page's timers and frames run on; before the app's own script reads it.
+          if (reopened) await page.clock.setFixedTime(NOW)
           await prepareApp(page, { ...app, torrents: torrents ?? TORRENTS })
-          const { land } = await holdAnswers(page, answers, order, builtPaths())
-          await page.goto(path ?? SCREENS.find((listed) => listed.screen === screen)!.path)
+          const open = () => page.goto(path ?? SCREENS.find((listed) => listed.screen === screen)!.path)
+          let seen = 0
+          const free = builtPaths()
+          if (reopened) {
+            await open()
+            await reopened.before(page)
+            await page.waitForLoadState('networkidle')
+            // Past the minute the page takes an answer for fresh (SERVER_SETTINGS_FRESH_MS, APP_VERSION_FRESH_MS).
+            await page.clock.setFixedTime(NOW + 2 * 60_000)
+            seen = (await layoutShifts(page)).length
+            // The sidebar's poll goes on by the clock: no answer the screen waits for.
+            free.add('/qbt/api/v2/sync/maindata')
+          }
+          const { land } = await holdAnswers(page, answers, order, free)
+          await (reopened ? tab(reopened.tab)(page) : open())
           const { landed, unnamed } = await land()
           expect(unnamed, 'The page asked for what no answer of the case is: name it in the chain, from the screen\'s code').toEqual([])
           await complete(page)
           await painted(page)
-          const shifts = await layoutShifts(page)
+          const shifts = (await layoutShifts(page)).slice(seen)
           const verdict = judge({ size, screen }, shifts, BUDGETS as Budgets)
           await testInfo.attach('layout shift', {
             contentType: 'application/json',

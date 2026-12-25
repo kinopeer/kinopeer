@@ -4,13 +4,15 @@ import { PushError } from '../api/push'
 import type { NotifyLanguage } from '../api/settings/types'
 import { useToast } from '../components/Toast'
 import { useSaves, type SaveOutcome } from '../lib/useSaves'
+import { connectionChecks } from '../logic/connectionChecks'
 import { isForgotten, pushState, testPushDevice, turnOffPush, turnOnPush, type PushState } from '../pwa/push'
 import { captureUsage } from '../telemetry/usage'
 
 /** What the push card says: still reading or busy, what it is, or what went wrong. */
 export interface PushCard {
-  /** null while the browser is read. */
+  /** What the browser said, the last time while it's read again (`reading`); null until it first has. */
   state: PushState | null
+  reading: boolean
   busy: 'on' | 'test' | 'off' | null
   /** What the last action did, as text: the test sent, or why it failed. */
   outcome: { ok: boolean; message: string } | null
@@ -25,6 +27,9 @@ type Action = NonNullable<PushCard['busy']>
 const PUSH_SAVES = 'push'
 const DEVICE = 'device'
 
+/** Keeps the device's state for the card shown again (`connectionChecks`). */
+const keepState = (state: PushState) => connectionChecks.keep('push', connectionChecks.version('push'), { data: state })
+
 /**
  * This device's push notifications in Settings (`src/pwa/push.ts`): read from the browser when the
  * card shows, asking the server nothing; turned on, tested and turned off from it. An action goes on
@@ -34,6 +39,10 @@ export function usePushDevice(language: NotifyLanguage): PushCard {
   const { t } = useTranslation()
   const toast = useToast()
   const [state, setState] = useState<PushState | null>(null)
+  // The card shown again says the last state until the browser is read, so it keeps its height (#828).
+  useEffect(() => {
+    if (state) keepState(state)
+  }, [state])
   const [outcome, setOutcome] = useState<PushCard['outcome']>(null)
   // A state set after Settings closed is dropped by React. What an action settled meanwhile is newer
   // than what the browser said as the card showed.
@@ -79,21 +88,25 @@ export function usePushDevice(language: NotifyLanguage): PushCard {
   const busy = saving.pending(DEVICE) ?? null
 
   const run = async (kind: Action, action: () => Promise<PushState | void>) => {
-    setOutcome(null)
+    // A test keeps what the card says until it settles.
+    if (kind !== 'test') setOutcome(null)
     const settled = await saving.send(DEVICE, kind, action)
     // Counted in usage statistics once the device gets them (only Turn on answers so), whichever card shows the outcome.
     if (settled?.ok && (settled.result as PushState | undefined)?.kind === 'on') captureUsage('notifications_set_up', { channel: 'push' })
     // Settings left meanwhile: a toast says what the card would have, naming push where the card's text doesn't.
     if (!settled || settled.taken) return
     const { next, said } = result(kind, settled)
+    if (next) keepState(next)
     if (said) toast.show(said.ok ? said.message : t('push.failedNamed', { reason: said.message }), { icon: said.ok ? 'check' : 'alert' })
     else if (next?.kind === 'on') toast.show(t('push.turnedOn'), { icon: 'check' })
     else if (next?.kind === 'denied') toast.show(t('push.denied'), { icon: 'alert' })
   }
 
-  const endpoint = state?.kind === 'on' ? state.endpoint : ''
+  const shown = state ?? (connectionChecks.last('push')?.data as PushState | undefined) ?? null
+  const endpoint = shown?.kind === 'on' ? shown.endpoint : ''
   return {
-    state,
+    state: shown,
+    reading: state === null,
     busy,
     outcome,
     turnOn: () => void run('on', () => turnOnPush(language)),

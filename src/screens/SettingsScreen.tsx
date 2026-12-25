@@ -28,7 +28,8 @@ import { notifyLanguage } from '../i18n/language'
 import { useLanguage } from '../i18n/useLanguage'
 import { BUG_REPORT_URL, IDEAS_URL, REPO_URL } from '../lib/links'
 import { promptInstall, useInstallMethod, type ManualInstall } from '../pwa/install'
-import { useRequest, type RequestState } from '../lib/useRequest'
+import { useRequest } from '../lib/useRequest'
+import { connectionChecks } from '../logic/connectionChecks'
 import { sharedRequests } from '../logic/sharedRequests'
 import { useOnScreen } from '../lib/useOnScreen'
 import { useScrollRestoration } from '../lib/useScrollRestoration'
@@ -60,6 +61,7 @@ import { AllowedHostsSettings } from './AllowedHostsSettings'
 import { TelemetrySettings } from './TelemetrySettings'
 import { UpdateCheckSetting } from './UpdateCheckSetting'
 import { UpdateNotice } from './UpdateNotice'
+import { useConnectionCheck, type ConnectionCheck } from './useConnectionCheck'
 import { useNoIncoming } from './useNoIncoming'
 import { usePushDevice } from './usePushDevice'
 import { TmdbKeyForm } from './TmdbKeyForm'
@@ -74,20 +76,21 @@ export interface SettingsLocationState {
 
 /**
  * What a connection's card says: still checking, connected (perhaps with a warning), why not, or
- * that an optional one isn't set up.
+ * that an optional one isn't set up. `checking` while it's checked again and still says the last
+ * answer, so the card keeps its height (#828).
  */
-type ConnectionStatus = { state: 'loading'; message?: string } | { state: 'ok' | 'warn' | 'error' | 'off'; message: string }
+type ConnectionStatus = { state: 'loading'; message?: string } | { state: 'ok' | 'warn' | 'error' | 'off'; message: string; checking?: boolean }
 
 /** The status of a check: `ok` describes what it answered, `failed` why it failed. */
 function connectionStatus<T>(
-  check: RequestState<T>,
+  { shown, loading: checking }: ConnectionCheck<T>,
   ok: (data: T) => { message: string; warn?: boolean },
   failed: (error: unknown) => string,
 ): ConnectionStatus {
-  if (check.loading) return { state: 'loading' }
-  if (check.error !== undefined) return { state: 'error', message: failed(check.error) }
-  const { message, warn } = ok(check.data as T)
-  return { state: warn ? 'warn' : 'ok', message }
+  if (!shown) return { state: 'loading' }
+  if (shown.error !== undefined) return { state: 'error', message: failed(shown.error), checking }
+  const { message, warn } = ok(shown.data as T)
+  return { state: warn ? 'warn' : 'ok', message, checking }
 }
 
 const CONNECTION_CLASS = { loading: 'is-loading', ok: 'is-ok', warn: 'is-warn', error: 'is-err', off: '' } as const
@@ -106,7 +109,7 @@ interface ConnectionRowProps {
   editIcon?: IconName
   /** Shown in place of the edit button and Test while the status is `off`, or always without Test: the button that sets it up. */
   setUpLabel?: string
-  /** Disables the set-up and edit buttons while what they start is in flight; Test is disabled while the status is loading anyway. */
+  /** Disables the set-up and edit buttons while what they start is in flight; Test is disabled while it's checked anyway. */
   busy?: boolean
   /** Under the status while it's a warning: a link that opens what to do about it. */
   helpLabel?: string
@@ -118,10 +121,12 @@ interface ConnectionRowProps {
 function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon = 'key', setUpLabel, busy, helpLabel, onHelp, helpRef }: ConnectionRowProps) {
   const { t } = useTranslation()
   const { state } = status
+  const recheck = status.state !== 'loading' && status.checking === true
+  const checking = state === 'loading' || recheck
   return (
     <li className={`ks-conn ${CONNECTION_CLASS[state]}`}>
       <span className="ks-conn-ic" aria-hidden="true">
-        {state === 'loading' ? (
+        {checking ? (
           <span className="ks-spin" />
         ) : (
           <Icon name={state === 'ok' ? 'check-circle' : state === 'warn' ? 'alert' : icon} />
@@ -130,7 +135,18 @@ function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon
       <span className="settings-conn-text">
         <span className="settings-conn-name">{name}</span>
         <span className={`t-cap ${MESSAGE_CLASS[state]}`} role="status">
-          {status.message ?? t('settings.testing')}
+          {/* Checked again, the last answer stays in sight, while a screen reader hears "Checking…" and
+              then the answer, in an element of its own, so it's read again when it's the same one. */}
+          {recheck ? (
+            <>
+              <span key="last" aria-hidden="true">
+                {status.message}
+              </span>
+              <span className="sr-only">{t('settings.testing')}</span>
+            </>
+          ) : (
+            <span key="answer">{status.message ?? t('settings.testing')}</span>
+          )}
         </span>
         {state === 'warn' && onHelp && (
           <span className="t-cap">
@@ -148,7 +164,7 @@ function ConnectionRow({ name, icon, status, onTest, editLabel, onEdit, editIcon
         <>
           {onEdit && editLabel && <IconButton icon={editIcon} label={editLabel} disabled={busy} onClick={onEdit} />}
           {onTest && (
-            <Button variant="secondary" size="sm" disabled={state === 'loading'} onClick={onTest}>
+            <Button variant="secondary" size="sm" disabled={checking} onClick={onTest}>
               {t('settings.test')}
             </Button>
           )}
@@ -212,7 +228,6 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const { preference, setPreference } = useTheme()
   const language = useLanguage()
   const [settings, update] = useSettings()
-  const [tmdbKeyVersion, setTmdbKeyVersion] = useState(0)
   const installMethod = useInstallMethod()
   const [installSteps, setInstallSteps] = useState<ManualInstall | null>(null)
   const location = useLocation()
@@ -227,13 +242,10 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const [loginNeeded, setLoginNeeded] = useState<'not-kept' | 'login-rejected'>()
   const [changingWebuiPassword, setChangingWebuiPassword] = useState(false)
   const [changingSession, setChangingSession] = useState(false)
-  const [prowlarrKeyVersion, setProwlarrKeyVersion] = useState(0)
   const [changingPassword, setChangingPassword] = useState(false)
   const [switchingInterface, setSwitchingInterface] = useState(false)
   const [editingTelegram, setEditingTelegram] = useState(false)
   const [editingLiveActivity, setEditingLiveActivity] = useState(false)
-  // Bumped on each token saved from the sheet, so the card checks again: a renewed token of the same bot keeps its name.
-  const [telegramVersion, setTelegramVersion] = useState(0)
   const [editingFolders, setEditingFolders] = useState(false)
   const [editingSpeed, setEditingSpeed] = useState(false)
   const toast = useToast()
@@ -249,11 +261,13 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // The page's answer while it's fresh, else loaded once, and followed after: a save answers with the
   // new settings, which the client keeps as the page's, so a save sent from a Settings since left shows too (#545).
   const serverLoad = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
-  const server = serverLoad.data
+  // Until that answer comes, and when it doesn't, the last one however old: what reads it (the
+  // Telegram, push and Live Activity rows, the Notify when finished switch, the sections the install
+  // has) is there from the first render, so nothing moves as a stale answer is asked again (#667, #828).
+  const server = serverLoad.data ?? sharedRequests.last<ServerSettings>(SERVER_SETTINGS_KEY)
   // The page comes back to where it was left once the server's settings have come or failed, not at
-  // once: its checks change no heights, but what reads those settings (the Telegram, push and Live
-  // Activity rows, the Notify when finished switches) comes above the place with the answer, which a
-  // stale one asks again (#667). The WebUI build has its answer from qBittorrent, so it settles there too.
+  // once: what reads those settings comes above the place with a first answer, and may differ in a
+  // later one (#667). The WebUI build has its answer from qBittorrent, so it settles there too.
   useScrollRestoration(!serverLoad.loading, '/settings')
   // Sent to the switches: the page goes to them once the server's settings have come, since the rows
   // above that read them (Telegram, push, the Live Activity) would push them down after, then the
@@ -272,25 +286,15 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
    * come in meanwhile. None while a request for them is on its way, whose answer is the page's next.
    */
   const latestServer = () => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
-  // Whether Kinopeer's own login is on is its server's environment's, fixed while it runs, so the
-  // page's answer says it however old: the Sign-in section is there from the first render rather
-  // than added under the rows when a stale answer is asked again (a layout shift on desktop).
-  const [keptAuth] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.auth)
-  // Whether this install offers the update check is fixed while the page runs (the server's
-  // environment, or the WebUI build's version, #716): the switch is there from the first render, so nothing below it moves when
-  // the page's answer is asked again.
-  const [keptUpdates] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.updates)
-  const updates = server ? server.updates : keptUpdates
-  // As the update check's: a server that has the allowed addresses keeps having them, so the
-  // section is there from the first render. Not where every address is let in (Umbrel's package),
-  // where there's nothing to allow, nor in the WebUI build, which has no server of its own.
-  const [keptHosts] = useState(() => sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data.allowedHosts)
-  const allowedHosts = __WEBUI__ ? undefined : server ? server.allowedHosts : keptHosts
+  const updates = server?.updates
+  // No section where every address is let in (Umbrel's package), where there's nothing to allow, nor
+  // in the WebUI build, which has no server of its own.
+  const allowedHosts = __WEBUI__ ? undefined : server?.allowedHosts
   // Set when the server answers that its login is off, which it was turned since that answer.
   const [loginOff, setLoginOff] = useState(false)
   // The WebUI build has no Kinopeer server, so nothing here that needs one: its login, an address
   // the server keeps, its notifications.
-  const auth = __WEBUI__ || loginOff ? undefined : server ? server.auth : keptAuth
+  const auth = __WEBUI__ || loginOff ? undefined : server?.auth
   // Nothing in the Sign-in section can work any more: it goes, and the page's answer says so too,
   // so Settings opened again doesn't offer it. With a request for them on its way, its answer is the
   // page's next and says it itself: keeping one now would put a partial answer in its place.
@@ -320,9 +324,9 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
 
   // The checks behind Connections, run here so About shows the versions they answer with and
   // starts none of its own; a check running again or failing has no data, so About shows "—".
-  // A new key changes its check's key, so it runs again.
+  // Each runs again once its address or key is replaced, whichever screen saved it (`useConnectionCheck`).
   // qBittorrent's takes the session check's answer while it's fresh; Test asks again.
-  const qbittorrent = useRequest(APP_VERSION_KEY, (signal) => getAppVersion(signal), { freshFor: APP_VERSION_FRESH_MS })
+  const qbittorrent = useConnectionCheck('qbittorrent', APP_VERSION_KEY, (signal) => getAppVersion(signal), { freshFor: APP_VERSION_FRESH_MS })
   // Set while rendering rather than in an effect, so the categories' request goes out with this render.
   const qbittorrentAnswered = qbittorrent.data !== undefined
   const [answeredBefore, setAnsweredBefore] = useState(false)
@@ -330,11 +334,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
     setAnsweredBefore(qbittorrentAnswered)
     if (qbittorrentAnswered && categories.data === undefined) setCategoriesLoad((n) => n + 1)
   }
-  const prowlarr = useRequest(`check|prowlarr|${prowlarrKeyVersion}`, (signal) => getProwlarrStatus(signal))
-  const tmdb = useRequest(`check|tmdb|${tmdbKeyVersion}`, (signal) => checkTmdb(signal))
+  const prowlarr = useConnectionCheck('prowlarr', 'check|prowlarr', (signal) => getProwlarrStatus(signal))
+  const tmdb = useConnectionCheck('tmdb', 'check|tmdb', (signal) => checkTmdb(signal))
   // Asked only with a bot, and again for each bot saved (its name is in the key).
   const telegram = __WEBUI__ ? undefined : server?.telegram
-  const telegramCheck = useRequest(telegram?.bot ? `check|telegram|${telegram.bot}|${telegramVersion}` : null, (signal) => checkTelegram(signal))
+  const telegramCheck = useConnectionCheck('telegram', telegram?.bot ? `check|telegram|${telegram.bot}` : null, (signal) => checkTelegram(signal), { subject: telegram?.bot ?? undefined })
   // The card's check as the last render has it, read when a save from the sheet settles, since it may have
   // failed while the save was on its way.
   const telegramCheckNow = useRef(telegramCheck)
@@ -369,7 +373,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   const { warn: noIncoming, publishedPort } = useNoIncoming()
   const [showingIncoming, setShowingIncoming] = useState(false)
   const incomingHelp = useRef<HTMLButtonElement>(null)
-  useOnScreen(incomingHelp, noIncoming && qbittorrent.data !== undefined, markIncomingSeen)
+  useOnScreen(incomingHelp, noIncoming && qbittorrent.shown?.data !== undefined, markIncomingSeen)
 
   // Only where the server shows Live Activities (1.4 and later). Asks Notify! nothing as Settings opens:
   // the card says what the server last heard from it, and the sheet's test shows one on the iPhone.
@@ -388,14 +392,15 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
 
   /** The push card: what this device can do, or what the last action did. */
   const pushStatus = (): ConnectionStatus => {
-    const { state, busy, outcome } = push
-    // A test says Testing…, as every other card's.
-    if (!state || busy) return { state: 'loading', message: busy === 'on' ? t('push.turningOn') : busy === 'off' ? t('push.turningOff') : undefined }
-    if (outcome && !outcome.ok) return { state: 'error', message: outcome.message }
-    if (state.kind === 'on') return { state: 'ok', message: outcome?.message ?? t('push.on') }
-    if (state.kind === 'denied') return { state: 'warn', message: t('push.denied') }
-    if (state.kind === 'off') return { state: 'off', message: outcome?.message ?? t('push.off') }
-    return { state: 'off', message: t(`push.${state.kind === 'install' ? 'install' : state.kind === 'unsupported' ? 'unsupported' : 'needsHttps'}`) }
+    const { state, reading, busy, outcome } = push
+    if (!state || busy === 'on' || busy === 'off') return { state: 'loading', message: busy === 'on' ? t('push.turningOn') : busy === 'off' ? t('push.turningOff') : undefined }
+    // A test, or the browser read again, keeps what the card says, as every other card's check.
+    const checking = reading || busy === 'test'
+    if (outcome && !outcome.ok) return { state: 'error', message: outcome.message, checking }
+    if (state.kind === 'on') return { state: 'ok', message: outcome?.message ?? t('push.on'), checking }
+    if (state.kind === 'denied') return { state: 'warn', message: t('push.denied'), checking }
+    if (state.kind === 'off') return { state: 'off', message: outcome?.message ?? t('push.off'), checking }
+    return { state: 'off', checking, message: t(`push.${state.kind === 'install' ? 'install' : state.kind === 'unsupported' ? 'unsupported' : 'needsHttps'}`) }
   }
 
   /**
@@ -719,7 +724,6 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
                     onForgotten: (changed) => {
                       setEditingKey(false)
                       toast.show(t(changed.tmdb.source === 'shared' ? 'tmdbKey.forgottenToShared' : 'tmdbKey.forgottenToServer'))
-                      setTmdbKeyVersion((n) => n + 1)
                     },
                   }
                 : undefined
@@ -727,7 +731,6 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             onSaved={() => {
               setEditingKey(false)
               toast.show(t('tmdbKey.saved'))
-              setTmdbKeyVersion((n) => n + 1)
             }}
           />
         </Sheet>
@@ -738,9 +741,9 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             <TelegramForm
               telegram={telegram}
               onChanged={(_, saved) => {
-                if (saved === 'token') setTelegramVersion((n) => n + 1)
                 // A chat or a test that went through shows Telegram answers, which a failed check said it didn't.
-                else if (telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
+                // A token saved is checked anyway.
+                if (saved !== 'token' && telegramCheckNow.current.error !== undefined) telegramCheckNow.current.retry()
               }}
               onRefused={(refused) => {
                 const latest = latestServer()
@@ -836,8 +839,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             onSaved={() => {
               setEditingQbittorrent(false)
               toast.show(t('settings.qbittorrentSaved'))
-              // The row and the categories come from the qBittorrent at the new address.
-              qbittorrent.retry()
+              // The categories come from the qBittorrent at the new address, as the row's check does.
               // The old qBittorrent's list isn't kept for the new one.
               setLoadedCategories(undefined)
               setCategoriesLoad((n) => n + 1)
@@ -848,7 +850,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
               setEditingQbittorrent(false)
               toast.show(t('connect.envAddress'))
               serverLoad.retry()
-              qbittorrent.retry()
+              connectionChecks.replaced('qbittorrent')
             }}
           />
           )}
@@ -870,18 +872,16 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
             onSaved={() => {
               setEditingProwlarrKey(false)
               toast.show(t('prowlarrKey.saved', { context: prowlarrFromApp ? 'address' : undefined }))
-              setProwlarrKeyVersion((n) => n + 1)
             }}
             onForgotten={() => {
               setEditingProwlarrKey(false)
               toast.show(t('prowlarrKey.forgotten'))
-              setProwlarrKeyVersion((n) => n + 1)
             }}
             // The sheet keeps saying why; the settings asked again stop asking for an address, and
             // the row's check runs at the environment's.
             onEnvAddress={() => {
               serverLoad.retry()
-              setProwlarrKeyVersion((n) => n + 1)
+              connectionChecks.replaced('prowlarr')
             }}
           />
         </Sheet>

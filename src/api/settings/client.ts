@@ -25,6 +25,7 @@ import { SettingsError } from './errors'
 import { fetchKinopeer } from '../fetchKinopeer'
 import { QbittorrentError } from '../qbittorrent/errors'
 import { setWebuiPassword } from '../qbittorrent/webui'
+import { connectionChecks, type Checked } from '../../logic/connectionChecks'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { dismissTelemetryLine, holdTelemetry, takeTelemetry, telemetryDismissed, telemetryEpoch, telemetryKeptTold, telemetryStatus, telemetryTold } from './telemetryState'
 import {
@@ -103,6 +104,16 @@ function saved(settings: ServerSettings): ServerSettings {
   return settings
 }
 
+/**
+ * After a save or a forget that replaced a connection's address, login or key: what its check last
+ * answered was of the old one, so it goes, and Settings checks again (`connectionChecks`).
+ */
+async function replacing(checked: Checked, save: Promise<ServerSettings>): Promise<ServerSettings> {
+  const settings = await save
+  connectionChecks.replaced(checked)
+  return settings
+}
+
 async function send<T>(method: 'PUT' | 'PATCH' | 'POST', path: string, body: T): Promise<ServerSettings> {
   const response = await fetchKinopeer(`${SETTINGS_BASE}/${path}`, {
     method,
@@ -119,8 +130,8 @@ async function send<T>(method: 'PUT' | 'PATCH' | 'POST', path: string, body: T):
  * code 'invalid-key' when TMDB refuses it, 'unreachable' when TMDB doesn't answer.
  */
 export function saveTmdbKey(apiKey: string): Promise<ServerSettings> {
-  if (__WEBUI__) return saveWebuiTmdbKey(apiKey).then(saved)
-  return send<TmdbKeyBody>('PUT', 'tmdb', { apiKey })
+  if (__WEBUI__) return replacing('tmdb', saveWebuiTmdbKey(apiKey).then(saved))
+  return replacing('tmdb', send<TmdbKeyBody>('PUT', 'tmdb', { apiKey }))
 }
 
 /**
@@ -132,8 +143,8 @@ export function saveTmdbKey(apiKey: string): Promise<ServerSettings> {
  * 'env-address' or 'auth-off' (`ProwlarrKeyBody`).
  */
 export function saveProwlarrKey(apiKey: string, url?: string): Promise<ServerSettings> {
-  if (__WEBUI__) return saveWebuiProwlarr(apiKey, url).then(saved)
-  return send<ProwlarrKeyBody>('PUT', 'prowlarr', { apiKey, url })
+  if (__WEBUI__) return replacing('prowlarr', saveWebuiProwlarr(apiKey, url).then(saved))
+  return replacing('prowlarr', send<ProwlarrKeyBody>('PUT', 'prowlarr', { apiKey, url }))
 }
 
 /**
@@ -170,8 +181,8 @@ async function forget(path: string): Promise<ServerSettings> {
  * with code 'no-server-key' when neither would.
  */
 export function forgetTmdbKey(): Promise<ServerSettings> {
-  if (__WEBUI__) return forgetWebuiTmdbKey().then(saved)
-  return forget('tmdb')
+  if (__WEBUI__) return replacing('tmdb', forgetWebuiTmdbKey().then(saved))
+  return replacing('tmdb', forget('tmdb'))
 }
 
 /**
@@ -179,7 +190,7 @@ export function forgetTmdbKey(): Promise<ServerSettings> {
  * applies. Rejects with code 'no-server-key' when the server has none to fall back on.
  */
 export function forgetProwlarrKey(): Promise<ServerSettings> {
-  return forget('prowlarr')
+  return replacing('prowlarr', forget('prowlarr'))
 }
 
 /**
@@ -192,7 +203,7 @@ export function forgetProwlarrKey(): Promise<ServerSettings> {
  * (`QbittorrentLoginBody`).
  */
 export function saveQbittorrentLogin(username: string, password: string, url?: string): Promise<ServerSettings> {
-  return send<QbittorrentLoginBody>('PUT', 'qbittorrent', { username, password, url })
+  return replacing('qbittorrent', send<QbittorrentLoginBody>('PUT', 'qbittorrent', { username, password, url }))
 }
 
 /**
@@ -335,7 +346,7 @@ async function getTelegram<T>(path: string, signal?: AbortSignal): Promise<T> {
  * token, 'unreachable' when Telegram doesn't answer.
  */
 export function saveTelegramToken(token: string): Promise<ServerSettings> {
-  return send<TelegramTokenBody>('PUT', 'telegram', { token })
+  return replacing('telegram', send<TelegramTokenBody>('PUT', 'telegram', { token }))
 }
 
 /**
@@ -373,7 +384,7 @@ export function checkTelegram(signal?: AbortSignal): Promise<TelegramCheck> {
 
 /** Forgets the Telegram bot: no more notifications through it. */
 export function forgetTelegram(): Promise<ServerSettings> {
-  return forget('telegram')
+  return replacing('telegram', forget('telegram'))
 }
 
 /**

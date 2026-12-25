@@ -19,6 +19,11 @@ export interface SharedRequests {
   get: <T>(key: string, load: (signal: AbortSignal) => Promise<T>, options: ShareOptions) => Promise<T>
   /** A kept answer fresh enough for `freshFor`, for a caller that renders it without waiting. */
   peek: <T>(key: string, freshFor: number) => { data: T } | undefined
+  /**
+   * The key's last answer however old, also while a newer request is on its way, was given up or
+   * failed, for a caller that shows it until its own comes (#828).
+   */
+  last: <T>(key: string) => T | undefined
   /** Keeps an answer the app got otherwise, such as a save that answers with what it saved, and tells the key's followers. */
   set: <T>(key: string, data: T) => void
   /**
@@ -52,6 +57,7 @@ interface Entry {
 
 export function createSharedRequests(now: () => number = () => Date.now()): SharedRequests {
   const entries = new Map<string, Entry>()
+  const answers = new Map<string, unknown>()
   const followers = new Map<string, Set<(data: unknown) => void>>()
 
   const start = (key: string, load: (signal: AbortSignal) => Promise<unknown>): Entry => {
@@ -61,6 +67,8 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
       (data) => {
         entry.settledAt = now()
         entry.data = data
+        // Not one overtaken by a save's answer or a newer request, which are newer.
+        if (entries.get(key) === entry) answers.set(key, data)
         return data
       },
       (error: unknown) => {
@@ -115,7 +123,9 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
       const entry = kept(key, freshFor)
       return entry ? { data: entry.data as T } : undefined
     },
+    last: <T>(key: string) => answers.get(key) as T | undefined,
     set: (key, data) => {
+      answers.set(key, data)
       entries.set(key, { promise: Promise.resolve(data), controller: new AbortController(), waiting: 0, settledAt: now(), data })
       followers.get(key)?.forEach((listener) => listener(data))
     },
@@ -134,6 +144,7 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
       // Aborting a settled request's controller does nothing.
       for (const entry of entries.values()) entry.controller.abort()
       entries.clear()
+      answers.clear()
     },
   }
 }

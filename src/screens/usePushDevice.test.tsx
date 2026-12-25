@@ -29,6 +29,7 @@ function Card() {
   return (
     <>
       <output aria-label="State">{card.state?.kind ?? 'reading'}</output>
+      <output aria-label="Reading">{String(card.reading)}</output>
       <output aria-label="Busy">{card.busy ?? 'idle'}</output>
       <output aria-label="Outcome">{card.outcome ? `${card.outcome.ok ? 'ok' : 'failed'}: ${card.outcome.message}` : 'none'}</output>
       <button type="button" onClick={card.turnOn}>
@@ -196,5 +197,49 @@ describe('usePushDevice in usage statistics', () => {
     await act(async () => answer(settled))
     expect(await findToastOnPage(message)).toBeInTheDocument()
     expect(setUp()).toStrictEqual([])
+  })
+})
+
+describe('usePushDevice: the card shown again (#828)', () => {
+  it('says the last state while the browser is read again, then what it says now', async () => {
+    const { toggle } = renderLeavable()
+    expect(shows('State')).toHaveTextContent('reading')
+    await waitFor(() => expect(shows('State')).toHaveTextContent('off'))
+    await toggle()
+    const read = held<push.PushState>()
+    vi.mocked(push.pushState).mockReturnValue(read.promise)
+    await toggle()
+    expect(shows('State')).toHaveTextContent('off')
+    expect(shows('Reading')).toHaveTextContent('true')
+    await act(async () => read.resolve({ kind: 'denied' }))
+    expect(shows('State')).toHaveTextContent('denied')
+    expect(shows('Reading')).toHaveTextContent('false')
+  })
+
+  it('says the state an action left once Settings was closed, not the one from before it', async () => {
+    const { toggle } = renderLeavable()
+    await waitFor(() => expect(shows('State')).toHaveTextContent('off'))
+    const on = held<push.PushState>()
+    vi.mocked(push.turnOnPush).mockReturnValue(on.promise)
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+    await toggle()
+    await act(async () => on.resolve({ kind: 'on', endpoint: ENDPOINT }))
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    await toggle()
+    expect(shows('State')).toHaveTextContent('on')
+    // Its test goes to that device.
+    vi.mocked(push.testPushDevice).mockResolvedValue(undefined)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(push.testPushDevice).toHaveBeenCalledWith(ENDPOINT)
+  })
+
+  it('keeps what the last test said until the next one settles', async () => {
+    vi.mocked(push.testPushDevice).mockResolvedValueOnce(undefined).mockReturnValueOnce(new Promise(() => {}))
+    renderLeavable()
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(shows('Outcome')).toHaveTextContent('ok: Test notification sent'))
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(shows('Busy')).toHaveTextContent('test')
+    expect(shows('Outcome')).toHaveTextContent('ok: Test notification sent')
   })
 })

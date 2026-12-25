@@ -81,6 +81,42 @@ describe('createSharedRequests', () => {
     expect(shared.peek('k', 60)).toEqual({ data: 'up' })
   })
 
+  it('gives the last answer however old, while a newer request is on its way, after it failed and after it was given up', async () => {
+    const { shared, later } = setup()
+    expect(shared.last('k')).toBeUndefined()
+    await shared.get('k', () => Promise.resolve('first'), { freshFor: 60 })
+    later(1_000)
+    const { load, reject } = deferred<string>()
+    const failing = shared.get('k', load, { freshFor: 60 })
+    expect(shared.last('k')).toBe('first')
+    reject(new Error('down'))
+    await expect(failing).rejects.toThrow('down')
+    expect(shared.last('k')).toBe('first')
+
+    const controller = new AbortController()
+    const leaving = shared.get('k', deferred<string>().load, { freshFor: 60, signal: controller.signal })
+    controller.abort()
+    await expect(leaving).rejects.toBe(controller.signal.reason)
+    expect(shared.last('k')).toBe('first')
+    // It isn't fresh for that.
+    expect(shared.peek('k', 60)).toBeUndefined()
+
+    shared.set('k', 'saved')
+    expect(shared.last('k')).toBe('saved')
+    shared.clear()
+    expect(shared.last('k')).toBeUndefined()
+  })
+
+  it('doesn’t take an answer a save’s overtook for the last one', async () => {
+    const { shared } = setup()
+    const { load, resolve } = deferred<string>()
+    const waiting = shared.get('k', load, { freshFor: 60 })
+    shared.set('k', 'saved')
+    resolve('from before')
+    await waiting
+    expect(shared.last('k')).toBe('saved')
+  })
+
   it('renews: a new request whatever is on its way or kept, whose answer replaces the kept one', async () => {
     const { shared } = setup()
     const old = deferred<string>()

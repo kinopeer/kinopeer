@@ -5,6 +5,7 @@ import { setSignInNeed } from './api/auth/signInNeed'
 import { resetTelemetry } from './api/settings/telemetryState'
 import { resetWebuiUpdateCheck } from './api/settings/webui'
 import i18n from './i18n'
+import { connectionChecks } from './logic/connectionChecks'
 import { saves } from './logic/saves'
 import { sharedRequests } from './logic/sharedRequests'
 import { LANGUAGE_STORAGE_KEY, resetLanguagePreference } from './i18n/language'
@@ -49,6 +50,7 @@ afterEach(async () => {
   await new Promise((resolve) => realSetTimeout(resolve, 0))
   // Answers one test's mocks gave aren't kept for the next.
   sharedRequests.clear()
+  connectionChecks.clear()
   // A save one test left in flight doesn't hold the next test's sheet busy.
   saves.clear()
   // A request one test's server held back doesn't keep the next test's app at the sign-in.
