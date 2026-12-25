@@ -132,7 +132,9 @@ export interface AppOptions {
    * Every poster is this one plain color, instead of the dark generated ones: the worst that text
    * over one can lie on, white in the dark theme and black in the light one, or a pure color.
    */
-  posters?: 'white' | 'black' | 'blue'
+  posters?: 'white' | 'black' | 'red' | 'lime' | 'blue'
+  /** The original name of the title whose page is open, instead of its own. */
+  originalName?: string
   /** A torrent qBittorrent lists only once the app has added one (`torrents/add`): the README demo's. */
   addsTorrent?: Torrent
   /** TMDB fails the search's second page, which it otherwise answers with nothing new. */
@@ -374,7 +376,8 @@ async function mockTmdb(page: Page, options: AppOptions): Promise<void> {
         return tmdbJson(route, titlePage(others, language))
       }
       const found = details(type, Number(id), language)
-      return found ? tmdbJson(route, found) : tmdbJson(route, { status_message: 'Not found' }, 404)
+      const renamed = options.originalName && { original_title: options.originalName, original_name: options.originalName }
+      return found ? tmdbJson(route, { ...found, ...renamed }) : tmdbJson(route, { status_message: 'Not found' }, 404)
     },
   )
 

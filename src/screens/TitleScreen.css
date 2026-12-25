@@ -338,11 +338,6 @@
   font-weight: 400;
 }
 
-/* Higher in the hero than on a phone, where less of the fade leaves --text3 too little contrast (#866). */
-.title-dmeta .title-rating .c3 {
-  color: var(--text2);
-}
-
 .title-doverview {
   max-width: 680px;
   display: flex;

@@ -13,7 +13,8 @@ interface TextContrast {
  * The contrast of every text inside `area`, read from the pixels it lies on: axe judges a text by the
  * colors in the styles, so it leaves out one over an image (#866). The page is shot with its texts
  * transparent, and each text's color is compared with every pixel of the boxes its lines take. The
- * area has to be in the viewport with nothing over it.
+ * area has to be in the viewport (a text outside it throws) with nothing over it, and its texts
+ * opaque: an `opacity` above them isn't read.
  */
 export async function textContrasts(area: Locator): Promise<TextContrast[]> {
   const page = area.page()
@@ -57,10 +58,14 @@ export async function textContrasts(area: Locator): Promise<TextContrast[]> {
       const linear = (channel: number) => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4)
       const luminance = (r: number, g: number, b: number) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
       return texts.map(({ text, color, large, boxes }) => {
-        const [r, g, b] = color.match(/[\d.]+/g)!.map(Number)
+        const channels = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)
+        if (!channels) throw new Error(`"${text}" isn't in an opaque rgb() color: ${color}`)
+        const [r, g, b] = channels.slice(1).map(Number)
         const own = luminance(r, g, b)
         let ratio = Infinity
         for (const { x, y, width, height } of boxes) {
+          // Pixels outside the image read as transparent black, which any light text passes over.
+          if (x < 0 || y < 0 || x + width > image.width || y + height > image.height) throw new Error(`"${text}" is outside the viewport`)
           const { data } = canvas.getImageData(Math.floor(x), Math.floor(y), Math.ceil(width), Math.ceil(height))
           for (let i = 0; i < data.length; i += 4) {
             const behind = luminance(data[i], data[i + 1], data[i + 2])

@@ -277,7 +277,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
             <Heading id={titleId} className="t-h2">
               {title}
             </Heading>
-            {match && <p className="t-cap torrent-release c3">{torrent.name}</p>}
+            {match && <p className="t-cap torrent-release c2">{torrent.name}</p>}
           </div>
         </div>
 

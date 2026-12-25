@@ -233,7 +233,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
       <Icon name="star" size={16} filled className="title-star" />
       <span className="sr-only">{t('title.rating')}</span>
       <span className="ks-num">{details.vote_average.toLocaleString(i18n.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span>
-      <span className="t-cap c3">{t('common.tmdb')}</span>
+      <span className="t-cap c2">{t('common.tmdb')}</span>
     </p>
   )
   const genres = details.genres.length > 0 && (
@@ -250,9 +250,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     return (
       <main className="title title-desktop">
         <div className="title-dhero">
-          {/* Keyed, so it isn't an element of the loading state made over: kept, that element would
-              change its box to the hero's (#406). */}
-          <div key="backdrop" className="ks-hero title-dhero-backdrop" aria-hidden="true">
+          <div className="ks-hero title-dhero-backdrop" aria-hidden="true">
             {poster && <img src={poster} alt="" className="ks-hero-art title-dhero-art" />}
             <div className="title-hero-fade" />
           </div>
@@ -303,7 +301,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
             {inDownloads}
             <h1 className="t-h2 title-name">{name}</h1>
             {originalName && originalName !== name && (
-              <p className="t-cap c3" lang={details.original_language}>
+              <p className="t-cap c2" lang={details.original_language}>
                 {originalName}
               </p>
             )}
