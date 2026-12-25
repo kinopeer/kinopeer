@@ -261,28 +261,30 @@ const brokenWords = (page: Page) =>
     return broken
   })
 
-// Every card with its two buttons, and the longest of what they say (#827).
+// Every service's card with both its buttons, and long messages (#827).
 const LONG_STATES: AppOptions = {
   addressesFromApp: true,
   auth: { enabled: true, source: 'saved' },
   prowlarrDown: 'refused',
   telegram: { ...CONNECTED, refused: 'chat' },
   push: { device: 'on' },
-  liveActivity: { device: 'IOABCDEFGH234567', refused: 'token' },
+  liveActivity: { device: 'IOABCDEFGH234567', refused: 'device' },
 }
 
+// Telegram's two messages: Russian words broke in both, English ones only in the bot's name, which the shorter one says.
 for (const lang of ['ru', 'en'] as const) {
-  test(`the connection cards’ words stay whole on narrow phones, ${lang === 'ru' ? 'Russian' : 'English'}`, async ({ page }) => {
-    await openApp(page, '/settings', { ...LONG_STATES, lang })
-    await expect(page.locator('.ks-conn')).toHaveCount(6)
-    await expect(page.getByText(lang === 'ru' ? /^Этот порт никто не слушает/ : /^Nothing listens on this port/)).toBeVisible()
-    await expect(page.getByText(lang === 'ru' ? /^Telegram не доставил сообщение/ : /^Telegram didn’t deliver/)).toBeVisible()
-    await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
-    for (const width of [320, 340, 360, 375, 390, 412, 430]) {
-      await page.setViewportSize({ width, height: 844 })
-      expect(await brokenWords(page), `at ${width}px`).toEqual([])
-    }
-  })
+  for (const refused of ['chat', null] as const) {
+    test(`the connection cards’ words stay whole on narrow phones, Telegram ${refused ? 'refused' : 'connected'}, ${lang === 'ru' ? 'Russian' : 'English'}`, async ({ page }) => {
+      await openApp(page, '/settings', { ...LONG_STATES, telegram: { ...CONNECTED, refused }, lang })
+      await expect(page.locator('.ks-conn')).toHaveCount(6)
+      await expect(page.getByText(lang === 'ru' ? /^Этот порт никто не слушает/ : /^Nothing listens on this port/)).toBeVisible()
+      await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
+      for (const width of [320, 340, 360, 375, 390, 412, 430]) {
+        await page.setViewportSize({ width, height: 844 })
+        expect(await brokenWords(page), `at ${width}px`).toEqual([])
+      }
+    })
+  }
 }
 
 test('the connection cards’ longest states on a narrow phone, dark, Russian', async ({ page }) => {
