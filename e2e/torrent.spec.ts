@@ -87,14 +87,20 @@ test('no title found, its menu with Match title in the accent, dark, Russian', a
   await expect(page).toHaveScreenshot('no-title-menu-dark-ru.png')
 })
 
-// The status's chip lies on a sheet there, lighter than a card in the dark theme (#860).
-test('a paused torrent’s menu, dark, Russian', async ({ page }) => {
-  await openApp(page, '/torrent/a5')
-  await page.getByRole('button', { name: 'Ещё действия: Оппенгеймер' }).click()
-  await expect(page.getByRole('dialog', { name: 'Оппенгеймер' }).getByText('Пауза', { exact: true })).toBeVisible()
-  await settle(page)
-  await expect(page).toHaveScreenshot('paused-menu-dark-ru.png')
-})
+// The status's chip lies on a sheet there, lighter than a card in the dark theme (#860). Queued has
+// Paused's colors.
+for (const { hash, title, status, shot } of [
+  { hash: 'a5', title: 'Оппенгеймер', status: 'Пауза', shot: 'paused-menu-dark-ru.png' },
+  { hash: 'a8', title: 'Во все тяжкие', status: 'Ошибка', shot: 'error-menu-dark-ru.png' },
+]) {
+  test(`a torrent’s menu, its status ${status}, dark, Russian`, async ({ page }) => {
+    await openApp(page, `/torrent/${hash}`)
+    await page.getByRole('button', { name: `Ещё действия: ${title}` }).click()
+    await expect(page.getByRole('dialog', { name: title }).getByText(status, { exact: true })).toBeVisible()
+    await settle(page)
+    await expect(page).toHaveScreenshot(shot)
+  })
+}
 
 test('fixing the match, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/b1', { torrents: [...TORRENTS, GUESSED] })
