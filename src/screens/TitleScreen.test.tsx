@@ -8,6 +8,7 @@ import type { Torrent } from '../api/qbittorrent'
 import * as tmdb from '../api/tmdb'
 import type { MovieDetails, TvDetails } from '../api/tmdb'
 import i18n from '../i18n'
+import { stubDesktop } from '../lib/stubDesktop'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { mainData, torrent } from '../test/fixtures'
 import { renderWithRouter, saying } from '../test/render'
@@ -170,6 +171,17 @@ describe('TitleScreen', () => {
     // The poster is decorative, so it has no role, and the hero's backdrop is the same image: only the
     // frame's class tells the two apart.
     expect(container.querySelector('.title-poster img')).toHaveAttribute('src', '/tmdb-img/w342/dune.jpg')
+  })
+
+  it.each([
+    ['a phone', () => {}],
+    ['desktop', stubDesktop],
+  ])('puts no picture behind the header of a title without a poster, on %s', async (_layout, setLayout) => {
+    setLayout()
+    const { container } = renderAt('/title/tv/126308')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Сёгун' })).toBeInTheDocument()
+    // An image without a source still counts as the header's poster, which grays its background (base.css → .ks-hero).
+    expect(container.querySelector('img')).toBeNull()
   })
 
   it('shows a series with its original name, years and counts', async () => {
