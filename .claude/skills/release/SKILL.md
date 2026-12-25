@@ -68,7 +68,7 @@ The `Release` workflow (`.github/workflows/release.yml`) then:
 ## 5. After the tag
 
 - Wait for the `Release` run to pass, all three jobs (`webui`, `release`, `proxy / deploy`). A failure is fixed before the stores.
-- `https://tmdb.kinopeer.com/3/configuration` answers 200: the release image calls that worker, and nothing before the tag tries it, since Kinopeer Edge calls the edge worker.
+- `https://tmdb.kinopeer.com/3/configuration` answers 200: the release image calls that worker, and nothing before the tag tries it, since Kinopeer Edge calls the edge worker. When the proxy changed, its cache is checked there now too ([checks.md](checks.md) → The TMDB proxy's cache).
 - The GitHub Release has the notes, the folded section, the image with its digest, `docker-compose.yml` and `kinopeer-webui.zip`.
 - The image's manifest downloads without a login (Umbrel pulls it so) and lists `linux/amd64` and `linux/arm64`.
 - Close the version's milestone. An issue still open in it moves to the next milestone or is closed as not planned, with the reason.
