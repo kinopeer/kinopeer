@@ -128,8 +128,11 @@ export interface AppOptions {
   releaseFilters?: unknown
   /** Leaves /tmdb and /tmdb-img to the server, for real titles and posters (the README screenshots). */
   realTmdb?: boolean
-  /** Every poster is white, the worst a chip's or a badge's text can lie on, instead of the dark generated ones. */
-  whitePosters?: boolean
+  /**
+   * Every poster is this one plain color, instead of the dark generated ones: the worst that text
+   * over one can lie on, white in the dark theme and black in the light one, or a pure color.
+   */
+  posters?: 'white' | 'black' | 'blue'
   /** A torrent qBittorrent lists only once the app has added one (`torrents/add`): the README demo's. */
   addsTorrent?: Torrent
   /** TMDB fails the search's second page, which it otherwise answers with nothing new. */
@@ -328,7 +331,7 @@ async function mockServer(page: Page, options: AppOptions): Promise<void> {
 const tmdbJson = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', headers: BRIDGE_HEADERS, body: JSON.stringify(body) })
 
-const WHITE_POSTER = '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="#fff"/></svg>'
+const plainPoster = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="${color}"/></svg>`
 
 /** Answers /tmdb and /tmdb-img from the fixtures, with generated posters. */
 async function mockTmdb(page: Page, options: AppOptions): Promise<void> {
@@ -377,7 +380,7 @@ async function mockTmdb(page: Page, options: AppOptions): Promise<void> {
 
   await page.route(
     (url) => url.pathname.startsWith('/tmdb-img/'),
-    (route) => route.fulfill({ contentType: 'image/svg+xml', body: options.whitePosters ? WHITE_POSTER : posterSvg(new URL(route.request().url()).pathname) }),
+    (route) => route.fulfill({ contentType: 'image/svg+xml', body: options.posters ? plainPoster(options.posters) : posterSvg(new URL(route.request().url()).pathname) }),
   )
 
   if (options.signIn) {

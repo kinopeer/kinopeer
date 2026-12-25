@@ -250,10 +250,12 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     return (
       <main className="title title-desktop">
         <div className="title-dhero">
-          {poster && <img src={poster} alt="" className="title-dhero-art" aria-hidden="true" />}
-          {/* Keyed, so it isn't the loading state's head made over, which sits where the fade does in
-              this list: kept, that element would change its box from the head's to the hero's (#406). */}
-          <div key="fade" className="title-hero-fade" aria-hidden="true" />
+          {/* Keyed, so it isn't an element of the loading state made over: kept, that element would
+              change its box to the hero's (#406). */}
+          <div key="backdrop" className="ks-hero title-dhero-backdrop" aria-hidden="true">
+            {poster && <img src={poster} alt="" className="ks-hero-art title-dhero-art" />}
+            <div className="title-hero-fade" />
+          </div>
           {backButton}
           <div className="title-dhead">
             <Poster src={poster} className="title-dposter" />
@@ -290,8 +292,8 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   return (
     <main className="title">
       {backButton}
-      <div className="title-hero" aria-hidden="true">
-        {poster && <img src={poster} alt="" className="title-hero-art" />}
+      <div className="ks-hero title-hero" aria-hidden="true">
+        {poster && <img src={poster} alt="" className="ks-hero-art title-hero-art" />}
         <div className="title-hero-fade" />
       </div>
       <div className="title-body">

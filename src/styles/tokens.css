@@ -127,6 +127,8 @@
   /* One phone sheet's: each sheet in a stack adds one, so what's further back is dimmer (#759). */
   --scrim-layer: rgba(3, 5, 6, 0.3);
   --seg-on: #262c31;
+  /* The lightness of a poster blurred behind a header, which gives only its hue (base.css → .ks-hero). */
+  --hero-under: #3e4346;
   --hero-fade: linear-gradient(180deg, rgba(14, 17, 19, 0.2) 0%, rgba(14, 17, 19, 0.6) 52%, #0e1113 100%);
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45);
@@ -170,6 +172,7 @@
   --scrim: rgba(18, 23, 26, 0.42);
   --scrim-layer: rgba(18, 23, 26, 0.2);
   --seg-on: #ffffff;
+  --hero-under: #dfe3e3;
   --hero-fade: linear-gradient(180deg, rgba(243, 245, 245, 0.15) 0%, rgba(243, 245, 245, 0.65) 52%, #f3f5f5 100%);
 
   --shadow-1: 0 1px 2px rgba(16, 24, 28, 0.08);

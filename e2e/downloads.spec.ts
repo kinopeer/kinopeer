@@ -171,7 +171,7 @@ test.describe('downloads, phone', () => {
 
   // The chips keep a fill of their own there (#862), which axe can judge their text on.
   test('poster grid, every status over a white poster', async ({ page }) => {
-    await openDownloads(page, { downloadsView: 'grid', whitePosters: true })
+    await openDownloads(page, { downloadsView: 'grid', posters: 'white' })
     await showWholePage(page)
     await expect(page).toHaveScreenshot('grid-white-posters-dark-ru.png')
   })

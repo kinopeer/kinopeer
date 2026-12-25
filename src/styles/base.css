@@ -119,6 +119,17 @@ h4 {
 .ks-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .ks-divider { height: 1px; background: var(--border); flex: none; }
 
+/* What a header with the title's own poster, blurred, lies on. The poster gives it only its hue and
+   saturation, and --hero-under the lightness, so the text on it reads the same over any poster
+   (#866). Without a poster it is the page's plain background. The text goes beside it, not in it:
+   axe gives the poster's blend mode to everything that shares its stacking context. */
+.ks-hero:has(> .ks-hero-art) {
+  /* The poster blends with this background alone, whatever the page has under it. */
+  isolation: isolate;
+  background: var(--hero-under);
+}
+.ks-hero-art { mix-blend-mode: color; }
+
 /* Full-width row button, as in menus and settings lists */
 .ks-row-btn {
   display: flex;

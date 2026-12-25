@@ -21,7 +21,7 @@ test.describe('search, phone', () => {
 
   // The "In downloads" badge keeps a fill of its own there (#862), which axe can judge its text on.
   test('results over white posters', async ({ page }) => {
-    await openSearch(page, '/search?q=%D0%B0', 'Дюна', { whitePosters: true })
+    await openSearch(page, '/search?q=%D0%B0', 'Дюна', { posters: 'white' })
     await expect(page).toHaveScreenshot('results-white-posters-dark-ru.png')
   })
 

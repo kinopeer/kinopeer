@@ -32,7 +32,7 @@
   height: calc(100% + 80px);
   max-width: none;
   object-fit: cover;
-  filter: blur(26px) saturate(1.15);
+  filter: blur(26px);
   transform: scale(1.1);
 }
 
@@ -263,6 +263,12 @@
   align-items: flex-end;
 }
 
+/* Apart from the text, so the poster blends with nothing but its own background (base.css → .ks-hero). */
+.title-dhero-backdrop {
+  position: absolute;
+  inset: 0;
+}
+
 .title-dhero-art {
   position: absolute;
   inset: -60px;
@@ -273,7 +279,7 @@
   /* Pinned to the top: when the hero grows (Show more), more of it shows below instead of it moving. */
   object-position: 50% 0;
   transform-origin: top;
-  filter: blur(40px) saturate(1.2);
+  filter: blur(40px);
   transform: scale(1.1);
 }
 
@@ -330,6 +336,11 @@
 
 .title-dmeta .t-label {
   font-weight: 400;
+}
+
+/* Higher in the hero than on a phone, where less of the fade leaves --text3 too little contrast (#866). */
+.title-dmeta .title-rating .c3 {
+  color: var(--text2);
 }
 
 .title-doverview {
