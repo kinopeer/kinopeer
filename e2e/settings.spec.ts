@@ -245,6 +245,66 @@ test('Telegram connected, the chat refused the last message, dark, Russian', asy
   await expect(page).toHaveScreenshot('telegram-connected-dark-ru.png')
 })
 
+/** The words of the connection cards that a line's end breaks; one with a hyphen may break after it. */
+const brokenWords = (page: Page) =>
+  page.locator('.settings-conns').evaluate((cards) => {
+    const broken: string[] = []
+    const texts = document.createTreeWalker(cards, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      for (const { 0: word, index } of (texts.currentNode as Text).data.matchAll(/[^\s-]+/g)) {
+        const range = document.createRange()
+        range.setStart(texts.currentNode, index)
+        range.setEnd(texts.currentNode, index + word.length)
+        if (new Set([...range.getClientRects()].map(({ top }) => top)).size > 1) broken.push(word)
+      }
+    }
+    return broken
+  })
+
+// Every service's card with both its buttons, and long messages (#827).
+const LONG_STATES: AppOptions = {
+  addressesFromApp: true,
+  auth: { enabled: true, source: 'saved' },
+  prowlarrDown: 'refused',
+  telegram: { ...CONNECTED, refused: 'chat' },
+  push: { device: 'on' },
+  liveActivity: { device: 'IOABCDEFGH234567', refused: 'device' },
+}
+
+// Telegram's two messages in Russian, whose words broke in both; in English only the bot's name did, which the shorter one says.
+for (const [lang, refused] of [['ru', 'chat'], ['ru', null], ['en', null]] as const) {
+  test(`the connection cards’ words stay whole on narrow phones, Telegram ${refused ? 'refused' : 'connected'}, ${lang === 'ru' ? 'Russian' : 'English'}`, async ({ page }) => {
+    await openApp(page, '/settings', { ...LONG_STATES, telegram: { ...CONNECTED, refused }, lang })
+    await expect(page.locator('.ks-conn')).toHaveCount(6)
+    await expect(page.getByText(lang === 'ru' ? /^Этот порт никто не слушает/ : /^Nothing listens on this port/)).toBeVisible()
+    await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
+    for (const width of [320, 340, 360, 375, 390, 412, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(await brokenWords(page), `at ${width}px`).toEqual([])
+    }
+  })
+}
+
+test('the connection cards’ buttons stay beside a long message where there’s room for both', async ({ page }) => {
+  await openApp(page, '/settings', { ...LONG_STATES, telegram: { ...CONNECTED, refused: 'chat' } })
+  const card = page.locator('.ks-conn', { hasText: 'Этот порт никто не слушает' }).first()
+  await expect(card).toBeVisible()
+  await expect(page.locator('.ks-conn .ks-spin')).toHaveCount(0)
+  for (const width of [540, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    const text = await card.locator('.settings-conn-text').boundingBox()
+    const button = await card.getByRole('button', { name: 'Проверить' }).boundingBox()
+    expect(button!.y, `at ${width}px`).toBeLessThan(text!.y + text!.height)
+  }
+})
+
+test('the connection cards’ longest states on a narrow phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openSettings(page, LONG_STATES, 2)
+  await expect(page.getByText(/^Этот порт никто не слушает/)).toBeVisible()
+  await expect(page).toHaveScreenshot('settings-narrow-dark-ru.png', { mask: [versionValue(page)] })
+})
+
 test('Live Activity set up, dark, Russian', async ({ page }) => {
   await openSettings(page, { liveActivity: { device: 'IOABCDEFGH234567', refused: null } })
   await expect(page.getByRole('status').filter({ hasText: 'Показывает загрузки на устройстве IOABCDEFGH234567' })).toBeVisible()

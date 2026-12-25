@@ -41,11 +41,12 @@
   gap: var(--space-2);
 }
 
-/* Connection check row */
+/* Connection check row: its buttons go under the text together where its longest word doesn't fit beside them. */
 .ks-conn {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   min-height: 60px;
   padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
   border-radius: var(--r-md);
@@ -65,7 +66,7 @@
   color: var(--text2);
 }
 
-.ks-conn.is-ok .ks-conn-ic {
+.is-ok .ks-conn-ic {
   background: var(--success-soft);
   color: var(--success);
 }
@@ -74,7 +75,7 @@
   border-color: color-mix(in srgb, var(--error) 45%, transparent);
 }
 
-.ks-conn.is-err .ks-conn-ic {
+.is-err .ks-conn-ic {
   background: var(--error-soft);
   color: var(--error);
 }
@@ -83,26 +84,39 @@
   border-color: color-mix(in srgb, var(--warning) 45%, transparent);
 }
 
-.ks-conn.is-warn .ks-conn-ic {
+.is-warn .ks-conn-ic {
   background: var(--warning-soft);
   color: var(--warning);
 }
 
-.ks-conn.is-loading .ks-conn-ic {
+.is-loading .ks-conn-ic {
   color: var(--accent-text);
 }
 
 .settings-conn-text {
-  flex: 1;
+  flex: 1 1 min-content; /* The buttons go under the text where its longest word doesn't fit beside them. */
   min-width: 0;
+  max-width: calc(100% - 36px - var(--space-3)); /* Less the icon and its gap, so a long text wraps beside it rather than under. */
   display: flex;
   flex-direction: column;
-  /* A message may name a bot (@kinopeer_home_bot) longer than the column: it breaks rather than runs under the buttons. */
-  overflow-wrap: anywhere;
+}
+
+/* A failure's long message takes the card's width rather than a narrow column beside Test. */
+@media (max-width: 539px) {
+  .ks-conn:is(.is-err, .is-warn):has(.ks-btn) .settings-conn-text {
+    flex-basis: auto;
+  }
 }
 
 .settings-conn-name {
   font-weight: 600;
+}
+
+.settings-conn-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto; /* At the card's end under the text too. */
 }
 
 .settings-card {
@@ -213,11 +227,6 @@
   gap: var(--space-3);
   min-height: 52px;
   padding: 0 var(--space-3);
-}
-
-/* An allowed address (#745): a long Tailscale name breaks anywhere rather than widen the row. */
-.allowed-hosts-name {
-  overflow-wrap: anywhere;
 }
 
 /* A value About doesn't know yet: the service is being checked or doesn't answer. */

@@ -423,6 +423,8 @@ const PHONE: Case[] = [
   settingsPage('with Kinopeer’s own login', { auth: { enabled: true, source: 'saved' } }, (page) =>
     expect(page.getByRole('region', { name: 'Вход' })).toBeVisible(),
   ),
+  /** With Kinopeer's own TMDB key, as installed: a longer answer than "Connected", over two lines on a phone (#827). */
+  settingsPage('with Kinopeer’s TMDB key', { sharedTmdbKey: true }, (page) => expect(page.getByText('Подключено · ключ Kinopeer')).toBeVisible()),
   /** Opened again: each card says its last answer while it's checked again (#828). */
   settingsAgain(),
 ]
