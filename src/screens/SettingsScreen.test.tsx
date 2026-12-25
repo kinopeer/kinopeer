@@ -2093,16 +2093,16 @@ describe('SettingsScreen: Telegram', () => {
       await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
       await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
     }
-    const warns = () => expect(within(connection('Telegram')).getByRole('status', { name: saying(chatRefused) })).toBeInTheDocument()
+    const warning = () => within(connection('Telegram')).queryByRole('status', { name: saying(chatRefused) })
 
     it('warns when they were being asked for, and goes on once that fails', async () => {
       const { fail, refuse } = asked()
       renderScreen()
       await send()
       await refuse()
-      warns()
+      expect(warning()).toBeInTheDocument()
       await fail()
-      warns()
+      expect(warning()).toBeInTheDocument()
     })
 
     it('warns when they failed after the sheet that sent the test was closed, in Settings opened again too', async () => {
@@ -2112,7 +2112,7 @@ describe('SettingsScreen: Telegram', () => {
       await userEvent.click(within(screen.getByRole('dialog', { name: 'Telegram notifications' })).getByRole('button', { name: 'Close' }))
       await fail()
       await refuse()
-      warns()
+      expect(warning()).toBeInTheDocument()
       first.unmount()
       vi.mocked(serverSettings.getServerSettings).mockClear()
       renderScreen()
@@ -2130,7 +2130,7 @@ describe('SettingsScreen: Telegram', () => {
       await fail()
       expect(connection('Telegram')).toHaveClass('is-ok')
       await refuse()
-      warns()
+      expect(warning()).toBeInTheDocument()
     })
   })
 
@@ -2280,7 +2280,8 @@ describe('SettingsScreen: push notifications', () => {
     expect(within(card()).getByText(said)).toBeInTheDocument()
     expect(card()).not.toHaveClass('is-loading')
     expect(card().querySelector('.ks-spin')).toBeInTheDocument()
-    if (state.kind === 'on') expect(within(card()).getByRole('button', { name: 'Test' })).toBeDisabled()
+    // Only the card that's on has Test.
+    expect(within(card()).queryAllByRole<HTMLButtonElement>('button', { name: 'Test' }).filter((button) => !button.disabled)).toEqual([])
   })
 
   it('turns only its icon while a test that failed is sent again (#828)', async () => {
