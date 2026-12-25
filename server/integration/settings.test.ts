@@ -230,8 +230,8 @@ describe('Find through the real server (#511)', () => {
       find: { system: NO_NETWORKS, ports: { qbittorrent: [port(qbittorrent.base)], prowlarr: [port(prowlarr.base)] } },
     })
     await setUpPassword('correct horse')
-    await expect(findAddresses('qbittorrent')).resolves.toEqual([qbittorrent.base.replace('127.0.0.1', 'localhost')])
-    await expect(findAddresses('prowlarr')).resolves.toEqual([prowlarr.base.replace('127.0.0.1', 'localhost')])
+    await expect(findAddresses('qbittorrent')).resolves.toEqual([qbittorrent.base])
+    await expect(findAddresses('prowlarr')).resolves.toEqual([prowlarr.base])
   })
 
   it('refuses where the environment sets the address', async () => {

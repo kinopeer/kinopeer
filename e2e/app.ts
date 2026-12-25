@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import {
   NOW,
   RELEASES,
@@ -472,6 +472,16 @@ export async function settle(page: Page): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => [...document.images].every((image) => image.complete && image.naturalWidth > 0)))
     .toBe(true)
+}
+
+/**
+ * Waits until the open sheet is where it opens, for a test that puts a pointer on it or reads where it
+ * is. `toBeVisible` holds already for a sheet still below the screen, where its opening slide starts,
+ * with reduced motion for the frame before its first: a finger put down then lands on the backdrop,
+ * which keeps it (#839).
+ */
+export async function atRest(sheet: Locator): Promise<void> {
+  await sheet.evaluate((dialog) => Promise.all(dialog.getAnimations().map((animation) => animation.finished)))
 }
 
 /**

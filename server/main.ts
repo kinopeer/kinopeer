@@ -213,8 +213,9 @@ const PUBLISHED_PORTS: Partial<Record<InstallMethod, number>> = { compose: 6881,
  * shorter than 8 characters or longer than 256 (`envPassword`). `options` are what the container's
  * hints read (`container`, a `ContainerSystem`) and what Find reads and the ports it tries (`find`),
  * the real ones unless a test fakes them, how often the notifier's pass runs (`notifyIntervalMs`,
- * NOTIFY_INTERVAL_MS unless a test shortens it) and how long the jobs' stop waits (`stopWithinMs`,
- * STOP_WITHIN_MS).
+ * NOTIFY_INTERVAL_MS unless a test shortens it), how long the jobs' stop waits (`stopWithinMs`,
+ * STOP_WITHIN_MS) and what counts the sign-in's wrong passwords (`signInThrottle`, one on the real
+ * clock unless a test stills it).
  */
 export function kinopeerServer(
   env: Record<string, string | undefined>,
@@ -224,6 +225,7 @@ export function kinopeerServer(
     find?: SettingsConfig['find']
     notifyIntervalMs?: number
     stopWithinMs?: number
+    signInThrottle?: LoginThrottle
     /**
      * The build served is an official one (`isOfficialBuild`), a release's or an edge build's: only then
      * a usage heartbeat and the telemetry relay, so nothing else sends to Kinopeer's Sentry and PostHog
@@ -235,7 +237,7 @@ export function kinopeerServer(
   } = {},
 ): KinopeerServer {
   const store = stores.settings
-  const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD) })
+  const auth = kinopeerAuth({ store: stores.auth, mode: authMode(env.KINOPEER_AUTH), envPassword: envPassword(env.KINOPEER_PASSWORD), throttle: options.signInThrottle })
   const envTelemetry = telemetryEnv(env)
   const envUpdateCheck = updateCheckEnv(env)
   // The environment's login and key go only to the environment's address: where an address comes

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { GB, NOW, RELEASES, shogunInfoHash, torrent } from './fixtures.ts'
 
 /**
@@ -397,6 +397,7 @@ test.describe('releases, phone with a touch screen', () => {
     const sheet = page.getByRole('dialog')
     await expect(sheet).toBeVisible()
     await settle(page)
+    await atRest(sheet)
     const cdp = await page.context().newCDPSession(page)
     const swipe = async (from: number, to: number) => {
       const x = 195

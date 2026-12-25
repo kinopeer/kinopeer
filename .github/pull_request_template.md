@@ -46,7 +46,8 @@ Neighbours: <!-- docs/TESTING.md → Choosing a layer, and for a mechanism's sco
 - The edges:
 - A mechanism's scope: <!-- a mechanism whose cases interact (CLAUDE.md → Conventions): a guess
      from indirect signs, a rule over the order of events, a reader of text it doesn't control,
-     state saved from several places. The cases it handles, each with its `it`, and what it leaves
+     state saved from several places or kept past the view that asked for it (a request in flight,
+     an answer shown on the next visit). The cases it handles, each with its `it`, and what it leaves
      out and what happens then (a heuristic says nothing in a doubtful case); or "none". -->
 
 Mutants: <!-- npm run test:mutants at the commit you mark ready: the count, then each survivor (where
@@ -64,7 +65,9 @@ Broken by hand: <!-- what Stryker leaves alone in the changed lines (docs/TESTIN
 
 Code review: <!-- /code-review on the branch before you mark it ready, in a subagent that hasn't
      seen the work (docs/TESTING.md → Reviewing a PR's tests): the commit it ran at, the count, then
-     each finding you declined and why. Its fixes come after that commit. Or "no findings". -->
+     each finding you declined and why. Its fixes come after that commit. Or "no findings". Run it
+     again on a round's fixes that change production code, and add its commit, count and declined
+     findings here. -->
 
 Baselines: <!-- each changed or new PNG — what changed and why, intended or a side effect — diff
      looked at | re-rendered with --update-snapshots=all | new, opened. Or "none". A side effect

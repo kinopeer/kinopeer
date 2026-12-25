@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
 import { TITLES } from './fixtures.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
@@ -95,6 +95,7 @@ test.describe('downloads, phone, with motion', () => {
     test('the menu comes forward without stepping back again as the sheet over it is swiped off', async ({ page }) => {
       const { menu } = await openOverMenu(page, 'Лимиты скорости')
       const limits = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      await atRest(limits)
       const box = (await limits.getByRole('heading', { name: 'Лимиты скорости' }).boundingBox())!
       // Its top every frame from now until the swiped sheet has closed and nothing on the menu moves.
       const tops = menu.evaluate(async (element) => {
@@ -192,6 +193,7 @@ test.describe('downloads, phone', () => {
     const sheet = page.getByRole('dialog')
     await expect(sheet).toBeVisible()
     await settle(page)
+    await atRest(sheet)
     // A mouse on an image starts the browser's own drag, which jsdom doesn't have. The poster is
     // decorative (no name), so it's found by its class.
     const poster = sheet.locator('.actions-poster img')
@@ -667,6 +669,7 @@ test.describe('downloads, phone with a touch screen', () => {
     const sheet = page.getByRole('dialog', { name: 'Сортировка и фильтр' })
     await expect(sheet).toBeVisible()
     await settle(page)
+    await atRest(sheet)
     expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 600)).toBe(true)
 
     // A wheel over the backdrop stands in for a finger: both scrolled the page under a modal <dialog>.
