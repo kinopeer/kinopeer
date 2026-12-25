@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { AUTH_BASE, AuthError, changePassword, setUpPassword, signIn, signOut } from './client'
 import { setSignInNeed, signInNeed } from './signInNeed'
+import { connectionChecks } from '../../logic/connectionChecks'
 import { sharedRequests } from '../../logic/sharedRequests'
 
 let fetchMock: Mock<typeof fetch>
@@ -52,6 +53,7 @@ describe('the auth client', () => {
 
   it('signs out, forgetting the answers the page kept', async () => {
     sharedRequests.set('api|settings', { kept: true })
+    connectionChecks.keep('prowlarr', connectionChecks.version('prowlarr'), { data: 'answered' })
     await signOut()
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${AUTH_BASE}/logout`, expect.objectContaining({
       method: 'POST',
@@ -59,6 +61,7 @@ describe('the auth client', () => {
       body: undefined,
     }))
     expect(sharedRequests.peek('api|settings', 60_000)).toBeUndefined()
+    expect(connectionChecks.last('prowlarr')).toBeUndefined()
     expect(signInNeed()).toBe('sign-in')
   })
 
