@@ -13,7 +13,7 @@ import { LONG_OVERVIEW_ID, TORRENTS } from './fixtures.ts'
  * The posters each theme's text is the nearest to being lost on: the lightest or the darkest, and the
  * pure colors that leave it the least contrast, since a hue moves the background's luminance too.
  */
-const POSTERS = { dark: ['white', 'red', 'lime'], light: ['black', 'blue'] } as const
+const POSTERS = { dark: ['white', 'red', 'lime'], light: ['black', 'magenta'] } as const
 
 // Long names, whose first lines lie high in the header, where the fade covers the poster the least.
 const ORIGINAL_NAME = 'Borat Subsequent Moviefilm: Delivery of Prodigious Bribe'

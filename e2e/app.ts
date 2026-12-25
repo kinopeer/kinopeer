@@ -132,7 +132,7 @@ export interface AppOptions {
    * Every poster is this one plain color, instead of the dark generated ones: the worst that text
    * over one can lie on, white in the dark theme and black in the light one, or a pure color.
    */
-  posters?: 'white' | 'black' | 'red' | 'lime' | 'blue'
+  posters?: 'white' | 'black' | 'red' | 'lime' | 'magenta'
   /** The original name of the title whose page is open, instead of its own. */
   originalName?: string
   /** A torrent qBittorrent lists only once the app has added one (`torrents/add`): the README demo's. */
