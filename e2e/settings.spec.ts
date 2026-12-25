@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 import { NOW } from '../src/test/fixtures.ts'
-import { DESKTOP, DESKTOP_RAIL, emulateNotch, NOTCH_TOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, DESKTOP, DESKTOP_RAIL, emulateNotch, NOTCH_TOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 
 // Masked, so a version bump doesn't change the screenshots.
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -153,6 +153,7 @@ async function openDataSent(page: Page, options: AppOptions = {}) {
   const sheet = page.getByRole('dialog', { name: 'Отправленные данные' })
   await expect(sheet.getByText('"install_method": "docker"')).toBeVisible()
   await settle(page)
+  await atRest(sheet)
   return sheet
 }
 
