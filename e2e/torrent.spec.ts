@@ -30,6 +30,15 @@ test('started past the queue, said in its status, on a 320px phone, dark, Russia
   await expect(page).toHaveScreenshot('past-queue-320-dark-ru.png')
 })
 
+// Both buttons don't fit one row there, so they go one under the other, as Pause and Delete do (#858).
+test('paused, on a 320px phone, dark, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openApp(page, '/torrent/a5')
+  await expect(page.getByRole('button', { name: 'Продолжить' })).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot('paused-320-dark-ru.png')
+})
+
 // A category too long for its row is cut, and the Category label beside it stays whole (#803).
 test('a long category on a 320px phone, dark, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
@@ -37,7 +46,8 @@ test('a long category on a 320px phone, dark, Russian', async ({ page }) => {
   const torrents = TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, category } : torrent))
   await openApp(page, '/torrent/a2', { torrents })
   const row = page.getByRole('button', { name: `Категория: ${category}` })
-  await row.scrollIntoViewIfNeeded()
+  // Into the middle of the screen, clear of the tab bar.
+  await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   await settle(page)
   await expect(row).toHaveScreenshot('long-category-320-dark-ru.png')
 })
@@ -163,6 +173,8 @@ test('restoring a long original name, on a 320px phone, dark, Russian', async ({
   await page.route('**/qbt/api/v2/torrents/export?*', (route) => route.fulfill({ contentType: 'application/x-bittorrent', headers: BRIDGE_HEADERS, body: original }))
   await page.route('**/qbt/api/v2/torrents/files?*', (route) => route.fulfill({ headers: BRIDGE_HEADERS, json: movieFiles('Дюна - Часть вторая (2024)') }))
   await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+  // The click below scrolls the menu to its item, by less while the sheet still slides in.
+  await atRest(page.getByRole('dialog'))
   await page.getByRole('dialog').getByRole('button', { name: 'Назвать для медиасервера' }).click()
   await page.getByRole('button', { name: 'Вернуть исходные имена' }).click()
   await expect(page.getByRole('dialog', { name: 'Вернуть исходные имена' }).getByRole('button', { name: 'Вернуть' })).toBeVisible()

@@ -58,7 +58,7 @@
 }
 
 .title-poster {
-  width: 124px;
+  width: min(124px, 34vw);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-2);
 }

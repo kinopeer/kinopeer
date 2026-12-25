@@ -1,12 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import type { Release } from '../api/prowlarr'
 import { Icon } from '../components/Icon'
-import { cx } from '../lib/cx'
 import './IndexerLink.css'
 
 interface IndexerLinkProps {
   release: Pick<Release, 'indexer' | 'infoUrl'>
-  className?: string
 }
 
 /**
@@ -29,14 +27,14 @@ function webPage(value: string | undefined): string | undefined {
  * Kinopeer doesn't show (the description, screenshots, comments). Plain text when Prowlarr gave no
  * page, or one that isn't an http(s) URL.
  */
-export function IndexerLink({ release, className }: IndexerLinkProps) {
+export function IndexerLink({ release }: IndexerLinkProps) {
   const { t } = useTranslation()
   const name = <span className="ks-trunc">{release.indexer}</span>
   const page = webPage(release.infoUrl)
-  if (!page) return <span className={cx('indexer', className)}>{name}</span>
+  if (!page) return <span className="indexer">{name}</span>
   return (
     <a
-      className={cx('indexer indexer-link touch-line', className)}
+      className="indexer indexer-link touch-line"
       href={page}
       target="_blank"
       rel="noopener noreferrer"

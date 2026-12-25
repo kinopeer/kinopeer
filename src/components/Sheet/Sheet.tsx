@@ -21,7 +21,7 @@ export interface SheetProps {
   subtitle?: string
   /** Before the title, e.g. a Back button. */
   leading?: ReactNode
-  /** Next to the title, before the close button, e.g. a Reset button. */
+  /** Next to the title, or under it where its longest word doesn't fit beside this; before the close button, e.g. a Reset button. */
   action?: ReactNode
   /** Pinned under the title row, above the content that scrolls, e.g. a search over a list. */
   toolbar?: ReactNode
@@ -263,13 +263,15 @@ export function Sheet({
           <div className="ks-sheet-handle" {...drag.handle}>
             <div className={view.leading ? 'ks-sheet-head has-leading' : 'ks-sheet-head'}>
               {view.leading}
-              <div className="ks-sheet-title">
-                <h2 id={titleId} className="t-h3">
-                  {view.title}
-                </h2>
-                {view.subtitle && <div className="t-cap c3 ks-trunc">{view.subtitle}</div>}
+              <div className="ks-sheet-heading">
+                <div className="ks-sheet-title">
+                  <h2 id={titleId} className="t-h3">
+                    {view.title}
+                  </h2>
+                  {view.subtitle && <div className="t-cap c3 ks-trunc">{view.subtitle}</div>}
+                </div>
+                {view.action}
               </div>
-              {view.action}
               <IconButton ref={closeRef} className="ks-sheet-close" icon="close" label={t('common.close')} onClick={onClose} />
             </div>
             {view.toolbar}

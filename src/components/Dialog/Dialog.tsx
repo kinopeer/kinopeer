@@ -13,7 +13,7 @@ export interface DialogProps {
   /** Shown in a tinted tile above the title. */
   icon?: IconName
   tone?: 'danger'
-  /** The buttons, side by side under the content. */
+  /** The buttons, side by side under the content, or one under the other where they don't fit. */
   actions: ReactNode
   className?: string
   children?: ReactNode
