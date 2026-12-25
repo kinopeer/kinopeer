@@ -107,6 +107,20 @@ describe('createSharedRequests', () => {
     expect(shared.last('k')).toBeUndefined()
   })
 
+  it('tells who follows the last answers of each change until they leave', async () => {
+    const { shared } = setup()
+    const heard: unknown[] = []
+    const leave = shared.followLast(() => heard.push(shared.last('k')))
+    await shared.get('k', () => Promise.resolve('asked'), { freshFor: 60 })
+    shared.set('k', 'saved')
+    void shared.get('k', deferred<string>().load, { freshFor: 60, renew: true })
+    shared.amend<string>('k', (last) => `${last}, refused`)
+    expect(heard).toEqual(['asked', 'saved', 'saved, refused'])
+    leave()
+    shared.set('k', 'later')
+    expect(heard).toHaveLength(3)
+  })
+
   it('doesn’t take an answer a save’s overtook for the last one', async () => {
     const { shared } = setup()
     const { load, resolve } = deferred<string>()
@@ -114,6 +128,49 @@ describe('createSharedRequests', () => {
     shared.set('k', 'saved')
     resolve('from before')
     await waiting
+    expect(shared.last('k')).toBe('saved')
+  })
+
+  it('amends a kept answer as a new one, telling its followers', async () => {
+    const { shared, later } = setup()
+    shared.set('k', 'saved')
+    const heard = vi.fn()
+    shared.follow('k', heard)
+    later(1_000)
+    shared.amend<string>('k', (last) => `${last}, refused`)
+    expect(shared.peek('k', 60)).toEqual({ data: 'saved, refused' })
+    expect(shared.last('k')).toBe('saved, refused')
+    expect(heard).toHaveBeenCalledExactlyOnceWith('saved, refused')
+  })
+
+  it('amends only the last answer while a newer one is on its way and after it failed, until one comes', async () => {
+    const { shared, later } = setup()
+    shared.set('k', 'saved')
+    later(1_000)
+    const heard = vi.fn()
+    shared.follow('k', heard)
+    const { load, reject } = deferred<string>()
+    const failing = shared.get('k', load, { freshFor: 60 })
+    shared.amend<string>('k', (last) => `${last}, refused`)
+    expect(shared.last('k')).toBe('saved, refused')
+    reject(new Error('down'))
+    await expect(failing).rejects.toThrow('down')
+    shared.amend<string>('k', (last) => `${last} twice`)
+    expect(shared.last('k')).toBe('saved, refused twice')
+    // Not kept as an answer: the next caller asks.
+    expect(shared.peek('k', Infinity)).toBeUndefined()
+    expect(heard).not.toHaveBeenCalled()
+    await shared.get('k', () => Promise.resolve('fresh'), { freshFor: 60 })
+    expect(shared.last('k')).toBe('fresh')
+  })
+
+  it('amends nothing when the change leaves the answer or there’s none', () => {
+    const { shared } = setup()
+    const change = vi.fn(() => undefined)
+    shared.amend('k', change)
+    expect(change).not.toHaveBeenCalled()
+    shared.set('k', 'saved')
+    shared.amend('k', change)
     expect(shared.last('k')).toBe('saved')
   })
 

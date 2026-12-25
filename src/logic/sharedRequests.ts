@@ -24,6 +24,15 @@ export interface SharedRequests {
    * failed, for a caller that shows it until its own comes (#828).
    */
   last: <T>(key: string) => T | undefined
+  /** Calls `listener` after each change of a key's last answer, until the returned call. */
+  followLast: (listener: () => void) => () => void
+  /**
+   * Has the key's last answer learn what another request said of it without answering it whole (a
+   * refusal); `change` gives it changed, or undefined to leave it. A kept answer is set anew, as `set`
+   * does. While a newer request is on its way, or after it failed, only `last` changes: nothing counts
+   * as fresh for it, and the next answer takes its place.
+   */
+  amend: <T>(key: string, change: (last: T) => T | undefined) => void
   /** Keeps an answer the app got otherwise, such as a save that answers with what it saved, and tells the key's followers. */
   set: <T>(key: string, data: T) => void
   /**
@@ -59,6 +68,12 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
   const entries = new Map<string, Entry>()
   const answers = new Map<string, unknown>()
   const followers = new Map<string, Set<(data: unknown) => void>>()
+  const lastFollowers = new Set<() => void>()
+
+  const remember = (key: string, data: unknown) => {
+    answers.set(key, data)
+    lastFollowers.forEach((listener) => listener())
+  }
 
   const start = (key: string, load: (signal: AbortSignal) => Promise<unknown>): Entry => {
     const controller = new AbortController()
@@ -68,7 +83,7 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
         entry.settledAt = now()
         entry.data = data
         // Not one overtaken by a save's answer or a newer request, which are newer.
-        if (entries.get(key) === entry) answers.set(key, data)
+        if (entries.get(key) === entry) remember(key, data)
         return data
       },
       (error: unknown) => {
@@ -111,6 +126,12 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
     return isFresh(entry.settledAt, now(), freshFor) ? entry : undefined
   }
 
+  const set = (key: string, data: unknown) => {
+    remember(key, data)
+    entries.set(key, { promise: Promise.resolve(data), controller: new AbortController(), waiting: 0, settledAt: now(), data })
+    followers.get(key)?.forEach((listener) => listener(data))
+  }
+
   return {
     get: <T>(key: string, load: (signal: AbortSignal) => Promise<T>, { freshFor, signal, renew = false }: ShareOptions) => {
       if (signal?.aborted) return Promise.reject(signal.reason)
@@ -124,11 +145,18 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
       return entry ? { data: entry.data as T } : undefined
     },
     last: <T>(key: string) => answers.get(key) as T | undefined,
-    set: (key, data) => {
-      answers.set(key, data)
-      entries.set(key, { promise: Promise.resolve(data), controller: new AbortController(), waiting: 0, settledAt: now(), data })
-      followers.get(key)?.forEach((listener) => listener(data))
+    followLast: (listener) => {
+      lastFollowers.add(listener)
+      return () => lastFollowers.delete(listener)
     },
+    amend: <T>(key: string, change: (last: T) => T | undefined) => {
+      if (!answers.has(key)) return
+      const changed = change(answers.get(key) as T)
+      if (changed === undefined) return
+      if (kept(key, Infinity)) set(key, changed)
+      else remember(key, changed)
+    },
+    set,
     follow: <T>(key: string, listener: (data: T) => void) => {
       const follower = listener as (data: unknown) => void
       followers.set(key, (followers.get(key) ?? new Set()).add(follower))

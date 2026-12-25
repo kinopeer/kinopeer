@@ -28,6 +28,7 @@ import { notifyLanguage } from '../i18n/language'
 import { useLanguage } from '../i18n/useLanguage'
 import { BUG_REPORT_URL, IDEAS_URL, REPO_URL } from '../lib/links'
 import { promptInstall, useInstallMethod, type ManualInstall } from '../pwa/install'
+import { useLastAnswer } from '../lib/useLastAnswer'
 import { useRequest } from '../lib/useRequest'
 import { connectionChecks } from '../logic/connectionChecks'
 import { sharedRequests } from '../logic/sharedRequests'
@@ -261,10 +262,11 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // The page's answer while it's fresh, else loaded once, and followed after: a save answers with the
   // new settings, which the client keeps as the page's, so a save sent from a Settings since left shows too (#545).
   const serverLoad = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: SERVER_SETTINGS_FRESH_MS })
-  // Until that answer comes, and when it doesn't, the last one however old: what reads it (the
+  // Read as the last answer, however old, also until a new one comes and when it doesn't: what reads it (the
   // Telegram, push and Live Activity rows, the Notify when finished switch, the sections the install
   // has) is there from the first render, so nothing moves as a stale answer is asked again (#667, #828).
-  const server = serverLoad.data ?? sharedRequests.last<ServerSettings>(SERVER_SETTINGS_KEY)
+  const lastServer = useLastAnswer<ServerSettings>(SERVER_SETTINGS_KEY)
+  const server = lastServer ?? serverLoad.data
   // The page comes back to where it was left once the server's settings have come or failed, not at
   // once: what reads those settings comes above the place with a first answer, and may differ in a
   // later one (#667). The WebUI build has its answer from qBittorrent, so it settles there too.
@@ -281,18 +283,10 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   }, [toPrivacy, navigate, location.pathname])
   /**
    * Has the page's settings learn what an answer without settings said (a refusal, the login turned
-   * off): `change` gives them changed, or undefined to leave them. They're taken as they are now, since
-   * a save may have come in after this render. While a request for them is on its way, its answer is
-   * the page's next and says it itself; where the last one failed, the page shows an older answer
-   * (`last`), so they're asked for again rather than that one kept as fresh.
+   * off), as they are now, since a save may have come in after this render, and while they're asked for
+   * again or once that failed too, when the page shows the last ones.
    */
-  const learnServer = (change: (latest: ServerSettings) => ServerSettings | undefined) => {
-    const latest = sharedRequests.peek<ServerSettings>(SERVER_SETTINGS_KEY, Infinity)?.data
-    if (latest) {
-      const changed = change(latest)
-      if (changed) sharedRequests.set<ServerSettings>(SERVER_SETTINGS_KEY, changed)
-    } else if (serverLoad.error !== undefined) serverLoad.retry()
-  }
+  const learnServer = (change: (latest: ServerSettings) => ServerSettings | undefined) => sharedRequests.amend<ServerSettings>(SERVER_SETTINGS_KEY, change)
   const updates = server?.updates
   // No section where every address is let in (Umbrel's package), where there's nothing to allow, nor
   // in the WebUI build, which has no server of its own.

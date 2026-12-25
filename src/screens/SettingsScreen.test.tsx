@@ -558,6 +558,8 @@ describe('SettingsScreen', () => {
       expect(within(card).getByRole('button', { name: 'Test' })).toBeDisabled()
       expect(connection('TMDB')).toHaveClass('is-err')
       expect(within(connection('TMDB')).getByText('TMDB isn’t answering')).toBeInTheDocument()
+      expect(icon('TMDB')).toBeInTheDocument()
+      expect(within(connection('TMDB')).getByRole('button', { name: 'Test' })).toBeDisabled()
 
       await act(async () => answer.resolve({ version: '1.24.3', indexers: 2 }))
       expect(within(card).getByRole('status')).toHaveTextContent(/^Connected$/)
@@ -2076,20 +2078,60 @@ describe('SettingsScreen: Telegram', () => {
     expect(connection('Telegram')).toHaveClass('is-loading')
   })
 
-  it('asks for the settings again when Telegram refuses a test while it shows the last ones, since they didn’t come (#828)', async () => {
-    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
-    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
-    vi.mocked(serverSettings.getServerSettings)
-      .mockRejectedValueOnce(new Error('down'))
-      .mockResolvedValue(settings({ ...CONNECTED, refused: 'chat' }))
-    vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
-    vi.mocked(serverSettings.testTelegram).mockRejectedValue(new serverSettings.SettingsError(422, 'chat-rejected'))
-    renderScreen()
-    await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
-    expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
-    await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
-    expect(await within(connection('Telegram')).findByRole('status', { name: saying(chatRefused) })).toBeInTheDocument()
-    expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(2)
+  describe('refusing a test while the page shows the last settings, the fresh ones not here (#828)', () => {
+    const asked = () => {
+      sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
+      const fresh = held<serverSettings.ServerSettings>()
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(fresh.promise)
+      vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
+      const test = held<serverSettings.ServerSettings>()
+      vi.mocked(serverSettings.testTelegram).mockReturnValue(test.promise)
+      return { fail: () => act(async () => fresh.reject(new Error('down'))), refuse: () => act(async () => test.reject(new serverSettings.SettingsError(422, 'chat-rejected'))) }
+    }
+    const send = async () => {
+      await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
+      await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
+    }
+    const warns = () => expect(within(connection('Telegram')).getByRole('status', { name: saying(chatRefused) })).toBeInTheDocument()
+
+    it('warns when they were being asked for, and goes on once that fails', async () => {
+      const { fail, refuse } = asked()
+      renderScreen()
+      await send()
+      await refuse()
+      warns()
+      await fail()
+      warns()
+    })
+
+    it('warns when they failed after the sheet that sent the test was closed, in Settings opened again too', async () => {
+      const { fail, refuse } = asked()
+      const first = renderScreen()
+      await send()
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Telegram notifications' })).getByRole('button', { name: 'Close' }))
+      await fail()
+      await refuse()
+      warns()
+      first.unmount()
+      vi.mocked(serverSettings.getServerSettings).mockClear()
+      renderScreen()
+      expect(connection('Telegram')).toHaveClass('is-warn')
+      // Not taken for fresh: they're asked for again.
+      expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('warns when Settings was left and opened again since the test was sent', async () => {
+      const { fail, refuse } = asked()
+      const first = renderScreen()
+      await send()
+      first.unmount()
+      renderScreen()
+      await fail()
+      expect(connection('Telegram')).toHaveClass('is-ok')
+      await refuse()
+      warns()
+    })
   })
 
   it('keeps the chat Telegram refused a test message for in the page’s settings, so Settings opened again within the minute warns of it', async () => {
@@ -2217,6 +2259,43 @@ describe('SettingsScreen: push notifications', () => {
     vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
     renderScreen()
     expect((await pushCard()).getByRole('status', { name: saying('Checking…') })).toBeInTheDocument()
+  })
+
+  it.each<[string, push.PushState]>([
+    ['on', { kind: 'on', endpoint: ENDPOINT }],
+    ['off', { kind: 'off' }],
+    ['blocked', { kind: 'denied' }],
+    ['not over HTTPS', { kind: 'insecure' }],
+  ])('turns only its icon while the browser is read again, with push %s (#828)', async (_name, state) => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings())
+    vi.mocked(push.pushState).mockResolvedValue(state)
+    const first = renderScreen()
+    const card = () => connection('Push notifications')
+    await waitFor(() => expect(card()).not.toHaveClass('is-loading'))
+    const said = within(card()).getByRole('status').textContent!
+    expect(card().querySelector('.ks-spin')).not.toBeInTheDocument()
+    first.unmount()
+    vi.mocked(push.pushState).mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    expect(within(card()).getByText(said)).toBeInTheDocument()
+    expect(card()).not.toHaveClass('is-loading')
+    expect(card().querySelector('.ks-spin')).toBeInTheDocument()
+    if (state.kind === 'on') expect(within(card()).getByRole('button', { name: 'Test' })).toBeDisabled()
+  })
+
+  it('turns only its icon while a test that failed is sent again (#828)', async () => {
+    vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(1))
+    vi.mocked(push.pushState).mockResolvedValue({ kind: 'on', endpoint: ENDPOINT })
+    vi.mocked(push.testPushDevice).mockRejectedValueOnce(new Error('down')).mockReturnValueOnce(new Promise(() => {}))
+    renderScreen()
+    const card = await pushCard()
+    await userEvent.click(await card.findByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(connection('Push notifications')).toHaveClass('is-err'))
+    await waitFor(() => expect(card.getByRole('button', { name: 'Test' })).toBeEnabled())
+    await userEvent.click(card.getByRole('button', { name: 'Test' }))
+    expect(connection('Push notifications')).toHaveClass('is-err')
+    expect(connection('Push notifications').querySelector('.ks-spin')).toBeInTheDocument()
+    expect(card.getByRole('button', { name: 'Test' })).toBeDisabled()
   })
 
   it('reads this device from the browser and turns notifications on in the interface’s language', async () => {
@@ -2492,6 +2571,20 @@ describe('SettingsScreen: Live Activity', () => {
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'token-rejected')))
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual(another)
     expect(within(card()).getByRole('status', { name: saying('Shows downloads on device IOZZZZZZZZ234567') })).toBeInTheDocument()
+  })
+
+  it('says the device was refused while the page shows the last settings, the fresh ones not here (#828)', async () => {
+    sharedRequests.set(serverSettings.SERVER_SETTINGS_KEY, settings(CONNECTED))
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + serverSettings.SERVER_SETTINGS_FRESH_MS)
+    const fresh = held<serverSettings.ServerSettings>()
+    vi.mocked(serverSettings.getServerSettings).mockReturnValue(fresh.promise)
+    vi.mocked(serverSettings.testLiveActivity).mockRejectedValue(new serverSettings.SettingsError(422, 'token-rejected'))
+    renderScreen()
+    const sheet = await openSheet('Change Live Activity')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
+    expect(await within(card()).findByRole('status', { name: saying(TOKEN_REJECTED) })).toBeInTheDocument()
+    await act(async () => fresh.reject(new Error('down')))
+    expect(within(card()).getByRole('status', { name: saying(TOKEN_REJECTED) })).toBeInTheDocument()
   })
 
   it('leaves a refusal to the settings’ next answer when they’re being asked for again as Notify! refuses a test', async () => {

@@ -680,6 +680,8 @@ for (const size of Object.keys(VIEWPORTS) as Size[]) {
           if (reopened) {
             await open()
             await reopened.before(page)
+            // Nothing on the page says the last of the first visit's requests is in, and one held or
+            // answered after this would be read as the next visit's, so the network's quiet does.
             await page.waitForLoadState('networkidle')
             // Past the minute the page takes an answer for fresh (SERVER_SETTINGS_FRESH_MS, APP_VERSION_FRESH_MS).
             await page.clock.setFixedTime(NOW + 2 * 60_000)

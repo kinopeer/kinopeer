@@ -1,5 +1,5 @@
 import { SERVER_SETTINGS_KEY, getServerSettings, type ServerSettings } from '../api/settings'
-import { sharedRequests } from '../logic/sharedRequests'
+import { useLastAnswer } from '../lib/useLastAnswer'
 import { useRequest } from '../lib/useRequest'
 import { useIncoming } from '../torrents/useIncoming'
 
@@ -11,10 +11,11 @@ import { useIncoming } from '../torrents/useIncoming'
  * `publishedPort` is the install's too, for the steps.
  */
 export function useNoIncoming(): { warn: boolean; dot: boolean; publishedPort: number | null } {
+  const last = useLastAnswer<ServerSettings>(SERVER_SETTINGS_KEY)
   const { data } = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: Infinity })
   // What the install says is fixed while its server runs, so the last answer holds while Settings
   // asks for the page's again and when that fails: else the card would drop the warning the dot led to.
-  const install = (data ?? sharedRequests.last<ServerSettings>(SERVER_SETTINGS_KEY))?.incoming
+  const install = (last ?? data)?.incoming
   const { none, seen } = useIncoming()
   const warn = none && install?.hidden === false
   return { warn, dot: warn && !seen, publishedPort: install?.publishedPort ?? null }
