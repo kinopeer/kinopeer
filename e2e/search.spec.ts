@@ -19,11 +19,17 @@ test.describe('search, phone', () => {
     await expect(page).toHaveScreenshot('results-dark-ru.png')
   })
 
+  // The "In downloads" badge keeps a fill of its own there (#862), which axe can judge its text on.
+  test('results over white posters', async ({ page }) => {
+    await openSearch(page, '/search?q=%D0%B0', 'Дюна', { whitePosters: true })
+    await expect(page).toHaveScreenshot('results-white-posters-dark-ru.png')
+  })
+
   test.describe('light, English', () => {
     test.use({ locale: 'en-US' })
 
-    // The "In downloads" badge over a poster, its icon and figure, stays on dark glass in the light
-    // theme (#460).
+    // The "In downloads" badge over a poster, its icon and figure, keeps the dark theme's colors in the
+    // light one (#460).
     test('browse rows', async ({ page }) => {
       await openSearch(page, '/search', 'Dune', { theme: 'light', lang: 'en' })
       await expect(page).toHaveScreenshot('browse-light-en.png')

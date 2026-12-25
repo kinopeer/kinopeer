@@ -169,6 +169,13 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('grid-dark-ru.png')
   })
 
+  // The chips keep a fill of their own there (#862), which axe can judge their text on.
+  test('poster grid, every status over a white poster', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid', whitePosters: true })
+    await showWholePage(page)
+    await expect(page).toHaveScreenshot('grid-white-posters-dark-ru.png')
+  })
+
   test('alternative speed limits on', async ({ page }) => {
     await openDownloads(page, { altSpeedLimits: true })
     await expect(page.getByRole('button', { name: 'Альтернативные лимиты скорости', pressed: true })).toBeVisible()

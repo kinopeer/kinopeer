@@ -55,6 +55,13 @@ test.describe('desktop', () => {
     await expect(page).toHaveScreenshot('desktop-movie-dark-ru.png')
   })
 
+  // The header lies on the poster too, blurred; the badge keeps a fill of its own there (#862), which
+  // axe can judge its text on.
+  test('In downloads in the header over a white poster', async ({ page }) => {
+    await openTitle(page, '/title/movie/693134', 'Дюна: Часть вторая', { whitePosters: true })
+    await expect(page.getByRole('button', { name: /^В загрузках/ })).toHaveScreenshot('desktop-in-downloads-white-poster-dark-ru.png')
+  })
+
   test('series, dark, Russian', async ({ page }) => {
     await openTitle(page, '/title/tv/126308', 'Сёгун')
     await expect(page).toHaveScreenshot('desktop-series-dark-ru.png')

@@ -220,7 +220,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   const mark = downloadsMark(downloads)
   const inDownloads = mark && (
     <button type="button" className="title-in-dl" onClick={() => scrollTo(downloadsRef.current)}>
-      <Badge kind="coverage" icon="check">
+      <Badge kind="coverage" icon="check" opaque>
         {inDownloadsText(t, format, mark)}
       </Badge>
     </button>

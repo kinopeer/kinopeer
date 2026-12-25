@@ -60,6 +60,7 @@
         "grid-actions-dark-ru": {},
         "grid-dark-ru": {},
         "grid-scrolled-safe-area-dark-ru": {},
+        "grid-white-posters-dark-ru": {},
         "install-ios-dark-ru": {},
         "labelled-list-dark-ru": { "label-content-name-mismatch": 0 },
         "list-dark-ru": {},
@@ -172,7 +173,8 @@
         "rail-results-scrolled-dark-ru": {},
         "results-dark-ru": {},
         "results-more-failed-dark-ru": {},
-        "results-scrolled-safe-area-dark-ru": {}
+        "results-scrolled-safe-area-dark-ru": {},
+        "results-white-posters-dark-ru": {}
       },
       "settings": {
         "change-password-dark-ru": {},
@@ -227,6 +229,7 @@
         "telegram-token-dark-ru": {}
       },
       "title": {
+        "desktop-in-downloads-white-poster-dark-ru": {},
         "desktop-long-overview-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-long-overview-open-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-movie-dark-ru": { "label-content-name-mismatch": 0 },
