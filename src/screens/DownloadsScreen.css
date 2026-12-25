@@ -46,6 +46,12 @@
 .downloads-title-row > h1,
 .downloads-title {
   flex: 1;
+  min-width: 0;
+}
+
+/* On a 320px phone the count's word is a little wider than its room: it runs into the next button's own padding whole. */
+.downloads-title-row > h1 {
+  overflow-wrap: normal;
 }
 
 /* The phone's title with the poll's ring right after it, so the ring reads as the data's state
@@ -54,7 +60,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0; /* where the row is too narrow for the whole title (a 320px phone), the title is cut rather than the ring pushed onto the buttons */
 }
 
 /* The poll's ring after the title, a little smaller than the title row's 22px icons. */

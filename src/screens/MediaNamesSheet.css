@@ -44,3 +44,7 @@
 .names-arrow {
   flex: none;
 }
+
+.names-name {
+  min-width: 0;
+}
