@@ -350,13 +350,18 @@ test.describe('downloads, phone', () => {
     await expect(page).toHaveScreenshot('select-list-dark-ru.png')
   })
 
-  // The count, a row's speed and time left and the bar's labels are whole there (#858).
-  test('selection in the list, on a 320px phone', async ({ page }) => {
+  // The count, three digits of it, a row's speed and time left and the bar's labels are whole there
+  // (#858). All of them are Downloading: some other statuses are under 4.5:1 on a selected row (#860).
+  test('selection of many in the list, on a 320px phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
-    await openDownloads(page)
+    const torrents = Array.from({ length: 120 }, (_, index) => ({ ...TORRENTS[index % 2], hash: `many${index}`, priority: index + 1 }))
+    await openApp(page, '/', { torrents })
     await page.getByRole('button', { name: 'Выбрать', exact: true }).click()
-    for (const title of titles('ru').slice(0, 2)) await page.getByRole('checkbox', { name: title }).first().click()
-    await expect(page.getByRole('toolbar', { name: 'Выбрано: 2' })).toBeVisible()
+    await page.getByRole('button', { name: 'Выбрать все' }).click()
+    await expect(page.getByRole('toolbar', { name: 'Выбрано: 120' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: titles('ru')[1] }).first()).toBeVisible()
+    // Off the button the click left it over, which would show its hover.
+    await page.mouse.move(0, 0)
     await settle(page)
     await expect(page).toHaveScreenshot('select-list-320-dark-ru.png')
   })

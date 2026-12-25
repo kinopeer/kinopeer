@@ -30,7 +30,7 @@ test('started past the queue, said in its status, on a 320px phone, dark, Russia
   await expect(page).toHaveScreenshot('past-queue-320-dark-ru.png')
 })
 
-// Both buttons don't fit one row there, so they go one under the other (#858).
+// Both buttons don't fit one row there, so they go one under the other, as Pause and Delete do (#858).
 test('paused, on a 320px phone, dark, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await openApp(page, '/torrent/a5')
@@ -46,7 +46,8 @@ test('a long category on a 320px phone, dark, Russian', async ({ page }) => {
   const torrents = TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, category } : torrent))
   await openApp(page, '/torrent/a2', { torrents })
   const row = page.getByRole('button', { name: `Категория: ${category}` })
-  await row.scrollIntoViewIfNeeded()
+  // Into the middle of the screen, clear of the tab bar.
+  await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   await settle(page)
   await expect(row).toHaveScreenshot('long-category-320-dark-ru.png')
 })

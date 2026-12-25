@@ -211,13 +211,15 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('results-320-dark-ru.png')
   })
 
-  // The files' row grows with its three lines rather than have them touch its border (#858).
+  // The files' row grows with its lines rather than have them touch its border (#858).
   test('adding a release on a 320px phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
     await openReleases(page)
     await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
     const files = page.getByRole('button', { name: /Файлы: все \(14\)/ })
     await expect(files).toBeVisible()
+    // Into the middle of the sheet, clear of its footer.
+    await files.evaluate((row) => row.scrollIntoView({ block: 'center' }))
     await settle(page)
     await expect(files).toHaveScreenshot('add-files-row-320-dark-ru.png')
   })

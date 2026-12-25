@@ -130,12 +130,22 @@
 
 .torrent-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-3);
 }
 
 .torrent-actions > * {
   flex: 1;
+}
+
+/* Under each other whichever the first one is, so Delete doesn't take Resume's place once it's pressed. */
+@media (max-width: 359px) {
+  .torrent-actions {
+    flex-direction: column;
+  }
+
+  .torrent-actions > * {
+    flex: none;
+  }
 }
 
 /* Download: a section that's always open, its heading lined up with the accordions' toggles. */

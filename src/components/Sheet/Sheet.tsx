@@ -21,7 +21,7 @@ export interface SheetProps {
   subtitle?: string
   /** Before the title, e.g. a Back button. */
   leading?: ReactNode
-  /** Next to the title, before the close button, e.g. a Reset button. */
+  /** Next to the title, or under it where its longest word doesn't fit beside this; before the close button, e.g. a Reset button. */
   action?: ReactNode
   /** Pinned under the title row, above the content that scrolls, e.g. a search over a list. */
   toolbar?: ReactNode

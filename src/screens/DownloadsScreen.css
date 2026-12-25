@@ -47,6 +47,7 @@
 .downloads-title {
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 
 /* The phone's title with the poll's ring right after it, so the ring reads as the data's state
@@ -296,7 +297,7 @@
 /* The narrowest phones have no room for the selection's count and buttons at their usual widths. */
 @media (max-width: 359px) {
   .downloads-title-row > .ks-btn {
-    padding: 0 var(--space-2);
+    padding: 0 var(--space-1);
   }
 
   .downloads-bulk .ks-ic {
