@@ -261,6 +261,17 @@ describe('ReleasesScreen', () => {
     expect(within(top).getByLabelText('2451 seeders')).toBeInTheDocument()
   })
 
+  it('says how old a release is after its indexer, and nothing for one without a date', async () => {
+    const dated = { ...DUNE_RELEASES[0], publishDate: new Date(Date.now() - 3 * 86_400_000).toISOString() }
+    const undated = DUNE_RELEASES[1] // The fixture has no date.
+    searchReleases.mockResolvedValue([dated, undated])
+    renderAt('/title/movie/693134/releases')
+    const cards = await screen.findAllByRole('article')
+    const lineOf = (title: string) => within(cards.find((card) => card.textContent?.includes(title))!).getByLabelText(/leechers?$/).parentElement!
+    expect(lineOf(dated.title)).toHaveTextContent(new RegExp(`${dated.indexer}3 d$`))
+    expect(lineOf(undated.title)).toHaveTextContent(new RegExp(`${undated.indexer}$`))
+  })
+
   // The walk through the sorts is useReleases' test's; this is the chip's wiring to it.
   it('turns the sort the other way from its chip, then goes on to the next sort', async () => {
     renderAt('/title/movie/693134/releases')
