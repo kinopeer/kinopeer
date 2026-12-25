@@ -23,6 +23,7 @@ export function LocalhostHint({ service, hostAddress, onUse }: LocalhostHintProp
       title={t('container.localhostTitle')}
       actionLabel={hostAddress && t('container.useHostAddress')}
       onAction={hostAddress ? () => onUse(hostAddress) : undefined}
+      wrapActions={Boolean(hostAddress)}
     >
       {t('container.localhostBody', { service: SERVICE_NAMES[service], address: hostAddress, context: hostAddress ? 'host' : undefined })}
     </Banner>

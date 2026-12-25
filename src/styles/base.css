@@ -26,8 +26,8 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   /* A word longer than its line (a path, a release name, a host) breaks rather than running past the edge. Inherited, so no
-     text sets it again. `break-word` leaves an item's min-content width alone, so nothing gets squeezed to a letter a
-     line; a flex item or a grid one still needs `min-width: 0` to be narrower than its longest word. */
+     text sets it again. A flex item or a grid one also needs `min-width: 0` to be narrower than its longest word, and
+     then takes whatever width its row leaves it: .claude/rules/design.md. */
   overflow-wrap: break-word;
 }
 
