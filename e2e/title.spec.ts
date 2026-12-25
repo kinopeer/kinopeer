@@ -58,13 +58,26 @@ test.describe('desktop', () => {
   // The header lies on the poster too, blurred; the badge keeps a fill of its own there (#862), which
   // axe can judge its text on.
   test('In downloads in the header over a white poster', async ({ page }) => {
-    await openTitle(page, '/title/movie/693134', 'Дюна: Часть вторая', { whitePosters: true })
+    await openTitle(page, '/title/movie/693134', 'Дюна: Часть вторая', { posters: 'white' })
     await expect(page.getByRole('button', { name: /^В загрузках/ })).toHaveScreenshot('desktop-in-downloads-white-poster-dark-ru.png')
   })
 
   test('series, dark, Russian', async ({ page }) => {
     await openTitle(page, '/title/tv/126308', 'Сёгун')
     await expect(page).toHaveScreenshot('desktop-series-dark-ru.png')
+  })
+
+  test.describe('light, English', () => {
+    test.use({ locale: 'en-US' })
+
+    // The header is the poster's hue in the theme's own lightness (#866), and the badge on it follows the theme too.
+    test('movie', async ({ page }) => {
+      await openApp(page, '/title/movie/693134', { theme: 'light', lang: 'en' })
+      await expect(page.getByRole('button', { name: /^In downloads/ })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Recommendations' })).toBeVisible()
+      await showWholePage(page)
+      await expect(page).toHaveScreenshot('desktop-movie-light-en.png')
+    })
   })
 
   test('a long overview is cut to a few lines, and Show more opens it', async ({ page }) => {

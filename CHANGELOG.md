@@ -36,6 +36,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - On a narrow phone, the names and messages of the cards in Settings → Connections no longer break in the middle of a word: where a word doesn't fit beside the card's buttons, the buttons go under the text. On a phone, an error or a warning that doesn't fit on one line beside the buttons goes above them, rather than in a narrow column beside them. ([#827](https://github.com/kinopeer/kinopeer/issues/827))
 - In the dark theme, Queued, Paused and Error are easier to read on a selected row in Downloads and in a torrent's More menu, where they had too little contrast. The red and the gray of these statuses are a shade lighter everywhere, error messages and Delete buttons included. ([#860](https://github.com/kinopeer/kinopeer/issues/860))
 - The status on a poster in Downloads' grid, and In downloads at the top of a title's page, can be read over any poster, light ones included. ([#862](https://github.com/kinopeer/kinopeer/issues/862))
+- The text at the top of a title's page and of a torrent's page can be read over any poster, a light one in the dark theme and a dark one in the light theme included. The background there keeps the poster's color, but no longer its light and dark areas. ([#866](https://github.com/kinopeer/kinopeer/issues/866))
 
 ## 1.5.0 - 2026-12-18
 

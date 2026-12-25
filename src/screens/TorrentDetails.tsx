@@ -266,8 +266,8 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
           menu.open(hash)
         }}
       />
-      <div key="hero" className="torrent-hero" aria-hidden="true">
-        {poster && <img src={poster} alt="" className="torrent-hero-art" />}
+      <div key="hero" className="ks-hero torrent-hero" aria-hidden="true">
+        {poster && <img src={poster} alt="" className="ks-hero-art torrent-hero-art" />}
         <div className="torrent-hero-fade" />
       </div>
       <div key="body" className="torrent-body">
@@ -277,7 +277,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
             <Heading id={titleId} className="t-h2">
               {title}
             </Heading>
-            {match && <p className="t-cap torrent-release c3">{torrent.name}</p>}
+            {match && <p className="t-cap torrent-release c2">{torrent.name}</p>}
           </div>
         </div>
 

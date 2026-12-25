@@ -233,7 +233,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
       <Icon name="star" size={16} filled className="title-star" />
       <span className="sr-only">{t('title.rating')}</span>
       <span className="ks-num">{details.vote_average.toLocaleString(i18n.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span>
-      <span className="t-cap c3">{t('common.tmdb')}</span>
+      <span className="t-cap c2">{t('common.tmdb')}</span>
     </p>
   )
   const genres = details.genres.length > 0 && (
@@ -250,10 +250,10 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     return (
       <main className="title title-desktop">
         <div className="title-dhero">
-          {poster && <img src={poster} alt="" className="title-dhero-art" aria-hidden="true" />}
-          {/* Keyed, so it isn't the loading state's head made over, which sits where the fade does in
-              this list: kept, that element would change its box from the head's to the hero's (#406). */}
-          <div key="fade" className="title-hero-fade" aria-hidden="true" />
+          <div className="ks-hero title-dhero-backdrop" aria-hidden="true">
+            {poster && <img src={poster} alt="" className="ks-hero-art title-dhero-art" />}
+            <div className="title-hero-fade" />
+          </div>
           {backButton}
           <div className="title-dhead">
             <Poster src={poster} className="title-dposter" />
@@ -290,8 +290,8 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   return (
     <main className="title">
       {backButton}
-      <div className="title-hero" aria-hidden="true">
-        {poster && <img src={poster} alt="" className="title-hero-art" />}
+      <div className="ks-hero title-hero" aria-hidden="true">
+        {poster && <img src={poster} alt="" className="ks-hero-art title-hero-art" />}
         <div className="title-hero-fade" />
       </div>
       <div className="title-body">
@@ -301,7 +301,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
             {inDownloads}
             <h1 className="t-h2 title-name">{name}</h1>
             {originalName && originalName !== name && (
-              <p className="t-cap c3" lang={details.original_language}>
+              <p className="t-cap c2" lang={details.original_language}>
                 {originalName}
               </p>
             )}
