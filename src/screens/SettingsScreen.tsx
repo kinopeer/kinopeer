@@ -265,8 +265,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // Read as the last answer, however old, also until a new one comes and when it doesn't: what reads it (the
   // Telegram, push and Live Activity rows, the Notify when finished switch, the sections the install
   // has) is there from the first render, so nothing moves as a stale answer is asked again (#667, #828).
-  const lastServer = useLastAnswer<ServerSettings>(SERVER_SETTINGS_KEY)
-  const server = lastServer ?? serverLoad.data
+  const server = useLastAnswer<ServerSettings>(SERVER_SETTINGS_KEY)
   // The page comes back to where it was left once the server's settings have come or failed, not at
   // once: what reads those settings comes above the place with a first answer, and may differ in a
   // later one (#667). The WebUI build has its answer from qBittorrent, so it settles there too.

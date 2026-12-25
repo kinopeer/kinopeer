@@ -2042,7 +2042,7 @@ describe('SettingsScreen: Telegram', () => {
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)?.data).toEqual({ ...meanwhile, telegram: { ...CONNECTED, refused: 'chat' } })
   })
 
-  it('leaves a refusal to the settings’ next answer when they’re being asked for again as Telegram refuses a test, and checks the token again', async () => {
+  it('says a refusal at once and leaves the settings’ next answer to take its place when they’re being asked for again as Telegram refuses a test, and checks the token again', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
     vi.mocked(serverSettings.checkTelegram).mockResolvedValue({ bot: 'kinopeer_home_bot' })
     const test = held<serverSettings.ServerSettings>()
@@ -2051,14 +2051,14 @@ describe('SettingsScreen: Telegram', () => {
     await userEvent.click(await waitFor(() => within(connection('Telegram')).getByRole('button', { name: 'Change Telegram notifications' })))
     await sendTest(screen.getByRole('dialog', { name: 'Telegram notifications' }))
     expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(1)
-    // The page's settings asked for again (Settings opened again after a minute, say): none kept meanwhile.
+    // The page's settings asked for again (by a caller once a minute has passed, say): none counts as kept meanwhile.
     const asked = held<serverSettings.ServerSettings>()
-    sharedRequests.clear()
-    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
+    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0, renew: true })
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'token-rejected')))
     // The card names a refused token through its own check, asked again.
     await waitFor(() => expect(serverSettings.checkTelegram).toHaveBeenCalledTimes(2))
     // Nothing kept in place of the answer on its way, which then is the page's: one no keep could make from the render's copy.
+    expect(sharedRequests.last<serverSettings.ServerSettings>(serverSettings.SERVER_SETTINGS_KEY)?.telegram?.refused).toBe('token')
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)).toBeUndefined()
     const next = { ...settings({ ...CONNECTED, refused: 'token' }), downloads: { notify: true } }
     await act(async () => asked.resolve(next))
@@ -2587,20 +2587,20 @@ describe('SettingsScreen: Live Activity', () => {
     expect(within(card()).getByRole('status', { name: saying(TOKEN_REJECTED) })).toBeInTheDocument()
   })
 
-  it('leaves a refusal to the settings’ next answer when they’re being asked for again as Notify! refuses a test', async () => {
+  it('says a refusal at once and leaves the settings’ next answer to take its place when they’re being asked for again as Notify! refuses a test', async () => {
     vi.mocked(serverSettings.getServerSettings).mockResolvedValue(settings(CONNECTED))
     const test = held<serverSettings.ServerSettings>()
     vi.mocked(serverSettings.testLiveActivity).mockReturnValue(test.promise)
     renderScreen()
     const sheet = await openSheet('Change Live Activity')
     await userEvent.click(within(sheet).getByRole('button', { name: 'Show a test Live Activity' }))
-    // The page's settings asked for again (Settings opened again after a minute, say): none kept meanwhile.
+    // The page's settings asked for again (by a caller once a minute has passed, say): none counts as kept meanwhile.
     const asked = held<serverSettings.ServerSettings>()
-    sharedRequests.clear()
-    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0 })
+    void sharedRequests.get(serverSettings.SERVER_SETTINGS_KEY, () => asked.promise, { freshFor: 0, renew: true })
     await act(async () => test.reject(new serverSettings.SettingsError(422, 'device-rejected')))
     expect(await within(sheet).findByRole('status', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
     // Nothing kept in place of the answer on its way, which then is the page's: one no keep could make from the render's copy.
+    expect(within(card()).getByRole('status', { name: saying(DEVICE_REFUSED) })).toBeInTheDocument()
     expect(sharedRequests.peek(serverSettings.SERVER_SETTINGS_KEY, Infinity)).toBeUndefined()
     const next = { ...settings({ device: DEVICE, refused: 'device' }), downloads: { notify: true } }
     await act(async () => asked.resolve(next))

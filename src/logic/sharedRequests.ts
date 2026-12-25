@@ -24,7 +24,7 @@ export interface SharedRequests {
    * failed, for a caller that shows it until its own comes (#828).
    */
   last: <T>(key: string) => T | undefined
-  /** Calls `listener` after each change of a key's last answer, until the returned call. */
+  /** Calls `listener` after each new last answer of any key, not after `clear`, until the returned call. */
   followLast: (listener: () => void) => () => void
   /**
    * Has the key's last answer learn what another request said of it without answering it whole (a
