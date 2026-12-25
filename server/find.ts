@@ -122,7 +122,9 @@ export async function findService(
  * the lookup having `lookupMs` of its own (`lookupName` in tests). A lookup waits for a thread of
  * libuv's pool, four by default, which lookups of the usual names may hold for half a second each
  * where the resolver is slow to say a name doesn't exist, so a limit that counted the lookup would
- * miss localhost on a busy server (#625).
+ * miss a name that resolves (#625). A limit that passes while the server is too busy to read its
+ * sockets ends the probe only once they've been read and gave nothing: the event loop runs the
+ * timers due first, so a connection already made, or a name already resolved, would be missed (#820).
  */
 export function opens(
   host: string,
@@ -141,11 +143,16 @@ export function opens(
       resolve(open)
     }
     const abort = () => done(false)
+    // setImmediate's callbacks run right after the event loop has read the sockets, where the lookup may have set the next limit.
+    const limit = (after: number) => {
+      const set = setTimeout(() => setImmediate(() => set === timer && done(false)), after)
+      return set
+    }
     // An IP address isn't looked up, so it emits no `lookup` and has the connect's limit from the start.
-    let timer = setTimeout(() => done(false), isIP(host) ? ms : lookupMs)
+    let timer = limit(isIP(host) ? ms : lookupMs)
     socket.once('lookup', () => {
       clearTimeout(timer)
-      timer = setTimeout(() => done(false), ms)
+      timer = limit(ms)
     })
     signal.addEventListener('abort', abort)
     socket.once('connect', () => done(true))

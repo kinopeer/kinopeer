@@ -224,6 +224,33 @@ describe('opens', () => {
     expect(await pending).toBe(false)
   })
 
+  describe('while the server is too busy to read its sockets until a time limit has passed (#820)', () => {
+    /** Starts `probe` where the event loop runs the timers that are due before it reads the sockets, then holds the loop up for `ms`. */
+    async function heldUp(ms: number, probe: () => Promise<boolean>): Promise<boolean> {
+      await new Promise((resolve) => setImmediate(resolve))
+      const pending = probe()
+      // The connect goes out on the next tick; the system then completes it while the loop stands still.
+      await new Promise<void>((resolve) => process.nextTick(resolve))
+      const end = performance.now() + ms
+      while (performance.now() < end);
+      return pending
+    }
+
+    it('takes a connection made in time for open', async () => {
+      const port = Number(new URL(await listen((_request, response) => response.end())).port)
+      expect(await heldUp(100, () => opens('127.0.0.1', port, 50, new AbortController().signal))).toBe(true)
+    })
+
+    it('goes on to connect to a name resolved in time', async () => {
+      const port = Number(new URL(await listen((_request, response) => response.end())).port)
+      // Answers once the lookup's limit has passed, before the probe is given up, as a lookup read off the pool then does.
+      const lookupName = ((_host: string, options: { all?: boolean }, callback: (...answer: unknown[]) => void) => {
+        setImmediate(() => (options.all ? callback(null, [{ address: '127.0.0.1', family: 4 }]) : callback(null, '127.0.0.1', 4)))
+      }) as LookupFunction
+      expect(await heldUp(100, () => opens('qbittorrent.test', port, 60_000, new AbortController().signal, { lookupName, lookupMs: 50 }))).toBe(true)
+    })
+  })
+
   /** A lookup that answers `address` after `ms`, or never, as getaddrinfo does stuck behind slower lookups (#625). */
   function slowLookup(ms?: number, address = '127.0.0.1'): LookupFunction {
     return ((_host: string, options: { all?: boolean }, callback: (...answer: unknown[]) => void) => {
