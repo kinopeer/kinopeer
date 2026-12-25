@@ -260,7 +260,7 @@ test.describe('releases, phone', () => {
     await expect(page).toHaveScreenshot('add-starters-end-dark-ru.png')
   })
 
-  // At the top of the screen, under the status bar, which lies over the page in the installed app (#868).
+  // At the top of the screen, below the status bar, which lies over the page in the installed app (#868).
   test('a toast over the add sheet, in the installed app', async ({ page }) => {
     await emulateNotch(page)
     await openReleases(page, { noCategories: true })

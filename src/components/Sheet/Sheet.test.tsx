@@ -969,12 +969,12 @@ describe('Sheet', () => {
 
       // Shown again, a dialog is over what was in the top layer before it, the toasts in it included.
       it('puts its toasts back over it when it opens again after the browser closed it', () => {
-      const { shownIn, restore } = stubShowPopover()
-      onTestFinished(restore)
-      const Toaster = () => {
-        const { show } = useToast()
-        return <button type="button" onClick={() => show('Checking the files')}>Toast</button>
-      }
+        const { shownIn, restore } = stubShowPopover()
+        onTestFinished(restore)
+        const Toaster = () => {
+          const { show } = useToast()
+          return <button type="button" onClick={() => show('Checking the files')}>Toast</button>
+        }
         render(
           <ToastProvider>
             <Toaster />
