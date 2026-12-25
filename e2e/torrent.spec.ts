@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { BRIDGE_HEADERS, DESKTOP, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
+import { atRest, BRIDGE_HEADERS, DESKTOP, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
 import { DUNE, GB, GUESSED, TORRENTS, torrentFiles } from './fixtures.ts'
 
 test('downloading series with its files, dark, Russian', async ({ page }) => {
@@ -84,6 +84,7 @@ test('fixing the match, dark, Russian', async ({ page }) => {
   const sheet = page.getByRole('dialog', { name: 'Сопоставление' })
   await expect(sheet.getByRole('button', { name: /^Начало/ })).toBeVisible()
   await settle(page)
+  await atRest(sheet)
   // A long list's sheet keeps its opening height with one result, its footer at the bottom.
   const footer = await sheet.locator('.ks-sheet-foot').boundingBox()
   expect(footer && footer.y + footer.height).toBe(page.viewportSize()?.height)
