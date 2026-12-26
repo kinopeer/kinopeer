@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { DOWNLOADS, diskTorrent, filesIn, removeFolder, writeFiles } from './disk.ts'
+import { DOWNLOADS, diskTorrent, filesIn, readFrom, removeFolder, writeFiles } from './disk.ts'
 import {
   addTorrentFile,
   alternativeWebui,
@@ -205,7 +205,7 @@ test("a torrent's files that aren't ticked deleted from disk", async ({ page }) 
       await expect(files.getByRole('checkbox', { name })).not.toBeChecked()
     }
     // Moved there by qBittorrent, a moment after it took the change.
-    await expect.poll(async () => Object.keys(await filesIn(show.name)).sort()).toEqual(['.unwanted/E02.mkv', '.unwanted/E03.mkv', 'E01.mkv', 'E02.nfo'])
+    await expect.poll(() => filesIn(show.name)).toEqual(['.unwanted/E02.mkv', '.unwanted/E03.mkv', 'E01.mkv', 'E02.nfo'])
 
     await files.getByRole('button', { name: /^Удалить 2 файла/ }).click()
     const dialog = page.getByRole('alertdialog', { name: 'Удалить файлы с диска?' })
@@ -218,10 +218,9 @@ test("a torrent's files that aren't ticked deleted from disk", async ({ page }) 
       // Still to download: the one piece the ticked file shared, and none of the deleted ones.
       expect.objectContaining({ hash: show.hash, name: show.name, tags: '', amount_left: 65_536 }),
     ])
-    const after = await filesIn(show.name)
-    expect(Object.keys(after).sort()).toEqual(['E01.mkv', 'E02.nfo'])
-    expect(after['E01.mkv'].equals(show.files['E01.mkv'])).toBe(true)
-    expect(after['E02.nfo'].equals(strange['E02.nfo'])).toBe(true)
+    expect(await filesIn(show.name)).toEqual(['E01.mkv', 'E02.nfo'])
+    expect((await readFrom(show.name, 'E01.mkv')).equals(show.files['E01.mkv'])).toBe(true)
+    expect((await readFrom(show.name, 'E02.nfo')).equals(strange['E02.nfo'])).toBe(true)
     // The first keeps all but the piece it shared with the second; that piece may still count a little for the second.
     const left = await fileProgress(show.hash)
     expect(left[`${show.name}/E01.mkv`]).toBeGreaterThan(0.9)
@@ -234,7 +233,7 @@ test("a torrent's files that aren't ticked deleted from disk", async ({ page }) 
     // Wanted files would come from the peer beside the shared piece.
     await startWithPeer(show.hash)
     await expect.poll(async () => (await listTorrents()).find((torrent) => torrent.hash === show.hash), { timeout: 30_000 }).toMatchObject({ downloaded: 65_536, amount_left: 0, state: 'stalledUP' })
-    expect((await filesIn(show.name))['E01.mkv'].equals(show.files['E01.mkv'])).toBe(true)
+    expect((await readFrom(show.name, 'E01.mkv')).equals(show.files['E01.mkv'])).toBe(true)
     expect(await fileProgress(show.hash)).toMatchObject({ [`${show.name}/E01.mkv`]: 1, [`${show.name}/E03.mkv`]: 0 })
   } finally {
     await removeTorrent(show.hash)
