@@ -98,6 +98,21 @@ function stubResizes() {
   return (target: Element) => observers.forEach((watched, callback) => watched.has(target) && callback())
 }
 
+/** The end of an element's own transition, as a sheet's once it has followed the keyboard. */
+function ended(element: Element) {
+  element.dispatchEvent(new Event('transitionend', { bubbles: true }))
+}
+
+/** A field in a box that pins a footer under it, as a phone sheet does. */
+function fieldOverFooter() {
+  const { box, field } = fieldInBody(200)
+  const footer = document.createElement('div')
+  footer.style.position = 'sticky'
+  const covers = vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 400, 50))
+  box.append(footer)
+  return { box, field, footer, covers }
+}
+
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
@@ -460,7 +475,6 @@ describe('holdPage', () => {
   })
 
   it('scrolls the field into view again as its box shrinks after the keyboard has opened, as a sheet that follows it', () => {
-    const resized = stubResizes()
     stubScreen()
     hold()
     const { box, field } = fieldInBody(200)
@@ -473,19 +487,31 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(0)
 
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    resized(box)
+    // A button's own transition says nothing of the box.
+    label.append(document.createElement('button'))
+    ended(label.lastElementChild!)
+    expect(box.scrollTop).toBe(0)
+    ended(box)
     expect(box.scrollTop).toBe(68)
+  })
+
+  it('leaves the size of the field’s box unwatched, since a sheet’s glide changes it in the frame it reports', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(200)
+    field.focus()
+    nextFrame()
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    resized(box)
+    expect(box.scrollTop).toBe(0)
   })
 
   it('scrolls the field into view again as a row its box pins grows, as a sheet’s footer that got an error (#869)', () => {
     const resized = stubResizes()
     stubScreen()
     hold()
-    const { box, field } = fieldInBody(200)
-    const footer = document.createElement('div')
-    footer.style.position = 'sticky'
-    const covers = vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 400, 50))
-    box.append(footer)
+    const { box, field, footer, covers } = fieldOverFooter()
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(0)
@@ -495,38 +521,75 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(68)
   })
 
-  it('follows the box of the field that has focus, not of one that had it, and none once the hold is released', () => {
+  it('follows the rows pinned beside the field that has focus, not beside one that had it, and none once the hold is released', () => {
     const resized = stubResizes()
     stubScreen()
     const release = hold()
-    const first = fieldInBody(200)
-    const second = fieldInBody(200)
-    const smaller = new DOMRect(0, 100, 400, 80)
+    const first = fieldOverFooter()
+    const second = fieldOverFooter()
     first.field.focus()
     nextFrame()
     second.field.focus()
     nextFrame()
 
-    vi.mocked(second.box.getBoundingClientRect).mockReturnValue(smaller)
-    resized(first.box)
+    second.covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    resized(first.footer)
     expect(second.box.scrollTop).toBe(0)
     release()
-    resized(second.box)
+    resized(second.footer)
+    ended(second.box)
     expect(second.box.scrollTop).toBe(0)
   })
 
-  it('follows the box of a field that has focus when the hold begins', () => {
+  it('follows the rows pinned beside a field that has focus when the hold begins', () => {
     const resized = stubResizes()
     stubScreen()
     const release = hold()
-    const { box, field } = fieldInBody(200)
+    const { box, field, footer, covers } = fieldOverFooter()
     field.focus()
     release()
 
     hold()
     nextFrame()
+    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    resized(footer)
+    expect(box.scrollTop).toBe(68)
+  })
+
+  it('leaves the box where a swipe scrolled it as a row it pins grows or it moves, until the field gets focus again', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field, footer, covers } = fieldOverFooter()
+    field.focus()
+    nextFrame()
+    swipe(box, [{ dx: 0, dy: -50 }])
+    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    resized(footer)
+    ended(box)
+    expect(box.scrollTop).toBe(0)
+
+    field.blur()
+    field.focus()
+    nextFrame()
+    resized(footer)
+    expect(box.scrollTop).toBe(68)
+  })
+
+  it('brings the field back into a box a swipe scrolled as the keyboard changes, which the box then follows', () => {
+    stubScreen()
+    const viewport = stubViewport()
+    hold()
+    const { box, field } = fieldInBody(200)
+    // Tapped, so it's back in its place by the next frame though the keyboard is open.
+    swipe(field, [])
+    field.focus()
+    nextFrame()
+    swipe(box, [{ dx: 0, dy: -50 }])
+    viewport.dispatchEvent(new Event('resize'))
+
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    resized(box)
+    ended(box)
     expect(box.scrollTop).toBe(68)
   })
 

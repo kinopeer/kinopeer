@@ -75,6 +75,8 @@ function start(view: Window) {
   let touch: { x: number; y: number; target: EventTarget | null } | null = null
   let scrolls: boolean | null = null
   let field: HTMLElement | null = null
+  // Whether a swipe has scrolled something since the field was last brought into view.
+  let swiped = false
   // What the last finger went down on, until it moves off as a swipe or a focus reads it.
   let tapped: EventTarget | null = null
 
@@ -102,7 +104,8 @@ function start(view: Window) {
       // Decided once per swipe, along the way it first went.
       scrolls = scrollerOf(touch.target, Math.abs(dx) > Math.abs(dy) ? 'x' : 'y', view) !== null
     }
-    if (!scrolls) event.preventDefault()
+    if (scrolls) swiped = true
+    else event.preventDefault()
   }
   const keyboardOpen = () =>
     !!viewport &&
@@ -116,12 +119,25 @@ function start(view: Window) {
     // Out of view, it would be measured 2000px up; the end of the hold reveals it.
     if (field && doc.activeElement === field && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
   }
-  // What the field's scroller leaves it changes for a while after the keyboard has opened, as the sheet
-  // follows it, and as a row pinned in it grows, such as a sheet's footer that got an error (#869).
-  const room = typeof ResizeObserver === 'function' ? new ResizeObserver(reveal) : undefined
-  const watchRoom = (target: HTMLElement) => {
-    room?.disconnect()
-    for (const part of roomOf(target, view)) room?.observe(part)
+  // What the field's scroller leaves it changes after the keyboard has opened too: as a row pinned in it
+  // grows, such as a sheet's footer that got an error, and as the sheet follows the keyboard, until its
+  // transition ends (#869). Not where a swipe has scrolled the field away since. The scroller's own size
+  // isn't observed: a sheet's glide (sheetResize.ts) changes it from an observer of its own, which would
+  // raise the browser's "ResizeObserver loop" error.
+  const follow = () => {
+    if (!swiped) reveal()
+  }
+  const onTransitionEnd = ({ target }: TransitionEvent) => {
+    if (target instanceof Element && field && target.contains(field)) follow()
+  }
+  const pinned = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : undefined
+  const watchPinned = (target: HTMLElement) => {
+    pinned?.disconnect()
+    for (const row of pinnedAround(target, view)) pinned?.observe(row)
+  }
+  const onKeyboard = () => {
+    swiped = false
+    reveal()
   }
   const pin = () => {
     if (unpin || scrollY <= 0) return
@@ -139,7 +155,8 @@ function start(view: Window) {
     if (!(target instanceof HTMLElement) || !opensKeyboard(target)) return
     pin()
     field = target
-    watchRoom(target)
+    swiped = false
+    watchPinned(target)
     const byTap = tapped instanceof Node && target.contains(tapped)
     tapped = null
     // Focused again before the frame that puts it back: that frame still has its own transform.
@@ -160,12 +177,13 @@ function start(view: Window) {
   doc.addEventListener('focus', onFocus, true)
   view.addEventListener('scroll', onScroll)
   // The keyboard opening shrinks the sheet, which can hide the field again.
-  viewport?.addEventListener('resize', reveal)
+  viewport?.addEventListener('resize', onKeyboard)
+  doc.addEventListener('transitionend', onTransitionEnd)
   // Its focus came before this hold: StrictMode's second effect run, after showModal focused it.
   const focused = doc.activeElement
   if (focused instanceof HTMLElement && opensKeyboard(focused)) {
     field = focused
-    watchRoom(focused)
+    watchPinned(focused)
   }
   return {
     stop() {
@@ -173,8 +191,9 @@ function start(view: Window) {
       doc.removeEventListener('touchmove', onTouchMove, { capture: true })
       doc.removeEventListener('focus', onFocus, true)
       view.removeEventListener('scroll', onScroll)
-      viewport?.removeEventListener('resize', reveal)
-      room?.disconnect()
+      viewport?.removeEventListener('resize', onKeyboard)
+      doc.removeEventListener('transitionend', onTransitionEnd)
+      pinned?.disconnect()
       unpin?.()
     },
     pinAhead() {
@@ -192,12 +211,12 @@ function scrollerOf(target: EventTarget | null, axis: Axis, view: Window): Eleme
   return null
 }
 
-/** What decides how much of the field shows: the box that scrolls it, whether or not it has more to show yet, and the rows pinned in it. */
-function roomOf(field: HTMLElement, view: Window): Element[] {
-  const pinned: Element[] = []
+/** The rows pinned in the box that scrolls the field, whether or not it has more to show yet. */
+function pinnedAround(field: HTMLElement, view: Window): Element[] {
+  const rows: Element[] = []
   for (let node: Element = field; node.parentElement; node = node.parentElement) {
-    pinned.push(...pinnedBeside(node, view))
-    if (/auto|scroll/.test(view.getComputedStyle(node.parentElement).overflowY)) return [node.parentElement, ...pinned]
+    rows.push(...pinnedBeside(node, view))
+    if (/auto|scroll/.test(view.getComputedStyle(node.parentElement).overflowY)) return rows
   }
   return []
 }

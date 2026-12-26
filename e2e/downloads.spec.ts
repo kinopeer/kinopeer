@@ -148,6 +148,32 @@ test.describe('downloads, phone, with motion', () => {
   test.describe('with a touch screen', () => {
     test.use({ hasTouch: true })
 
+    // The sheet glides as the error makes its footer taller, while the field that has focus is held in
+    // view: watching the size the glide changes raises the error, which the error reports would send (#869).
+    test('a sheet that failed to save glides with its field in focus and raises no "ResizeObserver loop" error', async ({ page }) => {
+      await openDownloads(page, { downloadsView: 'grid' })
+      await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      await atRest(sheet)
+      const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+      await field.fill('2,5')
+      const before = await sheet.evaluate((dialog: HTMLElement) => dialog.offsetHeight)
+      const errors = await page.evaluateHandle(() => {
+        const messages: string[] = []
+        window.addEventListener('error', ({ message }) => messages.push(message))
+        return messages
+      })
+      await field.press('Enter')
+      await expect(sheet.getByRole('alert')).toBeVisible()
+      // Not `atRest`: a glide that starts anew on its way cancels the one it was on.
+      await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations().length)).toBe(0)
+      expect(await sheet.evaluate((dialog: HTMLElement) => dialog.offsetHeight)).toBeGreaterThan(before + 50)
+      await expect(field).toBeFocused()
+      expect(await errors.jsonValue()).toEqual([])
+    })
+
     // A frame stepped back again where the slide forward ends, before the swiped sheet has closed, is
     // only seen frame by frame in a browser (#769).
     test('the menu comes forward without stepping back again as the sheet over it is swiped off', async ({ page }) => {
