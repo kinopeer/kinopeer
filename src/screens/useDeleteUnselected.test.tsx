@@ -159,6 +159,11 @@ describe('useDeleteUnselected', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('says so of several files of another torrent’s', async () => {
+    planDeletion.mockResolvedValue(plan({ files: [], bytes: 0, shared: [{ by: OTHER, files: [episode(1), episode(2)] }] }))
+    expect(await renderScreens()('Page', REFUSED)).toHaveTextContent('The torrent “Other” uses these files too.')
+  })
+
   it('says so of a single file', async () => {
     planDeletion.mockResolvedValueOnce(plan({ files: [], bytes: 0, shared: [{ by: OTHER, files: [episode(1)] }] }))
     const open = renderScreens()

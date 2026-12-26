@@ -170,8 +170,29 @@ describe('recheckAfterDeletion', () => {
     await poll('stoppedDL')
     await later(stateLag())
     await poll('stoppedDL')
+    expect(recheckTorrents).toHaveBeenCalledTimes(2)
     expect(onLeft).not.toHaveBeenCalled()
     expect(removeTags).toHaveBeenCalledOnce()
+  })
+
+  it('on a page that knows only the mark, checks nothing again for an incomplete file, which older qBittorrents keep', async () => {
+    getTorrentFiles.mockResolvedValue([file(0, { progress: 0.5 })])
+    await poll('checkingDL')
+    await later(100)
+    await poll('stoppedDL')
+    expect(recheckTorrents).not.toHaveBeenCalled()
+    expect(removeTags).toHaveBeenCalledOnce()
+  })
+
+  it('on a page that knows only the mark, begins a check for another deletion, whose files it hasn’t seen rechecked', async () => {
+    await poll('checkingDL')
+    await later(100)
+    // Another page saw the first one's recheck through.
+    await poll('stoppedDL', { tags: '' })
+    await later(100)
+    await poll('stoppedDL')
+    expect(recheckTorrents).toHaveBeenCalledOnce()
+    expect(removeTags).not.toHaveBeenCalled()
   })
 
   it.each(['moving', 'checkingResumeData'] as const)('doesn’t take %s for the check, and begins it after', async (state) => {

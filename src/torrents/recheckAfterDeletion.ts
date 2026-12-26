@@ -87,7 +87,7 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         const settling = own !== undefined && !own.checked && requestedAt < own.since + stateLag()
         // The page that deleted the files goes on though another took the tag off, as only it can say some are left.
         if (!awaitsRecheck(torrent) && (!own?.deleted || own.done)) {
-          if (!settling) followed.delete(hash)
+          followed.delete(hash)
           continue
         }
         if (temporaryFor(Object.values(state.temporary), hash).length > 0) continue
