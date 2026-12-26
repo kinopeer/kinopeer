@@ -27,12 +27,6 @@ export interface FilePickerProps {
   onDone: () => void
 }
 
-/** The torrent's files with its own folder, which .torrent paths leave out, as qBittorrent's have it. */
-function filesOf(meta: TorrentMeta): TorrentMeta['files'] {
-  const single = meta.files.length === 1 && meta.files[0].path === meta.name
-  return single || !meta.name ? meta.files : meta.files.map((file) => ({ ...file, path: `${meta.name}/${file.path}` }))
-}
-
 /**
  * Full-height sheet to pick which files of a torrent to download, as a folder tree, over the add
  * sheet: Done, Escape, a swipe or the backdrop come back to it, with what's picked kept.
@@ -40,7 +34,9 @@ function filesOf(meta: TorrentMeta): TorrentMeta['files'] {
 export function FilePicker({ meta, skipped, onChange, free: reported, estimate, onFreeUp, openFolders, onOpenFolders, subtitle, onDone }: FilePickerProps) {
   const { t } = useTranslation()
   const format = useFormatters()
-  const files = useMemo(() => filesOf(meta), [meta])
+  // Under one folder, as qBittorrent's paths are under the torrent's own, which .torrent paths leave
+  // out: the tree starts inside it, so its name is never shown.
+  const files = useMemo(() => meta.files.map((file) => ({ ...file, path: `torrent/${file.path}` })), [meta])
 
   const setFiles = (indexes: readonly number[], selected: boolean) => {
     const next = new Set(skipped)

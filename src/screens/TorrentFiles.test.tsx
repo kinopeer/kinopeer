@@ -78,6 +78,21 @@ describe('TorrentFiles', () => {
     expect(main).toHaveValue('high')
   })
 
+  it('colors a file’s bar as the torrent’s status while it downloads, as completed once it’s whole, and as paused unticked', async () => {
+    getTorrentFiles.mockResolvedValue([
+      { index: 0, name: 'Show/E01.mkv', size: 1e9, progress: 0.99, priority: 1 },
+      { index: 1, name: 'Show/E02.mkv', size: 1e9, progress: 1, priority: 6 },
+      { index: 2, name: 'Show/E03.mkv', size: 1e9, progress: 1, priority: 0 },
+    ])
+    const files = renderFiles()
+    await within(files).findByRole('checkbox', { name: 'E01.mkv' })
+    // The fill's class is what gives it the color; no role or attribute says it.
+    const fill = (name: string) => within(files).getByRole('progressbar', { name: `${name}: progress` }).firstElementChild
+    expect(fill('E01.mkv')).toHaveClass('b-downloading')
+    expect(fill('E02.mkv')).toHaveClass('b-completed')
+    expect(fill('E03.mkv')).toHaveClass('b-paused')
+  })
+
   it('stops a file’s download by its checkbox, and starts it again with the Normal priority', async () => {
     const files = renderFiles()
     await userEvent.click(await within(files).findByRole('checkbox', { name: 'Dune.Part.Two.mkv' }))

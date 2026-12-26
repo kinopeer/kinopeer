@@ -13,6 +13,26 @@ test('downloading series with its files, dark, Russian', async ({ page }) => {
   await expect(page).toHaveScreenshot('series-dark-ru.png')
 })
 
+// The narrowest list: a folder's count, size and progress take two lines beside its priority. The boxes and priorities
+// of a change on its way are off, a ticked box still showing its tick.
+test('files on a 320px phone, a change on its way, light, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openApp(page, '/torrent/a2', { theme: 'light' })
+  const episode = (index: number, season: number, progress: number, priority: number) =>
+    ({ index, name: `Shogun.S01/Season ${season}/Shogun.S0${season}E0${index + 1}.2160p.WEB-DL.DDP5.1.H.265.mkv`, size: 106.87 * GB, progress, priority })
+  await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
+    route.fulfill({ json: [episode(0, 1, 1, 0), episode(1, 1, 0.37, 1), episode(2, 1, 0, 6), episode(3, 2, 1, 0)] }))
+  await page.route('**/qbt/api/v2/torrents/filePrio', () => {})
+  await page.getByRole('button', { name: 'Файлы' }).click()
+  await page.getByRole('button', { name: /^Season 1/ }).click()
+  await page.getByRole('checkbox', { name: /S01E03/ }).click()
+  await page.getByRole('checkbox', { name: 'Season 2' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Season 2' })).toBeDisabled()
+  // Whole on the screen, clear of the tab bar.
+  await showWholePage(page)
+  await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot('files-320-light-ru.png')
+})
+
 test('with notifications set up, the switch in Download, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/a2', { telegram: { bot: 'kinopeer_home_bot', chat: { name: 'Alex', type: 'private' }, refused: null } })
   await expect(page.getByRole('switch', { name: 'Уведомить о завершении' })).toBeVisible()
