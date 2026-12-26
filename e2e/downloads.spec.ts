@@ -109,6 +109,24 @@ test.describe('downloads, the smallest phone', () => {
     await expect.poll(async () => { const at = await seen(); return at.every((y, index) => index === 0 || at[index - 1] <= y + 0.5) }).toBe(true)
   })
 
+  // The keyboard goes with the field's focus, which a tap on the button takes before its click finds what's under the finger (#878).
+  for (const motion of ['reduce', 'no-preference'] as const) {
+    test(`a tap on the button over the keyboard saves (motion: ${motion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion })
+      await openDownloads(page, { downloadsView: 'grid' })
+      await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ headers: BRIDGE_HEADERS, body: '' }))
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      await sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' }).fill('2,5')
+      await openKeyboard(page, { height: 315 })
+      const saved = page.waitForRequest(/\/torrents\/setUploadLimit$/)
+      await sheet.getByRole('button', { name: 'Сохранить' }).tap()
+      await saved
+      await expect(sheet).toBeHidden()
+    })
+  }
+
   test('a sheet saving again after a failure keeps its field under its title row, which is pinned again', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'grid' })
     let saves = 0
