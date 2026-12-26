@@ -47,3 +47,9 @@
   border-color: var(--border);
   background: var(--sunken);
 }
+
+/* Off, a tick or a dash still shows what it is. */
+.ks-check:disabled:not([aria-checked='false']) > span {
+  border-color: var(--disabled);
+  background: var(--disabled);
+}
