@@ -5,13 +5,13 @@ import { downloadStatus, isRechecking } from './status'
 import type { SyncState } from './sync'
 import { unselectedOnDisk } from './unselectedFiles'
 
-/** A page's rechecks of one torrent at most: a second for a disk that removed the files only after the first read them. */
+/** The rechecks of one torrent a page knows of, at most: a second for a disk that removed the files only after the first read them. */
 const MAX_RECHECKS = 2
 
 interface Followed {
   /** When this page's last recheck went out (ms since epoch): a poll sent before says nothing of it. */
   since: number
-  /** The rechecks this page had qBittorrent take. */
+  /** The rechecks this page had qBittorrent take, or the one it saw that another page began. */
   rechecks: number
   /** The files deleted, by index, on the page that deleted them. */
   deleted?: ReadonlySet<number>
@@ -57,7 +57,7 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
       own.rechecks++
       own.checked = false
     }
-    if (own.rechecks === 0 && !own.checked) return recheck()
+    if (own.rechecks === 0) return recheck()
     const left = unselectedOnDisk(await getTorrentFiles(torrent.hash)).filter((file) => own.deleted?.has(file.index) ?? file.progress >= 1)
     if (left.length > 0 && own.rechecks < MAX_RECHECKS) return recheck()
     await removeTags([torrent.hash], [RECHECK_TAG])
@@ -95,7 +95,10 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         if (!own || (own.done && !settling)) followed.set(hash, (own = { rechecks: 0, since: 0, checked: false, busy: false, done: false }))
         if (downloadStatus(torrent) === 'checking') {
           // Being moved or loaded isn't a check, though its files can't be read meanwhile either.
-          if (isRechecking(torrent)) own.checked = true
+          if (isRechecking(torrent)) {
+            own.checked = true
+            own.rechecks ||= 1
+          }
           continue
         }
         if (settling) continue

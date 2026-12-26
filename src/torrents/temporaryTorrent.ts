@@ -39,16 +39,19 @@ function joined(parts: Uint8Array[]): Uint8Array {
 /**
  * A .torrent describing exactly `files`, each by its path with "/" between folders, under a folder
  * named `name`, which qBittorrent leaves out when the torrent is added with no subfolder. Its pieces'
- * hashes are made up, so it's only for adding as already complete, never for checking or sharing.
+ * hashes are made up, so it's only for adding as already complete, never for checking or sharing, and
+ * random, so another one of the same files is another torrent to qBittorrent.
  */
 export async function temporaryTorrent(name: string, files: readonly { path: string; size: number }[]): Promise<TemporaryTorrent> {
   const total = files.reduce((sum, file) => sum + file.size, 0)
+  const pieces = new Uint8Array(Math.ceil(total / PIECE_BYTES) * SHA1_BYTES)
+  crypto.getRandomValues(pieces.subarray(0, SHA1_BYTES))
   const info = joined(
     bencode({
       name,
       files: files.map((file) => ({ length: file.size, path: file.path.split('/') })),
       'piece length': PIECE_BYTES,
-      pieces: new Uint8Array(Math.ceil(total / PIECE_BYTES) * SHA1_BYTES),
+      pieces,
       private: 1,
     }),
   )

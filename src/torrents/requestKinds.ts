@@ -18,6 +18,8 @@ export const REQUEST_KINDS = {
   delete: 'delete',
   /** Deleting a torrent's files that aren't selected, and the recheck after it: its confirmation. */
   deleteUnselected: 'delete-unselected',
+  /** Ending a deletion of such files that isn't through: the banner over their button. */
+  cancelDeletion: 'cancel-deletion',
   /** Sequential download, on or off: the switch on the torrent's page. */
   sequential: 'sequential',
   /** First and last pieces first, on or off: the switch on the torrent's page. */

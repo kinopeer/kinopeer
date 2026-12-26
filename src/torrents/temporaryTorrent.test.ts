@@ -27,8 +27,13 @@ describe('temporaryTorrent', () => {
     expect(await pieces(16 * 1024 ** 2 + 1)).toBe('40')
   })
 
+  it('is another torrent each time, the same files or not, so no page takes another’s for its own', async () => {
+    const files = [{ path: 'Movie.mkv', size: 1 }]
+    expect((await temporaryTorrent('n', files)).hash).not.toBe((await temporaryTorrent('n', files)).hash)
+  })
+
   it('writes the dictionaries’ keys in order, which bencode requires', async () => {
     const { bytes } = await temporaryTorrent('n', [{ path: 'a/b', size: 7 }])
-    expect(text(bytes).replaceAll('\0', '')).toBe('d4:infod5:filesld6:lengthi7e4:pathl1:a1:beee4:name1:n12:piece lengthi16777216e6:pieces20:7:privatei1eee')
+    expect(text(bytes).replace(/(6:pieces20:)[^]{20}/, '$1')).toBe('d4:infod5:filesld6:lengthi7e4:pathl1:a1:beee4:name1:n12:piece lengthi16777216e6:pieces20:7:privatei1eee')
   })
 })

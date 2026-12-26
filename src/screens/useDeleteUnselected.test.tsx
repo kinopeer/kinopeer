@@ -204,6 +204,21 @@ describe('useDeleteUnselected', () => {
     expect(recheckTorrents).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [new NotDeletedError('slow'), 'qBittorrent didn’t get the deletion ready in time. Nothing was deleted. Try again.'],
+    [new NotDeletedError('canceled'), 'The deletion was canceled on another page or device. Nothing was deleted.'],
+  ])('says why nothing was deleted and can be confirmed again, the files still named: %s', async (error, text) => {
+    deleteUnselected.mockRejectedValueOnce(error)
+    const dialog = await renderScreens()()
+    await userEvent.click(deleteIn(dialog))
+    expect(await within(dialog).findByRole('alert', { name: saying(text) })).toBeInTheDocument()
+    expect(dialog).toHaveAccessibleName('Delete the files from disk?')
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2)
+    expect(recheckTorrents).not.toHaveBeenCalled()
+    await userEvent.click(deleteIn(dialog))
+    expect(deleteUnselected).toHaveBeenCalledTimes(2)
+  })
+
   it('looks again on Try again when qBittorrent didn’t answer', async () => {
     planDeletion.mockRejectedValueOnce(qbittorrentDown())
     const dialog = await renderScreens()()

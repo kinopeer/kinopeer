@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { Torrent } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
@@ -41,7 +41,7 @@ function poll() {
   } as unknown as MainDataStore
   const answer = async (shown: Torrent) => {
     // Sent after everything before it settled.
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await act(() => vi.advanceTimersByTimeAsync(1))
     snapshot = { data: { ...EMPTY_SYNC_STATE, torrents: { show: shown } }, requestedAt: Date.now() }
     await act(async () => listeners.forEach((listener) => listener()))
   }
@@ -73,11 +73,14 @@ function renderWith(store: MainDataStore) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.useFakeTimers()
   recheckAfterDeletion.clear()
   recheckTorrents.mockResolvedValue()
   removeTags.mockResolvedValue()
   getTorrentFiles.mockResolvedValue([{ index: 0, name: 'Show/E1.mkv', size: 1e9, progress: 1, priority: 0, piece_range: [0, 9] }])
 })
+
+afterEach(() => void vi.useRealTimers())
 
 describe('RecheckAfterDeletion', () => {
   it('sees a marked torrent through its rechecks with the shared poll, which it doesn’t start, and says files are left', async () => {
@@ -88,6 +91,7 @@ describe('RecheckAfterDeletion', () => {
     for (const state of ['checkingDL', 'stoppedDL', 'checkingDL', 'stoppedDL'] as const) await answer({ ...SHOW, state })
     expect(recheckTorrents).toHaveBeenCalledOnce()
     expect(removeTags).toHaveBeenCalledExactlyOnceWith(['show'], [RECHECK_TAG])
+    vi.useRealTimers()
     expect(await findToastOnPage('qBittorrent couldn’t delete 1 file. Check its access rights to the folder and its trash setting.')).toBeInTheDocument()
     expect(subscribe).not.toHaveBeenCalled()
   })

@@ -55,7 +55,9 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
   const found = plan.data
   const some = found !== undefined && found.files.length > 0
   const asked = found ? [found.files, found.left, ...found.shared.map((group) => group.files)].flat().length : files.length
-  const refused = error instanceof NotDeletedError || (found !== undefined && !some)
+  // Another try may do for the other reasons.
+  const final = error instanceof NotDeletedError && (error.reason === 'place' || error.reason === 'changed')
+  const refused = final || (found !== undefined && !some)
 
   return (
     <Dialog
@@ -83,7 +85,7 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
       }
     >
       {plan.loading && <p className="t-body c2">{t('torrent.unselected.looking')}</p>}
-      {error instanceof NotDeletedError ? (
+      {final ? (
         <Banner tone="error">{notDeletedText(t, error, asked)}</Banner>
       ) : (
         <>

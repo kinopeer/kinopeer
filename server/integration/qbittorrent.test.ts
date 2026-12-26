@@ -89,6 +89,18 @@ describe('qBittorrent client through /qbt', () => {
     expect(qbittorrent.added).toEqual([])
   })
 
+  it('says what files are in a folder on its machine, and that there’s no such folder, or no such call before 5.0', async () => {
+    const { qbittorrent } = await startKinopeer()
+    qbittorrent.folders.set('/downloads/Show & Tell 1/Сезон 1/', ['Show E1.mkv', 'E2.mkv.!qB'])
+    await expect(client.getFolderFiles('/downloads/Show & Tell 1/Сезон 1/')).resolves.toEqual(['Show E1.mkv', 'E2.mkv.!qB'])
+    await expect(client.getFolderFiles('/downloads/Show & Tell 1/.unwanted/')).resolves.toBeUndefined()
+    await stopKinopeer()
+
+    const older = await startKinopeer({ qbittorrent: { legacy: true } })
+    older.qbittorrent.folders.set('/downloads/', ['Movie.mkv'])
+    await expect(client.getFolderFiles('/downloads/')).resolves.toBeUndefined()
+  })
+
   it('reads the version with the session the server holds, which never reaches the browser', async () => {
     const { qbittorrent, cookies } = await startKinopeer()
     await expect(getAppVersion()).resolves.toBe('5.2.4')

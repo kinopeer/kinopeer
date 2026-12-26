@@ -40,6 +40,7 @@ const PLACES: Record<string, string> = {
   'src/screens/SpeedLimitsSheet.tsx': 'src/screens/useSpeedLimits.test.tsx',
   'src/screens/TorrentActionsSheet.tsx': 'src/screens/TorrentActionsSheet.test.tsx',
   // The torrent actions' toasts.
+  'src/screens/useCancelDeletion.ts': 'src/screens/useCancelDeletion.test.tsx',
   'src/screens/useAutoManagement.tsx': 'src/screens/useAutoManagement.test.tsx',
   'src/screens/useChangeCategory.tsx': 'src/screens/useChangeCategory.test.tsx',
   'src/screens/useDeleteTorrents.tsx': 'src/screens/useDeleteTorrents.test.tsx',

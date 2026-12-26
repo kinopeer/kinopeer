@@ -13,6 +13,7 @@ import { awaitsRecheck } from '../torrents/deleteUnselected'
 import { bytesOnDisk, unselectedOnDisk } from '../torrents/unselectedFiles'
 import { useTorrentFiles } from '../torrents/useTorrentFiles'
 import { FileTree } from './FileTree'
+import { useCancelDeletion } from './useCancelDeletion'
 import { useDeleteUnselected } from './useDeleteUnselected'
 import { useFilePriorities } from './useFilePriorities'
 
@@ -85,7 +86,9 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
  *
  * Under the list, the files that aren't ticked and are on disk can be deleted (`useDeleteUnselected`),
  * whenever they were unticked. From then to the end of the recheck nothing in the list can be changed,
- * since qBittorrent still counts them as downloaded: one ticked again would stay broken.
+ * since qBittorrent still counts them as downloaded: one ticked again would stay broken. A deletion cut
+ * off before it was through can be begun again there, or ended (`useCancelDeletion`), which is the only
+ * way out when no file is left to delete.
  */
 export function TorrentFiles({ torrent, status, disabled: off, interrupted }: TorrentFilesProps) {
   const { t } = useTranslation()
@@ -98,6 +101,7 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
   const { files } = priorities
 
   const deletion = useDeleteUnselected(torrent)
+  const cancellation = useCancelDeletion(torrent)
   // Once the recheck began, the temporary torrent is only still in the poll's last answer.
   const cutOff = interrupted && !isRechecking(torrent)
   const awaiting = awaitsRecheck(torrent) && !cutOff
@@ -215,7 +219,17 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
           />
           {(cutOff || rechecking || deletable.length > 0) && (
             <div className="tf-unselected">
-              {cutOff && !deletion.busy && <Banner icon="alert">{t('torrent.unselected.interrupted')}</Banner>}
+              {cutOff && !deletion.busy && (
+                <Banner
+                  icon="alert"
+                  actionLabel={t('torrent.unselected.cancelDeletion')}
+                  onAction={() => void cancellation.cancel()}
+                  actionDisabled={off || cancellation.busy}
+                  wrapActions
+                >
+                  {deletable.length > 0 ? t('torrent.unselected.interrupted') : t('torrent.unselected.interruptedNone')}
+                </Banner>
+              )}
               {rechecking && (
                 <p role="status" className="t-cap c2 tf-rechecking">
                   <span className="ks-spin ca" aria-hidden="true" />
@@ -228,7 +242,7 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
                   icon="trash"
                   block
                   loading={deletion.busy}
-                  disabled={disabled || files.some((file) => priorities.busy(file.index))}
+                  disabled={disabled || cancellation.busy || files.some((file) => priorities.busy(file.index))}
                   onClick={() => deletion.open(deletable)}
                 >
                   {t('torrent.unselected.delete', {

@@ -306,7 +306,9 @@ async function parseAdd(body: Buffer, contentType: string | undefined): Promise<
  * category and folder in the next poll, with the state `moving` until the files are there, which
  * the fake skips), /torrents/toggleSequentialDownload and /toggleFirstLastPiecePrio flip `seq_dl`
  * and `f_l_piece_prio` (qBittorrent 5.3 may report the new value a second later), and
- * /app/preferences answers PREFERENCES, /torrents/info lists only the torrents with a tag when
+ * /app/preferences answers PREFERENCES, /app/getDirectoryContent answers the files in `folders` (their
+ * names, set per folder, with its last "/", by the test) by their whole paths, and 404 for a folder it
+ * doesn't have or with `legacy` (since 5.0; 4.6.0 has no such call), /torrents/info lists only the torrents with a tag when
  * asked with `tag`, and /torrents/addTags and /removeTags change the torrents' tags, sorted and
  * joined with ", " as qBittorrent lists them.
  * Written from qBittorrent 5.3.x; when a newer version answers differently, change the fake here
@@ -347,6 +349,7 @@ export async function fakeQbittorrent({
   const deleted: DeletedTorrents[] = []
   const files = new Map<string, TorrentFile[]>()
   const exports = new Map<string, Uint8Array>()
+  const folders = new Map<string, string[]>()
   // A copy, so deleting never changes the fixtures.
   const listing = [...torrents]
   // Added and deleted since the last poll, for the next delta.
@@ -402,6 +405,11 @@ export async function fakeQbittorrent({
         return json(response, categories)
       case '/api/v2/app/preferences':
         return json(response, { ...PREFERENCES, save_path: savePath, auto_tmm_enabled: autoTmm, temp_path_enabled: tempPathEnabled, temp_path: tempPath })
+      case '/api/v2/app/getDirectoryContent': {
+        const folder = searchParams.get('dirPath') ?? ''
+        const names = legacy ? undefined : folders.get(folder)
+        return names ? json(response, names.map((name) => folder + name)) : text(response, 'Not Found', 404)
+      }
       case '/api/v2/app/setPreferences': {
         const preferences = JSON.parse(params.get('json') ?? '{}') as {
           save_path?: string
@@ -567,7 +575,7 @@ export async function fakeQbittorrent({
         return text(response, 'Not Found', 404)
     }
   })
-  return { base, seen, sessions, added, deleted, files, exports, categories, torrents: listing, savePath: () => savePath, password: () => password, logins: () => logins }
+  return { base, seen, sessions, added, deleted, files, exports, folders, categories, torrents: listing, savePath: () => savePath, password: () => password, logins: () => logins }
 }
 
 /** A torrent's tags, which qBittorrent lists as one string joined with ", ". */

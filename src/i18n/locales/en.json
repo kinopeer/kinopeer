@@ -580,12 +580,16 @@
       "sharedLeft_one": "{{count}} file stays: the torrent “{{name}}” uses it too.",
       "sharedLeft_other": "{{count}} files stay: the torrent “{{name}}” uses them too.",
       "changed": "The files changed in the meantime. Close this and check the list.",
+      "slow": "qBittorrent didn’t get the deletion ready in time. Nothing was deleted. Try again.",
+      "canceled": "The deletion was canceled on another page or device. Nothing was deleted.",
       "deleting": "Deleting the files, qBittorrent is rechecking the torrent",
       "rechecking": "qBittorrent is rechecking the torrent’s files.",
       "recheckLater": "The files are deleted, but the recheck didn’t start. Kinopeer will start it once qBittorrent answers.",
       "left_one": "qBittorrent couldn’t delete {{count}} file. Check its access rights to the folder and its trash setting.",
       "left_other": "qBittorrent couldn’t delete {{count}} files. Check its access rights to the folder and its trash setting.",
-      "interrupted": "Deleting the files hasn’t finished. It may still be running on another device. If not, delete the files again."
+      "interrupted": "Deleting the files hasn’t finished. It may still be running on another device. If not, delete the files again or cancel the deletion.",
+      "interruptedNone": "Deleting the files hasn’t finished. It may still be running on another device. If not, cancel the deletion.",
+      "cancelDeletion": "Cancel the deletion"
     },
     "filesFailed": "Couldn’t load the file list.",
     "filesLoading": "Loading files",

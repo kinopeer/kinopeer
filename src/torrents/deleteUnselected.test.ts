@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { AddTorrentOptions, Torrent, TorrentFile } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
-import { RECHECK_TAG, awaitsRecheck, deleteUnselected, planDeletion, temporaryFor, withRecheck } from './deleteUnselected'
+import { RECHECK_TAG, awaitsRecheck, cancelDeletion, deleteUnselected, planDeletion, temporaryFor, withRecheck } from './deleteUnselected'
 import { readTorrentFile } from './torrentFile'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -76,8 +76,14 @@ beforeEach(() => {
   getFileSettings.mockResolvedValue({ incompleteExtension: false, toTrash: false })
   getAppVersion.mockResolvedValue('v5.2.0')
   addTorrents.mockImplementation(add)
-  addTags.mockImplementation(async (hashes, tags) => void calls.push(`tag ${hashes} ${tags}`))
-  removeTags.mockImplementation(async (hashes, tags) => void calls.push(`untag ${hashes} ${tags}`))
+  addTags.mockImplementation(async (hashes, tags) => {
+    calls.push(`tag ${hashes} ${tags}`)
+    show().tags = tags.join()
+  })
+  removeTags.mockImplementation(async (hashes, tags) => {
+    calls.push(`untag ${hashes} ${tags}`)
+    show().tags = ''
+  })
   deleteTorrents.mockImplementation(async (hashes, withFiles) => {
     calls.push(`delete ${hashes.map((hash) => torrents.find((item) => item.hash === hash)?.name)} ${withFiles ? 'with files' : 'alone'}`)
     torrents = torrents.filter((item) => !hashes.includes(item.hash))
@@ -221,7 +227,6 @@ describe('deleteUnselected', () => {
   it.each<[string, (made: Torrent, its: TorrentFile[]) => void]>([
     // As a version that finds it complete would: it renames the files first.
     ['doesn’t find its files missing', (made) => (made.state = 'stoppedUP')],
-    ['never looks at it', (made) => (made.state = 'checkingResumeData')],
     ['puts it in another folder', (made) => (made.save_path = '/incomplete')],
     ['reads another name', (_made, its) => (its[0].name = 'E1.mkv')],
     ['reads another name for one of them', (_made, its) => (its[1].name = 'E2.mkv')],
@@ -230,6 +235,16 @@ describe('deleteUnselected', () => {
     added = change
     await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'place' })
     expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
+  })
+
+  it.each<[string, (made: Torrent, its: TorrentFile[]) => void]>([
+    ['never looks at it', (made) => (made.state = 'checkingResumeData')],
+    ['never says its files', (_made, its) => its.splice(0)],
+    ['never lists it', (made) => (made.hash = 'elsewhere')],
+  ])('says qBittorrent is slow, not that the files aren’t clear, and deletes nothing, when it %s', async (_case, change) => {
+    added = change
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'slow' })
+    expect(calls.slice(1)).toEqual([expect.stringMatching(/ alone$/)])
   })
 
   it.each<[string, () => void]>([
@@ -274,7 +289,7 @@ describe('deleteUnselected', () => {
       calls.push('delete')
       torrents = torrents.filter((item) => item.hash !== 'old')
     })
-    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'place' })
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'slow' })
     expect(calls).toEqual(['delete'])
   })
 
@@ -314,18 +329,96 @@ describe('deleteUnselected', () => {
     expect(await deleteUnselected('show', [E1])).toEqual([E1])
 
     calls = []
+    show().tags = ''
     deleteTorrents.mockRejectedValueOnce(lost)
     await expect(deleteUnselected('show', [E1])).rejects.toBe(lost)
     // The mark stays: a recheck nobody needed costs less than one missed.
     expect(calls.slice(1)).toEqual([`tag show ${RECHECK_TAG}`, `delete ${api.temporaryName('show')} alone`])
 
     calls = []
+    show().tags = ''
     deleteTorrents.mockImplementationOnce(async () => {
       getTorrents.mockRejectedValue(new Error('still nothing'))
       throw lost
     })
     await expect(deleteUnselected('show', [E1])).rejects.toBe(lost)
     expect(calls.slice(1)).toEqual([`tag show ${RECHECK_TAG}`])
+  })
+})
+
+describe('cancelDeletion', () => {
+  const left = () => torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY })
+
+  it('takes the mark off and then the temporary torrents, without their files, and no other torrent’s', async () => {
+    show().tags = RECHECK_TAG
+    torrents.push(left(), { ...left(), hash: 'older' }, torrent('others', { name: api.temporaryName('alien'), tags: TEMPORARY }))
+    await cancelDeletion('show')
+    // In this order: a mark without its temporary torrent has any page begin a recheck.
+    expect(calls).toEqual([`untag show ${RECHECK_TAG}`, `delete ${[1, 2].map(() => api.temporaryName('show'))} alone`])
+    expect(torrents.map((item) => item.hash)).toEqual(['first', 'show', 'others'])
+  })
+
+  it('leaves the mark when the deletion went through meanwhile, since the files are to be rechecked', async () => {
+    show().tags = RECHECK_TAG
+    await cancelDeletion('show')
+    expect(calls).toEqual([])
+  })
+
+  it('leaves the temporary torrent, which says so on the page, when the mark couldn’t be taken off', async () => {
+    torrents.push(left())
+    removeTags.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(cancelDeletion('show')).rejects.toThrow('Failed to fetch')
+    expect(calls).toEqual([])
+  })
+
+  // What a page that's deleting them does when another cancels it, wherever it has got to.
+  it.each<[string, () => void]>([
+    [
+      'waits for qBittorrent to look at its torrent',
+      () =>
+        (added = (made) => {
+          made.state = 'checkingResumeData'
+          setTimeout(() => void cancelDeletion('show'), 1000)
+        }),
+    ],
+    ['has yet to compare it', () => getFileSettings.mockResolvedValueOnce({ incompleteExtension: false, toTrash: false }).mockImplementationOnce(async () => {
+      await cancelDeletion('show')
+      return { incompleteExtension: false, toTrash: false }
+    })],
+    ['is about to mark the torrent', () => addTags.mockImplementationOnce(async () => {
+      await cancelDeletion('show')
+      show().tags = RECHECK_TAG
+    })],
+    ['has just marked the torrent', () => addTags.mockImplementationOnce(async () => {
+      show().tags = RECHECK_TAG
+      await cancelDeletion('show')
+    })],
+  ])('has a deletion under way elsewhere delete nothing, say so and leave no mark, as it %s', async (_case, cancel) => {
+    cancel()
+    const start = Date.now()
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'canceled' })
+    expect(Date.now() - start).toBeLessThan(5000)
+    expect(calls.filter((call) => call.endsWith('with files'))).toEqual([])
+    expect(show().tags).toBe('')
+    expect(torrents.map((item) => item.hash)).toEqual(['first', 'show'])
+  })
+})
+
+describe('two deletions of the same files at once, from two pages', () => {
+  it('have the later one delete them, and the earlier say it was canceled without touching the later one’s mark', async () => {
+    let later: Promise<TorrentFile[]> | undefined
+    added = (made) => {
+      made.state = 'checkingResumeData'
+      setTimeout(() => (made.state = 'missingFiles'), 2000)
+      if (calls.length === 1) setTimeout(() => (later = deleteUnselected('show', [E1, E2])), 1000)
+    }
+    const withFiles = () => calls.filter((call) => call.endsWith('with files'))
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'canceled' })
+    // At once: the later one's temporary torrent isn't taken for its own.
+    expect(withFiles()).toEqual([])
+    expect(await later).toEqual([E1, E2])
+    expect(withFiles()).toHaveLength(1)
+    expect(show().tags).toBe(RECHECK_TAG)
   })
 })
 

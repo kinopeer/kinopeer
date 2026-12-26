@@ -169,7 +169,7 @@ describe('recheckAfterDeletion', () => {
     expect(removeTags).toHaveBeenCalledOnce()
   })
 
-  it('sees through a check another page began, once more over whole files not selected, which that page may have left on purpose, so it says nothing', async () => {
+  it('counts a check another page began as the first, and checks once more over whole files not selected, which that page may have left on purpose, so it says nothing', async () => {
     await poll('checkingDL')
     getTorrentFiles.mockResolvedValue([file(0, { progress: 1 }), file(1, { progress: 0.5 }), file(2, { priority: 1, progress: 1 })])
     await later(100)
@@ -182,9 +182,7 @@ describe('recheckAfterDeletion', () => {
     expect(removeTags).not.toHaveBeenCalled()
     await later(stateLag())
     await poll('stoppedDL')
-    await later(stateLag())
-    await poll('stoppedDL')
-    expect(recheckTorrents).toHaveBeenCalledTimes(2)
+    expect(recheckTorrents).toHaveBeenCalledOnce()
     expect(onLeft).not.toHaveBeenCalled()
     expect(removeTags).toHaveBeenCalledOnce()
   })
