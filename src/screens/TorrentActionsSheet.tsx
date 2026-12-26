@@ -207,6 +207,7 @@ export function TorrentActionsSheet({
       leading={<Poster src={match ? posterUrl(match.posterPath, 'w185') : undefined} className="actions-poster" />}
       action={<StatusChip status={status} pastQueue={torrent.force_start ? t('status.pastQueue') : undefined}>{t(`status.${status}`)}</StatusChip>}
       className="actions-sheet"
+      failure={errors}
     >
       <ul className="actions-list">
         <li>
@@ -325,7 +326,6 @@ export function TorrentActionsSheet({
           </button>
         </li>
       </ul>
-      {errors}
     </Sheet>
   )
 }

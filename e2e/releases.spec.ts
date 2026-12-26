@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, BRIDGE_HEADERS, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { GB, NOW, RELEASES, shogunInfoHash, torrent } from './fixtures.ts'
 
 /**
@@ -276,6 +276,24 @@ test.describe('releases, phone', () => {
     await page.getByRole('switch', { name: 'В начало очереди' }).evaluate((toggle) => toggle.scrollIntoView({ block: 'center' }))
     await settle(page)
     await expect(page).toHaveScreenshot('add-toast-dark-ru.png')
+  })
+
+  // The error answers the button just pressed, so it's in view with the sheet scrolled to its end, not under the pinned footer (#869).
+  test('adding a release, which fails, from the end of the sheet', async ({ page }) => {
+    await openReleases(page)
+    await page.route('**/qbt/api/v2/torrents/add', (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+    await page.getByRole('button', { name: 'Добавить в загрузки' }).first().click()
+    const sheet = page.getByRole('dialog', { name: 'Добавить в загрузки' })
+    await sheet.getByRole('button', { name: 'Параметры' }).click()
+    await sheet.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight))
+    const download = sheet.getByRole('button', { name: /^Скачать/ })
+    await download.click()
+    const error = sheet.getByRole('alert')
+    await expect(error).toHaveText('Не удалось связаться с qBittorrent. Попробуйте ещё раз.')
+    await settle(page)
+    const [said, button] = [(await error.boundingBox())!, (await download.boundingBox())!]
+    expect(said.y + said.height).toBeLessThanOrEqual(button.y)
+    await expect(page).toHaveScreenshot('add-failed-dark-ru.png')
   })
 
   test('adding a release larger than the free space', async ({ page }) => {

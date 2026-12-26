@@ -15,6 +15,8 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 ### Fixed
 
 - The ring on a filled button, such as Save or Delete, that shows it's working is visible: it was nearly the color of the button, in both themes ([#875](https://github.com/kinopeer/kinopeer/issues/875)).
+- On a phone, a sheet whose button failed says so right over the button, wherever the sheet is scrolled: Add to downloads, Speed limits, Speed and queue, Category, Move files, Name for a media server and the More menu of a torrent. Before, the message could stay hidden under the button, as if nothing had happened. On desktop it's over the button too. ([#869](https://github.com/kinopeer/kinopeer/issues/869))
+- With the on-screen keyboard open, the field being typed in stays in view as the sheet rises over the keyboard and as an error appears under it, on the smallest phones too, where the sheet's title scrolls away to make room ([#869](https://github.com/kinopeer/kinopeer/issues/869)).
 
 ## 1.6.0 - 2026-12-25
 

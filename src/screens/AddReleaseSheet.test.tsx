@@ -613,6 +613,8 @@ describe('AddReleaseSheet', () => {
     const { onAdded } = renderSheet()
     await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t add the torrent.') })).toBeInTheDocument()
+    // Beside the button that was pressed, in the sheet's pinned footer, not at the content's end (#869).
+    expect(within(screen.getByRole('alert').parentElement!).getByRole('button', { name: /^Download/ })).toBeInTheDocument()
     expect(getTorrents).toHaveBeenLastCalledWith({ hashes: [META.infoHash] }, undefined)
     expect(onAdded).not.toHaveBeenCalled()
   })

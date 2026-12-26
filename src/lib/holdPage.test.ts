@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdPage } from './holdPage'
+import { holdPage, revealField } from './holdPage'
 import { stubDesktop } from './stubDesktop'
 import { stubTouchScreen, swipe, swipeMovesPage } from './stubTouchScreen'
 
@@ -74,6 +74,11 @@ function fieldInBody(top: number, height = 48) {
 function shrink(box: HTMLElement, viewport: EventTarget) {
   vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
   viewport.dispatchEvent(new Event('resize'))
+}
+
+/** The end of an element's own transition, by default on the limit a sheet's height follows the keyboard with. */
+function ended(element: Element, propertyName = 'max-height') {
+  element.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName }))
 }
 
 beforeEach(() => {
@@ -418,6 +423,65 @@ describe('holdPage', () => {
     nextFrame()
     field.blur()
     shrink(box, viewport)
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it('scrolls the field into view again once its box has followed the keyboard, and by no other transition', () => {
+    stubScreen()
+    const release = hold()
+    const { box, field } = fieldInBody(200)
+    const button = document.createElement('button')
+    box.append(button)
+    field.focus()
+    nextFrame()
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    ended(button)
+    ended(box, 'transform')
+    expect(box.scrollTop).toBe(0)
+    ended(box)
+    expect(box.scrollTop).toBe(68)
+
+    box.scrollTop = 0
+    release()
+    ended(box)
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it('scrolls the field being typed in into view when its modal says its room changed, under a mouse too', () => {
+    const { box, field } = fieldInBody(200)
+    const button = document.createElement('button')
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 200, 400, 48))
+    box.append(button)
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    button.focus()
+    revealField()
+    expect(box.scrollTop).toBe(0)
+
+    field.focus()
+    revealField()
+    expect(box.scrollTop).toBe(68)
+  })
+
+  it('takes no room for a title row that scrolls away with the content, as one over an error on a small phone', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(280)
+    const row = document.createElement('div')
+    row.style.position = 'sticky'
+    row.style.top = '-568px'
+    // All but the box's last 20px, less than the field takes, until it scrolls.
+    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 100 - box.scrollTop, 400, 180))
+    box.prepend(row)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(28)
+
+    // The same row pinned at the very top takes its room.
+    row.style.top = '0px'
+    vi.mocked(row.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 180))
+    field.blur()
+    field.focus()
+    nextFrame()
     expect(box.scrollTop).toBe(0)
   })
 

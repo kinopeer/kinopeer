@@ -40,6 +40,7 @@ export function MoveTorrentSheet({ torrent, offline, pending, failure, onMove, o
       onClose={onClose}
       title={t('move.title')}
       subtitle={torrent.name}
+      failure={failure && <Banner tone="error">{t(failure)}</Banner>}
       footer={
         <Button
           variant="primary"
@@ -57,7 +58,6 @@ export function MoveTorrentSheet({ torrent, offline, pending, failure, onMove, o
       <div className="move-body">
         <FolderField value={location} onChange={setLocation} folders={folders} readOnly={sending} />
         <p className="t-cap c3">{t('move.note')}</p>
-        {failure && <Banner tone="error">{t(failure)}</Banner>}
       </div>
     </Sheet>
   )

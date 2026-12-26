@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, BRIDGE_HEADERS, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
 import { TITLES } from './fixtures.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
@@ -84,6 +84,52 @@ async function openOverMenu(page: Page, item: string) {
   return { menu, top: async () => (await sheet.boundingBox())!.y }
 }
 
+// An iPhone SE's first screen, with 315px left above the keyboard: the title row gives its room to the field (#869).
+test.describe('downloads, the smallest phone', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true })
+
+  test('a sheet that failed to save keeps its field, its error and its button in view over the keyboard', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid' })
+    await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+    const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+    await field.fill('2,5')
+    await openKeyboard(page, { height: 315 })
+    await field.press('Enter')
+    const error = sheet.getByRole('alert')
+    await expect(error).toBeVisible()
+    await expect(field).toBeFocused()
+    const seen = async () => {
+      const [dialog, input, said, button] = await Promise.all([sheet, field, error, sheet.getByRole('button', { name: 'Сохранить' })].map(async (each) => (await each.boundingBox())!))
+      return [dialog.y, input.y, input.y + input.height, said.y, said.y + said.height, button.y, button.y + button.height, 315]
+    }
+    // One under the other, none over the next, from the sheet's top to the keyboard.
+    await expect.poll(async () => { const at = await seen(); return at.every((y, index) => index === 0 || at[index - 1] <= y + 0.5) }).toBe(true)
+  })
+
+  test('a sheet saving again after a failure keeps its field under its title row, which is pinned again', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid' })
+    let saves = 0
+    // The first save fails, the second waits for its answer.
+    await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => (saves++ ? undefined : route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' })))
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+    const field = sheet.getByRole('textbox', { name: 'Лимит загрузки, МБ/с' })
+    await field.fill('2,5')
+    await openKeyboard(page, { height: 315 })
+    await field.press('Enter')
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await field.press('Enter')
+    await expect(sheet.getByRole('alert')).toBeHidden()
+    const [title, input, button] = await Promise.all([sheet.locator('.ks-sheet-handle'), field, sheet.locator('.ks-sheet-foot')].map(async (each) => (await each.boundingBox())!))
+    expect(input.y).toBeGreaterThanOrEqual(title.y + title.height - 0.5)
+    expect(input.y + input.height).toBeLessThanOrEqual(button.y + 0.5)
+  })
+})
+
 // The stepped-back menu moves from where it stands back, with no jump at the start (#759).
 test.describe('downloads, phone, with motion', () => {
   test.use({ reducedMotion: 'no-preference' })
@@ -93,6 +139,80 @@ test.describe('downloads, phone, with motion', () => {
     const back = await top()
     await holdFirstFrame(menu, 'forward', () => page.keyboard.press('Escape'))
     expect(Math.abs((await top()) - back)).toBeLessThan(1)
+  })
+
+  // A save takes Remove limits away, so the sheet is on its way to a new height as a quick answer comes,
+  // with its scroller's overflow held (#869). A phone's dialog scrolls, on desktop's width the body in it.
+  for (const { name, height, use, view, item } of [
+    { name: 'a phone', height: 450, use: { hasTouch: true }, view: 'grid' as const, item: 'button' as const },
+    { name: 'desktop’s width', height: 480, use: { ...DESKTOP_RAIL, hasTouch: true }, view: 'list' as const, item: 'menuitem' as const },
+  ]) {
+    test.describe(`with a touch screen, ${name}`, () => {
+      test.use(use)
+
+      test('a save that fails while the sheet glides leaves its field in view over the error', async ({ page }) => {
+        await openDownloads(page, { downloadsView: view })
+        await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+        await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+        await page.getByRole(item, { name: 'Лимиты скорости', exact: true }).click()
+        const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+        await atRest(sheet)
+        const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+        await field.fill('2,5')
+        await openKeyboard(page, { height })
+        await atRest(sheet)
+        await field.press('Enter')
+        const error = sheet.getByRole('alert')
+        await expect(error).toBeVisible()
+        await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations({ subtree: true }).length)).toBe(0)
+        const [input, said] = [(await field.boundingBox())!, (await error.boundingBox())!]
+        expect(input.y + input.height).toBeLessThanOrEqual(said.y)
+      })
+    })
+  }
+
+  // The sheet glides after the keyboard, so its footer covered the field where the glide ended (#869).
+  test.describe('the smallest, with a touch screen', () => {
+    test.use({ viewport: { width: 320, height: 568 }, hasTouch: true })
+
+    test('a field stays in view over the footer once the sheet has followed the keyboard', async ({ page }) => {
+      await openDownloads(page, { downloadsView: 'grid' })
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      await atRest(sheet)
+      const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+      await field.fill('2,5')
+      await openKeyboard(page, { height: 315 })
+      await atRest(sheet)
+      const [input, button] = [(await field.boundingBox())!, (await sheet.getByRole('button', { name: 'Сохранить' }).boundingBox())!]
+      expect(input.y + input.height).toBeLessThanOrEqual(button.y)
+      expect(button.y + button.height).toBeLessThanOrEqual(315)
+    })
+  })
+
+  // The menu's error is pinned at the screen's bottom, and an item scrolled under it stays hidden as the
+  // menu steps back, which shows some of the sheet below the screen (#869).
+  test('the menu with a failed pause, stepped back under the delete confirmation', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid' })
+    await page.route(/\/torrents\/(stop|pause)$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    const menu = page.getByRole('dialog', { name: 'Дюна: Часть вторая' })
+    await menu.getByRole('button', { name: 'Пауза', exact: true }).click()
+    await expect(menu.getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await settle(page)
+    // An item just below the screen, where the stepped-back menu comes to show the sheet.
+    await menu.evaluate((dialog) => {
+      const item = [...dialog.querySelectorAll('button')].find((each) => each.textContent === 'Перенести файлы…')!.getBoundingClientRect()
+      dialog.scrollBy(0, item.y + item.height / 2 - innerHeight - 16)
+    })
+    // Pressed without scrolling the menu to it, as a screen reader may.
+    await menu.getByRole('button', { name: 'Удалить', exact: true }).evaluate((item: HTMLElement) => item.click())
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await expect(menu).toHaveClass(/is-behind/)
+    await atRest(menu)
+    await settle(page)
+    await expect(page).toHaveScreenshot('menu-failed-behind-dark-ru.png')
   })
 
   test.describe('with a touch screen', () => {
@@ -657,6 +777,50 @@ test.describe('downloads, narrow desktop', () => {
     await openKeyboard(page, { height: 420 })
     await settle(page)
     await expect(page).toHaveScreenshot('desktop-speed-limits-keyboard-dark-ru.png')
+  })
+
+  // An iPad: the footer stands beside the body that scrolls, not pinned in it, and grows with the error (#869).
+  test.describe('with a touch screen', () => {
+    test.use({ hasTouch: true })
+
+    test('a modal that failed to save keeps its field in view over the error', async ({ page }) => {
+      await openDownloads(page, { downloadsView: 'list' })
+      await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('menuitem', { name: 'Лимиты скорости' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+      await field.fill('2,5')
+      await openKeyboard(page, { height: 360 })
+      await field.press('Enter')
+      const error = sheet.getByRole('alert')
+      await expect(error).toBeVisible()
+      await expect(field).toBeFocused()
+      await expect.poll(async () => (await field.boundingBox())!.y + (await field.boundingBox())!.height - (await error.boundingBox())!.y).toBeLessThanOrEqual(0)
+      await settle(page)
+      await expect(page).toHaveScreenshot('desktop-speed-limits-failed-dark-ru.png')
+    })
+
+    // What an iPad's own keyboard and Safari's bars leave in landscape: too little for the title row too.
+    test('a modal that failed to save shows its field, its error and its button whole over a tall keyboard', async ({ page }) => {
+      await openDownloads(page, { downloadsView: 'list' })
+      await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('menuitem', { name: 'Лимиты скорости' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+      await field.fill('2,5')
+      await openKeyboard(page, { height: 300 })
+      await field.press('Enter')
+      const error = sheet.getByRole('alert')
+      await expect(error).toBeVisible()
+      // One under the other, none over the next, from the modal's top to its bottom.
+      await expect.poll(async () => {
+        const [modal, input, said, button] = await Promise.all([sheet, field, error, sheet.getByRole('button', { name: 'Сохранить' })].map(async (each) => (await each.boundingBox())!))
+        const at = [modal.y, input.y, input.y + input.height, said.y, said.y + said.height, button.y, button.y + button.height, modal.y + modal.height]
+        return at.every((y, index) => index === 0 || at[index - 1] <= y + 0.5)
+      }).toBe(true)
+    })
   })
 
   test('alternative speed limits on, in the rail', async ({ page }) => {

@@ -147,6 +147,8 @@ describe('useMoveTorrent', () => {
     await moveTo(sheet, '/media/nope')
     expect(await within(sheet).findByRole('alert', { name: saying('qBittorrent couldn’t create that folder.') })).toBeInTheDocument()
     setTorrentLocation.mockRejectedValueOnce(new api.QbittorrentError('qBittorrent responded 502', 502))
+    // Beside the button that was pressed, in the sheet's pinned footer, not at the content's end (#869).
+    expect(within(within(sheet).getByRole('alert').parentElement!).getByRole('button', { name: /^Move/ })).toBeInTheDocument()
     await moveTo(sheet, '/media/later')
     expect(await within(sheet).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
     expect(within(sheet).queryByText('qBittorrent couldn’t create that folder.')).not.toBeInTheDocument()
