@@ -141,6 +141,36 @@ test.describe('downloads, phone, with motion', () => {
     expect(Math.abs((await top()) - back)).toBeLessThan(1)
   })
 
+  // A save takes Remove limits away, so the sheet is on its way to a new height as a quick answer comes,
+  // with its scroller's overflow held (#869). A phone's dialog scrolls, on desktop's width the body in it.
+  for (const { name, height, use, view, item } of [
+    { name: 'a phone', height: 450, use: { hasTouch: true }, view: 'grid' as const, item: 'button' as const },
+    { name: 'desktop’s width', height: 480, use: { ...DESKTOP_RAIL, hasTouch: true }, view: 'list' as const, item: 'menuitem' as const },
+  ]) {
+    test.describe(`with a touch screen, ${name}`, () => {
+      test.use(use)
+
+      test('a save that fails while the sheet glides leaves its field in view over the error', async ({ page }) => {
+        await openDownloads(page, { downloadsView: view })
+        await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+        await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+        await page.getByRole(item, { name: 'Лимиты скорости', exact: true }).click()
+        const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+        await atRest(sheet)
+        const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+        await field.fill('2,5')
+        await openKeyboard(page, { height })
+        await atRest(sheet)
+        await field.press('Enter')
+        const error = sheet.getByRole('alert')
+        await expect(error).toBeVisible()
+        await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations({ subtree: true }).length)).toBe(0)
+        const [input, said] = [(await field.boundingBox())!, (await error.boundingBox())!]
+        expect(input.y + input.height).toBeLessThanOrEqual(said.y)
+      })
+    })
+  }
+
   // The sheet glides after the keyboard, so its footer covered the field where the glide ended (#869).
   test.describe('the smallest, with a touch screen', () => {
     test.use({ viewport: { width: 320, height: 568 }, hasTouch: true })

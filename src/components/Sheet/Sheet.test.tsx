@@ -167,7 +167,49 @@ describe('Sheet', () => {
     expect(dialog.scrollTop).toBe(0)
   })
 
-  it('leaves a field swiped out of view in another sheet as this one opens, or fails while closed', () => {
+  it('brings the field over a failure as the sheet lays it out, where a glide held its scroller, and by no later change', () => {
+    const reports = new Set<() => void>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(report: () => void) {
+        reports.add(report)
+      }
+      observe() {}
+      disconnect() {}
+    })
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => slideStub(), configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'animate'))
+    const sheet = (failure?: ReactNode) => (
+      <Sheet open onClose={vi.fn()} title="Speed limits" failure={failure}>
+        <input aria-label="Limit" />
+      </Sheet>
+    )
+    const { rerender } = render(sheet())
+    const dialog = screen.getByRole('dialog')
+    const field = screen.getByRole('textbox', { name: 'Limit' })
+    let height = 100
+    Object.defineProperty(field.parentElement!, 'offsetHeight', { get: () => height })
+    const laidOut = () => {
+      height += 10
+      for (const report of reports) report()
+    }
+    laidOut()
+    Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
+    Object.defineProperty(dialog, 'clientHeight', { value: 80 })
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 80))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
+    field.focus()
+    dialog.style.overflowY = 'hidden'
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(0)
+    dialog.style.overflowY = 'auto'
+    laidOut()
+    expect(dialog.scrollTop).toBe(68)
+    dialog.scrollTop = 0
+    laidOut()
+    expect(dialog.scrollTop).toBe(0)
+  })
+
+  it('leaves a field swiped out of view in another sheet as this one opens, fails while closed or fails behind it', () => {
     const sheets = (front?: ReactNode) => (
       <>
         <Sheet open onClose={vi.fn()} title="Speed limits">
@@ -192,6 +234,9 @@ describe('Sheet', () => {
     rerender(sheets(front(false, 'Not saved')))
     expect(dialog.scrollTop).toBe(150)
     rerender(sheets(front(true)))
+    expect(dialog.scrollTop).toBe(150)
+    // Open still, as a menu whose pause fails under the sheet opened over it.
+    rerender(sheets(front(true, 'Not saved')))
     expect(dialog.scrollTop).toBe(150)
   })
 

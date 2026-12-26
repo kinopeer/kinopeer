@@ -160,14 +160,19 @@ export function Sheet({
   // screen puts the page back before the next screen's layout effects restore their own place.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
   // An error takes its room from the field being typed in, which it's likely about, and as it goes the
-  // title row is pinned over the field again (#869).
+  // title row is pinned over the field again (#869). Only this sheet's field, not one in a sheet over it.
   const failed = Boolean(failure)
-  const hadFailed = useRef(failed)
+  const reveals = useRef(false)
   useLayoutEffect(() => {
-    if (hadFailed.current === failed) return
-    hadFailed.current = failed
-    if (open) revealField()
-  }, [failed, open])
+    if (document.activeElement?.closest('dialog') !== ref.current) return
+    reveals.current = true
+    revealField()
+  }, [failed])
+  // Again as the sheet lays the change out: one gliding by then had its scroller's overflow held.
+  const laidOut = useEffectEvent(() => {
+    if (reveals.current) revealField()
+    reveals.current = false
+  })
 
   useEffect(() => {
     const dialog = ref.current
@@ -233,7 +238,7 @@ export function Sheet({
     }
   }, [open, focusClose, initialFocus, isDesktop, forced])
   // After showModal, so the first height it reads is the one it opens at.
-  useEffect(() => (open && ref.current ? glideToContent(ref.current) : undefined), [open])
+  useEffect(() => (open && ref.current ? glideToContent(ref.current, () => laidOut()) : undefined), [open])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open, forced)
 

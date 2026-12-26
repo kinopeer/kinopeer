@@ -24,8 +24,11 @@ export function finishGlide(dialog: HTMLElement): void {
  *
  * It watches what's in the sheet and not the dialog, whose height the glide itself changes, as do the
  * keyboard, the window and the stylesheet's transitions, which move the sheet their own way.
+ *
+ * `laidOut` is called at each new height, with no glide on its way: what it scrolls to stays in view,
+ * since a sheet that is scrolled shows its new height at once.
  */
-export function glideToContent(dialog: HTMLElement): () => void {
+export function glideToContent(dialog: HTMLElement, laidOut?: () => void): () => void {
   const content = dialog.querySelector<HTMLElement>(':scope > .ks-sheet-inner > .ks-sheet-body > .ks-sheet-content')
   if (!content || typeof ResizeObserver !== 'function' || typeof dialog.animate !== 'function') return () => {}
   // Both named by the selector it was found by.
@@ -52,6 +55,7 @@ export function glideToContent(dialog: HTMLElement): () => void {
     let from = dialog.offsetHeight
     for (const animation of glide) animation.cancel()
     glide = []
+    laidOut?.()
     const style = getComputedStyle(dialog)
     // As the sheet follows the keyboard: its own transition on height, which reduced motion cuts out.
     const duration = transitionDuration(style, 'height')

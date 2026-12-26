@@ -167,6 +167,25 @@ describe('glideToContent', () => {
     expect(glides).toEqual([])
   })
 
+  // A field that an error's room covered: a glide would hold the scroller, and take it out of view (#869).
+  it('says when a new height is laid out, with no glide on its way, and doesn’t glide where that scrolled the sheet', () => {
+    const open = sheet({ content: 80 })
+    const playing: string[][] = []
+    glideToContent(open.dialog, () => {
+      playing.push([...open.glides, ...open.held].map(({ playState }) => playState))
+      if (playing.length > 1) open.dialog.scrollTop = 40
+    })
+    resized(open.box)
+    expect(playing).toEqual([])
+    open.change({ content: 280 })
+    expect(playing).toEqual([[]])
+    expect(ways(open.glides)).toEqual([['230px', '430px']])
+    open.at(300)
+    open.change({ foot: 70 }, open.foot)
+    expect(playing).toEqual([[], ['idle', 'idle']])
+    expect(open.glides).toHaveLength(1)
+  })
+
   it('counts a footer that comes or goes with the content', () => {
     const { glides, change, end } = opened({ content: 80 })
     change({ content: 150, foot: 70 })
