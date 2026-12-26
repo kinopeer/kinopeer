@@ -79,9 +79,11 @@ function sheet({ content, pad = 0, max = 600, desktop = false, duration = '0.32s
       id: options.id,
       options,
       playState: 'running',
+      onfinish: undefined as (() => void) | undefined,
       finish: () => {
         animation.playState = 'finished'
         if (keyframes.height) drawn = null
+        animation.onfinish?.()
       },
       cancel: () => {
         animation.playState = 'idle'
@@ -167,23 +169,19 @@ describe('glideToContent', () => {
     expect(glides).toEqual([])
   })
 
-  // A field that an error's room covered: a glide would hold the scroller, and take it out of view (#869).
-  it('says when a new height is laid out, with no glide on its way, and doesn’t glide where that scrolled the sheet', () => {
+  // A field that an error's room covered meanwhile is scrolled to then (#869).
+  it('says when a glide is through, not the one that another takes over', () => {
     const open = sheet({ content: 80 })
-    const playing: string[][] = []
-    glideToContent(open.dialog, () => {
-      playing.push([...open.glides, ...open.held].map(({ playState }) => playState))
-      if (playing.length > 1) open.dialog.scrollTop = 40
-    })
+    const glided = vi.fn()
+    glideToContent(open.dialog, glided)
     resized(open.box)
-    expect(playing).toEqual([])
     open.change({ content: 280 })
-    expect(playing).toEqual([[]])
-    expect(ways(open.glides)).toEqual([['230px', '430px']])
     open.at(300)
     open.change({ foot: 70 }, open.foot)
-    expect(playing).toEqual([[], ['idle', 'idle']])
-    expect(open.glides).toHaveLength(1)
+    expect(open.held.map(({ playState }) => playState)).toEqual(['idle', 'running'])
+    expect(glided).not.toHaveBeenCalled()
+    open.held[1].finish()
+    expect(glided).toHaveBeenCalledOnce()
   })
 
   it('counts a footer that comes or goes with the content', () => {

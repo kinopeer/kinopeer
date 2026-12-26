@@ -167,16 +167,17 @@ describe('Sheet', () => {
     expect(dialog.scrollTop).toBe(0)
   })
 
-  it('brings the field over a failure as the sheet lays it out, where a glide held its scroller, and by no later change', () => {
-    const reports = new Set<() => void>()
+  it('brings the field over a failure once the glide that held its scroller is through', () => {
+    let report = () => {}
     vi.stubGlobal('ResizeObserver', class {
-      constructor(report: () => void) {
-        reports.add(report)
+      constructor(callback: () => void) {
+        report = callback
       }
       observe() {}
       disconnect() {}
     })
-    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => slideStub(), configurable: true })
+    const animations: Array<ReturnType<typeof slideStub> & { onfinish?: () => void }> = []
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => (animations.push(slideStub()), animations.at(-1)), configurable: true })
     onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'animate'))
     const sheet = (failure?: ReactNode) => (
       <Sheet open onClose={vi.fn()} title="Speed limits" failure={failure}>
@@ -186,31 +187,27 @@ describe('Sheet', () => {
     const { rerender } = render(sheet())
     const dialog = screen.getByRole('dialog')
     const field = screen.getByRole('textbox', { name: 'Limit' })
+    dialog.style.transitionProperty = 'height'
+    dialog.style.transitionDuration = '0.32s'
     let height = 100
-    Object.defineProperty(field.parentElement!, 'offsetHeight', { get: () => height })
-    const laidOut = () => {
-      height += 10
-      for (const report of reports) report()
-    }
-    laidOut()
+    const content = field.parentElement!
+    Object.defineProperty(content, 'offsetHeight', { get: () => height })
+    // Laid out once at its old height, for the glide to start from.
+    Object.defineProperty(dialog, 'offsetHeight', { get: () => parseFloat(content.style.height) || height })
+    report()
     Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
     Object.defineProperty(dialog, 'clientHeight', { value: 80 })
     vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 80))
     vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
     field.focus()
-    dialog.style.overflowY = 'auto'
-    // A new height with no failure moves nothing.
-    laidOut()
-    expect(dialog.scrollTop).toBe(0)
     dialog.style.overflowY = 'hidden'
     rerender(sheet(<p role="alert">Not saved</p>))
+    height = 200
+    report()
     expect(dialog.scrollTop).toBe(0)
     dialog.style.overflowY = 'auto'
-    laidOut()
+    for (const animation of animations) animation.onfinish?.()
     expect(dialog.scrollTop).toBe(68)
-    dialog.scrollTop = 0
-    laidOut()
-    expect(dialog.scrollTop).toBe(0)
   })
 
   it('leaves a field swiped out of view in another sheet as this one opens, fails while closed or fails behind it', () => {

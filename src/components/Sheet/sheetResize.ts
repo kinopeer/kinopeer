@@ -25,10 +25,11 @@ export function finishGlide(dialog: HTMLElement): void {
  * It watches what's in the sheet and not the dialog, whose height the glide itself changes, as do the
  * keyboard, the window and the stylesheet's transitions, which move the sheet their own way.
  *
- * `laidOut` is called at each new height, with no glide on its way: what it scrolls to stays in view,
- * since a sheet that is scrolled shows its new height at once.
+ * `glided` is called as a glide is through, not as the next one takes over: a glide holds the scroller's
+ * overflow, so what was to be scrolled into view meanwhile wasn't. Not from the observer, where a
+ * scrollbar that takes up room would come back with the scroll and raise the error below (#818).
  */
-export function glideToContent(dialog: HTMLElement, laidOut?: () => void): () => void {
+export function glideToContent(dialog: HTMLElement, glided?: () => void): () => void {
   const content = dialog.querySelector<HTMLElement>(':scope > .ks-sheet-inner > .ks-sheet-body > .ks-sheet-content')
   if (!content || typeof ResizeObserver !== 'function' || typeof dialog.animate !== 'function') return () => {}
   // Both named by the selector it was found by.
@@ -55,7 +56,6 @@ export function glideToContent(dialog: HTMLElement, laidOut?: () => void): () =>
     let from = dialog.offsetHeight
     for (const animation of glide) animation.cancel()
     glide = []
-    laidOut?.()
     const style = getComputedStyle(dialog)
     // As the sheet follows the keyboard: its own transition on height, which reduced motion cuts out.
     const duration = transitionDuration(style, 'height')
@@ -86,6 +86,7 @@ export function glideToContent(dialog: HTMLElement, laidOut?: () => void): () =>
       dialog.animate({ height: [`${from}px`, `${to}px`] }, { id: GLIDE, duration, easing: style.getPropertyValue('--ease').trim() || 'ease-out' }),
       scroller.animate({ overflowY: [overflowY, overflowY] }, { id: GLIDE, duration }),
     ]
+    glide[1].onfinish = () => glided?.()
   })
   // The title row and the footer too, which may come or go alone, as an error's banner does.
   const watch = () => {
