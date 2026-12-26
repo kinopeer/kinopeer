@@ -1,11 +1,11 @@
 {
   "files": [],
   "references": [
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" },
-    { "path": "./tsconfig.integration.json" },
-    { "path": "./tsconfig.sw.json" },
-    { "path": "./tsconfig.e2e.json" },
-    { "path": "./tsconfig.smoke.json" }
+    { "path": "./tsconfig/tsconfig.app.json" },
+    { "path": "./tsconfig/tsconfig.node.json" },
+    { "path": "./tsconfig/tsconfig.integration.json" },
+    { "path": "./tsconfig/tsconfig.sw.json" },
+    { "path": "./tsconfig/tsconfig.e2e.json" },
+    { "path": "./tsconfig/tsconfig.smoke.json" }
   ]
 }

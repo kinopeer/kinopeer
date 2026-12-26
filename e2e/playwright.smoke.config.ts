@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
-import { PROXY_URL } from './e2e/smoke/control.ts'
-import base from './playwright.config.ts'
+import { PROXY_URL } from './smoke/control.ts'
+import base from '../playwright.config.ts'
 
 /**
  * The smoke journeys (`npm run test:smoke`): e2e/smoke/*.smoke.ts in Chromium against the real
@@ -9,7 +9,7 @@ import base from './playwright.config.ts'
  */
 export default defineConfig({
   ...base,
-  testDir: 'e2e/smoke',
+  testDir: 'smoke',
   testMatch: '*.smoke.ts',
   testIgnore: [],
   // One stand, reset before each journey: they run one at a time.
@@ -17,6 +17,8 @@ export default defineConfig({
   workers: 1,
   use: { ...base.use, baseURL: PROXY_URL, serviceWorkers: 'allow' },
   webServer: {
+    // Playwright starts it in the config's folder otherwise.
+    cwd: '..',
     command: 'npm run build && node e2e/smoke/stack.ts',
     url: `${PROXY_URL}/`,
     reuseExistingServer: !process.env.CI,

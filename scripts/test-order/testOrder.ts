@@ -1,5 +1,5 @@
 // The order Vitest runs test files in when it runs only those related to some files, as Stryker
-// does for each mutant (stryker.config.mjs). A static mutant, one that acts as its module loads,
+// does for each mutant (scripts/mutants/stryker.config.mjs). A static mutant, one that acts as its module loads,
 // runs every test related to its file until one fails (#520): a file the Vite config imports, as
 // every module under server/ is, has the whole suite related, and Vitest's own order puts the
 // longest files first. So a file's own tests go first, by name: `container.test.ts` and

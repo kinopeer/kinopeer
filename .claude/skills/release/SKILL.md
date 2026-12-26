@@ -48,7 +48,7 @@ A draft PR with:
 
 - `npm version <version> --no-git-tag-version`, which sets `package.json` and `package-lock.json`;
 - `## <version> - YYYY-MM-DD` in `CHANGELOG.md`, in place of `## Unreleased`;
-- `release-notes/<version>.md`. `release.test.ts` fails a changelog section without its notes for any version after 1.4.0, the last released without them, a patch of an older version too, as the release workflow does at the tag;
+- `release-notes/<version>.md`. `tests/release.test.ts` fails a changelog section without its notes for any version after 1.4.0, the last released without them, a patch of an older version too, as the release workflow does at the tag;
 - the "as of version" line at the top of `docs/SPEC.md`.
 
 Its description records what the checks found: what passed, what was skipped and why, and any oddity left unconfirmed. Then the author's checks as for any PR (`CLAUDE.md` → Conventions), and ready with auto-merge. The deputy approves a release PR only once the owner has decided (the `deputy` skill → The owner's approval).

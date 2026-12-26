@@ -19,9 +19,9 @@
     "typecheck": "tsc -b",
     "test:visual": "scripts/test-visual.sh",
     "test:visual:update": "scripts/test-visual.sh --update-snapshots",
-    "test:smoke": "playwright test --config playwright.smoke.config.ts",
+    "test:smoke": "playwright test --config e2e/playwright.smoke.config.ts",
     "test:smoke:webui": "scripts/test-smoke-webui.sh",
-    "test:requests": "playwright test --config playwright.performance.config.ts",
+    "test:requests": "playwright test --config e2e/playwright.performance.config.ts",
     "screenshots:readme": "scripts/readme-screenshots.sh",
     "demo:readme": "scripts/readme-demo.sh"
   },

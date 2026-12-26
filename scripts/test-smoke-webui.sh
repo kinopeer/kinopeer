@@ -1,7 +1,7 @@
 #!/bin/sh
 # The WebUI's smoke journeys (docs/TESTING.md → The WebUI's smoke journeys): a real qBittorrent in
 # Docker serving the WebUI build as its Alternative WebUI, and Playwright's image beside it on a
-# network of their own, where it builds the WebUI and runs playwright.webui.config.ts. The same
+# network of their own, where it builds the WebUI and runs e2e/playwright.webui.config.ts. The same
 # script runs locally and in CI's webui-smoke job. Arguments go to `playwright test`.
 set -eu
 cd "$(dirname "$0")/.."
@@ -50,7 +50,7 @@ status=0
 docker run --rm --init --ipc=host --network "$run" \
   -v "$PWD":/work -v "$NODE_MODULES_VOLUME":/work/node_modules -v "$run-downloads":/downloads -w /work \
   -e CI="${CI:-}" -e PLAYWRIGHT_IMAGE \
-  "$PLAYWRIGHT_IMAGE" sh -c 'scripts/install-node-modules.sh && TMDB_PROXY_URL= npm run build:webui && npx playwright test --config playwright.webui.config.ts "$@"' playwright "$@" ||
+  "$PLAYWRIGHT_IMAGE" sh -c 'scripts/install-node-modules.sh && TMDB_PROXY_URL= npm run build:webui && npx playwright test --config e2e/playwright.webui.config.ts "$@"' playwright "$@" ||
   status=$?
 if [ "$status" -ne 0 ]; then docker logs "$run-qbittorrent" 2>&1 | tail -n 40 >&2; fi
 exit "$status"

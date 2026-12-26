@@ -14,7 +14,7 @@ on:
       - 'src/**'
       - 'server/**'
       # scripts/mutants.mjs mutates these too: checks.json's mutants.folders, each of which
-      # checks.test.ts fails on while it's missing here.
+      # tests/checks.test.ts fails on while it's missing here.
       - 'tmdb-proxy/**'
       - 'telemetry-relay/**'
       - 'scripts/guard/**'
@@ -27,15 +27,14 @@ on:
       - 'scripts/test-order/**'
       - 'scripts/webui/**'
       - 'scripts/mutants/**'
-      # The tests at the root, which the folders above don't take: a PR that adds or changes only
+      # The repository's own tests, which the folders above don't take: a PR that adds or changes only
       # one of them gets the dry run of the whole suite, so a test that can't run in Stryker's
       # sandbox fails on it, unless checks.json's mutants.testsLeftOut leaves it out (#467).
-      - '*.test.ts'
+      - 'tests/**'
       # What Stryker runs with, each of which can break it without a line to mutate.
       - 'package.json'
       - 'package-lock.json'
-      - 'stryker.config.mjs'
-      # The mutators and the tests left out and the folders mutated, which stryker.config.mjs and the script read.
+      # The mutators and the tests left out and the folders mutated, which scripts/mutants/stryker.config.mjs and the script read.
       - 'checks.json'
       - 'vite.config.ts'
       - 'scripts/mutants.mjs'

@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import base from './playwright.config.ts'
+import base from '../playwright.config.ts'
 
 /**
  * The README screenshots and the Umbrel App Store's (`npm run screenshots:readme`):
@@ -9,6 +9,7 @@ import base from './playwright.config.ts'
  */
 export default defineConfig({
   ...base,
+  testDir: '.',
   projects: [
     { name: 'screenshots', testMatch: 'readme.shots.ts' },
     { name: 'covers', testMatch: 'readme.covers.ts', dependencies: ['screenshots'] },
@@ -17,6 +18,8 @@ export default defineConfig({
   reporter: [['list']],
   use: { ...base.use, baseURL: 'http://localhost:5173', deviceScaleFactor: 2 },
   webServer: {
+    // Playwright starts it in the config's folder otherwise.
+    cwd: '..',
     command: 'npm run dev -- --port 5173 --strictPort',
     // TMDB goes through the server, which would hold it back behind Kinopeer's own login (server/auth.ts).
     env: { KINOPEER_AUTH: 'off' },

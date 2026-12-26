@@ -2,12 +2,12 @@
 // version brings for a user, with the changelog's section folded under it, and fails at the tag without it. These tests say so in the release PR, which
 // adds the changelog's section, rather than first at the tag (.claude/skills/release/SKILL.md → 3. The release PR).
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parse } from 'yaml'
 import { describe, expect, it } from 'vitest'
-import { OFFICIAL_BUILD_TAG } from './src/logic/telemetryConfig.ts'
+import { OFFICIAL_BUILD_TAG } from '../src/logic/telemetryConfig.ts'
 
-const ROOT = import.meta.dirname
+const ROOT = dirname(import.meta.dirname)
 
 /** The last version released without notes of its own, whose GitHub Release took the changelog's section; release.yml asks every
  * version after it for notes, a patch of an older one too, so this test asks the same ones. */

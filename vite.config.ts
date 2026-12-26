@@ -144,7 +144,7 @@ export function inlineTouchIconPlugin(): Plugin {
 
 /**
  * What Vite's dev server refuses to serve by default (`server.fs.deny`), which a list of our own
- * replaces rather than extends: .env.local, keys and certificates, .git. vite.config.test.ts checks
+ * replaces rather than extends: .env.local, keys and certificates, .git. tests/vite.config.test.ts checks
  * it still holds all of Vite's own after an upgrade.
  */
 const VITE_DENIED = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**']
@@ -318,7 +318,7 @@ export default defineConfig(({ mode, command }) => {
     },
     // Vite answers CORS preflights from any localhost origin before server/ middleware runs, which
     // would let a page on another local port send /qbt the X-Kinopeer header (server/qbittorrent.ts).
-    // The app calls only its own origin. `vite preview` takes this too (vite.config.test.ts).
+    // The app calls only its own origin. `vite preview` takes this too (tests/vite.config.test.ts).
     // The data directory (./data by default) is under the root the dev server serves any file from,
     // and holds the saved keys, the qBittorrent login and the password's hash; `dev-lan` serves the
     // LAN (#476). The list covers the root, /@fs/ and imports such as ?raw alike.
@@ -361,7 +361,7 @@ export default defineConfig(({ mode, command }) => {
         },
         {
           extends: true,
-          test: { name: 'server', include: ['server/**/*.test.ts', 'tmdb-proxy/**/*.test.ts', 'telemetry-relay/**/*.test.ts', 'scripts/guard/**/*.test.ts', 'scripts/size/**/*.test.ts', 'scripts/requests/**/*.test.ts', 'scripts/layout-shift/**/*.test.ts', 'scripts/accessibility/**/*.test.ts', 'scripts/actuals/**/*.test.ts', 'scripts/edge/**/*.test.ts', 'scripts/test-order/**/*.test.ts', 'scripts/webui/**/*.test.ts', 'scripts/mutants/**/*.test.ts', 'vite.config.test.ts', 'checks.test.ts', 'architecture.test.ts', 'docker-compose.test.ts', 'release.test.ts', 'unraid/**/*.test.ts'], environment: 'node' },
+          test: { name: 'server', include: ['server/**/*.test.ts', 'tmdb-proxy/**/*.test.ts', 'telemetry-relay/**/*.test.ts', 'scripts/guard/**/*.test.ts', 'scripts/size/**/*.test.ts', 'scripts/requests/**/*.test.ts', 'scripts/layout-shift/**/*.test.ts', 'scripts/accessibility/**/*.test.ts', 'scripts/actuals/**/*.test.ts', 'scripts/edge/**/*.test.ts', 'scripts/test-order/**/*.test.ts', 'scripts/webui/**/*.test.ts', 'scripts/mutants/**/*.test.ts', 'tests/**/*.test.ts', 'unraid/**/*.test.ts'], environment: 'node' },
         },
       ],
       // `npm run test:coverage`: a table in the terminal and coverage/index.html; CI runs the same.

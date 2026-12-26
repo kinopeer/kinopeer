@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
-const ROOT = dirname(fileURLToPath(import.meta.url))
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const TSC = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin', 'tsc')
 
 const checks = JSON.parse(readFileSync(join(ROOT, 'checks.json'), 'utf8')) as { mutants: { folders: string[] }; budgets: { screenshotThreshold: number } }
@@ -101,7 +101,7 @@ describe("checks.json's mutated folders", () => {
 
 describe("checks.json's screenshot threshold", () => {
   it('is what the screenshot tests compare with', async () => {
-    const { default: config } = await import('./playwright.config.ts')
+    const { default: config } = await import('../playwright.config.ts')
     expect(config.expect?.toHaveScreenshot?.threshold).toBe(checks.budgets.screenshotThreshold)
   })
 })
