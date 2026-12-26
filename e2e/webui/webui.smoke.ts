@@ -12,7 +12,9 @@ import {
   removeTorrent,
   SEEDED_HASH,
   SEEDED_NAME,
+  seedFromPeer,
   setUnwantedFolder,
+  startWithPeer,
 } from './qbittorrent.ts'
 import { expect, SHOGUN, test } from './test.ts'
 
@@ -170,13 +172,19 @@ test("qBittorrent's password changed from Settings, which the next login takes",
  * deleted by the button under its files after the confirmation, and rechecked. Of the files in the
  * folder only those two go, wherever qBittorrent keeps them (here its `.unwanted` folder), the
  * ticked file and one that isn't the torrent's staying as they were; and when it's over nothing of
- * how it's done is left in qBittorrent, which no longer counts the deleted files as downloaded.
+ * how it's done is left in qBittorrent, which no longer counts the deleted files as downloaded, and with
+ * a peer that has them all downloads only the piece the ticked file shared with one of them.
  */
 test("a torrent's files that aren't ticked deleted from disk", async ({ page }) => {
+  // Three checks of the torrent, each seen only at qBittorrent's next refresh, then the peer.
+  test.setTimeout(60_000)
   const show = diskTorrent('Show.S02.1080p', { 'E01.mkv': 1_000_000, 'E02.mkv': 1_000_000, 'E03.mkv': 1_000_000 })
+  const copy = 'peer'
   const strange = { 'E02.nfo': Buffer.from('not the torrent’s') }
   try {
     await writeFiles(show.name, { ...show.files, ...strange })
+    await writeFiles(`${copy}/${show.name}`, show.files)
+    await seedFromPeer(show.hash, Buffer.from(show.torrent), `${DOWNLOADS}/${copy}`)
     await setUnwantedFolder(true)
     await addTorrentFile(show.hash, Buffer.from(show.torrent), DOWNLOADS)
     const progress = () => fileProgress(show.hash).catch(() => ({}))
@@ -222,10 +230,17 @@ test("a torrent's files that aren't ticked deleted from disk", async ({ page }) 
     // Nothing left to delete.
     await expect(files.getByRole('button', { name: /^Удалить/ })).toHaveCount(0)
     await expect(files.getByRole('checkbox', { name: 'E02.mkv' })).toBeEnabled()
+
+    // Wanted files would come from the peer beside the shared piece.
+    await startWithPeer(show.hash)
+    await expect.poll(async () => (await listTorrents()).find((torrent) => torrent.hash === show.hash), { timeout: 30_000 }).toMatchObject({ downloaded: 65_536, amount_left: 0, state: 'stalledUP' })
+    expect((await filesIn(show.name))['E01.mkv'].equals(show.files['E01.mkv'])).toBe(true)
+    expect(await fileProgress(show.hash)).toMatchObject({ [`${show.name}/E01.mkv`]: 1, [`${show.name}/E03.mkv`]: 0 })
   } finally {
     await removeTorrent(show.hash)
     await setUnwantedFolder(false)
     await removeFolder(show.name)
+    await removeFolder(copy)
   }
 })
 

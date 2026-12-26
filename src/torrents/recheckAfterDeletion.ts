@@ -1,4 +1,4 @@
-import { getTorrentFiles, recheckTorrents, removeTags, setFilePriority, type Torrent, type TorrentFile } from '../api/qbittorrent'
+import { getTorrentFiles, getTorrents, recheckTorrents, removeTags, setFilePriority, type Torrent, type TorrentFile } from '../api/qbittorrent'
 import { RECHECK_TAG, awaitsRecheck, temporaryFor } from './deleteUnselected'
 import { stateLag } from './stateLag'
 import { downloadStatus, isRechecking } from './status'
@@ -8,23 +8,60 @@ import { unselectedOnDisk } from './unselectedFiles'
 /** The rechecks of one torrent a page knows of, at most: a second for a disk that removed the files only after the first read them. */
 const MAX_RECHECKS = 2
 
-/** Sets a file's priority to another and back, which has qBittorrent go by every file's again. */
-async function renewPriorities(hash: string, { index, priority }: TorrentFile): Promise<void> {
-  await setFilePriority(hash, [index], priority === 1 ? 6 : 1)
+/** A file by whose priority the others' are renewed, as it was before. */
+export type Renewed = Pick<TorrentFile, 'index' | 'priority'>
+
+/** The priority set for a moment. A page gone meanwhile leaves the file with it: High for Normal, Normal for the others. */
+const otherThan = (priority: number) => (priority === 1 ? 6 : 1)
+
+/**
+ * The file whose priority to renew the others by: a selected one, or with none the smallest, since a page
+ * gone halfway leaves it selected, to be downloaded.
+ */
+const toRenew = (files: readonly TorrentFile[]): Renewed =>
+  files.find((file) => file.priority > 0) ?? files.reduce((least, file) => (file.size < least.size ? file : least))
+
+/** Sets the file's priority to another and back, which has qBittorrent go by every file's again. */
+async function renewPriorities(hash: string, { index, priority }: Renewed): Promise<void> {
+  await setFilePriority(hash, [index], otherThan(priority))
   await setFilePriority(hash, [index], priority)
 }
 
 /**
- * Rechecks a torrent whose files were deleted. Of a torrent it had whole, qBittorrent forgets in a
- * recheck which files aren't selected, though it still says so of them, and downloads the deleted ones
- * again (seen on 4.6.0 and 5.2.0, and on 5.3.1 with no file selected). So the priorities are renewed
- * right after the recheck is taken, before anything can be downloaded. With no file selected that waits
- * for the check's end (`step`): during it 5.3.1 stops the torrent with an error.
+ * Whether a check has begun, by qBittorrent's answers rather than the poll's, which show it only at
+ * qBittorrent's next refresh. The files' progress is 0 from the moment it takes the recheck until then, so
+ * they're read first: a refresh between the two answers is in the second. With nothing downloaded there is
+ * nothing to recheck either.
  */
-export async function recheckDeleted(hash: string): Promise<void> {
-  const selected = (await getTorrentFiles(hash)).find((file) => file.priority > 0)
-  await recheckTorrents([hash])
-  if (selected) await renewPriorities(hash, selected)
+async function hasBegun(hash: string, files: readonly TorrentFile[]): Promise<boolean> {
+  if (files.every((file) => file.progress === 0)) return true
+  const [torrent] = await getTorrents({ hashes: [hash] })
+  return torrent !== undefined && (isRechecking(torrent) || torrent.state === 'checkingResumeData')
+}
+
+/**
+ * Rechecks a torrent whose files were deleted, unless a check has begun already: one asked for during
+ * another leaves the torrent checking until it's stopped and started (seen on 4.6.0, 5.2.0 and 5.3.1).
+ *
+ * Of a torrent it had whole, qBittorrent forgets in a recheck which files aren't selected, though it still
+ * says so of them, and downloads the deleted ones again: libtorrent before 2.0.12, which 4.6.0 and 5.2.0
+ * have, makes its list of the pieces to download anew without the files' priorities. It takes requests in
+ * turn, so a priority changed after the recheck, however soon, is applied to the new list: the priorities
+ * are renewed right after it, before anything can be downloaded, by a page that finds a check another began
+ * as it sees it, and at the check's end (`step`), so a failure here is left to that. With no file selected only then:
+ * during the check 5.3.1 stops the torrent with an error.
+ */
+export async function recheckDeleted(hash: string): Promise<Renewed> {
+  const files = await getTorrentFiles(hash)
+  if (!(await hasBegun(hash, files))) await recheckTorrents([hash])
+  return renewDuringCheck(hash, files)
+}
+
+/** Renews the priorities by a selected file, if any (see `recheckDeleted`), and answers with the file to do it by at the end. */
+async function renewDuringCheck(hash: string, files: readonly TorrentFile[]): Promise<Renewed> {
+  const renewed = toRenew(files)
+  if (renewed.priority > 0) await renewPriorities(hash, renewed).catch(() => {})
+  return renewed
 }
 
 interface Followed {
@@ -37,13 +74,15 @@ interface Followed {
   /** A check was seen, whoever asked for it. */
   checked: boolean
   busy: boolean
+  /** The file this page renews the priorities by: a try that failed halfway left it with another priority. */
+  renewed?: Renewed
   /** The tag is taken off. */
   done: boolean
 }
 
 export interface RecheckAfterDeletion {
-  /** This page deleted the files, and had qBittorrent take the recheck or not. */
-  deleted: (hash: string, files: readonly { index: number }[], rechecked: boolean) => void
+  /** This page deleted the files, and had qBittorrent recheck the torrent (what `recheckDeleted` answered) or not. */
+  deleted: (hash: string, files: readonly { index: number }[], renewed: Renewed | undefined) => void
   /**
    * A poll's answer, sent at `requestedAt`: takes each torrent with `RECHECK_TAG` one step on, but
    * those `busy` says are being deleted from here. `onLeft` hears how many of the files deleted are
@@ -60,7 +99,8 @@ export interface RecheckAfterDeletion {
  * one whose temporary torrent is still there is left alone, since its files may be being deleted just
  * now. qBittorrent drops that torrent from its list before the files are off the disk, so a check may
  * still find them: then it's done once more, and files there after that are said not to be deleted. The
- * tag goes either way, or the checks would never end. A recheck sent twice is only a check begun again.
+ * tag goes either way, or the checks would never end. A page that didn't delete the files gives the one that
+ * did `stateLag` to ask for the recheck, since two asked for at one moment would leave it checking.
  *
  * A check is over when it was seen and then isn't. One too short to be seen, begun and done between two
  * refreshes of qBittorrent, counts as over by a poll sent `stateLag` after it was asked for. Should
@@ -72,7 +112,8 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
 
   const step = async (torrent: Torrent, own: Followed, onLeft: (torrent: Torrent, count: number) => void) => {
     const recheck = async () => {
-      await recheckDeleted(torrent.hash)
+      const renewed = await recheckDeleted(torrent.hash)
+      own.renewed ??= renewed
       own.rechecks++
       own.checked = false
     }
@@ -80,7 +121,10 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
     const files = await getTorrentFiles(torrent.hash)
     const left = unselectedOnDisk(files).filter((file) => own.deleted?.has(file.index) ?? file.progress >= 1)
     if (left.length > 0 && own.rechecks < MAX_RECHECKS) return recheck()
-    if (files.every((file) => file.priority === 0)) await renewPriorities(torrent.hash, files[0])
+    // A priority that's neither the file's own nor the one set for a moment was changed elsewhere since: it stays.
+    const now = files.find((file) => file.index === own.renewed?.index)?.priority
+    if (!own.renewed || (now !== own.renewed.priority && now !== otherThan(own.renewed.priority))) own.renewed = toRenew(files)
+    await renewPriorities(torrent.hash, own.renewed)
     await removeTags([torrent.hash], [RECHECK_TAG])
     own.done = true
     own.checked = false
@@ -88,10 +132,23 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
     if (left.length > 0 && own.deleted) onLeft(torrent, left.length)
   }
 
+  /** One thing at a time for a torrent. */
+  const run = (own: Followed, work: () => Promise<void>) => {
+    own.busy = true
+    void work()
+      // qBittorrent didn't answer: the next poll that is answered tries again.
+      .catch(() => {})
+      .finally(() => {
+        own.busy = false
+        own.since = Date.now()
+      })
+  }
+
   return {
-    deleted(hash, files, rechecked) {
+    deleted(hash, files, renewed) {
       followed.set(hash, {
-        rechecks: rechecked ? 1 : 0,
+        rechecks: renewed ? 1 : 0,
+        renewed,
         since: Date.now(),
         deleted: new Set(files.map((file) => file.index)),
         checked: false,
@@ -105,7 +162,7 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         if (busy(hash)) continue
         let own = followed.get(hash)
         if (own && (own.busy || requestedAt < own.since)) continue
-        const settling = own !== undefined && !own.checked && requestedAt < own.since + stateLag()
+        const settling = (of: Followed) => !of.checked && requestedAt < of.since + stateLag()
         // The page that deleted the files goes on though another took the tag off, as only it can say some are left.
         if (!awaitsRecheck(torrent) && (!own?.deleted || own.done)) {
           followed.delete(hash)
@@ -113,27 +170,22 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         }
         if (temporaryFor(Object.values(state.temporary), hash).length > 0) continue
         // Tagged again since: another deletion, from another page.
-        if (!own || (own.done && !settling)) followed.set(hash, (own = { rechecks: 0, since: 0, checked: false, busy: false, done: false }))
+        if (!own || (own.done && !settling(own))) followed.set(hash, (own = { rechecks: 0, since: Date.now(), checked: false, busy: false, done: false }))
         if (downloadStatus(torrent) === 'checking') {
           // Being moved or loaded isn't a check, though its files can't be read meanwhile either.
           if (isRechecking(torrent)) {
             own.checked = true
             own.rechecks ||= 1
+            const seen = own
+            if (!seen.renewed) run(seen, async () => void (seen.renewed = await renewDuringCheck(hash, await getTorrentFiles(hash))))
           }
           continue
         }
-        if (settling) continue
+        if (settling(own)) continue
         // No tag any more: another page saw a check through, whether or not this one could begin it.
         if (!awaitsRecheck(torrent)) own.rechecks ||= 1
         const current = own
-        current.busy = true
-        void step(torrent, current, onLeft)
-          // qBittorrent didn't answer: the next poll that is answered tries again.
-          .catch(() => {})
-          .finally(() => {
-            current.busy = false
-            current.since = Date.now()
-          })
+        run(current, () => step(torrent, current, onLeft))
       }
     },
     clear: () => followed.clear(),

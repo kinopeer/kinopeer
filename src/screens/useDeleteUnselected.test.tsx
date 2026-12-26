@@ -22,6 +22,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getRefreshInterval: vi.fn(async () => 1500),
   recheckTorrents: vi.fn(),
   getTorrentFiles: vi.fn(),
+  getTorrents: vi.fn(),
   setFilePriority: vi.fn(),
 }))
 vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
@@ -29,7 +30,7 @@ vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
   deleteUnselected: vi.fn(),
   planDeletion: vi.fn(),
 }))
-const { recheckTorrents, getTorrentFiles, setFilePriority } = vi.mocked(api)
+const { recheckTorrents, getTorrentFiles, getTorrents, setFilePriority } = vi.mocked(api)
 const { deleteUnselected, planDeletion } = vi.mocked(deletion)
 
 const SHOW = torrent('show', { name: 'Show.S01', state: 'stoppedDL', added_on: 1 })
@@ -103,6 +104,7 @@ beforeEach(() => {
   deleteUnselected.mockResolvedValue(FILES)
   recheckTorrents.mockResolvedValue()
   getTorrentFiles.mockResolvedValue([...FILES, { ...episode(3), priority: 1 }])
+  getTorrents.mockResolvedValue([SHOW])
   setFilePriority.mockResolvedValue()
 })
 
@@ -249,7 +251,7 @@ describe('useDeleteUnselected', () => {
     expect(deleteUnselected).toHaveBeenCalledExactlyOnceWith('show', FILES)
     expect(recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show'])
     expect(setFilePriority.mock.calls).toEqual([['show', [3], 6], ['show', [3], 1]])
-    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, true)
+    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, expect.objectContaining({ index: 3, priority: 1 }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL kinopeer:recheck')
   })
@@ -260,7 +262,7 @@ describe('useDeleteUnselected', () => {
     const dialog = await renderScreens()()
     await userEvent.click(deleteIn(dialog))
     expect(await findToastOnPage('The files are deleted, but the recheck didn’t start. Kinopeer will start it once qBittorrent answers.')).toBeInTheDocument()
-    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, false)
+    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, undefined)
     expect(screen.getByRole('status', { name: 'Expected' })).not.toHaveTextContent('checkingDL')
   })
 

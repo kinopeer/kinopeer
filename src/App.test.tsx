@@ -38,7 +38,8 @@ vi.mock('./api/qbittorrent', async (importOriginal) => {
     setTorrentLocation: vi.fn(),
     toggleSpeedLimitsMode: vi.fn(),
     stopTorrents: vi.fn(),
-    recheckTorrents: vi.fn(),
+    removeTags: vi.fn(),
+    setFilePriority: vi.fn(),
   }
 })
 
@@ -710,12 +711,15 @@ describe('App', () => {
     expect(getMainData).toHaveBeenCalledTimes(2)
   })
 
-  it('begins the recheck of a torrent whose files were deleted before this page was opened (#875)', async () => {
-    vi.mocked(api.recheckTorrents).mockResolvedValue()
-    vi.mocked(api.getTorrentFiles).mockResolvedValue([])
-    getMainData.mockResolvedValue(mainData([torrent('show', { state: 'stoppedDL', tags: RECHECK_TAG }), torrent('alien')]))
+  it('sees through the recheck of a torrent whose files were deleted before this page was opened (#875)', async () => {
+    vi.mocked(api.getTorrentFiles).mockResolvedValue([{ index: 0, name: 'Show/E1.mkv', size: 1e9, progress: 0, priority: 0, piece_range: [0, 9] }])
+    const listed = (state: api.Torrent['state']) => mainData([torrent('show', { state, tags: RECHECK_TAG }), torrent('alien')])
+    getMainData.mockResolvedValueOnce(listed('checkingDL')).mockResolvedValue(listed('stoppedDL'))
     renderApp('/')
-    await waitFor(() => expect(api.recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show']))
+    expect(await screen.findByText('Checking')).toBeInTheDocument()
+    // Polls right away.
+    act(() => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(api.removeTags).toHaveBeenCalledExactlyOnceWith(['show'], [RECHECK_TAG]))
   })
 
   it('asks for the TMDB key when the server has none, then goes in', async () => {

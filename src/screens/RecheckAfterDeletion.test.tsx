@@ -17,11 +17,12 @@ import { RecheckAfterDeletion } from './RecheckAfterDeletion'
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   getTorrentFiles: vi.fn(),
+  getTorrents: vi.fn(),
   recheckTorrents: vi.fn(),
   removeTags: vi.fn(),
   setFilePriority: vi.fn(),
 }))
-const { getTorrentFiles, recheckTorrents, removeTags } = vi.mocked(api)
+const { getTorrentFiles, getTorrents, recheckTorrents, removeTags } = vi.mocked(api)
 
 const SHOW = torrent('show', { state: 'stoppedDL', tags: RECHECK_TAG })
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.useFakeTimers()
   recheckAfterDeletion.clear()
+  getTorrents.mockResolvedValue([SHOW])
   recheckTorrents.mockResolvedValue()
   removeTags.mockResolvedValue()
   getTorrentFiles.mockResolvedValue([{ index: 0, name: 'Show/E1.mkv', size: 1e9, progress: 1, priority: 0, piece_range: [0, 9] }])
@@ -86,7 +88,7 @@ afterEach(() => void vi.useRealTimers())
 describe('RecheckAfterDeletion', () => {
   it('sees a marked torrent through its rechecks with the shared poll, which it doesn’t start, and says files are left', async () => {
     const { store, answer, subscribe } = poll()
-    recheckAfterDeletion.deleted('show', [{ index: 0 }], true)
+    recheckAfterDeletion.deleted('show', [{ index: 0 }], { index: 0, priority: 0 })
     renderWith(store)
     subscribe.mockClear()
     for (const state of ['checkingDL', 'stoppedDL', 'checkingDL', 'stoppedDL'] as const) await answer({ ...SHOW, state })
