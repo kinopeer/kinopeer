@@ -10,13 +10,14 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   addTags: vi.fn(),
   addTorrents: vi.fn(),
   deleteTorrents: vi.fn(),
+  getAppVersion: vi.fn(),
   getFileSettings: vi.fn(),
   getFolderFiles: vi.fn(),
   getTorrentFiles: vi.fn(),
   getTorrents: vi.fn(),
   removeTags: vi.fn(),
 }))
-const { addTags, addTorrents, deleteTorrents, getFileSettings, getFolderFiles, getTorrentFiles, getTorrents, removeTags } = vi.mocked(api)
+const { addTags, addTorrents, deleteTorrents, getAppVersion, getFileSettings, getFolderFiles, getTorrentFiles, getTorrents, removeTags } = vi.mocked(api)
 
 const TEMPORARY = 'kinopeer:temporary'
 const file = (index: number, name: string, over: Partial<TorrentFile> = {}): TorrentFile => ({
@@ -73,6 +74,7 @@ beforeEach(() => {
   getTorrentFiles.mockImplementation(async (hash) => files[hash] ?? [])
   getFolderFiles.mockImplementation(async (folder) => disk[folder])
   getFileSettings.mockResolvedValue({ incompleteExtension: false, toTrash: false })
+  getAppVersion.mockResolvedValue('v5.2.0')
   addTorrents.mockImplementation(add)
   addTags.mockImplementation(async (hashes, tags) => void calls.push(`tag ${hashes} ${tags}`))
   removeTags.mockImplementation(async (hashes, tags) => void calls.push(`untag ${hashes} ${tags}`))
@@ -97,6 +99,7 @@ describe('planDeletion', () => {
       paths: ['Show/S1/.unwanted/E1.mkv', 'Show/S1/E2.mkv.!qB'],
       contentPath: '/downloads/Show',
       leftovers: [],
+      marked: false,
     })
   })
 
@@ -112,9 +115,22 @@ describe('planDeletion', () => {
 
   it('goes by the names on a qBittorrent that doesn’t say what’s in a folder, but for incomplete files while it marks them', async () => {
     disk = {}
+    getAppVersion.mockResolvedValue('v4.6.7')
     expect(await planDeletion('show', [E1, E2])).toMatchObject({ paths: ['Show/S1/E1.mkv', 'Show/S1/E2.mkv'], left: [] })
     getFileSettings.mockResolvedValue({ incompleteExtension: true, toTrash: false })
     expect(await planDeletion('show', [E1, E2])).toMatchObject({ paths: ['Show/S1/E1.mkv'], left: [E2] })
+  })
+
+  it('leaves the files alone when a qBittorrent that can say what’s in a folder didn’t', async () => {
+    disk = {}
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [], left: [E1, E2] })
+  })
+
+  it('refuses while a recheck after an earlier deletion is still to come, but for one that was cut off', async () => {
+    show().tags = RECHECK_TAG
+    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'changed' })
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
+    expect(await planDeletion('show', [E1])).toMatchObject({ files: [E1], marked: true })
   })
 
   it('leaves the files another torrent has, on disk or by their names, or may have, not saying its files, and says whose', async () => {
@@ -221,13 +237,6 @@ describe('deleteUnselected', () => {
     expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
   })
 
-  it('deletes only the files no other torrent has', async () => {
-    torrents.push(torrent('other', { name: 'Other', content_path: '/downloads/Show/S1/E1.mkv' }))
-    files.other = [file(0, 'E1.mkv')]
-    expect(await deleteUnselected('show', [E1, E2])).toEqual([E2])
-    expect(calls[0]).toBe('add Show/S1/E2.mkv 1001')
-  })
-
   it('deletes nothing when meanwhile another torrent was added over one of the files', async () => {
     added = () => {
       torrents.push(torrent('other', { name: 'Other', content_path: '/downloads/Show/S1/E1.mkv' }))
@@ -237,9 +246,9 @@ describe('deleteUnselected', () => {
     expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
   })
 
-  it('adds nothing when no file’s place is sure', async () => {
-    disk = { '/downloads/Show/S1/': ['E3.mkv'] }
-    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'changed' })
+  it('adds nothing when a file agreed to has to stay by now', async () => {
+    disk = { '/downloads/Show/S1/': ['E1.mkv', 'E3.mkv'] }
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'changed' })
     expect(calls).toEqual([])
   })
 
@@ -268,6 +277,20 @@ describe('deleteUnselected', () => {
     addTags.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
     expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`, `untag show ${RECHECK_TAG}`])
+  })
+
+  it('leaves a mark it didn’t put on', async () => {
+    // Not reached yet.
+    addTorrents.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
+    expect(removeTags).not.toHaveBeenCalled()
+
+    // An earlier deletion's, cut off.
+    show().tags = RECHECK_TAG
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
+    addTags.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
+    expect(removeTags).not.toHaveBeenCalled()
   })
 
   it('fails as it did when taking back fails too', async () => {

@@ -36,7 +36,8 @@ export interface DeleteUnselectedDialogProps {
   busy: boolean
   /** Deleting them failed while this showed the torrent, and why. */
   failure?: { error: unknown }
-  onConfirm: () => void
+  /** With the files the person was told are deleted. */
+  onConfirm: (files: TorrentFile[]) => void
   onClose: () => void
 }
 
@@ -72,7 +73,7 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
             <Button variant="secondary" block onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            <Button variant="danger" block loading={busy} disabled={busy || !some} onClick={onConfirm}>
+            <Button variant="danger" block loading={busy} disabled={busy || !some} onClick={() => found && onConfirm(found.files)}>
               {t('torrent.delete')}
             </Button>
           </>

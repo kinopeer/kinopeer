@@ -98,7 +98,9 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
   const { files } = priorities
 
   const deletion = useDeleteUnselected(torrent)
-  const awaiting = awaitsRecheck(torrent) && !interrupted
+  // Once the recheck began, the temporary torrent is only still in the poll's last answer.
+  const cutOff = interrupted && status !== 'checking'
+  const awaiting = awaitsRecheck(torrent) && !cutOff
   const disabled = off || deletion.busy || awaiting
   // What's on disk isn't known while it's being read or moved, but for the ones being deleted from here.
   const deletable = files && (deletion.busy || (status !== 'checking' && !awaiting)) ? unselectedOnDisk(files) : []
@@ -211,9 +213,9 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
             fileDetails={fileDetails}
             folderDetails={folderDetails}
           />
-          {(interrupted || rechecking || deletable.length > 0) && (
+          {(cutOff || rechecking || deletable.length > 0) && (
             <div className="tf-unselected">
-              {interrupted && !deletion.busy && <Banner icon="alert">{t('torrent.unselected.interrupted')}</Banner>}
+              {cutOff && !deletion.busy && <Banner icon="alert">{t('torrent.unselected.interrupted')}</Banner>}
               {rechecking && (
                 <p role="status" className="t-cap c2 tf-rechecking">
                   <span className="ks-spin ca" aria-hidden="true" />

@@ -35,7 +35,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
   const [shown, setShown] = useState<TorrentFile[]>([])
   const busy = pending(target.hash) !== undefined
 
-  const confirm = async (of: Torrent) => {
+  const confirm = async (of: Torrent, agreed: TorrentFile[]) => {
     toast.dismiss(TOAST_KEYS.deleteUnselected)
     let rechecked = false
     const settled = await send(
@@ -44,7 +44,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
       async () => {
         // How long after the recheck a poll may still show the torrent as it was.
         void readRefreshInterval()
-        const deleted = await deleteUnselected(of.hash, shown)
+        const deleted = await deleteUnselected(of.hash, agreed)
         rechecked = await recheckTorrents([of.hash]).then(
           () => true,
           () => false,
@@ -67,7 +67,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
       files={shown}
       busy={busy}
       failure={failure}
-      onConfirm={() => void confirm(torrent)}
+      onConfirm={(agreed) => void confirm(torrent, agreed)}
       onClose={close}
     />
   )

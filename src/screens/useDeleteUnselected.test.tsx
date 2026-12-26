@@ -43,6 +43,7 @@ const plan = (over: Partial<Deletion> = {}): Deletion => ({
   paths: FILES.map((file) => file.name),
   contentPath: '/downloads/Show',
   leftovers: [],
+  marked: false,
   ...over,
 })
 
@@ -135,6 +136,13 @@ describe('useDeleteUnselected', () => {
   it('names every file while there are no more than three', async () => {
     planDeletion.mockResolvedValue(plan({ files: [1, 2, 3].map(episode) }))
     expect(within(await renderScreens()()).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv'])
+  })
+
+  it('deletes only what the confirmation named, not what it said stays', async () => {
+    planDeletion.mockResolvedValue(plan({ files: [FILES[0]], left: [FILES[1]] }))
+    const dialog = await renderScreens()()
+    await userEvent.click(deleteIn(dialog))
+    expect(deleteUnselected).toHaveBeenCalledExactlyOnceWith('show', [FILES[0]])
   })
 
   it('says why no file can be deleted and what to do, with nothing to confirm', async () => {

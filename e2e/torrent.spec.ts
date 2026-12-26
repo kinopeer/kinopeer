@@ -59,7 +59,7 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await page.getByRole('button', { name: 'Файлы' }).click()
   await page.getByRole('button', { name: /^Удалить 7 файлов/ }).click()
   await expect(page.getByText('Останется 1 файл')).toBeVisible()
-  // Whole in the window, which on a phone it scrolls in.
+  // Whole in the window, which on a phone this short it scrolls in.
   await page.setViewportSize({ width: 320, height: 900 })
   await settle(page)
   await expect(page.getByRole('alertdialog')).toHaveScreenshot('delete-unselected-320-light-ru.png')

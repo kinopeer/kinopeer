@@ -154,6 +154,15 @@ describe('recheckAfterDeletion', () => {
     expect(removeTags).toHaveBeenCalledOnce()
   })
 
+  it.each(['moving', 'checkingResumeData'] as const)('doesn’t take %s for the check, and begins it after', async (state) => {
+    await poll(state)
+    expect(recheckTorrents).not.toHaveBeenCalled()
+    await later(100)
+    await poll('stoppedDL')
+    expect(recheckTorrents).toHaveBeenCalledOnce()
+    expect(removeTags).not.toHaveBeenCalled()
+  })
+
   it('leaves a torrent alone while its files are being deleted, from here or elsewhere, or with no mark', async () => {
     busy = true
     await poll('stoppedDL')

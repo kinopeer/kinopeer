@@ -412,6 +412,13 @@ describe('TorrentFiles', () => {
       expect(within(files).getByRole('button', { name: DELETE })).toBeEnabled()
     })
 
+    it('don’t take a temporary torrent still in the last answer for a cut-off deletion once the recheck began', async () => {
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, status: 'checking', interrupted: true })
+      expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
+      expect(within(files).getByText(/is rechecking/)).toBeInTheDocument()
+      expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
+    })
+
     it('say only the cut-off deletion when none is left on disk', async () => {
       getTorrentFiles.mockResolvedValue([LIST[0], LIST[3]])
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
@@ -421,7 +428,7 @@ describe('TorrentFiles', () => {
 
     it('don’t say a deletion on its way from here was cut off', async () => {
       const found = [LIST[1], LIST[2]]
-      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
+      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [], marked: false })
       deleteUnselected.mockReturnValue(new Promise(() => {}))
       // Its temporary torrent, once listed, is what a cut-off deletion leaves too.
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })

@@ -93,7 +93,8 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         // Tagged again since: another deletion, from another page.
         if (!own || (own.done && !settling)) followed.set(hash, (own = { rechecks: 0, since: 0, checked: false, busy: false, done: false }))
         if (downloadStatus(torrent) === 'checking') {
-          own.checked = true
+          // Being moved or loaded isn't a check, though its files can't be read meanwhile either.
+          if (torrent.state === 'checkingDL' || torrent.state === 'checkingUP') own.checked = true
           continue
         }
         if (settling) continue
