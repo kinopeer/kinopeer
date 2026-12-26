@@ -188,8 +188,8 @@ export async function deleteUnselected(hash: string, agreed: readonly ShownFile[
   const planned = await planDeletion(hash, agreed)
   if (planned.files.length !== agreed.length) throw new NotDeletedError('changed')
   if (planned.leftovers.length > 0) {
-    // Gone since: canceled, or its files deleted.
-    if (!(await cancelDeletion(hash))) throw new NotDeletedError('canceled')
+    // Gone since: its files may be deleted, or it was canceled.
+    if (!(await cancelDeletion(hash))) throw new NotDeletedError('changed')
     const gone = await until(async () => ((await Promise.all(planned.leftovers.map(findTorrent))).some(Boolean) ? undefined : true))
     if (!gone) throw new NotDeletedError('slow')
   }

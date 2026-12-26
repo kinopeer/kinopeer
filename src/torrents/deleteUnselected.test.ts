@@ -316,7 +316,7 @@ describe('deleteUnselected', () => {
       await new Promise((resolve) => setTimeout(resolve, 1))
       return { incompleteExtension: false, toTrash: false }
     })
-    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'canceled' })
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'changed' })
     expect(calls).toEqual([])
     expect(show().tags).toBe(RECHECK_TAG)
   })
