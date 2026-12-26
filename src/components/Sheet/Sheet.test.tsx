@@ -198,6 +198,10 @@ describe('Sheet', () => {
     vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 80))
     vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
     field.focus()
+    dialog.style.overflowY = 'auto'
+    // A new height with no failure moves nothing.
+    laidOut()
+    expect(dialog.scrollTop).toBe(0)
     dialog.style.overflowY = 'hidden'
     rerender(sheet(<p role="alert">Not saved</p>))
     expect(dialog.scrollTop).toBe(0)
