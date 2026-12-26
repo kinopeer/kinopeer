@@ -476,6 +476,14 @@ describe('holdPage', () => {
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(28)
+
+    // The same row pinned at the very top takes its room.
+    row.style.top = '0px'
+    vi.mocked(row.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 180))
+    field.blur()
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(0)
   })
 
   it('puts the page back where it was when the hold began, when it scrolls anyway', () => {

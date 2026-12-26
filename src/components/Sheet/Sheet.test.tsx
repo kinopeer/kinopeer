@@ -134,8 +134,8 @@ describe('Sheet', () => {
 
   it('brings the field being typed in over a failure each time one shows (#869)', () => {
     stubTouchScreen()
-    const sheet = (failure?: ReactNode, open = true) => (
-      <Sheet open={open} onClose={vi.fn()} title="Speed limits" footer={<button type="button">Save</button>} failure={failure}>
+    const sheet = (failure?: ReactNode) => (
+      <Sheet open onClose={vi.fn()} title="Speed limits" footer={<button type="button">Save</button>} failure={failure}>
         <input aria-label="Limit" />
       </Sheet>
     )
@@ -154,8 +154,10 @@ describe('Sheet', () => {
 
     rerender(sheet(<p role="alert">Not saved</p>))
     expect(dialog.scrollTop).toBe(68)
-    // Pressed again: the error goes, and the next one shows.
+    // Pressed again: the error goes, which moves nothing, and the next one shows.
+    dialog.scrollTop = 150
     rerender(sheet())
+    expect(dialog.scrollTop).toBe(150)
     dialog.scrollTop = 0
     rerender(sheet(<p role="alert">Not saved</p>))
     expect(dialog.scrollTop).toBe(68)
