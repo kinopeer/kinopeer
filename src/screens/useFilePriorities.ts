@@ -62,7 +62,7 @@ export function useFilePriorities(torrent: Torrent, list: TorrentFilesState, ope
   const [taken, setTaken] = useState<ReadonlyMap<number, Taken>>(new Map())
   const [failed, setFailed] = useState(false)
 
-  const sayFailed = () => toast.show(t('torrent.priorityFailed'), { icon: 'alert', key: TOAST_KEYS.filePriority })
+  const sayFailed = () => toast.show(t('torrent.filesChangeFailed'), { icon: 'alert', key: TOAST_KEYS.filePriority })
 
   // Read when a change settles, so it's the torrent shown then, and whether the list is open then.
   const shown = useRef(torrent)

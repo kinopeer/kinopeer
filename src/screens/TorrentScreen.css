@@ -245,114 +245,36 @@
   height: 44px;
 }
 
-.tf-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.tf-folder {
-  border-bottom: 1px solid var(--border);
-}
-
 /* The section's own line closes the list. */
-.tf-body > .tf-list > :last-child {
+.tf-body > .ft-list > :last-child {
   border-bottom: none;
 }
 
-.tf-sub .tf-folder,
-.tf-sub .tf-file:last-child {
-  border-bottom: none;
-}
-
-.tf-folder-head {
+/* Under a file's name its progress and size over its bar, under a folder's its count, size and
+   progress, with the priority beside them. */
+.tf-details {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  /* The priority's height, so a file without one is as tall. */
+  min-height: 38px;
 }
 
-.tf-folder-toggle {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 56px;
-  padding: var(--space-2) var(--space-1);
-  margin-left: -4px;
-  border: none;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--text);
-  text-align: left;
-}
-
-.tf-folder-text {
+.tf-progress {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
 }
 
-.tf-folder-name {
-  font-weight: 600;
+/* In line with the folder's icon. */
+.tf-folder {
+  padding-left: var(--space-1);
 }
 
-.tf-chevron {
-  transition: transform var(--d-base) var(--ease);
-}
-
-.tf-folder-toggle[aria-expanded='true'] .tf-chevron {
-  transform: rotate(180deg);
-}
-
-.tf-sub {
-  padding-left: var(--space-5);
-}
-
-.tf-file {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-/* Dimmed by its name's color and its bar rather than the whole body at half opacity, which took
-   its progress and size, and in the light theme its name, under 4.5:1 (#408). */
-.tf-file.is-skipped .tf-file-name {
-  color: var(--text3);
-}
-
-.tf-file.is-skipped .tf-bar {
+.tf-bar-off {
   opacity: 0.5;
-}
-
-.tf-file-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.tf-file-name {
-  color: var(--text);
-}
-
-.tf-file-progress {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.tf-bar {
-  flex: 1;
-}
-
-.tf-meta {
-  flex: none;
-  text-align: right;
 }
 
 .tf-priority {

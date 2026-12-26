@@ -64,48 +64,72 @@ describe('TorrentFiles', () => {
     expect(within(files).getByText('40% · 19.9 GB')).toBeInTheDocument()
   })
 
-  it('changes a file’s priority', async () => {
+  it('ticks the files that download and gives only them a priority', async () => {
     const files = renderFiles()
-    const extras = await within(files).findByRole('combobox', { name: 'Priority: Extras.mkv' })
-    expect(extras).toHaveValue('skip')
-    await userEvent.selectOptions(extras, 'high')
-    expect(setFilePriority).toHaveBeenCalledWith('dune', [1], 6)
-    expect(extras).toHaveValue('high')
+    expect(await within(files).findByRole('checkbox', { name: 'Dune.Part.Two.mkv' })).toBeChecked()
+    const main = within(files).getByRole('combobox', { name: 'Priority: Dune.Part.Two.mkv' })
+    expect(within(main).getAllByRole('option').map((option) => option.textContent)).toEqual(['Normal', 'High'])
+    expect(within(files).getByRole('checkbox', { name: 'Extras.mkv' })).not.toBeChecked()
+    expect(within(files).queryByRole('combobox', { name: 'Priority: Extras.mkv' })).not.toBeInTheDocument()
+    expect(within(files).getByRole('progressbar', { name: 'Extras.mkv: progress' })).toBeInTheDocument()
+
+    await userEvent.selectOptions(main, 'high')
+    expect(setFilePriority).toHaveBeenCalledExactlyOnceWith('dune', [0], 6)
+    expect(main).toHaveValue('high')
   })
 
-  it('turns a file’s priority off while its change is on its way, showing what’s being sent, and only that file’s', async () => {
+  it('stops a file’s download by its checkbox, and starts it again with the Normal priority', async () => {
+    const files = renderFiles()
+    await userEvent.click(await within(files).findByRole('checkbox', { name: 'Dune.Part.Two.mkv' }))
+    expect(setFilePriority).toHaveBeenLastCalledWith('dune', [0], 0)
+    expect(within(files).getByRole('checkbox', { name: 'Dune.Part.Two.mkv' })).not.toBeChecked()
+
+    await userEvent.click(within(files).getByRole('checkbox', { name: 'Extras.mkv' }))
+    expect(setFilePriority).toHaveBeenLastCalledWith('dune', [1], 1)
+    expect(within(files).getByRole('checkbox', { name: 'Extras.mkv' })).toBeChecked()
+    expect(within(files).getByRole('combobox', { name: 'Priority: Extras.mkv' })).toHaveValue('normal')
+  })
+
+  it('turns a file’s controls off while its change is on its way, showing what’s being sent, and only that file’s', async () => {
     setFilePriority.mockReturnValue(new Promise(() => {}))
     const files = renderFiles()
-    const extras = await within(files).findByRole('combobox', { name: 'Priority: Extras.mkv' })
-    await userEvent.selectOptions(extras, 'high')
-    expect(extras).toHaveValue('high')
+    const extras = await within(files).findByRole('checkbox', { name: 'Extras.mkv' })
+    await userEvent.click(extras)
+    expect(extras).toBeChecked()
     expect(extras).toBeDisabled()
     expect(extras).toHaveAttribute('aria-busy', 'true')
+    const priority = within(files).getByRole('combobox', { name: 'Priority: Extras.mkv' })
+    expect(priority).toBeDisabled()
+    expect(priority).toHaveAttribute('aria-busy', 'true')
+    const main = within(files).getByRole('checkbox', { name: 'Dune.Part.Two.mkv' })
+    expect(main).toBeEnabled()
+    expect(main).not.toHaveAttribute('aria-busy')
     expect(within(files).getByRole('combobox', { name: 'Priority: Dune.Part.Two.mkv' })).toBeEnabled()
   })
 
-  it('reports a priority change qBittorrent refused, keeping the old one', async () => {
+  it('reports a change qBittorrent refused, keeping the file as it was', async () => {
     setFilePriority.mockRejectedValue(new Error('offline'))
     const files = renderFiles()
-    const main = await within(files).findByRole('combobox', { name: 'Priority: Dune.Part.Two.mkv' })
-    await userEvent.selectOptions(main, 'skip')
-    expect(await within(files).findByRole('alert', { name: saying('Couldn’t change the priority. Try again.') })).toBeInTheDocument()
-    expect(main).toHaveValue('normal')
+    const main = await within(files).findByRole('checkbox', { name: 'Dune.Part.Two.mkv' })
+    await userEvent.click(main)
+    expect(await within(files).findByRole('alert', { name: saying('Couldn’t apply the change to the file list. Try again.') })).toBeInTheDocument()
+    expect(main).toBeChecked()
   })
 
-  it('says a priority change that failed after Files was closed in a toast', async () => {
+  it('says a change that failed after Files was closed in a toast', async () => {
     let refuse = () => {}
     setFilePriority.mockReturnValue(new Promise((_resolve, reject) => (refuse = () => reject(new Error('500')))))
     const files = renderFiles()
-    await userEvent.selectOptions(await within(files).findByRole('combobox', { name: 'Priority: Extras.mkv' }), 'high')
+    await userEvent.click(await within(files).findByRole('checkbox', { name: 'Extras.mkv' }))
     await userEvent.click(within(files).getByRole('button', { name: /^Files/ }))
     await act(async () => refuse())
-    expect(screen.getByRole('status', { name: saying('Couldn’t change the priority. Try again.') })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: saying('Couldn’t apply the change to the file list. Try again.') })).toBeInTheDocument()
   })
 
-  it('can’t change priorities while qBittorrent is unreachable', async () => {
+  it('can’t change a file while qBittorrent is unreachable', async () => {
     const files = renderFiles(true)
-    expect(await within(files).findByRole('combobox', { name: 'Priority: Extras.mkv' })).toBeDisabled()
+    expect(await within(files).findByRole('checkbox', { name: 'Extras.mkv' })).toBeDisabled()
+    expect(within(files).getByRole('combobox', { name: 'Priority: Dune.Part.Two.mkv' })).toBeDisabled()
   })
 
   it('shows the folders as a tree, inside the torrent’s own folder, with each folder’s progress', async () => {
@@ -115,43 +139,75 @@ describe('TorrentFiles', () => {
       { index: 2, name: 'Show/Sample.mkv', size: 1e6, progress: 0, priority: 0 },
     ])
     const files = renderFiles()
-    expect(await within(files).findByRole('combobox', { name: 'Priority: Sample.mkv' })).toBeInTheDocument()
+    expect(await within(files).findByRole('checkbox', { name: 'Sample.mkv' })).toBeInTheDocument()
     expect(within(files).queryByRole('button', { name: /^Show/ })).not.toBeInTheDocument()
 
     const season2 = within(files).getByRole('button', { name: /Season 2/ })
     expect(season2).toHaveAttribute('aria-expanded', 'false')
-    expect(season2).toHaveTextContent('1 file · 1.00 GB · 0%')
-    expect(within(files).getByRole('button', { name: /Season 1/ })).toHaveTextContent('1 file · 1.00 GB · 50%')
+    expect(within(files).getByText('1 file · 1.00 GB · 0%')).toBeInTheDocument()
+    expect(within(files).getByText('1 file · 1.00 GB · 50%')).toBeInTheDocument()
     await userEvent.click(season2)
     expect(within(files).getByRole('combobox', { name: 'Priority: Show.S02E01.mkv' })).toBeInTheDocument()
-    await userEvent.click(season2)
+
+    // Closed and opened again, the section keeps the folders as they were left.
+    await userEvent.click(within(files).getByRole('button', { name: /^Files/ }))
+    await userEvent.click(within(files).getByRole('button', { name: /^Files/ }))
+    expect(within(files).getByRole('button', { name: /Season 2/ })).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(within(files).getByRole('button', { name: /Season 2/ }))
     expect(within(files).queryByRole('combobox', { name: 'Priority: Show.S02E01.mkv' })).not.toBeInTheDocument()
   })
 
-  it('gives each folder a priority for every file under it, Mixed while they differ, but not the torrent’s own folder', async () => {
+  it('ticks a folder by the files under it, mixed while they differ, and changes only those that aren’t that way', async () => {
     // qBittorrent's indexes, which the requests take, aren't the files' places in the tree.
     getTorrentFiles.mockResolvedValue([
       { index: 7, name: 'Show/Season 1/Show.S01E02.mkv', size: 1e9, progress: 0, priority: 0 },
-      { index: 3, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 1 },
-      { index: 5, name: 'Show/Season 2/Show.S02E01.mkv', size: 1e9, progress: 0, priority: 7 },
+      { index: 3, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 6 },
+      { index: 5, name: 'Show/Season 2/Show.S02E01.mkv', size: 1e9, progress: 0, priority: 0 },
     ])
     const files = renderFiles()
-    const season1 = await within(files).findByRole('combobox', { name: 'Priority of every file in Season 1' })
-    expect(season1).toHaveDisplayValue('Mixed')
-    const season2 = within(files).getByRole('combobox', { name: 'Priority of every file in Season 2' })
-    expect(season2).toHaveValue('high')
-    // Mixed is a value to show, not one to pick, so a folder whose files agree doesn't have it.
-    expect(within(season2).getAllByRole('option', { hidden: true })).toHaveLength(3)
-    expect(within(files).queryByRole('combobox', { name: /every file in Show/ })).not.toBeInTheDocument()
+    const season1 = await within(files).findByRole('checkbox', { name: 'Season 1' })
+    expect(season1).toBePartiallyChecked()
+    expect(within(files).getByRole('button', { name: /Season 1/ })).toHaveTextContent('1/2')
+    const season2 = within(files).getByRole('checkbox', { name: 'Season 2' })
+    expect(season2).not.toBeChecked()
+    expect(within(files).queryByRole('checkbox', { name: 'Show' })).not.toBeInTheDocument()
 
-    await userEvent.selectOptions(season1, 'high')
-    expect(setFilePriority).toHaveBeenCalledExactlyOnceWith('dune', [7, 3], 6)
-    expect(season1).toHaveValue('high')
-    await userEvent.click(within(files).getByRole('button', { name: /Season 1/ }))
-    expect(within(files).getByRole('combobox', { name: 'Priority: Show.S01E02.mkv' })).toHaveValue('high')
+    // The one on High keeps it.
+    await userEvent.click(season1)
+    expect(setFilePriority).toHaveBeenLastCalledWith('dune', [7], 1)
+    expect(season1).toBeChecked()
+    await userEvent.click(season1)
+    expect(setFilePriority).toHaveBeenLastCalledWith('dune', [7, 3], 0)
+    expect(season1).not.toBeChecked()
+    await userEvent.click(season2)
+    expect(setFilePriority).toHaveBeenLastCalledWith('dune', [5], 1)
   })
 
-  it('turns a folder’s priority and its files’ off while the folder’s change is on its way, and a folder’s while one of its files’ is', async () => {
+  it('gives each folder a priority for its ticked files alone, Mixed while they differ, and none without one', async () => {
+    getTorrentFiles.mockResolvedValue([
+      { index: 7, name: 'Show/Season 1/Show.S01E02.mkv', size: 1e9, progress: 0, priority: 0 },
+      { index: 3, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 1 },
+      { index: 4, name: 'Show/Season 1/Show.S01E03.mkv', size: 1e9, progress: 0, priority: 6 },
+      { index: 5, name: 'Show/Season 2/Show.S02E01.mkv', size: 1e9, progress: 0, priority: 7 },
+      { index: 6, name: 'Show/Season 2/Show.S02E02.mkv', size: 1e9, progress: 0, priority: 0 },
+      { index: 8, name: 'Show/Season 3/Show.S03E01.mkv', size: 1e9, progress: 0, priority: 0 },
+    ])
+    const files = renderFiles()
+    const season1 = await within(files).findByRole('combobox', { name: 'Priority of the selected files in Season 1' })
+    expect(season1).toHaveDisplayValue('Mixed')
+    const season2 = within(files).getByRole('combobox', { name: 'Priority of the selected files in Season 2' })
+    expect(season2).toHaveValue('high')
+    // Mixed is a value to show, not one to pick, so a folder whose files agree doesn't have it.
+    expect(within(season2).getAllByRole('option', { hidden: true })).toHaveLength(2)
+    expect(within(files).queryByRole('combobox', { name: 'Priority of the selected files in Season 3' })).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(season1, 'high')
+    expect(setFilePriority).toHaveBeenCalledExactlyOnceWith('dune', [3, 4], 6)
+    expect(season1).toHaveValue('high')
+    expect(within(files).getByRole('checkbox', { name: 'Season 1' })).toBePartiallyChecked()
+  })
+
+  it('turns a folder’s controls and its files’ off while the folder’s change is on its way, and a folder’s while one of its files’ is', async () => {
     setFilePriority.mockReturnValue(new Promise(() => {}))
     getTorrentFiles.mockResolvedValue([
       { index: 0, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 1 },
@@ -160,32 +216,36 @@ describe('TorrentFiles', () => {
       { index: 3, name: 'Show/Season 2/Show.S02E02.mkv', size: 1e9, progress: 0, priority: 1 },
     ])
     const files = renderFiles()
-    const season1 = await within(files).findByRole('combobox', { name: 'Priority of every file in Season 1' })
-    const season2 = within(files).getByRole('combobox', { name: 'Priority of every file in Season 2' })
+    const box = (name: string) => within(files).getByRole('checkbox', { name })
+    const season1 = await within(files).findByRole('combobox', { name: 'Priority of the selected files in Season 1' })
     await userEvent.click(within(files).getByRole('button', { name: /Season 1/ }))
     await userEvent.click(within(files).getByRole('button', { name: /Season 2/ }))
 
-    await userEvent.selectOptions(season2, 'skip')
-    expect(season2).toBeDisabled()
-    expect(season2).toHaveAttribute('aria-busy', 'true')
-    const episode = within(files).getByRole('combobox', { name: 'Priority: Show.S02E02.mkv' })
-    expect(episode).toBeDisabled()
-    expect(episode).toHaveValue('skip')
+    await userEvent.click(box('Season 2'))
+    expect(box('Season 2')).toBeDisabled()
+    expect(box('Season 2')).toHaveAttribute('aria-busy', 'true')
+    expect(box('Show.S02E02.mkv')).toBeDisabled()
+    expect(box('Show.S02E02.mkv')).not.toBeChecked()
+    expect(box('Season 1')).toBeEnabled()
     expect(season1).toBeEnabled()
     expect(season1).not.toHaveAttribute('aria-busy')
 
     // One of its two files is enough.
     await userEvent.selectOptions(within(files).getByRole('combobox', { name: 'Priority: Show.S01E01.mkv' }), 'high')
     expect(season1).toBeDisabled()
+    expect(season1).toHaveAttribute('aria-busy', 'true')
+    expect(box('Season 1')).toBeDisabled()
+    expect(box('Show.S01E02.mkv')).toBeEnabled()
   })
 
-  it('can’t change a folder’s priority while qBittorrent is unreachable', async () => {
+  it('can’t change a folder while qBittorrent is unreachable', async () => {
     getTorrentFiles.mockResolvedValue([
       { index: 0, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 1 },
       { index: 1, name: 'Show/Show.S02E01.mkv', size: 1e9, progress: 0, priority: 1 },
     ])
     const files = renderFiles(true)
-    expect(await within(files).findByRole('combobox', { name: 'Priority of every file in Season 1' })).toBeDisabled()
+    expect(await within(files).findByRole('combobox', { name: 'Priority of the selected files in Season 1' })).toBeDisabled()
+    expect(within(files).getByRole('checkbox', { name: 'Season 1' })).toBeDisabled()
   })
 
   it('explains an empty list, as a magnet link has before its metadata arrives', async () => {

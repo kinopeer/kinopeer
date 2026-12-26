@@ -23,7 +23,7 @@ const FILES: TorrentFile[] = [
   { index: 0, name: 'Dune/Dune.mkv', size: 19e9, progress: 0.4, priority: 1 },
   { index: 1, name: 'Dune/Extras.mkv', size: 1e9, progress: 0, priority: 0 },
 ]
-const FAILED = 'Couldn’t change the priority. Try again.'
+const FAILED = 'Couldn’t apply the change to the file list. Try again.'
 
 /** A file list for Dune, as the torrent's page has: `list` is what its poll says. */
 function List({ name, list, target = DUNE, open }: { name: string; list: TorrentFilesState; target?: Torrent; open?: boolean }) {
@@ -245,7 +245,7 @@ describe('useFilePriorities', () => {
     view.rerender(<List name="Page" list={POLLED} open={false} />)
     await act(() => i18n.changeLanguage('ru'))
     await change.fail()
-    expect(screen.getByRole('status', { name: saying('Не удалось изменить приоритет. Попробуйте ещё раз.') })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: saying('Не удалось применить изменение к списку файлов. Попробуйте ещё раз.') })).toBeInTheDocument()
   })
 
   it('leaves a failure to a toast when the list shows another torrent by then', async () => {

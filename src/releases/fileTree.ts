@@ -20,7 +20,7 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
  * level only costs width. Folders and files are sorted by name, numbers by value ("Season 2" before
  * "Season 10"), like qBittorrent's own file list: a .torrent's order can be anything.
  */
-export function buildFileTree(files: { path: string; size: number }[]): FileFolder {
+export function buildFileTree(files: readonly { path: string; size: number }[]): FileFolder {
   const top: FileFolder = { name: '', path: '', folders: [], files: [], all: [], size: 0 }
   const byPath = new Map<string, FileFolder>([['', top]])
   files.forEach((file, index) => {

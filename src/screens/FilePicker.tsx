@@ -1,14 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../components/Button'
-import { Checkbox } from '../components/Checkbox'
-import { Icon } from '../components/Icon'
 import { ProgressBar } from '../components/ProgressBar'
 import { Sheet } from '../components/Sheet'
 import { useFormatters } from '../lib/format'
-import { buildFileTree, fileName, initiallyOpen, type FileFolder } from '../releases/fileTree'
 import { freeSpace } from '../torrents/freeSpace'
 import type { TorrentMeta } from '../torrents/torrentFile'
+import { FileTree } from './FileTree'
 
 export interface FilePickerProps {
   meta: TorrentMeta
@@ -29,12 +27,10 @@ export interface FilePickerProps {
   onDone: () => void
 }
 
-/** The torrent's files with its own folder, which .torrent paths leave out, so buildFileTree treats them like qBittorrent's. */
-function treeOf(meta: TorrentMeta): FileFolder {
+/** The torrent's files with its own folder, which .torrent paths leave out, as qBittorrent's have it. */
+function filesOf(meta: TorrentMeta): TorrentMeta['files'] {
   const single = meta.files.length === 1 && meta.files[0].path === meta.name
-  return buildFileTree(
-    single || !meta.name ? meta.files : meta.files.map((file) => ({ ...file, path: `${meta.name}/${file.path}` })),
-  )
+  return single || !meta.name ? meta.files : meta.files.map((file) => ({ ...file, path: `${meta.name}/${file.path}` }))
 }
 
 /**
@@ -44,10 +40,9 @@ function treeOf(meta: TorrentMeta): FileFolder {
 export function FilePicker({ meta, skipped, onChange, free: reported, estimate, onFreeUp, openFolders, onOpenFolders, subtitle, onDone }: FilePickerProps) {
   const { t } = useTranslation()
   const format = useFormatters()
-  const tree = useMemo(() => treeOf(meta), [meta])
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => openFolders ?? initiallyOpen(tree))
+  const files = useMemo(() => filesOf(meta), [meta])
 
-  const setFiles = (indexes: number[], selected: boolean) => {
+  const setFiles = (indexes: readonly number[], selected: boolean) => {
     const next = new Set(skipped)
     for (const index of indexes) {
       if (selected) next.delete(index)
@@ -59,62 +54,6 @@ export function FilePicker({ meta, skipped, onChange, free: reported, estimate, 
   const selectedSize = meta.files.reduce((sum, file, index) => (skipped.has(index) ? sum : sum + file.size), 0)
   const free = freeSpace(reported)
   const tooBig = free !== undefined && selectedSize > free
-
-  const fileRow = (index: number) => {
-    const file = meta.files[index]
-    const label = fileName(file.path)
-    return (
-      <li key={index} className="fp-file">
-        <Checkbox label={label} checked={!skipped.has(index)} onChange={(selected) => setFiles([index], selected)} />
-        <span className="t-cap ks-trunc fp-file-name" title={label}>
-          {label}
-        </span>
-        <span className="t-cap ks-num c3 fp-file-size">{format.size(file.size)}</span>
-      </li>
-    )
-  }
-
-  const folderRow = (folder: FileFolder) => {
-    const selected = folder.all.filter((index) => !skipped.has(index)).length
-    const state = selected === 0 ? false : selected === folder.all.length ? true : 'mixed'
-    const expanded = open.has(folder.path)
-    return (
-      <li key={folder.path} className="fp-group">
-        <div className="fp-group-head">
-          <Checkbox label={folder.name} checked={state} onChange={(on) => setFiles(folder.all, on)} />
-          <button
-            type="button"
-            className="fp-group-toggle"
-            aria-expanded={expanded}
-            onClick={() => {
-              const next = new Set(open)
-              if (expanded) next.delete(folder.path)
-              else next.add(folder.path)
-              setOpen(next)
-              onOpenFolders?.(next)
-            }}
-          >
-            <Icon name="folder" className="c2" />
-            <span className="fp-group-text">
-              <span className="t-body fp-group-name ks-trunc">{folder.name}</span>
-              <span className="t-cap c3 ks-num">
-                {t('add.files', { count: folder.all.length })} · {format.size(folder.size)}
-              </span>
-            </span>
-            {state === 'mixed' && (
-              <span className="t-cap ks-num ca fp-group-count">
-                {selected}/{folder.all.length}
-              </span>
-            )}
-            <Icon name="chevron-down" size={18} className="c3 fp-chevron" />
-          </button>
-        </div>
-        {expanded && <ul className="fp-files">{contents(folder)}</ul>}
-      </li>
-    )
-  }
-
-  const contents = (folder: FileFolder) => [...folder.folders.map(folderRow), ...folder.files.map(fileRow)]
 
   return (
     <Sheet
@@ -167,11 +106,17 @@ export function FilePicker({ meta, skipped, onChange, free: reported, estimate, 
         <Button variant="secondary" size="sm" onClick={() => onChange(new Set())}>
           {t('common.selectAll')}
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => onChange(new Set(tree.all))}>
+        <Button variant="secondary" size="sm" onClick={() => onChange(new Set(meta.files.keys()))}>
           {t('common.selectNone')}
         </Button>
       </div>
-      <ul className="fp-list">{contents(tree)}</ul>
+      <FileTree
+        files={files}
+        isSelected={(index) => !skipped.has(index)}
+        onSelect={setFiles}
+        openFolders={openFolders}
+        onOpenFolders={onOpenFolders}
+      />
     </Sheet>
   )
 }

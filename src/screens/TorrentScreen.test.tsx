@@ -749,7 +749,7 @@ describe('TorrentScreen', () => {
     renderScreen()
     await userEvent.click(await screen.findByRole('button', { name: 'Files' }))
     const files = screen.getByRole('region', { name: /Files/ })
-    expect(await within(files).findByRole('combobox', { name: 'Priority: Extras.mkv' })).toHaveValue('skip')
+    expect(await within(files).findByRole('checkbox', { name: 'Extras.mkv' })).not.toBeChecked()
   })
 })
 
