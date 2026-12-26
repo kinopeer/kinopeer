@@ -92,6 +92,12 @@ describe('recheckTorrent', () => {
     expect(sent).toEqual(['recheck', 'switch', 'switch'])
   })
 
+  it('fails nothing when the torrent is gone from qBittorrent by then, which ignores what’s asked of it', async () => {
+    getTorrents.mockResolvedValue([])
+    await recheckTorrent('show')
+    expect(sent).toEqual(['recheck', 'switch', 'switch'])
+  })
+
   it('asks for no second check of a torrent qBittorrent had whole, by its files’ progress, 0 but for an empty file’s, which is always 1', async () => {
     getTorrentFiles.mockResolvedValue([file(0), file(1, { priority: 1 }), file(2, { size: 0, progress: 1 })])
     await recheckTorrent('show')
