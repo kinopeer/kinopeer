@@ -107,6 +107,15 @@ const MOVIE_META = {
   multiFile: true,
 }
 
+/**
+ * The Download button once the sheet offers it. It's there from the start, disabled until qBittorrent has said
+ * whether it has the torrent, and a click before that does nothing.
+ */
+async function offeredDownload(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled())
+  return screen.getByRole('button', { name: /^Download/ })
+}
+
 function renderSheet(release = RELEASE, store?: MainDataStore, title: AddReleaseSheetProps['title'] = TV_TITLE) {
   const onAdded = vi.fn()
   const onClose = vi.fn()
@@ -249,7 +258,7 @@ describe('AddReleaseSheet', () => {
     await userEvent.click(within(sheet).getByRole('switch', { name: 'First and last pieces first' }))
     await userEvent.click(within(sheet).getByRole('switch', { name: 'Add to top of queue' }))
     expect(within(sheet).getByText('/mnt/tv')).toBeInTheDocument()
-    await userEvent.click(await within(sheet).findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
 
     expect(addRelease).toHaveBeenCalledWith(
       expect.anything(),
@@ -274,7 +283,7 @@ describe('AddReleaseSheet', () => {
     const notify = within(sheet).getByRole('switch', { name: 'Notify when finished' })
     expect(notify).not.toBeChecked()
     await userEvent.click(notify)
-    await userEvent.click(await within(sheet).findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tags: ['tmdb:tv:1396', 'kinopeer:notify'] }), expect.anything())
   })
 
@@ -282,8 +291,7 @@ describe('AddReleaseSheet', () => {
     serverHasChannel(true)
     updateSettings({ notify: true })
     renderSheet()
-    const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
-    await userEvent.click(await within(sheet).findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tags: ['tmdb:tv:1396', 'kinopeer:notify'] }), expect.anything())
   })
 
@@ -295,7 +303,7 @@ describe('AddReleaseSheet', () => {
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Options' }))
     expect(within(sheet).getByRole('switch', { name: 'Add to top of queue' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('switch', { name: 'Notify when finished' })).not.toBeInTheDocument()
-    await userEvent.click(await within(sheet).findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tags: ['tmdb:tv:1396'] }), expect.anything())
   })
 
@@ -319,7 +327,7 @@ describe('AddReleaseSheet', () => {
     renderSheet()
     const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
     expect(await within(sheet).findByText('Movies → /data/movies')).toBeInTheDocument()
-    await userEvent.click(await within(sheet).findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(addRelease).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ category: 'Movies', paused: true, sequential: true, firstLastPieces: true }),
@@ -603,7 +611,7 @@ describe('AddReleaseSheet', () => {
   it('says qBittorrent refused the torrent when it then doesn’t have it', async () => {
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     const { onAdded } = renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t add the torrent.') })).toBeInTheDocument()
     expect(getTorrents).toHaveBeenLastCalledWith({ hashes: [META.infoHash] }, undefined)
     expect(onAdded).not.toHaveBeenCalled()
@@ -614,7 +622,7 @@ describe('AddReleaseSheet', () => {
     // Added meanwhile, from another device: qBittorrent has it by the time it refuses it.
     getTorrents.mockResolvedValueOnce([]).mockResolvedValueOnce([torrent(META.infoHash)])
     const { onAdded } = renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('status', { name: saying('Already in downloads') })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open details' })).toHaveAttribute('href', `/torrent/${META.infoHash}`)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -625,7 +633,7 @@ describe('AddReleaseSheet', () => {
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     getTorrents.mockResolvedValueOnce([]).mockRejectedValueOnce(qbittorrentDown())
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t add the torrent. It may already be in your downloads.') })).toBeInTheDocument()
   })
 
@@ -634,7 +642,7 @@ describe('AddReleaseSheet', () => {
     fetchRelease.mockResolvedValue({ kind: 'magnet', uri: `magnet:?xt=urn:btih:${hash}` })
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t add the torrent.') })).toBeInTheDocument()
     expect(getTorrents).toHaveBeenLastCalledWith({ hashes: [hash] }, undefined)
   })
@@ -645,7 +653,7 @@ describe('AddReleaseSheet', () => {
     fetchRelease.mockResolvedValue({ kind: 'magnet', uri: `magnet:?xt=urn:btmh:1220${v2}` })
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t add the torrent. It may already be in your downloads.') })).toBeInTheDocument()
     expect(getTorrents).toHaveBeenLastCalledWith({ hashes: [v2.slice(0, 40)] }, undefined)
   })
@@ -659,7 +667,7 @@ describe('AddReleaseSheet', () => {
     fetchRelease.mockResolvedValue({ kind: 'link', uri: 'http://192.168.1.20:9696/api/v1/indexer/1/download?link=abc&apikey=k' })
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     renderSheet({ ...RELEASE, infoHash })
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying(said) })).toBeInTheDocument()
     expect(getTorrents).toHaveBeenLastCalledWith({ hashes: [infoHash.slice(0, 40)] }, undefined)
   })
@@ -668,7 +676,7 @@ describe('AddReleaseSheet', () => {
     readTorrentFile.mockRejectedValue(new torrentFile.InvalidTorrentError())
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent didn’t add the torrent. It may already be in your downloads.') })).toBeInTheDocument()
     expect(getTorrents).not.toHaveBeenCalled()
   })
@@ -702,7 +710,7 @@ describe('AddReleaseSheet', () => {
       updateSettings({ mediaNames: true })
       readTorrentFile.mockResolvedValue(MOVIE_META)
       renderSheet(RELEASE, undefined, MOVIE_TITLE)
-      await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+      await userEvent.click(await offeredDownload())
       expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ mediaNames: { type: 'movie', title: 'Arrival', year: 2016, hint: RELEASE.title } }), expect.anything())
     })
 
@@ -795,7 +803,7 @@ describe('AddReleaseSheet', () => {
       addRelease.mockRejectedValue(new adding.MediaNamesError(new qbt.QbittorrentError('The file already exists', 409)))
       getTorrents.mockResolvedValueOnce([]).mockResolvedValueOnce([torrent(MOVIE_META.infoHash)])
       const { onAdded } = renderSheet(RELEASE, undefined, MOVIE_TITLE)
-      await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+      await userEvent.click(await offeredDownload())
       expect(await screen.findByRole('alert', { name: saying('Added, but its files weren’t named. Name them from the torrent’s More menu.') })).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Open details' })).toHaveAttribute('href', `/torrent/${MOVIE_META.infoHash}`)
       expect(screen.queryByRole('status', { name: saying('Already in downloads') })).not.toBeInTheDocument()
@@ -807,7 +815,7 @@ describe('AddReleaseSheet', () => {
       readTorrentFile.mockResolvedValue(MOVIE_META)
       addRelease.mockRejectedValue(new adding.MediaNamesError(undefined, { name: 'Arrival.2016.2160p', folder: 'Arrival (2016)' }))
       renderSheet(RELEASE, undefined, MOVIE_TITLE)
-      await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+      await userEvent.click(await offeredDownload())
       expect(
         await screen.findByRole('alert', { name: saying('Added, but its files weren’t named. Another torrent, “Arrival.2016.2160p”, is in the folder “Arrival (2016)” already. Naming this one too would mix their files.') }),
       ).toBeInTheDocument()
@@ -818,7 +826,7 @@ describe('AddReleaseSheet', () => {
       readTorrentFile.mockResolvedValue(META)
       addRelease.mockRejectedValue(new adding.MediaNamesError(undefined, { name: 'Breaking Bad', folder: 'Breaking Bad', shared: true }))
       renderSheet()
-      await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+      await userEvent.click(await offeredDownload())
       expect(
         await screen.findByRole('alert', {
           name: saying('Added, but its files weren’t named. Another torrent, “Breaking Bad”, is in the folder “Breaking Bad”, and its files may be where naming would put this one’s.'),
@@ -832,7 +840,7 @@ describe('AddReleaseSheet', () => {
       addRelease.mockRejectedValue(new adding.MediaNamesError(new qbt.QbittorrentError('The file already exists', 409)))
       getTorrents.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('no answer'))
       renderSheet(RELEASE, undefined, MOVIE_TITLE)
-      await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+      await userEvent.click(await offeredDownload())
       expect(await screen.findByRole('alert', { name: saying('Added, but its files weren’t named. Name them from the torrent’s More menu.') })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /^Download/ })).not.toHaveAttribute('aria-busy', 'true')
       // qBittorrent has the torrent: a second add would only be refused.
@@ -976,7 +984,7 @@ namesTheFailedLink('The add sheet, when the add fails', {
   show: async (error) => {
     addRelease.mockRejectedValue(error)
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     return within(screen.getByRole('dialog', { name: 'Add to downloads' })).findByRole('alert')
   },
   says: { kinopeer: 'Couldn’t reach Kinopeer', service: 'Couldn’t reach qBittorrent' },
@@ -1002,7 +1010,7 @@ describe('AddReleaseSheet in usage statistics', () => {
 
   it('counts a release added, with how it was sent and the options chosen, never the release', async () => {
     const { onAdded } = renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     await waitFor(() => expect(onAdded).toHaveBeenCalled())
     expect(added()).toStrictEqual([{ outcome: 'added', source: 'torrent', media_names: false, notify: false, start_paused: false, files_skipped: false }])
   })
@@ -1012,7 +1020,7 @@ describe('AddReleaseSheet in usage statistics', () => {
     updateSettings({ mediaNames: true, notify: true, startPaused: true })
     readTorrentFile.mockResolvedValue(MOVIE_META)
     const { onAdded } = renderSheet(RELEASE, undefined, MOVIE_TITLE)
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     await waitFor(() => expect(onAdded).toHaveBeenCalled())
     expect(added()).toStrictEqual([{ outcome: 'added', source: 'torrent', media_names: true, notify: true, start_paused: true, files_skipped: false }])
   })
@@ -1030,7 +1038,7 @@ describe('AddReleaseSheet in usage statistics', () => {
   it('says a magnet link', async () => {
     fetchRelease.mockResolvedValue({ kind: 'magnet', uri: 'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056' })
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     await waitFor(() => expect(added()).toMatchObject([{ source: 'magnet', files_skipped: false }]))
   })
 
@@ -1038,7 +1046,7 @@ describe('AddReleaseSheet in usage statistics', () => {
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(200))
     getTorrents.mockResolvedValueOnce([]).mockRejectedValueOnce(qbittorrentDown())
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     await waitFor(() => expect(added()).toMatchObject([{ outcome: 'maybe_there' }]))
   })
 
@@ -1052,7 +1060,7 @@ describe('AddReleaseSheet in usage statistics', () => {
     addRelease.mockRejectedValue(error())
     for (const list of lists) getTorrents.mockResolvedValueOnce([...list])
     renderSheet()
-    await userEvent.click(await screen.findByRole('button', { name: /^Download/ }))
+    await userEvent.click(await offeredDownload())
     await waitFor(() => expect(added()).toMatchObject([{ outcome }]))
   })
 })
