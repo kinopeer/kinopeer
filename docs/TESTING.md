@@ -24,6 +24,7 @@ findings and the escaped bugs is the whole quality system's: [QUALITY.md](QUALIT
 ```sh
 npm test                    # layers 1–5 (Vitest), single run
 npm test -- --project app   # only the jsdom tests (src/)
+npm test -- --project logic  # only the tests of src/ that need no DOM
 npm test -- --project server  # only the server and integration tests (server/)
 npm run test:coverage       # the same with coverage and its threshold: a table in the terminal, coverage/index.html
 npm run test:mutants        # breaks the lines this branch changes, lists the breaks no test noticed
@@ -40,16 +41,19 @@ npm run test:requests       # layer 6: each screen's requests on opening and eac
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Pure logic | Parsing release and torrent names, picking a title, filtering and sorting, formatting, the SHA-1 fallback, the checks guard's signs, its reading of a test file and its comparison of the tests that ran, the size budget's rules, the requests budget's rules, the layout shift budget's rules, the accessibility budget's rules, the actual values' rules: functions that import no React, DOM or Node APIs | Rendering, the network | Vitest | `*.test.ts` next to the module: the pure folders ([ARCHITECTURE.md](ARCHITECTURE.md) → Pure logic), the pure modules of `src/lib/` and `server/json.ts`, and each script's modules but those that read or write files | `npm test` |
 | 2 | Components and generic hooks | A shared component renders its props with the right roles and names and reacts to input; a hook that knows nothing of the app's data does its job in a DOM (`useIsDesktop`, `useHeightVar`, `useScrollRestoration`, the theme) | Layout and looks, which jsdom has none of; the app's data | Vitest + Testing Library, jsdom | `src/components/*/*.test.tsx`, the hooks in `src/lib/`, `src/theme/` | `npm test` |
-| 3 | Screens, stores and clients | A screen or a user flow with the API clients mocked (`vi.mock('../api/…')`): what it shows for a state, what it sends, where it navigates. A hook or a store that holds the app's data, with the clients mocked. An API client with `fetch` stubbed: the request it builds and how it reads each answer, errors included | Real HTTP, the server, layout | Vitest + Testing Library + user-event, jsdom | `src/screens/*.test.tsx` (sheets and dialogs included), `src/App.test.tsx`, the hooks and stores in `src/session/`, `src/torrents/`, `src/settings/`, the clients in `src/api/*/` and the browser code that drives one (`src/pwa/push.ts`) | `npm test` |
+| 3 | Screens, stores and clients | A screen or a user flow with the API clients mocked (`vi.mock('../api/…')`): what it shows for a state, what it sends, where it navigates. A hook or a store that holds the app's data, with the clients mocked. An API client with `fetch` stubbed: the request it builds and how it reads each answer, errors included | Real HTTP, the server, layout | Vitest + Testing Library + user-event, jsdom; plain Node for the clients (`logic` project) | `src/screens/*.test.tsx` (sheets and dialogs included), `src/App.test.tsx`, the hooks and stores in `src/session/`, `src/torrents/`, `src/settings/`, the clients in `src/api/*/` and the browser code that drives one (`src/pwa/push.ts`) | `npm test` |
 | 4 | Server | Each middleware under `server/` against fakes of the services it reaches, started in the test: routing, headers, what reaches the service and what comes back | Browser code | Vitest, Node (`server` project) | `server/*.test.ts`, and the tests that start a middleware, a server or a worker, or run a script's modules that read or write files, over the folders or git repository they make for themselves, some also reading the repository's own files (the TMDB proxy's, the scripts', those at the root); not `server/integration/` (layer 5) or the scripts' rule modules (layer 1); fakes in `server/test/fakes.ts` (one per service, Shared test data below), but the TMDB proxy worker's TMDB and rate limiter, faked in `tmdb-proxy/worker.test.ts` itself | `npm test -- --project server` |
 | 5 | Integration | The real clients in `src/api/*` calling the real `kinopeerServer()` in front of the fakes: both ends of each route agree on paths, bodies, cookies and errors, and the flows that cross several routes (login, adding a release, matches) | Rendering; a server without a route (the SPA fallback), which stays in the client tests | Vitest, Node | `server/integration/*.test.ts`, the stand in `server/test/integration.ts` | `npm test -- --project server` |
 | 6 | Browser | How the screens look: the built app in Chromium against baseline PNGs, with every server route mocked, and what axe finds broken in each state they show, against its budget (screenshot tests). And the smoke journeys through the real production server behind a proxy that wants a cookie, with the services faked: the browser and the server together (smoke journeys), and the WebUI build served by a real qBittorrent, the browser and qBittorrent together (the WebUI's smoke journeys). And what each screen asks the servers for when it opens, and each move between screens in short journeys, counted against its budget, with the routes mocked as for the screenshots (the requests tests). And how far each screen moves as it loads on a phone, its answers let land one at a time, against its budget (the layout shift test) | Behavior, which the layers above cover faster | Playwright in Docker; Playwright on the host | `e2e/*.spec.ts` through `e2e/test.ts`, baselines in `e2e/__screenshots__/`; `e2e/smoke/*.smoke.ts`, the stand in `e2e/smoke/stack.ts`; `e2e/webui/*.smoke.ts`; `e2e/performance/*.perf.ts` | `npm run test:visual`; `npm run test:smoke`; `npm run test:smoke:webui`; `npm run test:requests` |
 
-Layers 1–5 run on every `npm test` in two Vitest projects (`vite.config.ts`): `app` is jsdom with
+Layers 1–5 run on every `npm test` in three Vitest projects (`vite.config.ts`): `app` is jsdom with
 `src/test-setup.ts` (jest-dom matchers, both languages' texts, which the app loads one at a time, the interface language reset to English, Testing Library's
-cleanup and then a wait on a real timer of no delay, so one of no delay that an unmount leaves runs while the file's jsdom is still there (#630), a no-op `window.scrollTo` since jsdom only logs "not implemented" for it, and no `matchMedia` or `setPointerCapture`, since jsdom's own answer for a desktop window and throw for any pointer id but 1); `server` is
+cleanup and then a wait on a real timer of no delay, so one of no delay that an unmount leaves runs while the file's jsdom is still there (#630), a no-op `window.scrollTo` since jsdom only logs "not implemented" for it, an empty `performance.getEntriesByType`, which jsdom's window lacks, a `fetch` that fails as a browser's does when nothing answers, and no `matchMedia` or `setPointerCapture`, since jsdom's own answer for a desktop window and throw for any pointer id but 1); `logic` is
+plain Node for the tests of `src/` that need no DOM, which `LOGIC_TESTS` there names: the pure folders', the API
+clients' and the service worker's modules'; `server` is
 plain Node for the tests its `include` there names: the server's, the integration tests included,
-the TMDB proxy's, the scripts' and those at the root. Tests sit next to the code as
+the TMDB proxy's, the scripts' and those at the root. `app` and `logic` both put back what the app's
+modules keep between tests (`src/test/sharedState.ts`). Tests sit next to the code as
 `*.test.ts(x)` and query by role and accessible name. Three kinds of test don't follow the table's
 "Where" column. The service worker: its routing rules are plain logic in `src/pwa/swRoutes.ts`
 (layer 1), and `src/sw.test.ts` is a smoke test of `src/sw.ts` with workbox mocked, compiled with
@@ -64,11 +68,11 @@ config (`lint()` from `src/test/oxlint.ts`; the texts in the app's JSX, `src/i18
 the pure modules' imports and globals, `src/logic/pureModules.test.ts`).
 
 `npm test` is to stay under 35 seconds on the owner's Mac (10 cores), checked before every release
-([the release's checks](../.claude/skills/release/checks.md) → The suite). Much of that time isn't the tests: Vitest starts
-every file in a fresh worker, and each `app` file imports jsdom, React, Testing Library and i18n
+([the release's checks](../.claude/skills/release/checks.md) → The suite). Much of that time wasn't the tests until #871: Vitest starts
+a file in a fresh worker, and each `app` file imported jsdom, React, Testing Library and i18n
 again, about half of the run at 0.7.0 (17.8 s for 147 files, the test bodies about 50 s of worker
 time over the ten cores) and about 40% at 1.4.0 (the environment 25–29%, setup 8–9%). So the time
-grows with the number of files more than with slow tests. The
+grew with the number of files more than with slow tests. The
 limit was 15 seconds until 0.7.0, when it was raised rather than the run made faster (2026-11-05):
 the `vmThreads` pool reuses each worker's imports and ran the suite in 7.7 s, but held 3.2 GB at its
 peak instead of 0.4 GB, and gives each file jsdom's window as its global, so an object from a Node
@@ -83,6 +87,45 @@ optimizer, run twice on the `app` project alone while other sessions ran tests, 
 #738, #740: their four files went from 24.7 s to 6.4 s of worker time) and its duplicates (#739)
 brought it to 30.9–31.4 s, only about 2 s less, since each wait had held one worker while the other
 nine went on; the `threads` pool, #506's fastest setting, then took 30.0–33.9 s.
+
+At 1.6.0 the suite took 39.5 s for 337 files, and the limit stayed (#871). Starting jsdom for each of
+the 258 `app` files was a quarter of the workers' time, so 79 of them moved to `logic`, and the
+rest run in the `vmForks` pool, whose worker keeps jsdom's code from one file to the next and gives
+each file a window and modules of its own. That is `vmThreads`' way, turned down at 0.7.0, with processes
+instead of threads; what has changed since:
+
+- **Memory.** All of the run's processes together peaked at 2.8–3.4 GB, against 2.3–3.0 GB in the `forks`
+  pool, on Vitest 5.1.2 (sampled once a second in the runs below).
+- **Another realm.** The tests that failed on it were mostly of code that needs no DOM, and `logic` runs
+  those in plain Node. In `app` it stays a limit (below).
+
+Three runs each of `main` and this layout, by turns, on the owner's Mac while other sessions ran
+tests (2026-12-26): 47.7, 90.9 and 100.7 s before, 30.7, 31.5 and 35.4 s after, at load averages of
+7–46 and 12–71 as each run began. On CI's runner (`ubuntu-latest`, 16 GB), two runs each by turns took 222 and
+225 s before, 104 and 107 s after, with about 1 GB more memory taken. The tests of `src/` cover the same
+lines, functions and branches in both.
+
+What to do when a test fails in one of these projects and not for what it checks:
+
+- **`document is not defined`** (or `window`, `HTMLElement`), or a text's key where the text should be
+  (`limits.valueDownload`): the file is in `logic`, which has no DOM and no texts loaded. If the test needs
+  one, for a hook it renders or a text it shows, add the file's name to the ones `LOGIC_TESTS` leaves out
+  in `vite.config.ts`, and it runs in `app`. If it doesn't, the module it tests reached for the browser:
+  pure logic mustn't.
+- **`expected SyntaxError … to be an instance of SyntaxError`**, or `Compared values have no visual
+  difference` from `toStrictEqual`: the file is in `app`, whose globals are jsdom's window's, and the
+  value came from Node, such as what `Response.json()` gives or throws. The two have different
+  `TypeError`s and `Object`s. Have the test's mock make the value, compare it by its `name` or with
+  `toEqual`, or, for a test that needs no DOM, move it to `logic`. An `instanceof` in the app's own code
+  takes its other branch there without a word, where the browser has one realm: the requests no test of
+  `App` mocked did, so `src/test-setup.ts` gives `app` a `fetch` that fails with the window's
+  `TypeError` (`src/test/environment.test.ts`).
+- **`crypto.subtle` or `ReadableStream` is undefined**: jsdom's window has neither, Node does. A test
+  that needs one and no DOM belongs in `logic`.
+- **An error thrown in a timer passes unseen**: in `app` it becomes the window's `error` event, which fails
+  the run unless the test listens for `error` itself. A test that does asserts what its listener got.
+- **Only the mutants' run fails**: Stryker's Vitest runner puts every project in its own pool, `threads`, so
+  there `app` has Node's globals, as in `forks`.
 
 A test in `src/screens/` is layer 3, a sheet or a dialog included: layer 2 is only what knows
 nothing of the app's data. A PR names a test's layer by its number and its name in this table
@@ -632,7 +675,7 @@ it uses next to itself.
   bytes from `shogunTorrent()`), the Dune release's files (`DUNE_FILES`, qBittorrent's list of them
   in a release's folder from `movieFiles(release)`, the Dune release's own from `duneFiles()`, and
   the `.torrent` bytes from `duneTorrent()`, which qBittorrent's export answers with) and `NOW`, the time the screenshot tests freeze the clock at. It is
-  pure TypeScript: no React, DOM or Node APIs, only types from `src/api/*/types`, so the jsdom tests
+  pure TypeScript: no React, DOM or Node APIs, only types from `src/api/*/types`, so the tests of `src/`
   import it as `'../test/fixtures'`, the server tests as `'../src/test/fixtures.ts'` and
   `e2e/fixtures.ts` re-exports it for Playwright, adding only what needs the browser (the poster
   SVGs, the `.torrent`s as `Buffer`s, and `DUNE`, the Dune torrent with the info hash its `.torrent` has). Every helper takes overrides: when a test needs other
@@ -661,6 +704,8 @@ it uses next to itself.
   language yet, `failRussianLoads()` for a page whose every load of Russian's texts fails from then
   on (an update left it behind, or it's offline without the service worker), and
   `russianUnreachable()` for both at once, as the language switch's tests need.
+- **`src/test/sharedState.ts`:** `resetSharedState()`, which `app` and `logic` run after every test, puts back
+  what the app's modules keep while the page is open and need no DOM to keep. A new such state is reset there.
 - **`src/test/oxlint.ts`:** `lint(files)` lays the files out as in the repository beside a copy of
   the root's `.oxlintrc.json`, runs oxlint over them as `npm run lint` does and returns each problem's
   rule, file and line, so a rule's test can plant a violation where an override applies. It throws
@@ -848,7 +893,7 @@ there or in one of its own; never lower it to get a PR through (the guard marks 
 weakening). A PR that lowers the totals says why in its Tests section (a module left uncovered on
 purpose, with the reason). The numbers are there to show what a PR leaves uncovered; the threshold
 only keeps that from slipping by unnoticed. It applies to the whole run, so
-`npm run test:coverage -- --project server` alone fails it: coverage is measured over both projects.
+`npm run test:coverage -- --project server` alone fails it: coverage is measured over all three projects.
 
 ## Lint rules for tests
 

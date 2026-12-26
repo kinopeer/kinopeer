@@ -1,5 +1,5 @@
 /**
- * Test data shared by the jsdom tests (src/), the server tests (server/) and the screenshot tests
+ * Test data shared by the app's tests (src/), the server tests (server/) and the screenshot tests
  * (e2e/). Pure TypeScript on purpose: no React, DOM or Node APIs, only the API types, so every
  * project can import it; the imports name their `.ts` extension because the server and e2e
  * tsconfigs resolve modules the Node way.
