@@ -23,6 +23,8 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     getMainData: vi.fn(),
     getTorrentTrackers: vi.fn(),
     getTorrentFiles: vi.fn(),
+    getTorrents: vi.fn(),
+    toggleFirstLastPiecePrio: vi.fn(),
     setFilePriority: vi.fn(),
     startTorrents: vi.fn(),
     stopTorrents: vi.fn(),
@@ -217,6 +219,8 @@ describe('the details drawer on desktop', () => {
 
   it('shows a recheck sent from Downloads busy in the drawer’s menu, then the torrent checking as soon as qBittorrent took it', async () => {
     let answer = () => {}
+    getTorrentFiles.mockResolvedValue([{ index: 0, name: 'Dune.Part.Two.mkv', size: 1e9, progress: 0.4, priority: 1 }])
+    vi.mocked(api.getTorrents).mockResolvedValue([DUNE_TORRENT])
     vi.mocked(api.recheckTorrents).mockReturnValue(new Promise((resolve) => (answer = resolve)))
     renderApp(['/'])
     await userEvent.click(await screen.findByRole('button', { name: /^More actions: Dune/ }))
