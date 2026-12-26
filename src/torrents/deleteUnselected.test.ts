@@ -105,7 +105,6 @@ describe('planDeletion', () => {
       paths: ['Show/S1/.unwanted/E1.mkv', 'Show/S1/E2.mkv.!qB'],
       contentPath: '/downloads/Show',
       leftovers: [],
-      marked: false,
     })
   })
 
@@ -141,7 +140,7 @@ describe('planDeletion', () => {
     show().tags = RECHECK_TAG
     await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'changed' })
     torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
-    expect(await planDeletion('show', [E1])).toMatchObject({ files: [E1], marked: true })
+    expect(await planDeletion('show', [E1])).toMatchObject({ files: [E1], leftovers: ['old'] })
   })
 
   it('leaves the files another torrent has, on disk or by their names, or may have, not saying its files, and says whose', async () => {
@@ -272,15 +271,18 @@ describe('deleteUnselected', () => {
     expect(calls).toEqual([])
   })
 
-  it('first removes what an earlier deletion of these files left, without files, and adds nothing until it’s gone', async () => {
+  it('first ends an earlier deletion of these files, its mark before what it left, and adds nothing until that’s gone', async () => {
+    show().tags = RECHECK_TAG
     torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }), torrent('others', { name: api.temporaryName('alien'), tags: TEMPORARY }))
     await deleteUnselected('show', [E1])
     expect(calls).toEqual([
+      `untag show ${RECHECK_TAG}`,
       `delete ${api.temporaryName('show')} alone`,
       'add Show/S1/E1.mkv 1001',
       `tag show ${RECHECK_TAG}`,
       `delete ${api.temporaryName('show')} with files`,
     ])
+    expect(show().tags).toBe(RECHECK_TAG)
 
     calls = []
     torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }), torrent('older', { name: api.temporaryName('show'), tags: TEMPORARY }))
@@ -290,7 +292,33 @@ describe('deleteUnselected', () => {
       torrents = torrents.filter((item) => item.hash !== 'old')
     })
     await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'slow' })
-    expect(calls).toEqual(['delete'])
+    expect(calls).toEqual([`untag show ${RECHECK_TAG}`, 'delete'])
+  })
+
+  it.each<[string, () => void]>([
+    ['qBittorrent never looks at its torrent', () => (added = (made) => (made.state = 'checkingResumeData'))],
+    ['its torrent can’t be added', () => addTorrents.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+    ['the torrent can’t be marked', () => addTags.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+  ])('leaves no mark of an earlier deletion when it fails too, so it can be tried again: %s', async (_case, fail) => {
+    show().tags = RECHECK_TAG
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
+    fail()
+    await expect(deleteUnselected('show', [E1])).rejects.toThrow()
+    expect(show().tags).toBe('')
+    expect((await planDeletion('show', [E1])).files).toEqual([E1])
+  })
+
+  it('deletes nothing and leaves the mark when the earlier deletion went through meanwhile', async () => {
+    show().tags = RECHECK_TAG
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
+    getFileSettings.mockImplementationOnce(async () => {
+      setTimeout(() => (torrents = torrents.filter((item) => item.hash !== 'old')))
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      return { incompleteExtension: false, toTrash: false }
+    })
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'canceled' })
+    expect(calls).toEqual([])
+    expect(show().tags).toBe(RECHECK_TAG)
   })
 
   it('takes the temporary torrent back, and the mark, when qBittorrent stops answering before the delete', async () => {
@@ -316,16 +344,8 @@ describe('deleteUnselected', () => {
     expect(torrents.map((item) => item.hash)).toEqual(['first', 'show', stays].filter(Boolean))
   })
 
-  it('leaves a mark it didn’t put on', async () => {
-    // Not reached yet.
+  it('takes no mark off before it put one on', async () => {
     addTorrents.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
-    expect(removeTags).not.toHaveBeenCalled()
-
-    // An earlier deletion's, cut off.
-    show().tags = RECHECK_TAG
-    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
-    addTags.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
     expect(removeTags).not.toHaveBeenCalled()
   })

@@ -44,7 +44,6 @@ const plan = (over: Partial<Deletion> = {}): Deletion => ({
   paths: FILES.map((file) => file.name),
   contentPath: '/downloads/Show',
   leftovers: [],
-  marked: false,
   ...over,
 })
 
