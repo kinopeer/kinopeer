@@ -86,7 +86,9 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
     >
       {plan.loading && <p className="t-body c2">{t('torrent.unselected.looking')}</p>}
       {final ? (
-        <Banner tone="error">{notDeletedText(t, error, asked)}</Banner>
+        <p role="alert" className="t-body c2">
+          {notDeletedText(t, error, asked)}
+        </p>
       ) : (
         <>
           {some && (
