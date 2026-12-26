@@ -4,12 +4,17 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Added
+
+- Delete from disk the files you no longer need: untick them on the torrent page, and Delete under the list frees their space, after saying which files and how much. The other files stay on the disk, and qBittorrent then rechecks the torrent by itself. If qBittorrent marks incomplete files with `.!qB` or keeps them in a folder of their own, it may rename or move the neighboring files until it has downloaded a small part of them again, and Kinopeer says so before you delete. Kinopeer leaves a file alone when it can't be sure which one on the disk is the torrent's, or when another torrent uses it. This doesn't work yet with qBittorrent on Windows. ([#875](https://github.com/kinopeer/kinopeer/issues/875))
+
 ### Changed
 
 - A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).
 
 ### Fixed
 
+- The ring on a filled button, such as Save or Delete, that shows it's working is visible: it was nearly the color of the button, in both themes ([#875](https://github.com/kinopeer/kinopeer/issues/875)).
 - On a phone, a sheet whose button failed says so right over the button, wherever the sheet is scrolled: Add to downloads, Speed limits, Speed and queue, Category, Move files, Name for a media server and the More menu of a torrent. Before, the message could stay hidden under the button, as if nothing had happened. On desktop it's over the button too. ([#869](https://github.com/kinopeer/kinopeer/issues/869))
 - With the on-screen keyboard open, the field being typed in stays in view as the sheet rises over the keyboard and as an error appears under it, on the smallest phones too, where the sheet's title scrolls away to make room ([#869](https://github.com/kinopeer/kinopeer/issues/869)).
 - The add sheet says when qBittorrent couldn't read a release's torrent file, and to try another release. Before, it said qBittorrent couldn't be reached, though it had answered ([#876](https://github.com/kinopeer/kinopeer/issues/876)).

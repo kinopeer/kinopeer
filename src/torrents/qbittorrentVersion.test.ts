@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MIN_QBITTORRENT_VERSION, MIN_WEBUI_QBITTORRENT_VERSION, isSupportedVersion, subcategoriesUnderParent } from './qbittorrentVersion'
+import { MIN_QBITTORRENT_VERSION, MIN_WEBUI_QBITTORRENT_VERSION, isSupportedVersion, listsFolders, subcategoriesUnderParent } from './qbittorrentVersion'
 
 describe('isSupportedVersion', () => {
   it.each(['4.6.0', '4.6.7', '4.6.7.10', '5.0.0', '5.1.0beta1', '4.10.0', '10.0', 'v4.6.0', MIN_QBITTORRENT_VERSION])(
@@ -47,5 +47,11 @@ describe('subcategoriesUnderParent', () => {
     expect(subcategoriesUnderParent(undefined, true)).toBe(true)
     expect(subcategoriesUnderParent(undefined, false)).toBe(false)
     expect(subcategoriesUnderParent('dev', true)).toBe(true)
+  })
+})
+
+describe('listsFolders', () => {
+  it('is so from qBittorrent 5.0, and for a version it doesn’t know', () => {
+    expect(['4.6.7', '5.0.0', '5.3.1', 'dev', undefined].map(listsFolders)).toEqual([false, true, true, true, true])
   })
 })

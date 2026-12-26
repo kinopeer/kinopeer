@@ -56,3 +56,11 @@ export function subcategoriesUnderParent(version: string | undefined, setting: b
   if (atLeast(version, '5.0') === false) return false
   return setting ?? true
 }
+
+/**
+ * Whether qBittorrent says what's in a folder (`app/getDirectoryContent`), since 5.0. A version not
+ * known counts as one that does, so a folder it said nothing of isn't taken for an older one's silence.
+ */
+export function listsFolders(version: string | undefined): boolean {
+  return atLeast(version, '5.0') !== false
+}

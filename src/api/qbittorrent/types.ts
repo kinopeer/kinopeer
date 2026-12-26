@@ -102,6 +102,8 @@ export interface TorrentsQuery {
   limit?: number
   offset?: number
   hashes?: string[]
+  /** Kinopeer's temporary torrents too (`TEMPORARY_TAG`), which are left out otherwise. */
+  temporary?: boolean
 }
 
 /** The subset of server_state fields Kinopeer uses. Speeds in bytes/s, sizes in bytes. */
@@ -144,6 +146,8 @@ export interface AddTorrentOptions {
   files?: File[]
   /** Magnet or HTTP(S) links. */
   urls?: string[]
+  /** What qBittorrent calls the torrent, in place of its own name. */
+  name?: string
   tags?: string[]
   category?: string
   savePath?: string
@@ -159,6 +163,11 @@ export interface AddTorrentOptions {
   firstLastPiecePrio?: boolean
   /** Put the torrent first in the download queue (qBittorrent 4.4+). */
   addToTopOfQueue?: boolean
+  /**
+   * The files are in `savePath` already, at their paths there: added as complete without a check,
+   * with no folder of the torrent's own and nothing moved.
+   */
+  inPlace?: boolean
 }
 
 /** A qBittorrent category; an empty savePath means the default save path (plus the category name with automatic management). */
@@ -228,6 +237,8 @@ export interface TorrentFile {
   /** 0–1. */
   progress: number
   priority: FilePriority
+  /** The first and the last of the torrent's pieces the file has data in; its neighbours may share both. */
+  piece_range?: [first: number, last: number]
 }
 
 /** 0: disabled, 1: not contacted yet, 2: working, 3: updating, 4: not working. */

@@ -59,13 +59,38 @@ export const APP_VERSION_KEY = 'qbt|app/version'
  */
 export const APP_VERSION_FRESH_MS = 60_000
 
-export async function getTorrents(query: TorrentsQuery = {}, signal?: AbortSignal): Promise<Torrent[]> {
+/**
+ * The tag of a torrent Kinopeer adds for a moment to have qBittorrent delete files (#875,
+ * `src/torrents/deleteUnselected.ts`): nobody's download, so nothing shows or counts it.
+ */
+export const TEMPORARY_TAG = 'kinopeer:temporary'
+
+/**
+ * A temporary torrent's name says whose files it describes. Given as it's added: with no folder of its
+ * own, qBittorrent calls a torrent by the one its files share.
+ */
+export const temporaryName = (hash: string): string => `Kinopeer temporary ${hash}`
+
+/**
+ * Whether a torrent is one Kinopeer added for a moment (`TEMPORARY_TAG`), for a torrent that `has` says
+ * is there. Left behind by one that's gone, it's shown like any other, or nobody would ever remove it.
+ */
+export const isTemporary = (torrent: Pick<Torrent, 'tags' | 'name'>, has: (hash: string) => boolean): boolean =>
+  (torrent.tags ?? '').split(',').some((tag) => tag.trim() === TEMPORARY_TAG) &&
+  torrent.name.startsWith(temporaryName('')) &&
+  has(torrent.name.slice(temporaryName('').length))
+
+/** qBittorrent's torrents, without Kinopeer's temporary ones unless `temporary` asks for them too. */
+export async function getTorrents({ temporary, ...query }: TorrentsQuery = {}, signal?: AbortSignal): Promise<Torrent[]> {
   const { hashes, ...rest } = query
   const response = await request('/torrents/info', {
     params: { ...rest, hashes: hashes?.join('|') },
     signal,
   })
-  return (await response.json()) as Torrent[]
+  const torrents = (await response.json()) as Torrent[]
+  if (temporary) return torrents
+  const listed = new Set(torrents.map((torrent) => torrent.hash))
+  return torrents.filter((torrent) => !isTemporary(torrent, (hash) => listed.has(hash)))
 }
 
 /** Incremental sync: pass the `rid` from the previous response (0 for a full snapshot). */
@@ -73,6 +98,9 @@ export async function getMainData(rid = 0, signal?: AbortSignal): Promise<MainDa
   const response = await request('/sync/maindata', { params: { rid }, signal })
   return (await response.json()) as MainData
 }
+
+/** A .torrent made in the page, as `addTorrents` takes one. */
+export const torrentFile = (bytes: Uint8Array, name: string): File => new File([bytes as Uint8Array<ArrayBuffer>], name)
 
 /**
  * Adds torrents from .torrent files and/or magnet or HTTP links. When none of them could be added
@@ -91,17 +119,28 @@ export async function addTorrents(options: AddTorrentOptions): Promise<void> {
     sequentialDownload,
     firstLastPiecePrio,
     addToTopOfQueue,
+    inPlace,
+    name,
   } = options
   const form = new FormData()
   for (const file of files) form.append('torrents', file, file.name)
   if (urls.length) form.append('urls', urls.join('\n'))
   if (tags.length) form.append('tags', tags.join(','))
   if (category) form.append('category', category)
+  if (name) form.append('rename', name)
   if (savePath) form.append('savepath', savePath)
   if (stopCondition) form.append('stopCondition', stopCondition)
   if (sequentialDownload) form.append('sequentialDownload', 'true')
   if (firstLastPiecePrio) form.append('firstLastPiecePrio', 'true')
   if (addToTopOfQueue) form.append('addToTopOfQueue', 'true')
+  if (inPlace) {
+    // `seedMode` is what makes it complete unchecked on 5.3; before it `skip_checking` alone does.
+    form.append('skip_checking', 'true')
+    form.append('seedMode', 'true')
+    form.append('contentLayout', 'NoSubfolder')
+    form.append('autoTMM', 'false')
+    form.append('useDownloadPath', 'false')
+  }
   if (stopped !== undefined) {
     // qBittorrent 5 renamed "paused" to "stopped"; send both so 4.x works too.
     form.append('stopped', String(stopped))
@@ -211,6 +250,37 @@ export async function getRefreshInterval(): Promise<number | undefined> {
   const preferences = (await (await request('/app/preferences')).json()) as { refresh_interval?: unknown }
   const interval = preferences.refresh_interval
   return typeof interval === 'number' && interval > 0 ? interval : undefined
+}
+
+/** What qBittorrent does with files on disk that a deletion has to know. */
+export interface FileSettings {
+  /** Files that aren't complete have `.!qB` after their names. */
+  incompleteExtension: boolean
+  /** Deleted files go to the trash (qBittorrent 5.1+). */
+  toTrash: boolean
+}
+
+/** Reads `FileSettings`; qBittorrent leaves out a preference its version doesn't have, which is off then. */
+export async function getFileSettings(signal?: AbortSignal): Promise<FileSettings> {
+  const preferences = (await (await request('/app/preferences', { signal })).json()) as Record<string, unknown>
+  return {
+    incompleteExtension: preferences.incomplete_files_ext === true,
+    toTrash: preferences.torrent_content_remove_option === 'MoveToTrash',
+  }
+}
+
+/**
+ * The names of the files in a folder on qBittorrent's machine, but hidden ones. Undefined when there's
+ * no such folder, or the qBittorrent is older than 5.0, which has no such call: both answer 404.
+ */
+export async function getFolderFiles(folder: string, signal?: AbortSignal): Promise<string[] | undefined> {
+  try {
+    const response = await request('/app/getDirectoryContent', { params: { dirPath: folder, mode: 'files' }, signal })
+    return ((await response.json()) as string[]).map((path) => path.slice(path.lastIndexOf('/') + 1))
+  } catch (error) {
+    if (error instanceof QbittorrentError && error.status === 404) return undefined
+    throw error
+  }
 }
 
 /** Files of a torrent, in index order. Empty until a magnet link's metadata has arrived. */

@@ -10,7 +10,7 @@ export function isAbsolute(path: string): boolean {
 }
 
 /** Windows paths use \, which elsewhere is an ordinary character in a folder's name. */
-function isWindows(folder: string): boolean {
+export function isWindows(folder: string): boolean {
   return folder.includes('\\') && !folder.includes('/')
 }
 

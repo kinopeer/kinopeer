@@ -164,12 +164,16 @@ export async function qbittorrentVersion(get: QbittorrentGet, signal?: AbortSign
   return (await response.text()).trim().replace(/^v/, '')
 }
 
-/** How many torrents qBittorrent has (`torrents/info`, which the matches cleanup asks every hour too). */
+/** The tag of a torrent the page adds for a moment to delete files, `TEMPORARY_TAG` in src/api/qbittorrent/client.ts. */
+const TEMPORARY_TAG = 'kinopeer:temporary'
+
+/** How many torrents qBittorrent has, without the page's temporary ones (`torrents/info`, which the matches cleanup asks every hour too). */
 export async function torrentCount(get: QbittorrentGet, signal?: AbortSignal): Promise<number | undefined> {
   const response = await get('/api/v2/torrents/info', signal)
   if (!response.ok) return undefined
   const torrents: unknown = await response.json()
-  return Array.isArray(torrents) ? torrents.length : undefined
+  if (!Array.isArray(torrents)) return undefined
+  return torrents.filter((torrent) => !String((torrent as { tags?: unknown } | null)?.tags ?? '').split(', ').includes(TEMPORARY_TAG)).length
 }
 
 export interface HeartbeatSources {

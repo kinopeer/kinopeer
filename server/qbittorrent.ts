@@ -193,6 +193,8 @@ const ENDPOINTS = new Map<string, 'GET' | 'POST'>([
   ['/api/v2/app/version', 'GET'],
   ['/api/v2/app/defaultSavePath', 'GET'],
   ['/api/v2/app/preferences', 'GET'],
+  // Where a torrent's files are, before deleting some of them.
+  ['/api/v2/app/getDirectoryContent', 'GET'],
   // Only the preferences Kinopeer changes: BODY_FILTERS.
   ['/api/v2/app/setPreferences', 'POST'],
   ['/api/v2/sync/maindata', 'GET'],

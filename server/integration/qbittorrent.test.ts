@@ -35,6 +35,8 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   getDefaultSavePath: () => client.getDefaultSavePath(),
   getSaveLocations: () => client.getSaveLocations(),
   getRefreshInterval: () => client.getRefreshInterval(),
+  getFileSettings: () => client.getFileSettings(),
+  getFolderFiles: () => client.getFolderFiles('/downloads'),
   getTorrentFiles: () => client.getTorrentFiles('a1'),
   setFilePriority: () => client.setFilePriority('a1', [0], 0),
   renameFiles: () => client.renameFiles('a1', [{ from: 'Movie.mkv', to: 'Movie (2020)/Movie (2020).mkv' }]),
@@ -85,6 +87,18 @@ describe('qBittorrent client through /qbt', () => {
     const { qbittorrent } = await startKinopeer({ qbittorrent: { legacy } })
     await expect(client.addTorrents({ urls: [`magnet:?xt=urn:btih:${TORRENTS[0].hash}`] })).rejects.toBeInstanceOf(TorrentRefusedError)
     expect(qbittorrent.added).toEqual([])
+  })
+
+  it('says what files are in a folder on its machine, and that there’s no such folder, or no such call before 5.0', async () => {
+    const { qbittorrent } = await startKinopeer()
+    qbittorrent.folders.set('/downloads/Show & Tell 1/Сезон 1/', ['Show E1.mkv', 'E2.mkv.!qB'])
+    await expect(client.getFolderFiles('/downloads/Show & Tell 1/Сезон 1/')).resolves.toEqual(['Show E1.mkv', 'E2.mkv.!qB'])
+    await expect(client.getFolderFiles('/downloads/Show & Tell 1/.unwanted/')).resolves.toBeUndefined()
+    await stopKinopeer()
+
+    const older = await startKinopeer({ qbittorrent: { legacy: true } })
+    older.qbittorrent.folders.set('/downloads/', ['Movie.mkv'])
+    await expect(client.getFolderFiles('/downloads/')).resolves.toBeUndefined()
   })
 
   it('reads the version with the session the server holds, which never reaches the browser', async () => {

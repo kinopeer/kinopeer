@@ -33,11 +33,14 @@ const PLACES: Record<string, string> = {
   'src/screens/AutoManagementDialog.tsx': 'src/screens/useAutoManagement.test.tsx',
   'src/screens/CategorySheet.tsx': 'src/screens/useChangeCategory.test.tsx',
   'src/screens/DeleteTorrentDialog.tsx': 'src/screens/useDeleteTorrents.test.tsx',
+  // What deleting a torrent's unselected files says, in its confirmation and its toast.
+  'src/screens/notDeletedText.ts': 'src/screens/useDeleteUnselected.test.tsx',
   'src/screens/MediaNamesSheet.tsx': 'src/screens/useMediaNames.test.tsx',
   'src/screens/RecheckDialog.tsx': 'src/screens/useRecheck.test.tsx',
   'src/screens/SpeedLimitsSheet.tsx': 'src/screens/useSpeedLimits.test.tsx',
   'src/screens/TorrentActionsSheet.tsx': 'src/screens/TorrentActionsSheet.test.tsx',
   // The torrent actions' toasts.
+  'src/screens/useCancelDeletion.ts': 'src/screens/useCancelDeletion.test.tsx',
   'src/screens/useAutoManagement.tsx': 'src/screens/useAutoManagement.test.tsx',
   'src/screens/useChangeCategory.tsx': 'src/screens/useChangeCategory.test.tsx',
   'src/screens/useDeleteTorrents.tsx': 'src/screens/useDeleteTorrents.test.tsx',
@@ -46,6 +49,7 @@ const PLACES: Record<string, string> = {
   'src/screens/usePauseResume.ts': 'src/screens/usePauseResume.test.tsx',
   'src/screens/useReannounce.ts': 'src/screens/useReannounce.test.tsx',
   'src/screens/useForceStart.ts': 'src/screens/useForceStart.test.tsx',
+  'src/screens/useFinishDeletion.ts': 'src/screens/useFinishDeletion.test.tsx',
   'src/screens/useRecheck.tsx': 'src/screens/useRecheck.test.tsx',
   'src/components/Sidebar/SidebarStatus.tsx': 'src/components/Sidebar/Sidebar.test.tsx',
   'src/screens/AddReleaseSheet.tsx': 'src/screens/AddReleaseSheet.test.tsx',

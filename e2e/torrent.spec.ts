@@ -33,6 +33,70 @@ test('files on a 320px phone, a change on its way, light, Russian', async ({ pag
   await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot('files-320-light-ru.png')
 })
 
+// The confirmation at its longest, on the narrowest phone: more files than it names, one whose place on the disk
+// isn't sure, whole files beside them that may be renamed until a piece is there again, and qBittorrent's trash. Then the list a deletion was cut off in, its files in a folder, where a whole
+// one's size keeps to its line beside the priority, with the button under it.
+test('deleting the files that aren’t ticked, on a 320px phone, light, Russian', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const root = 'Shogun.S01.2160p.WEB-DL'
+  const name = (index: number) => `Shogun.S01E0${index + 1}.2160p.WEB-DL.DDP5.1.H.265.mkv`
+  const names = Array.from({ length: 9 }, (_, index) => name(index))
+  const torrents = TORRENTS.map((torrent) => ({ ...torrent, content_path: `/downloads/${torrent.hash === 'a2' ? root : torrent.name}` }))
+  const left = { ...torrents.find((torrent) => torrent.hash === 'a2')!, hash: 'ff', name: 'Kinopeer temporary a2', tags: 'kinopeer:temporary' }
+  await openApp(page, '/torrent/a2', { theme: 'light', torrents: [...torrents, left] })
+  await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
+    route.fulfill({
+      headers: BRIDGE_HEADERS,
+      json: names.map((file, index) => ({ index, name: `${root}/Season 1/${file}`, size: 6.4 * GB, progress: 1, priority: index < 7 ? 0 : 1, piece_range: [index * 100, index * 100 + 100] })),
+    }),
+  )
+  await page.route('**/qbt/api/v2/app/getDirectoryContent?*', (route) => {
+    const folder = new URL(route.request().url()).searchParams.get('dirPath')!
+    return route.fulfill({ headers: BRIDGE_HEADERS, json: (folder.includes('.unwanted') ? [name(5)] : names).map((file) => folder + file) })
+  })
+  await page.route('**/qbt/api/v2/app/preferences', (route) =>
+    route.fulfill({ headers: BRIDGE_HEADERS, json: { torrent_content_remove_option: 'MoveToTrash', incomplete_files_ext: true } }),
+  )
+  await page.getByRole('button', { name: 'Файлы' }).click()
+  await page.getByRole('button', { name: /^Удалить 7 файлов/ }).click()
+  await expect(page.getByText('Останется 1 файл')).toBeVisible()
+  await expect(page.getByText('медиасервер их не увидит')).toBeVisible()
+  // Whole in the window, which on a phone this short it scrolls in.
+  await page.setViewportSize({ width: 320, height: 1100 })
+  await settle(page)
+  await expect(page.getByRole('alertdialog')).toHaveScreenshot('delete-unselected-320-light-ru.png')
+  await page.getByRole('button', { name: 'Отмена' }).click()
+  await expect(page.getByRole('alertdialog')).toBeHidden()
+  await showWholePage(page)
+  await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot('delete-unselected-interrupted-320-light-ru.png')
+
+  // At work, a filled button is off, and its ring shows on the fill of one that is.
+  await page.route('**/qbt/api/v2/torrents/delete', () => {})
+  await page.getByRole('button', { name: /^Удалить 7 файлов/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' }).click()
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Закрыть' })).toBeVisible()
+  await settle(page)
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' })).toHaveScreenshot('delete-unselected-busy-320-light-ru.png')
+})
+
+// Files deleted by a page that was closed before it could ask for the recheck, a phone's and the narrowest one.
+for (const { width, theme } of [{ width: 390, theme: 'dark' }, { width: 320, theme: 'light' }] as const) {
+  test(`files deleted with the recheck still to be asked for, on a ${width}px phone, ${theme}, Russian`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const torrents = TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, tags: 'kinopeer:recheck' } : torrent))
+    await openApp(page, '/torrent/a2', { theme, torrents })
+    await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
+      route.fulfill({
+        json: [0, 1, 2].map((index) => ({ index, name: `Shogun.S01E0${index + 1}.2160p.WEB-DL.mkv`, size: 6.4 * GB, progress: 1, priority: index < 2 ? 0 : 1, piece_range: [index * 100, index * 100 + 99] })),
+      }),
+    )
+    await page.getByRole('button', { name: 'Файлы' }).click()
+    await expect(page.getByText('перепроверка торрента не закончена')).toBeVisible()
+    await showWholePage(page)
+    await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot(`delete-unselected-not-rechecked-${width}-${theme}-ru.png`)
+  })
+}
+
 test('with notifications set up, the switch in Download, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/a2', { telegram: { bot: 'kinopeer_home_bot', chat: { name: 'Alex', type: 'private' }, refused: null } })
   await expect(page.getByRole('switch', { name: 'Уведомить о завершении' })).toBeVisible()

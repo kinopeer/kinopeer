@@ -62,6 +62,9 @@ export function withRunning(torrent: Torrent, running: boolean): Torrent {
   return { ...torrent, state, dlspeed: 0, upspeed: 0, force_start: false }
 }
 
+/** Whether qBittorrent is checking the torrent's data, and not only loading or moving it, which show as checking too. */
+export const isRechecking = (torrent: Pick<Torrent, 'state'>): boolean => torrent.state === 'checkingDL' || torrent.state === 'checkingUP'
+
 /**
  * The torrent as qBittorrent will report it once it took a forced recheck: checking, as a download
  * or, once finished, a seed, stopped or not; unchanged when it's being checked already.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MainData } from '../api/qbittorrent'
+import { temporaryName, type MainData } from '../api/qbittorrent'
 import { EMPTY_SYNC_STATE, applyMainData } from './sync'
 
 describe('applyMainData', () => {
@@ -86,5 +86,21 @@ describe('applyMainData and the fields the app reads', () => {
   it('adds a torrent that comes only with fields the app doesn’t read, by its hash', () => {
     const next = applyMainData(full, { rid: 2, torrents: { c: { time_active: 1 } } as MainData['torrents'] })
     expect(next.torrents.c).toEqual({ hash: 'c' })
+  })
+
+  it('keeps a temporary torrent apart while its torrent is there, and shows it once that one is gone', () => {
+    const temporary = { name: temporaryName('a'), tags: 'kinopeer:temporary' }
+    // Listed before the torrent it's for.
+    const added = applyMainData(EMPTY_SYNC_STATE, { rid: 1, full_update: true, torrents: { t: temporary, a: { name: 'A' } } })
+    expect(Object.keys(added.torrents)).toEqual(['a'])
+    expect(added.temporary).toEqual({ t: { hash: 't', ...temporary } })
+
+    const changed = applyMainData(added, { rid: 2, torrents: { t: { state: 'missingFiles' } } })
+    expect(changed.temporary).toEqual({ t: { hash: 't', ...temporary, state: 'missingFiles' } })
+
+    const gone = applyMainData(changed, { rid: 3, torrents_removed: ['a'] })
+    expect(Object.keys(gone.torrents)).toEqual(['t'])
+    expect(gone.temporary).toEqual({})
+    expect(applyMainData(changed, { rid: 3, torrents_removed: ['t'] }).temporary).toEqual({})
   })
 })

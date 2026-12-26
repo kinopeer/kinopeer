@@ -1,7 +1,7 @@
 import { NOTIFY_TAG, type Torrent } from '../api/qbittorrent'
 
 /** A torrent's tags, which qBittorrent lists as one string joined with ", ". */
-function tagsOf(torrent: Pick<Torrent, 'tags'>): string[] {
+export function tagsOf(torrent: Pick<Torrent, 'tags'>): string[] {
   return (torrent.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean)
 }
 

@@ -20,8 +20,10 @@ import { markReloadedFor } from './pwa/updates'
 import { getSettings, initSettingsSync, resetSettings, SETTINGS_STORAGE_KEY } from './settings/settings'
 import { captureUsage } from './telemetry/usage'
 import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
+import { mainData, torrent } from './test/fixtures'
 import { NO_INCOMING, waitedForIncoming } from './test/noIncoming'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
+import { recheckAfterDeletion } from './torrents/recheckAfterDeletion'
 
 vi.mock('./api/qbittorrent', async (importOriginal) => {
   const actual = await importOriginal<typeof api>()
@@ -36,6 +38,7 @@ vi.mock('./api/qbittorrent', async (importOriginal) => {
     setTorrentLocation: vi.fn(),
     toggleSpeedLimitsMode: vi.fn(),
     stopTorrents: vi.fn(),
+    setFilePriority: vi.fn(),
   }
 })
 
@@ -705,6 +708,18 @@ describe('App', () => {
     // App's requests are linked to its poll: they asked it again and show the state meanwhile.
     expect(await within(screen.getByRole('listitem')).findByText('Paused')).toBeInTheDocument()
     expect(getMainData).toHaveBeenCalledTimes(2)
+  })
+
+  it('follows the deletion of a torrent’s files with its poll, on any screen (#875)', async () => {
+    vi.mocked(api.getTorrentFiles).mockResolvedValue([{ index: 0, name: 'Show/E1.mkv', size: 1e9, progress: 0, priority: 0, piece_range: [0, 9] }])
+    const listed = (state: api.Torrent['state']) => mainData([torrent('show', { state })])
+    getMainData.mockResolvedValueOnce(listed('checkingDL')).mockResolvedValue(listed('stoppedDL'))
+    recheckAfterDeletion.deleted('show', [{ index: 0 }])
+    renderApp('/')
+    expect(await screen.findByText('Checking')).toBeInTheDocument()
+    // Polls right away.
+    act(() => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(api.getTorrentFiles).toHaveBeenCalledExactlyOnceWith('show'))
   })
 
   it('asks for the TMDB key when the server has none, then goes in', async () => {

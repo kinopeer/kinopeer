@@ -5,12 +5,17 @@
  * Chromium and read and reset qBittorrent through its own Web API from Node, as another client.
  */
 
+import { lookup } from 'node:dns/promises'
+
 /**
  * Where the journeys reach qBittorrent: its name on the stand's Docker network, at the port it
  * listens on inside its container, since qBittorrent's Host header validation refuses another port.
  * An origin of a name with one label is private, as a LAN address is.
  */
 export const QBITTORRENT_URL = 'http://qbittorrent:8080'
+
+/** The stand's second qBittorrent, with the same login: it seeds to the first (`seedFromPeer`). */
+export const PEER_URL = 'http://peer:8080'
 
 /** The login qBittorrent.conf sets (its hash is of this password). */
 export const LOGIN = { username: 'admin', password: 'pass word' }
@@ -21,8 +26,8 @@ export const SEEDED_NAME = 'Shogun.S01.2160p'
 export const SEEDED_HASH = '5'.repeat(40)
 
 /** Signs in to qBittorrent from Node and returns its session cookie. */
-async function signIn(password = LOGIN.password): Promise<string> {
-  const response = await fetch(`${QBITTORRENT_URL}/api/v2/auth/login`, {
+async function signIn(password = LOGIN.password, url = QBITTORRENT_URL): Promise<string> {
+  const response = await fetch(`${url}/api/v2/auth/login`, {
     method: 'POST',
     body: new URLSearchParams({ username: LOGIN.username, password }),
   })
@@ -32,24 +37,24 @@ async function signIn(password = LOGIN.password): Promise<string> {
   return cookie
 }
 
-async function call(cookie: string, path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(`${QBITTORRENT_URL}/api/v2${path}`, { ...init, headers: { Cookie: cookie } })
+async function call(cookie: string, path: string, init: RequestInit = {}, url = QBITTORRENT_URL): Promise<Response> {
+  const response = await fetch(`${url}/api/v2${path}`, { ...init, headers: { Cookie: cookie } })
   if (!response.ok) throw new Error(`qBittorrent answered ${path} with ${response.status}: ${await response.text()}`)
   return response
 }
 
 /** Waits for qBittorrent to answer (a 403 without a session counts), up to a minute. */
-export async function waitForQbittorrent(): Promise<void> {
+export async function waitForQbittorrent(url = QBITTORRENT_URL): Promise<void> {
   for (let attempt = 0; attempt < 120; attempt++) {
     try {
-      await fetch(`${QBITTORRENT_URL}/api/v2/app/version`)
+      await fetch(`${url}/api/v2/app/version`)
       return
     } catch {
       // Not listening yet.
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  throw new Error(`qBittorrent did not answer at ${QBITTORRENT_URL}`)
+  throw new Error(`qBittorrent did not answer at ${url}`)
 }
 
 /**
@@ -121,4 +126,69 @@ export async function putPasswordBack(changed: string): Promise<void> {
 export async function enableAlternativeWebui(): Promise<void> {
   const cookie = await signIn()
   await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ alternative_webui_enabled: true }) }) })
+}
+
+/** What the journeys read of a torrent. */
+export interface ListedTorrent {
+  hash: string
+  name: string
+  state: string
+  tags: string
+  /** Bytes downloaded from peers since it was added. */
+  downloaded: number
+}
+
+/** Every torrent qBittorrent has, those Kinopeer adds for a moment included. */
+export async function listTorrents(url?: string): Promise<ListedTorrent[]> {
+  const cookie = await signIn(undefined, url)
+  return (await (await call(cookie, '/torrents/info', {}, url)).json()) as ListedTorrent[]
+}
+
+/** How much of each of the torrent's files qBittorrent counts as downloaded, 0 to 1, by its path. */
+export async function fileProgress(hash: string): Promise<Record<string, number>> {
+  const cookie = await signIn()
+  const files = (await (await call(cookie, `/torrents/files?hash=${hash}`)).json()) as { name: string; progress: number }[]
+  return Object.fromEntries(files.map((file) => [file.name, file.progress]))
+}
+
+/** Adds a torrent whose files are in `savePath` already, stopped, and has qBittorrent read them, which it doesn't do for a stopped one by itself. */
+export async function addTorrentFile(hash: string, torrent: Uint8Array<ArrayBuffer>, savePath: string, url?: string): Promise<void> {
+  const cookie = await signIn(undefined, url)
+  const body = new FormData()
+  body.set('torrents', new Blob([torrent]), 'journey.torrent')
+  body.set('savepath', savePath)
+  body.set('stopped', 'true')
+  await call(cookie, '/torrents/add', { method: 'POST', body }, url)
+  // Listed a moment after the answer.
+  while (!(await listTorrents(url)).some((item) => item.hash === hash)) await new Promise((resolve) => setTimeout(resolve, 200))
+  await call(cookie, '/torrents/recheck', { method: 'POST', body: new URLSearchParams({ hashes: hash }) }, url)
+}
+
+/** Has the stand's second qBittorrent seed a torrent, whose files are in `savePath` whole. */
+export async function seedFromPeer(hash: string, torrent: Uint8Array<ArrayBuffer>, savePath: string): Promise<void> {
+  await addTorrentFile(hash, torrent, savePath, PEER_URL)
+  // Started before it's stopped again at the check's end, it would stay stopped.
+  while (!(await listTorrents(PEER_URL)).some((item) => item.hash === hash && item.state === 'stoppedUP')) await new Promise((resolve) => setTimeout(resolve, 200))
+  await call(await signIn(undefined, PEER_URL), '/torrents/start', { method: 'POST', body: new URLSearchParams({ hashes: hash }) }, PEER_URL)
+}
+
+/** Starts a torrent, stopped so far, and tells it of the second qBittorrent, which it has no other way to find. */
+export async function startWithPeer(hash: string): Promise<void> {
+  const { listen_port } = (await (await call(await signIn(undefined, PEER_URL), '/app/preferences', {}, PEER_URL)).json()) as { listen_port: number }
+  const cookie = await signIn()
+  await call(cookie, '/torrents/start', { method: 'POST', body: new URLSearchParams({ hashes: hash }) })
+  await call(cookie, '/torrents/addPeers', { method: 'POST', body: new URLSearchParams({ hashes: hash, peers: `${(await lookup('peer', 4)).address}:${listen_port}` }) })
+}
+
+/** Removes a torrent from both, leaving its files. */
+export async function removeTorrent(hash: string): Promise<void> {
+  for (const url of [QBITTORRENT_URL, PEER_URL]) {
+    await call(await signIn(undefined, url), '/torrents/delete', { method: 'POST', body: new URLSearchParams({ hashes: hash, deleteFiles: 'false' }) }, url)
+  }
+}
+
+/** Has qBittorrent keep files that aren't selected in a `.unwanted` folder beside the others, or not. */
+export async function setUnwantedFolder(on: boolean): Promise<void> {
+  const cookie = await signIn()
+  await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ use_unwanted_folder: on }) }) })
 }

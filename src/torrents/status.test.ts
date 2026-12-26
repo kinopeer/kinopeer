@@ -6,6 +6,7 @@ import {
   compareByQueue,
   downloadStatus,
   hasMetadata,
+  isRechecking,
   matchesFilter,
   queueAction,
   showsSpeed,
@@ -115,6 +116,13 @@ describe('withRunning', () => {
     expect(withRunning(paused, false)).toBe(paused)
     const queued = make('queuedDL', 0.5)
     expect(withRunning(queued, true)).toBe(queued)
+  })
+})
+
+describe('isRechecking', () => {
+  it('is so while the data is checked, not only loaded or moved', () => {
+    const states = ['checkingDL', 'checkingUP', 'checkingResumeData', 'moving', 'downloading'] as const
+    expect(states.map((state) => isRechecking({ state }))).toEqual([true, true, false, false, false])
   })
 })
 
