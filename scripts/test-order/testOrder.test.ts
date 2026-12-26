@@ -8,7 +8,7 @@ describe('stem', () => {
     ['src/screens/ConnectScreen.test.tsx', 'ConnectScreen'],
     ['src/screens/ConnectScreen.tsx', 'ConnectScreen'],
     ['vite.config.ts', 'vite.config'],
-    ['vite.config.test.ts', 'vite.config'],
+    ['tests/vite.config.test.ts', 'vite.config'],
   ])('reads %s as %s', (path, expected) => {
     expect(stem(path)).toBe(expected)
   })

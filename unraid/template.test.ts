@@ -20,7 +20,7 @@ import { startKinopeer, stopKinopeer } from '../server/test/integration.ts'
 import { setUpPassword } from '../src/api/auth/index.ts'
 import { getServerSettings, saveProwlarrKey, saveQbittorrentLogin } from '../src/api/settings/client.ts'
 
-// tsconfig.integration.json, which types this file with the integration tests, has no DOM: the few members read here.
+// tsconfig/tsconfig.integration.json, which types this file with the integration tests, has no DOM: the few members read here.
 interface XmlElement {
   tagName: string
   textContent: string | null

@@ -10,10 +10,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { installWarning } from './server/main.ts'
-import { installMethod } from './src/logic/installMethod.ts'
+import { installWarning } from '../server/main.ts'
+import { installMethod } from '../src/logic/installMethod.ts'
 
-const ROOT = dirname(fileURLToPath(import.meta.url))
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
 interface Service {
   image?: string
@@ -286,8 +286,8 @@ describe("Kinopeer's image", () => {
     expect(create.trim().split(/\s+/)).toContain('docker-compose.yml')
   })
 
-  it('is built from the checkout with docker-compose.build.yml', () => {
-    expect(readCompose('docker-compose.build.yml').services.kinopeer).toEqual({ build: '.', image: 'kinopeer:local' })
+  it('is built from the checkout with scripts/docker-compose.build.yml', () => {
+    expect(readCompose('scripts/docker-compose.build.yml').services.kinopeer).toEqual({ build: '.', image: 'kinopeer:local' })
   })
 })
 
@@ -304,7 +304,7 @@ describe('The downloads folder, by default in the checkout when the build is che
 
   it('stays out of Stryker’s sandbox', async () => {
     // By its URL, since the config is plain JavaScript without types.
-    const { default: stryker } = (await import(pathToFileURL(join(ROOT, 'stryker.config.mjs')).href)) as { default: { ignorePatterns: string[] } }
+    const { default: stryker } = (await import(pathToFileURL(join(ROOT, 'scripts/mutants/stryker.config.mjs')).href)) as { default: { ignorePatterns: string[] } }
 
     expect(stryker.ignorePatterns).toContain(`/${folder}`)
   })

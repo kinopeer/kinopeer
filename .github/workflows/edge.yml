@@ -15,7 +15,8 @@ on:
       - package-lock.json
       - index.html
       - vite.config.ts
-      - 'tsconfig*.json'
+      - tsconfig.json
+      - 'tsconfig/**'
       - 'src/**'
       - 'server/**'
       - 'public/**'

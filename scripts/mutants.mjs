@@ -11,6 +11,7 @@ import { mutate } from './mutants/run.ts'
 
 const BASE = process.env.MUTANTS_BASE || 'origin/main'
 const REPORT = 'reports/mutants.json'
+const CONFIG = 'scripts/mutants/stryker.config.mjs'
 const SOURCE = /\.tsx?$/
 // Which folders are mutated and which of their files aren't production code sit in checks.json, as
 // data, so the checks guard (scripts/guard/) marks a PR that mutates less.
@@ -70,7 +71,7 @@ function strykerBin() {
 }
 
 function stryker(args, env = {}) {
-  const { status } = spawnSync(process.execPath, [strykerBin(), 'run', ...args], { stdio: ['ignore', 2, 2], env: { ...process.env, ...env } })
+  const { status } = spawnSync(process.execPath, [strykerBin(), 'run', CONFIG, ...args], { stdio: ['ignore', 2, 2], env: { ...process.env, ...env } })
   if (status !== 0) process.exit(status ?? 1)
 }
 
@@ -85,7 +86,7 @@ const ranges = changedRanges()
 if (ranges.length === 0) {
   // Still a dry run, so a branch that changes only Stryker's settings or a dependency, such as a
   // Dependabot bump, finds out whether Stryker still runs (#285). It runs the whole suite, not only
-  // the tests related to the files Stryker would mutate (stryker.config.mjs), so a test that can't
+  // the tests related to the files Stryker would mutate (scripts/mutants/stryker.config.mjs), so a test that can't
   // run in Stryker's sandbox fails on the PR that adds it (#467).
   stryker(['--dryRunOnly'], { MUTANTS_WHOLE_SUITE: '1' })
   console.log(`**Mutants at ${commit}:** nothing to mutate, no production lines changed since ${BASE}; Stryker's dry run of the whole suite passed.`)

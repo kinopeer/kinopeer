@@ -12,7 +12,7 @@ prepare_node_modules_volume
 docker run --rm --init --ipc=host \
   -v "$PWD":/work -v "$NODE_MODULES_VOLUME":/work/node_modules -w /work \
   -e TMDB_API_KEY -e PLAYWRIGHT_IMAGE \
-  "$PLAYWRIGHT_IMAGE" sh -c 'scripts/install-node-modules.sh && npx playwright test -c playwright.demo.config.ts "$@"' playwright "$@"
+  "$PLAYWRIGHT_IMAGE" sh -c 'scripts/install-node-modules.sh && npx playwright test -c e2e/playwright.demo.config.ts "$@"' playwright "$@"
 exec docker run --rm -v "$PWD":/work -w /work -e OWNER="$(id -u):$(id -g)" "$PLAYWRIGHT_IMAGE" sh -c '
   set -eu
   apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null

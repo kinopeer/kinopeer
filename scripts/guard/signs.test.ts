@@ -715,7 +715,7 @@ describe('scanAdded', () => {
 
   it.each([
     ['playwright.config.ts', '  retries: process.env.CI ? 2 : 0,'],
-    ['playwright.smoke.config.ts', '  retries: 1,'],
+    ['e2e/playwright.smoke.config.ts', '  retries: 1,'],
     ['e2e/search.spec.ts', '  test.describe.configure({ retries: 1 })'],
     ['e2e/smoke/tabs.smoke.ts', '  test.describe.configure({ retries: 10 })'],
     ['package.json', '    "retries": 2,'],
@@ -728,7 +728,7 @@ describe('scanAdded', () => {
     ['package.json', '    "test:smoke": "playwright test --retries=2",'],
     ['.github/workflows/ci.yml', '      - run: npx vitest run --retry 2'],
     ['scripts/test-visual.sh', 'npx playwright test --retries 2'],
-    ['stryker.config.mjs', '  vitest: { retries: 2 },'],
+    ['scripts/mutants/stryker.config.mjs', '  vitest: { retries: 2 },'],
     ['playwright.config.ts', 'const retries = process.env.CI ? 2 : 0'],
     ['playwright.config.ts', '  retries,'],
     ['playwright.config.ts', '  use: { retries },'],
@@ -749,7 +749,7 @@ describe('scanAdded', () => {
     ['e2e/search.spec.ts', "  await expect(page).toHaveScreenshot('search.png', { maxDiffPixels: 100 })"],
     ['playwright.config.ts', '    toHaveScreenshot: { maxDiffPixelRatio: 0.01 },'],
     ['playwright.config.ts', '    toHaveScreenshot: { threshold: 0.3 },'],
-    ['playwright.readme.config.ts', "    toHaveScreenshot: { 'threshold': 0.3 },"],
+    ['e2e/playwright.readme.config.ts', "    toHaveScreenshot: { 'threshold': 0.3 },"],
   ])('sends a screenshot tolerance added to %s to the owner: %s', (file, text) => {
     expect(scanAdded(file, lines(text))).toEqual([{ needs: 'owner', file, line: 10, what: `a screenshot tolerance appeared: \`${text.trim()}\`` }])
   })
@@ -931,7 +931,7 @@ describe('findings', () => {
 
   it("marks the type check's config removed, and not a lint file that only lost lines", () => {
     const removed = (path: string) => findings([{ path, added: [] }]).map(({ needs }) => needs)
-    expect(removed('tsconfig.app.json')).toEqual(['review'])
+    expect(removed('tsconfig/tsconfig.app.json')).toEqual(['review'])
     expect(removed('src/lib/.oxlintrc.json')).toEqual([])
     expect(removed('.eslintignore')).toEqual([])
   })

@@ -33,9 +33,9 @@ The changelog's section says what changed and that a Compose install downloads t
 
 ### The Docker Compose install (#358)
 
-**When:** `docker-compose.yml`, `docker-compose.build.yml`, the `Dockerfile`, `server/main.ts`, `server/qbittorrent.ts` or `server/prowlarr.ts`.
+**When:** `docker-compose.yml`, `scripts/docker-compose.build.yml`, the `Dockerfile`, `server/main.ts`, `server/qbittorrent.ts` or `server/prowlarr.ts`.
 
-From the checkout in Docker Desktop on the Mac, with no other install of the file running (it would hold the ports and the network's range): `docker compose -p kinopeer-check -f docker-compose.yml -f docker-compose.build.yml up -d --build` (`docs/DEVELOPMENT.md` → Docker), then at `http://localhost:8797` set a password and see Downloads open with no qBittorrent login asked, and Settings show qBittorrent and Prowlarr connected (Prowlarr with no indexers is enough), and Prowlarr's Settings → Indexers show the FlareSolverr proxy with the `flaresolverr` tag, its Test passing (#711); `docker compose -p kinopeer-check exec prowlarr curl -s http://qbittorrent:8080/api/v2/app/version` answers `Forbidden`, since only Kinopeer's address gets in without a password. Then `docker compose -p kinopeer-check down --volumes`.
+From the checkout in Docker Desktop on the Mac, with no other install of the file running (it would hold the ports and the network's range): `docker compose -p kinopeer-check -f docker-compose.yml -f scripts/docker-compose.build.yml up -d --build` (`docs/DEVELOPMENT.md` → Docker), then at `http://localhost:8797` set a password and see Downloads open with no qBittorrent login asked, and Settings show qBittorrent and Prowlarr connected (Prowlarr with no indexers is enough), and Prowlarr's Settings → Indexers show the FlareSolverr proxy with the `flaresolverr` tag, its Test passing (#711); `docker compose -p kinopeer-check exec prowlarr curl -s http://qbittorrent:8080/api/v2/app/version` answers `Forbidden`, since only Kinopeer's address gets in without a password. Then `docker compose -p kinopeer-check down --volumes`.
 
 ### The image next to a qBittorrent and a Prowlarr of the user's own (#507)
 

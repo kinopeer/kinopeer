@@ -1,7 +1,7 @@
 /**
  * A smoke test of the service worker's wiring: workbox is mocked, so this only checks that sw.ts
  * registers the routes with the rules from src/pwa/swRoutes.ts (tested there). It is compiled with
- * tsconfig.sw.json, like sw.ts, since the worker's types are not the page's.
+ * tsconfig/tsconfig.sw.json, like sw.ts, since the worker's types are not the page's.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { POSTER_CACHE, SHELL_DENYLIST } from './pwa/swRoutes'

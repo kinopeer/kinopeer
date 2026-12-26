@@ -52,7 +52,7 @@ const isTestCode = (path: string): boolean => isTest(path) && (path.endsWith('.t
 /** A lockfile names packages, one of which may be called `retry`. */
 const isLockfile = (path: string): boolean => path === 'package-lock.json'
 /**
- * The tests and what runs them (the configs in the root, every package.json, the workflows, the
+ * The tests and what runs them (the configs in the root, in e2e/ and in scripts/, every package.json, the workflows, the
  * scripts), where a retry is a test's retry: the app has retries of its own, and a doc may talk
  * about either.
  */

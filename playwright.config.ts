@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 
 // How far a pixel may drift from its baseline before it counts as changed, in Playwright's YIQ
@@ -13,6 +14,10 @@ const { budgets } = JSON.parse(readFileSync(new URL('./checks.json', import.meta
 const threshold = budgets?.screenshotThreshold
 if (typeof threshold !== 'number' || !(threshold >= 0 && threshold <= 1)) throw new Error('budgets.screenshotThreshold in checks.json must be a number from 0 to 1')
 
+// By its whole path: the configs in e2e/ take this one's reporters, and Playwright reads a relative path
+// from the folder of the config it runs.
+export const ACTUALS_REPORTER = fileURLToPath(new URL('./scripts/actuals/reporter.ts', import.meta.url))
+
 /**
  * Screenshot tests (e2e/): the built app in Chromium with every server route mocked. Baselines are
  * rendered on Linux in the Playwright Docker image only (`npm run test:visual`), because fonts render
@@ -21,7 +26,7 @@ if (typeof threshold !== 'number' || !(threshold >= 0 && threshold <= 1)) throw 
  */
 export default defineConfig({
   testDir: 'e2e',
-  // The smoke journeys have their own config (playwright.smoke.config.ts).
+  // The smoke journeys have their own config (e2e/playwright.smoke.config.ts).
   testIgnore: '**/smoke/**',
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{arg}{ext}',
   fullyParallel: true,
@@ -30,7 +35,7 @@ export default defineConfig({
   // Two Chromiums fit the CI container (it runs with --ipc=host); locally Playwright picks.
   workers: process.env.CI ? 2 : undefined,
   // Also what axe read for the actual values, written only where ACTUALS_DIR is set (scripts/actuals/reporter.ts, docs/QUALITY.md → The actual values).
-  reporter: [['list'], ...(process.env.CI ? [['html', { open: 'never' }] as const] : []), ['./scripts/actuals/reporter.ts', { tools: ['accessibility'] }]],
+  reporter: [['list'], ...(process.env.CI ? [['html', { open: 'never' }] as const] : []), [ACTUALS_REPORTER, { tools: ['accessibility'] }]],
   expect: {
     toHaveScreenshot: { animations: 'disabled', caret: 'hide', threshold },
   },

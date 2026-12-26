@@ -25,7 +25,7 @@
 
 /**
  * What only Kinopeer's index.html has (the `<meta>` in the project's index.html, which
- * vite.config.test.ts checks the dev server's page keeps; the build only adds tags to it):
+ * tests/vite.config.test.ts checks the dev server's page keeps; the build only adds tags to it):
  * qBittorrent's own interface, another Alternative WebUI and a sign-in page don't name the
  * application Kinopeer.
  */

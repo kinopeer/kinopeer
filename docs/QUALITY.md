@@ -92,7 +92,7 @@ Three kinds of change, three lists in its report. The deputy's round judges ever
 - In a line the branch adds:
   - test retries: `retries` as a name in the code (a key with anything but 0, a variable assigned
     or passed on), `retry` as a key with any value but 0, a mock or a function, `--retry` and
-    `--retries`. Looked for in the tests, the configs in the root, every `package.json`, the
+    `--retries`. Looked for in the tests, the configs in the root, in `e2e/` and in `scripts/`, every `package.json`, the
     workflows and the scripts; not in the app's code, which has retries of its own, nor in a
     lockfile, which may name a package so. Reading names marks more than tests' retries, on
     purpose: a dependency called `p-retry` in `package.json`, a test's title with `retry:` in it,
@@ -225,7 +225,7 @@ mark) stops every PR, and the one way out is the owner's: taking
 ### The thresholds and the exclusion lists
 
 They sit in `checks.json`, as data, so that the guard compares them exactly: `vite.config.ts` reads
-from it what coverage measures and its thresholds, `stryker.config.mjs` the mutators and the tests left out,
+from it what coverage measures and its thresholds, `scripts/mutants/stryker.config.mjs` the mutators and the tests left out,
 `scripts/mutants.mjs` the folders mutated and the files in them that aren't production code,
 `scripts/size/size.ts` the size budgets (`budgets.size`, [The size budget](#the-size-budget)), the
 requests tests the requests budgets (`budgets.requests` for the screens' openings and
@@ -437,7 +437,7 @@ folder and `checks.json` in `size.ts`, tested in `size.test.ts` over a folder ma
 A change can make a screen ask the servers for more without a line that says so: a hook that
 fetches what another already has, a lookup for something the screen doesn't show, a second copy of
 a request. The requests budget makes that a failing check. `npm run test:requests`, after
-`npm run build` (`playwright.performance.config.ts`, `e2e/performance/requests.perf.ts`), opens
+`npm run build` (`e2e/playwright.performance.config.ts`, `e2e/performance/requests.perf.ts`), opens
 each screen afresh by its address in Chromium, with every server route mocked as in the screenshot
 tests (`e2e/app.ts`), and counts the requests it sends to each of Kinopeer's routes (`/qbt`,
 `/tmdb`, `/tmdb-img`, `/prowlarr`, `/api`), to the app's own origin outside them (`other paths`)
@@ -964,7 +964,7 @@ The changes go into one docs PR, reviewed like any other, which adds a row to th
 says which counts each change answers, so the next retro sees whether that count fell. The row and
 the PR name the set behind each count (which PRs, which issues, closed since when). The table's
 columns: "Ready on the first round" gives the merged PRs and those with production code, the folders `scripts/mutants.mjs` mutates
-(`checks.json` → `mutants.folders`, which `checks.test.ts` holds `mutants.yml`'s `paths` and the
+(`checks.json` → `mutants.folders`, which `tests/checks.test.ts` holds `mutants.yml`'s `paths` and the
 type check to; a row counts the folders of its time: `src/` and `server/` before #238, then
 `tmdb-proxy/`, and the scripts' folders from #366, #378, #387 and #410 on); "Blocking findings per PR"
 divides the blocking findings (the test review's blocking ones, and the `/code-review` bugs a

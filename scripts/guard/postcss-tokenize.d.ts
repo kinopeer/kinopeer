@@ -1,5 +1,5 @@
 // PostCSS's tokenizer, which its package exports but ships no types for: what stylesheets.ts reads.
-// tsconfig.node.json takes it with scripts/guard, and tsconfig.app.json names it, since tokens.test.ts
+// tsconfig/tsconfig.node.json takes it with scripts/guard, and tsconfig/tsconfig.app.json names it, since tokens.test.ts
 // imports stylesheets.ts.
 declare module 'postcss/lib/tokenize' {
   import type { Input } from 'postcss'

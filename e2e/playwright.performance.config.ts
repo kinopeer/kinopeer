@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
-import base from './playwright.config.ts'
+import base, { ACTUALS_REPORTER } from '../playwright.config.ts'
 
 /**
  * The requests budget and the layout shift test (`npm run test:requests`, after `npm run build`):
@@ -11,7 +11,7 @@ import base from './playwright.config.ts'
  */
 export default defineConfig({
   ...base,
-  testDir: 'e2e/performance',
+  testDir: 'performance',
   testMatch: '*.perf.ts',
   testIgnore: [],
   // The screenshot tests' reporters, the tables of the counts (e2e/performance/summary.ts) and the
@@ -19,11 +19,13 @@ export default defineConfig({
   reporter: [
     ['list'],
     ...(process.env.CI ? [['html', { open: 'never' }] as const] : []),
-    ['./scripts/actuals/reporter.ts', { tools: ['requests', 'journeys', 'layoutShift'] }],
-    ['./e2e/performance/summary.ts'],
+    [ACTUALS_REPORTER, { tools: ['requests', 'journeys', 'layoutShift'] }],
+    ['./performance/summary.ts'],
   ],
   use: { ...base.use, baseURL: 'http://localhost:4174' },
   webServer: {
+    // Playwright starts it in the config's folder otherwise.
+    cwd: '..',
     // Another port than the screenshot tests', so neither reuses the other's server and its build.
     command: 'npx vite preview --port 4174 --strictPort',
     url: 'http://localhost:4174',

@@ -5,14 +5,14 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { build, createServer, loadEnv, preview, resolveConfig, type Plugin } from 'vite'
-import { refusal } from './server/hostCheck.ts'
-import { tmdbProxy } from './server/main.ts'
-import { isOfficialBuild } from './server/officialBuild.ts'
-import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLICY } from './server/securityHeaders.ts'
-import { getWithHost } from './server/test/fakes.ts'
+import { refusal } from '../server/hostCheck.ts'
+import { tmdbProxy } from '../server/main.ts'
+import { isOfficialBuild } from '../server/officialBuild.ts'
+import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, WEBUI_CONTENT_SECURITY_POLICY } from '../server/securityHeaders.ts'
+import { getWithHost } from '../server/test/fakes.ts'
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from 'vitest/node'
-import { KINOPEER_PAGE_MARK } from './src/pwa/swWebui.ts'
-import { chunkFileName, inlineTouchIconPlugin, officialBuildPlugin, sentryPlugins, serverRoutesPlugin, webuiPolicyPlugin } from './vite.config.ts'
+import { KINOPEER_PAGE_MARK } from '../src/pwa/swWebui.ts'
+import { chunkFileName, inlineTouchIconPlugin, officialBuildPlugin, sentryPlugins, serverRoutesPlugin, webuiPolicyPlugin } from '../vite.config.ts'
 
 /**
  * `npm run dev` and `npm run preview` from this config. loadEnv lets process.env win over
@@ -405,14 +405,14 @@ describe('serverRoutesPlugin', () => {
 })
 
 describe('chunkFileName', () => {
-  const locales = fileURLToPath(new URL('./src/i18n/locales', import.meta.url))
+  const locales = fileURLToPath(new URL('../src/i18n/locales', import.meta.url))
 
   it("names a language's texts so the size budget tells them apart", () => {
     expect(chunkFileName({ facadeModuleId: join(locales, 'ru.json') })).toBe('assets/language-[name]-[hash].js')
   })
 
   it.each([
-    ['a module elsewhere', fileURLToPath(new URL('./src/main.tsx', import.meta.url))],
+    ['a module elsewhere', fileURLToPath(new URL('../src/main.tsx', import.meta.url))],
     ['a folder that only starts like the locales', `${locales}-old/ru.json`],
     ['no module', null],
   ])('names a chunk of %s as Vite does', (_what, facadeModuleId) => {
