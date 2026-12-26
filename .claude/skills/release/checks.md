@@ -14,7 +14,7 @@ New duplicates between layers (a statement checked twice without a comment sayin
 
 ### The README, its pictures and the install guides
 
-No check in CI compares them with the app (the posters come from TMDB for real, so the pictures differ on nearly every run), and they fall behind quietly. On an up-to-date `main`:
+No check in CI compares them with the app (the posters come from TMDB for real, so a picture can change with no change in the app), and they fall behind quietly. On an up-to-date `main`:
 
 1. Run `npm run screenshots:readme` and compare the pictures with the committed ones (`git diff --stat -- docs`, then open each). Other posters in Search aren't a reason to commit; a screen that changed is.
 2. When a screen the demo passes through changed, run `npm run demo:readme` and look over its sheet of frames (`docs/TESTING.md` → README screenshots).
