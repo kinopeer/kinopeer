@@ -192,6 +192,7 @@ describe('TorrentFiles', () => {
     await userEvent.click(season1)
     expect(setFilePriority).toHaveBeenLastCalledWith('dune', [7], 1)
     expect(season1).toBeChecked()
+    expect(within(files).getByRole('button', { name: /Season 1/ })).not.toHaveTextContent('2/2')
     await userEvent.click(season1)
     expect(setFilePriority).toHaveBeenLastCalledWith('dune', [7, 3], 0)
     expect(season1).not.toBeChecked()
