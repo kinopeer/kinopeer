@@ -101,6 +101,7 @@ describe('planDeletion', () => {
       left: [],
       shared: [],
       toTrash: true,
+      neighborsMove: false,
       folder: '/downloads/',
       paths: ['Show/S1/.unwanted/E1.mkv', 'Show/S1/E2.mkv.!qB'],
       contentPath: '/downloads/Show',
@@ -185,13 +186,46 @@ describe('planDeletion', () => {
     ['its files are being read', () => (show().state = 'checkingDL'), 'changed'],
     ['none of the files shown is left to delete', () => (files.show = [{ ...E1, priority: 1 }, E2, E3]), 'changed'],
     ['its folder isn’t the one its files say', () => (show().content_path = '/downloads/Other'), 'place'],
+    ['qBittorrent runs on Windows', () => (show().content_path = 'D:\\Downloads\\Show'), 'windows'],
+    ['qBittorrent runs on Windows, the files on another computer', () => (show().content_path = '\\\\server\\share\\Show'), 'windows'],
   ])('refuses when %s', async (_case, change, reason) => {
     change()
     await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason })
   })
 })
 
+describe('planDeletion’s neighborsMove', () => {
+  // E3, whole and selected, begins in E2's last piece.
+  const beside = file(2, 'Show/S1/E3.mkv', { priority: 1, piece_range: [199, 299] })
+  it.each<[string, () => void, boolean]>([
+    ['neither setting is on', () => {}, false],
+    ['incomplete files are marked', () => getFileSettings.mockResolvedValue({ incompleteExtension: true, toTrash: false }), true],
+    ['the torrent has a folder for incomplete downloads', () => (show().download_path = '/incomplete'), true],
+    ['the torrent is in that folder already', () => {
+      Object.assign(show(), { download_path: '/incomplete', content_path: '/incomplete/Show' })
+      disk = { '/incomplete/Show/S1/': ['E1.mkv', 'E2.mkv', 'E3.mkv'] }
+    }, false],
+  ])('says whether a whole file kept beside those deleted may be renamed or moved: %s', async (_case, set, moves) => {
+    files.show = [E1, E2, beside]
+    set()
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [E1, E2], neighborsMove: moves })
+  })
+
+  it('goes by the files deleted, not those that stay', async () => {
+    files.show = [E1, E2, beside]
+    disk = { '/downloads/Show/S1/': ['E1.mkv', 'E3.mkv'] }
+    show().download_path = '/incomplete'
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [E1], left: [E2], neighborsMove: false })
+  })
+})
+
 describe('deleteUnselected', () => {
+  it('sends nothing when qBittorrent runs on Windows', async () => {
+    show().content_path = 'D:\\Downloads\\Show'
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'windows' })
+    expect(calls).toEqual([])
+  })
+
   it('has qBittorrent delete a torrent of exactly those files, each a byte too large, the recheck marked before', async () => {
     disk = { '/downloads/Show/S1/': ['E2.mkv.!qB', 'E3.mkv'], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
     expect(await deleteUnselected('show', [E1, E2])).toEqual([E1, E2])

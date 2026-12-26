@@ -40,6 +40,7 @@ const plan = (over: Partial<Deletion> = {}): Deletion => ({
   left: [],
   shared: [],
   toTrash: false,
+  neighborsMove: false,
   folder: '/downloads/',
   paths: FILES.map((file) => file.name),
   contentPath: '/downloads/Show',
@@ -122,6 +123,14 @@ describe('useDeleteUnselected', () => {
     expect(deleteUnselected).not.toHaveBeenCalled()
   })
 
+  it('warns that files kept beside those deleted may be renamed or moved, only when they may be', async () => {
+    const MOVED = 'Until that part is downloaded, qBittorrent may rename or move the neighboring files, and a media server won’t see them. If the torrent is stopped, resume it.'
+    const open = renderScreens()
+    expect(await open()).not.toHaveTextContent('media server')
+    planDeletion.mockResolvedValue(plan({ neighborsMove: true }))
+    expect(await open('Drawer')).toHaveTextContent(MOVED)
+  })
+
   it('names the first files and counts the rest, says which stay, and that the trash still has them', async () => {
     const many = Array.from({ length: 7 }, (_, index) => episode(index + 1))
     planDeletion.mockResolvedValue(plan({ files: many, bytes: 7 * GB, left: [episode(9)], shared: [{ by: OTHER, files: [episode(8)] }], toTrash: true }))
@@ -185,6 +194,7 @@ describe('useDeleteUnselected', () => {
   it.each([
     [new NotDeletedError('place'), 'It isn’t clear which files on disk are this torrent’s. Check the folder and delete the ones you don’t need yourself.'],
     [new NotDeletedError('changed'), 'The files changed in the meantime. Close this and check the list.'],
+    [new NotDeletedError('windows'), 'Kinopeer can’t delete single files yet when qBittorrent runs on Windows. Delete them by hand and recheck the torrent.'],
   ])('says why nothing can be deleted, looking or deleting, with nothing to confirm: %s', async (error, text) => {
     planDeletion.mockRejectedValueOnce(error)
     const open = renderScreens()

@@ -1,5 +1,4 @@
 import type { Torrent, TorrentFile } from '../api/qbittorrent'
-import { isAbsolute } from './folders'
 import { isUnder } from './freeUpSpace'
 
 /*
@@ -29,6 +28,15 @@ export function unselectedOnDisk(files: readonly TorrentFile[]): TorrentFile[] {
   return files.filter((file) => file.priority === 0 && bytesOnDisk(file) > 0)
 }
 
+/**
+ * Whether deleting `deleted` takes a piece of a whole file that is selected, or may, its pieces not
+ * being said: qBittorrent then counts that file as incomplete until it has the piece again.
+ */
+export function sharesPieceWithWhole(files: readonly TorrentFile[], deleted: readonly TorrentFile[]): boolean {
+  const share = ({ piece_range: a }: TorrentFile, { piece_range: b }: TorrentFile) => !a || !b || (a[0] <= b[1] && b[0] <= a[1])
+  return files.some((file) => file.priority > 0 && file.progress >= 1 && deleted.some((gone) => share(file, gone)))
+}
+
 /** The folder every path is in, as qBittorrent finds a torrent's root folder: none when a file is in no folder. */
 function rootFolder(names: readonly string[]): string | undefined {
   const root = names[0]?.split('/')[0]
@@ -39,10 +47,11 @@ function rootFolder(names: readonly string[]): string | undefined {
  * The folder the torrent's files are in now, which their names (`torrents/files`) are relative to:
  * its content path, which qBittorrent gives by where the files are, whatever put them there (the
  * folder for incomplete downloads, automatic management, a move), with a "/" at its end and without
- * what the names repeat of it, the root folder or, for a torrent of one file, the file. Undefined when the two don't agree.
+ * what the names repeat of it, the root folder or, for a torrent of one file, the file. Undefined when the
+ * two don't agree, and on Windows, whose paths qBittorrent gives with "\".
  */
 export function filesFolder(contentPath: string, names: readonly string[]): string | undefined {
-  if (!isAbsolute(contentPath)) return undefined
+  if (!contentPath.startsWith('/')) return undefined
   const repeated = names.length === 1 ? names[0] : rootFolder(names)
   if (repeated === undefined) return names.length > 0 ? contentPath.replace(/\/*$/, '/') : undefined
   if (!contentPath.endsWith(`/${repeated}`)) return undefined

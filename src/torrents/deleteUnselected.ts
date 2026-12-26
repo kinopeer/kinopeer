@@ -14,11 +14,12 @@ import {
   type Torrent,
   type TorrentFile,
 } from '../api/qbittorrent'
+import { inIncompleteFolder, isWindows } from './folders'
 import { tagsOf } from './notify'
 import { listsFolders } from './qbittorrentVersion'
 import { downloadStatus } from './status'
 import { temporaryTorrent } from './temporaryTorrent'
-import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, torrentsAround, unselectedOnDisk } from './unselectedFiles'
+import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, sharesPieceWithWhole, torrentsAround, unselectedOnDisk } from './unselectedFiles'
 
 /*
  * Deletes a torrent's files that aren't selected from disk (#875). qBittorrent has no call that
@@ -45,9 +46,10 @@ export const temporaryFor = (torrents: Iterable<Torrent>, hash: string): Torrent
 /**
  * Why nothing was deleted, other than qBittorrent not answering: where the files are isn't sure
  * (`place`), they aren't as the person saw them (`changed`), qBittorrent didn't do its part in time
- * (`slow`), or another page canceled the deletion or began one of its own (`canceled`).
+ * (`slow`), another page canceled the deletion or began one of its own (`canceled`), or qBittorrent
+ * runs on Windows (`windows`), where deleting this way was never tried.
  */
-export type NotDeletedReason = 'place' | 'changed' | 'slow' | 'canceled'
+export type NotDeletedReason = 'windows' | 'place' | 'changed' | 'slow' | 'canceled'
 
 export class NotDeletedError extends Error {
   readonly reason: NotDeletedReason
@@ -68,6 +70,11 @@ export interface Deletion {
   shared: { by: Torrent; files: TorrentFile[] }[]
   /** qBittorrent moves deleted files to the trash. */
   toTrash: boolean
+  /**
+   * qBittorrent may rename whole files kept, or move them with the torrent to its folder for incomplete
+   * downloads, until it has the pieces they share with those deleted again.
+   */
+  neighborsMove: boolean
   /** The folder the files' paths start from, and those paths, in the files' order. */
   folder: string
   paths: string[]
@@ -92,6 +99,7 @@ export async function planDeletion(hash: string, shown: readonly ShownFile[], si
     getFileSettings(signal),
   ])
   const torrent = listed.find((item) => item.hash === hash)
+  if (torrent && isWindows(torrent.content_path)) throw new NotDeletedError('windows')
   // Its files are being moved or read: where they are, or what is on disk, isn't settled.
   if (!torrent || downloadStatus(torrent) === 'checking') throw new NotDeletedError('changed')
   const leftovers = temporaryFor(listed, hash).map((item) => item.hash)
@@ -117,12 +125,16 @@ export async function planDeletion(hash: string, shown: readonly ShownFile[], si
   const userOf = new Map(sure.map((file) => [file, sharedWith(pathsOf(file), others)]))
   const own = sure.filter((file) => !userOf.get(file))
 
+  const { content_path: content, save_path: save, download_path: incomplete } = torrent
+  const wouldMove = Boolean(incomplete) && !inIncompleteFolder(content, save, incomplete!)
+
   return {
     files: own,
     bytes: own.reduce((sum, file) => sum + bytesOnDisk(file), 0),
     left: found.filter((file) => placeOf(file) === undefined),
     shared: [...new Set(userOf.values())].flatMap((by) => (by ? [{ by, files: sure.filter((file) => userOf.get(file) === by) }] : [])),
     toTrash: settings.toTrash,
+    neighborsMove: (settings.incompleteExtension || wouldMove) && sharesPieceWithWhole(files, own),
     folder,
     paths: own.map((file) => placeOf(file)!),
     contentPath: torrent.content_path,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TorrentFile } from '../api/qbittorrent'
-import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, torrentsAround, unselectedOnDisk } from './unselectedFiles'
+import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, sharesPieceWithWhole, torrentsAround, unselectedOnDisk } from './unselectedFiles'
 
 const file = (over: Partial<TorrentFile> = {}): TorrentFile => ({
   index: 0,
@@ -46,6 +46,21 @@ describe('unselectedOnDisk', () => {
   })
 })
 
+describe('sharesPieceWithWhole', () => {
+  const deleted = file({ index: 1, piece_range: [10, 20] })
+  it.each<[string, Partial<TorrentFile>, boolean]>([
+    ['its last piece is the deleted one’s first', { piece_range: [0, 10] }, true],
+    ['its first piece is the deleted one’s last', { piece_range: [20, 30] }, true],
+    ['it has no piece of the deleted one before it', { piece_range: [0, 9] }, false],
+    ['it has no piece of the deleted one after it', { piece_range: [21, 30] }, false],
+    ['it isn’t selected', { piece_range: [0, 10], priority: 0 }, false],
+    ['it isn’t whole, so it’s named and placed as such already', { piece_range: [0, 10], progress: 0.99 }, false],
+    ['its pieces aren’t said', { piece_range: undefined }, true],
+  ])('tells of a file kept when %s: %#', (_case, over, shares) => {
+    expect(sharesPieceWithWhole([file({ priority: 1, ...over }), deleted], [deleted])).toBe(shares)
+  })
+})
+
 describe('filesFolder', () => {
   it.each([
     ['under the torrent’s own folder', '/downloads/tv/Show', ['Show/a.mkv', 'Show/S1/b.mkv'], '/downloads/tv/'],
@@ -55,7 +70,6 @@ describe('filesFolder', () => {
     ['some in a folder, some not', '/downloads/flat', ['S1/a.mkv', 'b.mkv'], '/downloads/flat/'],
     ['a torrent of one file', '/downloads/Movie.mkv', ['Movie.mkv'], '/downloads/'],
     ['a torrent of one file in a folder', '/downloads/Movie/Movie.mkv', ['Movie/Movie.mkv'], '/downloads/'],
-    ['on a Windows drive', 'D:/Show', ['Show/a.mkv', 'Show/b.mkv'], 'D:/'],
   ])('is where the files are: %s', (_case, contentPath, names, folder) => {
     expect(filesFolder(contentPath, names)).toBe(folder)
   })
@@ -64,6 +78,9 @@ describe('filesFolder', () => {
     ['the content path ends otherwise', '/downloads/Other', ['Show/a.mkv', 'Show/b.mkv']],
     ['it only ends in the same letters', '/downloads/My Show', ['Show/a.mkv', 'Show/b.mkv']],
     ['there’s no content path yet', '', ['Show/a.mkv', 'Show/b.mkv']],
+    // As qBittorrent writes it there, while the names keep their "/".
+    ['it’s on Windows', 'D:\\Downloads\\Show', ['Show/a.mkv', 'Show/b.mkv']],
+    ['it’s on Windows, the files in no folder of their own', 'D:\\Downloads\\flat', ['a.mkv', 'b.mkv']],
     ['it isn’t a full path', 'downloads/Show', ['Show/a.mkv', 'Show/b.mkv']],
     ['there are no files', '/downloads/Show', []],
   ])('isn’t known when %s', (_case, contentPath, names) => {

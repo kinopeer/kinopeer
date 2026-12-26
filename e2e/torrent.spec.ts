@@ -34,7 +34,7 @@ test('files on a 320px phone, a change on its way, light, Russian', async ({ pag
 })
 
 // The confirmation at its longest, on the narrowest phone: more files than it names, one whose place on the disk
-// isn't sure, and qBittorrent's trash. Then the list a deletion was cut off in, its files in a folder, where a whole
+// isn't sure, whole files beside them that may be renamed until a piece is there again, and qBittorrent's trash. Then the list a deletion was cut off in, its files in a folder, where a whole
 // one's size keeps to its line beside the priority, with the button under it.
 test('deleting the files that aren’t ticked, on a 320px phone, light, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
@@ -47,12 +47,12 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
     route.fulfill({
       headers: BRIDGE_HEADERS,
-      json: names.map((file, index) => ({ index, name: `${root}/Season 1/${file}`, size: 6.4 * GB, progress: 1, priority: index < 7 ? 0 : 1, piece_range: [index * 100, index * 100 + 99] })),
+      json: names.map((file, index) => ({ index, name: `${root}/Season 1/${file}`, size: 6.4 * GB, progress: 1, priority: index < 7 ? 0 : 1, piece_range: [index * 100, index * 100 + 100] })),
     }),
   )
   await page.route('**/qbt/api/v2/app/getDirectoryContent?*', (route) => {
     const folder = new URL(route.request().url()).searchParams.get('dirPath')!
-    return route.fulfill({ headers: BRIDGE_HEADERS, json: (folder.includes('.unwanted') ? [name(6)] : names).map((file) => folder + file) })
+    return route.fulfill({ headers: BRIDGE_HEADERS, json: (folder.includes('.unwanted') ? [name(5)] : names).map((file) => folder + file) })
   })
   await page.route('**/qbt/api/v2/app/preferences', (route) =>
     route.fulfill({ headers: BRIDGE_HEADERS, json: { torrent_content_remove_option: 'MoveToTrash', incomplete_files_ext: true } }),
@@ -60,8 +60,9 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await page.getByRole('button', { name: 'Файлы' }).click()
   await page.getByRole('button', { name: /^Удалить 7 файлов/ }).click()
   await expect(page.getByText('Останется 1 файл')).toBeVisible()
+  await expect(page.getByText('медиасервер их не увидит')).toBeVisible()
   // Whole in the window, which on a phone this short it scrolls in.
-  await page.setViewportSize({ width: 320, height: 900 })
+  await page.setViewportSize({ width: 320, height: 1100 })
   await settle(page)
   await expect(page.getByRole('alertdialog')).toHaveScreenshot('delete-unselected-320-light-ru.png')
   await page.getByRole('button', { name: 'Отмена' }).click()

@@ -449,7 +449,7 @@ describe('TorrentFiles', () => {
 
     it('hold the list still while they’re being deleted from here, saying neither that it was cut off nor the recheck yet', async () => {
       const found = [LIST[1], LIST[2]]
-      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
+      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, neighborsMove: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
       deleteUnselected.mockReturnValue(new Promise(() => {}))
       const props = { torrent: DUNE_TORRENT, status: 'downloading' as const }
       const { rerender } = render(<TorrentFiles {...props} />, { wrapper: ToastProvider })
