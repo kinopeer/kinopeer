@@ -59,12 +59,17 @@ export async function writeFiles(folder: string, files: Record<string, Buffer>):
   }
 }
 
-/** Every file under a folder of qBittorrent's downloads, by its path in it. */
-export async function filesIn(folder: string): Promise<Record<string, Buffer>> {
+/**
+ * The path in it of every file under a folder of qBittorrent's downloads, sorted. Names alone: while
+ * qBittorrent moves or deletes files, one listed here may be gone by the time it's read.
+ */
+export async function filesIn(folder: string): Promise<string[]> {
   const path = join(DOWNLOADS, folder)
   const found = (await readdir(path, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
-  const read = await Promise.all(found.map(async (entry) => [join(entry.parentPath, entry.name).slice(path.length + 1), await readFile(join(entry.parentPath, entry.name))] as const))
-  return Object.fromEntries(read)
+  return found.map((entry) => join(entry.parentPath, entry.name).slice(path.length + 1)).sort()
 }
+
+/** What one file in a folder of qBittorrent's downloads holds, once qBittorrent is done with it. */
+export const readFrom = (folder: string, name: string) => readFile(join(DOWNLOADS, folder, name))
 
 export const removeFolder = (folder: string) => rm(join(DOWNLOADS, folder), { recursive: true, force: true })
