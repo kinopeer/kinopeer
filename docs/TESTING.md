@@ -101,7 +101,9 @@ instead of threads; what has changed since:
 
 Three runs each of `main` and this layout, by turns, on the owner's Mac while other sessions ran
 tests (2026-12-26): 47.7, 90.9 and 100.7 s before, 30.7, 31.5 and 35.4 s after, at load averages of
-7–46 and 12–71 as each run began. The tests of `src/` cover the same lines, functions and branches in both.
+7–46 and 12–71 as each run began. On CI's runner (`ubuntu-latest`, 16 GB), two runs each by turns took 222 and
+225 s before, 104 and 107 s after, with about 1 GB more memory taken. The tests of `src/` cover the same
+lines, functions and branches in both.
 
 What to do when a test fails in one of these projects and not for what it checks:
 
