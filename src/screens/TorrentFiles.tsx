@@ -247,20 +247,21 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
             </div>
           )}
           {deletable.length > 0 && (
-            <Button
-              variant="danger-ghost"
-              icon="trash"
-              block
-              className="tf-delete"
-              loading={deletion.busy}
-              disabled={disabled || cancellation.busy || files.some((file) => priorities.busy(file.index))}
-              onClick={() => deletion.open(deletable)}
-            >
-              {t('torrent.unselected.delete', {
-                count: deletable.length,
-                size: format.size(deletable.reduce((sum, file) => sum + bytesOnDisk(file), 0)),
-              })}
-            </Button>
+            <div className="tf-delete">
+              <Button
+                variant="danger-ghost"
+                icon="trash"
+                block
+                loading={deletion.busy}
+                disabled={disabled || cancellation.busy || files.some((file) => priorities.busy(file.index))}
+                onClick={() => deletion.open(deletable)}
+              >
+                {t('torrent.unselected.delete', {
+                  count: deletable.length,
+                  size: format.size(deletable.reduce((sum, file) => sum + bytesOnDisk(file), 0)),
+                })}
+              </Button>
+            </div>
           )}
         </>
       )}

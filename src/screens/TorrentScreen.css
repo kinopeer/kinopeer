@@ -251,49 +251,48 @@
   padding-bottom: var(--space-4);
 }
 
-/* Delete, under the list: in view from the moment a file is unticked, floating over the rows still
-   to come, and in its own place at the list's end. Only the button is there, so taps around it reach
-   the rows. Both classes, so it wins over Button.css whatever order the stylesheets load in. */
-.ks-btn.tf-delete {
+/* Delete, under the list: in view from the moment a file is unticked, the rows still to come fading
+   out under it as the title page's do under its pinned button (TitleScreen.css), and in its own place
+   at the list's end. Its box is the button with the page's side and what's under it, where the rows
+   can't be seen, so a tap there doesn't reach one. */
+.tf-delete {
+  --tf-under: var(--bg);
+  --tf-side: var(--space-5);
   position: sticky;
-  bottom: calc(var(--nav-bottom) + var(--space-4));
-  /* Clear of the section's own line; not the body's padding, which a list without the button would get too. */
-  margin-bottom: var(--space-4);
+  bottom: var(--nav-bottom);
+  /* Room for the fade over it, clear of the last row; out by the page's side padding. */
+  margin: var(--space-3) calc(-1 * var(--tf-side)) 0;
+  padding: 0 var(--tf-side) var(--space-4);
 }
 
-/* Opaque over the rows; off, it has the fill of any button that's off. */
-.ks-btn.tf-delete:not(:disabled) {
-  background: var(--raised);
+.is-drawer .tf-delete {
+  --tf-under: var(--raised);
+  --tf-side: var(--space-6);
 }
 
-/* The shadow in a layer of its own: a button's box-shadow is its tint when hovered or pressed. */
+/* The fade, from over the button, where the rows are still seen and take taps. */
 .tf-delete::before {
   content: '';
   position: absolute;
-  inset: -1px; /* over the button's 1px border */
-  border-radius: inherit;
-  box-shadow: var(--shadow-2);
+  inset: calc(-1 * var(--space-5)) 0 0;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent, var(--tf-under) 34%);
   pointer-events: none;
 }
 
-/* At work it lets no tap through to the row behind it, as a button that loads does elsewhere. */
-.ks-btn.tf-delete.is-loading {
-  pointer-events: auto;
-}
-
-/* The rows' boxes reach out of the list on the left, where a tap beside the button would change a file
-   whose box it hides. The spinner takes this layer while it loads, with the boxes off. */
-.tf-delete:not(.is-loading)::after {
-  content: '';
-  position: absolute;
-  inset: 0 100% 0 -11px; /* the boxes' 10px (FileTree.css) from the button's 1px border */
+/* Opaque over the rows; off, it has the fill of any button that's off. */
+.tf-delete > .ks-btn:not(:disabled) {
+  background: var(--raised);
 }
 
 /* With a deletion cut off or running elsewhere, the button stays under the banner that says so. */
-.tf-notice + .ks-btn.tf-delete {
-  position: relative;
-  bottom: auto;
+.tf-notice + .tf-delete {
+  position: static;
   margin-top: calc(-1 * var(--space-4)); /* the banner's room under it, which the button has its own of */
+}
+
+.tf-notice + .tf-delete::before {
+  content: none;
 }
 
 /* The section's own line closes the list. */

@@ -88,8 +88,7 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   const button = page.getByRole('button', { name: /^Удалить 7 файлов/ })
   await expect(button).toHaveAttribute('aria-busy', 'true')
   await button.scrollIntoViewIfNeeded()
-  const at = await middle(button)
-  expect(await button.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), at)).toBe(true)
+  expect(await tapsRow(page, await middle(button))).toBe(false)
 })
 
 /** Opens the torrent's Files with 24 episodes, the first `unticked` of them not ticked and whole on the disk. */
@@ -114,6 +113,10 @@ const middle = async (part: Locator) => {
   return { x: x + width / 2, y: y + height / 2 }
 }
 
+/** Whether a tap at this point of the screen reaches a row of the files. */
+const tapsRow = (page: Page, at: { x: number; y: number }) =>
+  page.evaluate(({ x, y }) => document.elementFromPoint(x, y)!.closest('.ft-list') !== null, at)
+
 /**
  * Scrolls until a file's row passes under Delete, its progress bar behind the button and the middle of
  * its box `above` the button's top edge: far enough for its controls to keep in view the 24px axe asks of a
@@ -131,8 +134,8 @@ async function scrollUnderDelete(page: Page, file: RegExp, above: number) {
   await page.mouse.move(0, 0)
 }
 
-// Files not ticked at the top of a long list: Delete floats at the bottom of the screen, opaque over the
-// row passing under it, and rests under the last one, none of them left behind it.
+// Files not ticked at the top of a long list: Delete sticks to the bottom of the screen, the row
+// passing under it fading out, and rests under the last one, none of them left behind it.
 for (const { width, theme, lang, safeBottom } of [
   { width: 390, theme: 'dark', lang: 'ru', safeBottom: 34 },
   { width: 390, theme: 'light', lang: 'ru', safeBottom: 0 },
@@ -154,30 +157,22 @@ for (const { width, theme, lang, safeBottom } of [
   })
 }
 
-// Only the button floats over the rows: what's seen under it, down to the tab bar, takes its taps.
-test('a file’s box in view under the button that deletes the files that aren’t ticked, tapped', async ({ page }) => {
+// The rows take taps where they're seen, up to the button, and not where they're hidden: behind it, beside it, where a
+// file's 44px box reaches out of the list, and under it.
+test('taps around the button that deletes the files that aren’t ticked, on a phone', async ({ page }) => {
   await openLongList(page, {}, 3, 'Файлы')
   const button = page.getByRole('button', { name: /^Удалить 3 файла/ })
-  const box = page.getByRole('checkbox', { name: /S01E16/ })
-  await box.scrollIntoViewIfNeeded()
-  // Midway between the button and the tab bar.
-  const { y, height } = (await button.boundingBox())!
-  const top = (await page.getByRole('navigation').boundingBox())!.y
-  await page.evaluate((by) => window.scrollBy(0, by), (await middle(box)).y - (y + height + top) / 2)
-  const at = await middle(box)
-  expect(at.y).toBeGreaterThan(y + height)
-  const sent = page.waitForRequest('**/qbt/api/v2/torrents/filePrio')
-  await page.mouse.click(at.x, at.y)
-  expect((await sent).postData()).toContain('id=15')
-})
-
-// A box's 44px reach out of the list on the left, past the button that hides the box itself.
-test('a tap just beside the button that deletes the files that aren’t ticked, a file’s box hidden behind it', async ({ page }) => {
-  await openLongList(page, {}, 3, 'Файлы')
   await scrollUnderDelete(page, /S01E16/, -24)
-  const { x, y, height } = (await page.getByRole('button', { name: /^Удалить 3 файла/ }).boundingBox())!
-  await page.mouse.click(x - 5, y + height / 2)
-  await expect(page.getByRole('alertdialog')).toBeVisible()
+  const { x, y, height } = (await button.boundingBox())!
+  expect(await tapsRow(page, { x: x - 5, y: y + height / 2 })).toBe(false)
+  await scrollUnderDelete(page, /S01E16/, -56)
+  expect(await tapsRow(page, { x: x + 12, y: y + height + 8 })).toBe(false)
+
+  // In the fade, right over the button.
+  await scrollUnderDelete(page, /S01E16/, 10)
+  const sent = page.waitForRequest('**/qbt/api/v2/torrents/filePrio')
+  await page.mouse.click(x + 12, y - 10)
+  expect((await sent).postData()).toContain('id=15')
 })
 
 // Files deleted by a page that was closed before it could ask for the recheck, a phone's and the narrowest one.
