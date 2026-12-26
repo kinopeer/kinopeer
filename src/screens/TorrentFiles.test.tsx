@@ -2,9 +2,12 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
+import type { TorrentFile } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
 import { DUNE_TORRENT } from '../test/fixtures'
-import { TorrentFiles } from './TorrentFiles'
+import * as deletion from '../torrents/deleteUnselected'
+import { RECHECK_TAG } from '../torrents/deleteUnselected'
+import { TorrentFiles, type TorrentFilesProps } from './TorrentFiles'
 import { saying } from '../test/render'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -12,7 +15,12 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getTorrentFiles: vi.fn(),
   setFilePriority: vi.fn(),
 }))
+vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
+  ...(await importOriginal<typeof deletion>()),
+  planDeletion: vi.fn(() => new Promise(() => {})),
+}))
 
+const planDeletion = vi.mocked(deletion.planDeletion)
 const getTorrentFiles = vi.mocked(api.getTorrentFiles)
 const setFilePriority = vi.mocked(api.setFilePriority)
 
@@ -30,6 +38,7 @@ beforeEach(() => {
     { index: 1, name: 'Dune.Part.Two/Extras.mkv', size: 1_500_000_000, progress: 0, priority: 0 },
   ])
   setFilePriority.mockResolvedValue()
+  planDeletion.mockReturnValue(new Promise(() => {}))
 })
 
 describe('TorrentFiles', () => {
@@ -333,5 +342,71 @@ describe('TorrentFiles', () => {
     const files = renderFiles()
     expect(await within(files).findByRole('alert', { name: saying('Couldn’t load the file list.') })).toBeInTheDocument()
     expect(within(files).queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  describe('the files that aren’t ticked and are on disk', () => {
+    const LIST: TorrentFile[] = [
+      { index: 0, name: 'Show/E01.mkv', size: 1e9, progress: 1, priority: 1, piece_range: [0, 99] },
+      { index: 1, name: 'Show/E02.mkv', size: 1e9, progress: 1, priority: 0, piece_range: [100, 199] },
+      { index: 2, name: 'Show/E03.mkv', size: 1e9, progress: 0.5, priority: 0, piece_range: [200, 299] },
+      { index: 3, name: 'Show/E04.mkv', size: 1e9, progress: 0, priority: 0, piece_range: [300, 399] },
+    ]
+    const DELETE = /^Delete \d+ files?/
+    beforeEach(() => void getTorrentFiles.mockResolvedValue(LIST))
+
+    /** Opens the section for a torrent in this state, its files loaded. */
+    async function open(props: Partial<TorrentFilesProps> = {}) {
+      render(<TorrentFiles torrent={DUNE_TORRENT} status="paused" {...props} />, { wrapper: ToastProvider })
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }))
+      const files = screen.getByRole('region', { name: /Files/ })
+      await within(files).findByRole('checkbox', { name: 'E01.mkv' })
+      return files
+    }
+
+    it('can be deleted by a button that says how many and how much, which asks first', async () => {
+      const files = await open()
+      await userEvent.click(within(files).getByRole('button', { name: /^Delete 2 files · 1\.50\sGB$/ }))
+      const dialog = screen.getByRole('alertdialog', { name: 'Delete the files from disk?' })
+      expect(planDeletion).toHaveBeenCalledExactlyOnceWith('dune', [LIST[1], LIST[2]], expect.anything())
+      expect(dialog).toBeInTheDocument()
+    })
+
+    it('are counted as they’re ticked, and the button waits for a change on its way', async () => {
+      let take = () => {}
+      setFilePriority.mockReturnValue(new Promise((resolve) => (take = () => resolve())))
+      const files = await open()
+      await userEvent.click(within(files).getByRole('checkbox', { name: 'E03.mkv' }))
+      expect(within(files).getByRole('button', { name: /^Delete 1 file · 1\.00\sGB$/ })).toBeDisabled()
+      await act(async () => take())
+      expect(within(files).getByRole('button', { name: /^Delete 1 file · 1\.00\sGB$/ })).toBeEnabled()
+    })
+
+    it('have no button when there are none', async () => {
+      getTorrentFiles.mockResolvedValue([LIST[0], LIST[3]])
+      expect(within(await open()).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
+    })
+
+    it('have no button while the torrent’s files are being checked', async () => {
+      expect(within(await open({ status: 'checking' })).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
+    })
+
+    it('can’t be deleted while qBittorrent is unreachable', async () => {
+      expect(within(await open({ disabled: true })).getByRole('button', { name: DELETE })).toBeDisabled()
+    })
+
+    it('hold the list still from their deletion to the end of the recheck', async () => {
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: `mine, ${RECHECK_TAG}` } })
+      expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
+      expect(within(files).getByRole('combobox', { name: 'Priority: E01.mkv' })).toBeDisabled()
+      expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
+      expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
+    })
+
+    it('say a deletion that was cut off, which can be done again', async () => {
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
+      expect(within(files).getByText(/^Deleting the files hasn’t finished\./)).toBeInTheDocument()
+      expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeEnabled()
+      expect(within(files).getByRole('button', { name: DELETE })).toBeEnabled()
+    })
   })
 })

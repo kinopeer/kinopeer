@@ -751,6 +751,19 @@ describe('TorrentScreen', () => {
     const files = screen.getByRole('region', { name: /Files/ })
     expect(await within(files).findByRole('checkbox', { name: 'Extras.mkv' })).not.toBeChecked()
   })
+
+  it('says that a deletion of the torrent’s files was cut off, by its temporary torrent, and not one of another’s', async () => {
+    const temporary = (of: string) => torrent(`of-${of}`, { name: api.temporaryName(of), tags: api.TEMPORARY_TAG })
+    getMainData.mockResolvedValue(mainData([DUNE_TORRENT, torrent('alien'), temporary('alien')]))
+    renderScreen()
+    await userEvent.click(await screen.findByRole('button', { name: 'Files' }))
+    await screen.findByRole('checkbox', { name: 'Extras.mkv' })
+    expect(screen.queryByText(/^Deleting the files hasn’t finished/)).not.toBeInTheDocument()
+
+    getMainData.mockResolvedValue(mainData([DUNE_TORRENT, temporary('dune')]))
+    window.dispatchEvent(new Event('online'))
+    expect(await screen.findByText(/^Deleting the files hasn’t finished/)).toBeInTheDocument()
+  })
 })
 
 describe('TorrentScreen title matching', () => {

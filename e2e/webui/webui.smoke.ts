@@ -1,5 +1,19 @@
 import type { Page } from '@playwright/test'
-import { alternativeWebui, clientData, enableAlternativeWebui, LOGIN, putPasswordBack, SEEDED_HASH, SEEDED_NAME } from './qbittorrent.ts'
+import { DOWNLOADS, diskTorrent, filesIn, removeFolder, writeFiles } from './disk.ts'
+import {
+  addTorrentFile,
+  alternativeWebui,
+  clientData,
+  enableAlternativeWebui,
+  fileProgress,
+  listTorrents,
+  LOGIN,
+  putPasswordBack,
+  removeTorrent,
+  SEEDED_HASH,
+  SEEDED_NAME,
+  setUnwantedFolder,
+} from './qbittorrent.ts'
 import { expect, SHOGUN, test } from './test.ts'
 
 /** The key the first device saves; the fake TMDB takes any. */
@@ -148,6 +162,69 @@ test("qBittorrent's password changed from Settings, which the next login takes",
     await expect(other.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
   } finally {
     await putPasswordBack(changed)
+  }
+})
+
+/**
+ * A torrent's files that aren't ticked deleted from disk (#875): unticked on the torrent's page,
+ * deleted by the button under its files after the confirmation, and rechecked. Of the files in the
+ * folder only those two go, wherever qBittorrent keeps them (here its `.unwanted` folder), the
+ * ticked file and one that isn't the torrent's staying as they were; and when it's over nothing of
+ * how it's done is left in qBittorrent, which no longer counts the deleted files as downloaded.
+ */
+test("a torrent's files that aren't ticked deleted from disk", async ({ page }) => {
+  const show = diskTorrent('Show.S02.1080p', { 'E01.mkv': 1_000_000, 'E02.mkv': 1_000_000, 'E03.mkv': 1_000_000 })
+  const strange = { 'E02.nfo': Buffer.from('not the torrent’s') }
+  try {
+    await writeFiles(show.name, { ...show.files, ...strange })
+    await setUnwantedFolder(true)
+    await addTorrentFile(show.hash, Buffer.from(show.torrent), DOWNLOADS)
+    const progress = () => fileProgress(show.hash).catch(() => ({}))
+    await expect.poll(progress).toEqual({ [`${show.name}/E01.mkv`]: 1, [`${show.name}/E02.mkv`]: 1, [`${show.name}/E03.mkv`]: 1 })
+
+    await page.goto('/')
+    await signIn(page)
+    await keepPassword(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Подключите TMDB' })).toBeVisible()
+    await page.getByRole('button', { name: 'Пропустить' }).click()
+    await skipProwlarr(page)
+    await page.getByRole('link', { name: new RegExp(show.name) }).click()
+    await page.getByRole('button', { name: /^Файлы/ }).click()
+    const files = page.getByRole('region', { name: /^Файлы/ })
+    for (const name of ['E02.mkv', 'E03.mkv']) {
+      await files.getByRole('checkbox', { name }).click()
+      await expect(files.getByRole('checkbox', { name })).toBeEnabled()
+      await expect(files.getByRole('checkbox', { name })).not.toBeChecked()
+    }
+    // Moved there by qBittorrent, a moment after it took the change.
+    await expect.poll(async () => Object.keys(await filesIn(show.name)).sort()).toEqual(['.unwanted/E02.mkv', '.unwanted/E03.mkv', 'E01.mkv', 'E02.nfo'])
+
+    await files.getByRole('button', { name: /^Удалить 2 файла/ }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Удалить файлы с диска?' })
+    await expect(dialog.getByRole('listitem')).toHaveText(['E02.mkv', 'E03.mkv'])
+    await dialog.getByRole('button', { name: 'Удалить' }).click()
+    await expect(page.getByText('Файлы удаляются, qBittorrent перепроверяет торрент')).toBeVisible()
+
+    // The recheck's end: the mark it's found by gone, and the temporary torrent with it.
+    await expect.poll(async () => (await listTorrents()).filter((torrent) => torrent.hash !== SEEDED_HASH), { timeout: 30_000 }).toEqual([
+      expect.objectContaining({ hash: show.hash, name: show.name, tags: '' }),
+    ])
+    const after = await filesIn(show.name)
+    expect(Object.keys(after).sort()).toEqual(['E01.mkv', 'E02.nfo'])
+    expect(after['E01.mkv'].equals(show.files['E01.mkv'])).toBe(true)
+    expect(after['E02.nfo'].equals(strange['E02.nfo'])).toBe(true)
+    // The first keeps all but the piece it shared with the second; that piece may still count a little for the second.
+    const left = await fileProgress(show.hash)
+    expect(left[`${show.name}/E01.mkv`]).toBeGreaterThan(0.9)
+    expect(left[`${show.name}/E02.mkv`]).toBe(0)
+    expect(left[`${show.name}/E03.mkv`]).toBe(0)
+    // Nothing left to delete.
+    await expect(files.getByRole('button', { name: /^Удалить/ })).toHaveCount(0)
+    await expect(files.getByRole('checkbox', { name: 'E02.mkv' })).toBeEnabled()
+  } finally {
+    await removeTorrent(show.hash)
+    await setUnwantedFolder(false)
+    await removeFolder(show.name)
   }
 })
 

@@ -122,3 +122,49 @@ export async function enableAlternativeWebui(): Promise<void> {
   const cookie = await signIn()
   await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ alternative_webui_enabled: true }) }) })
 }
+
+/** What the journeys read of a torrent. */
+export interface ListedTorrent {
+  hash: string
+  name: string
+  state: string
+  tags: string
+}
+
+/** Every torrent qBittorrent has, those Kinopeer adds for a moment included. */
+export async function listTorrents(): Promise<ListedTorrent[]> {
+  const cookie = await signIn()
+  return (await (await call(cookie, '/torrents/info')).json()) as ListedTorrent[]
+}
+
+/** How much of each of the torrent's files qBittorrent counts as downloaded, 0 to 1, by its path. */
+export async function fileProgress(hash: string): Promise<Record<string, number>> {
+  const cookie = await signIn()
+  const files = (await (await call(cookie, `/torrents/files?hash=${hash}`)).json()) as { name: string; progress: number }[]
+  return Object.fromEntries(files.map((file) => [file.name, file.progress]))
+}
+
+/** Adds a torrent whose files are in `savePath` already, stopped, and has qBittorrent read them, which it doesn't do for a stopped one by itself. */
+export async function addTorrentFile(hash: string, torrent: Uint8Array<ArrayBuffer>, savePath: string): Promise<void> {
+  const cookie = await signIn()
+  const body = new FormData()
+  body.set('torrents', new Blob([torrent]), 'journey.torrent')
+  body.set('savepath', savePath)
+  body.set('stopped', 'true')
+  await call(cookie, '/torrents/add', { method: 'POST', body })
+  // Listed a moment after the answer.
+  while (!(await listTorrents()).some((item) => item.hash === hash)) await new Promise((resolve) => setTimeout(resolve, 200))
+  await call(cookie, '/torrents/recheck', { method: 'POST', body: new URLSearchParams({ hashes: hash }) })
+}
+
+/** Removes a torrent, leaving its files. */
+export async function removeTorrent(hash: string): Promise<void> {
+  const cookie = await signIn()
+  await call(cookie, '/torrents/delete', { method: 'POST', body: new URLSearchParams({ hashes: hash, deleteFiles: 'false' }) })
+}
+
+/** Has qBittorrent keep files that aren't selected in a `.unwanted` folder beside the others, or not. */
+export async function setUnwantedFolder(on: boolean): Promise<void> {
+  const cookie = await signIn()
+  await call(cookie, '/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ use_unwanted_folder: on }) }) })
+}

@@ -33,6 +33,8 @@ const PLACES: Record<string, string> = {
   'src/screens/AutoManagementDialog.tsx': 'src/screens/useAutoManagement.test.tsx',
   'src/screens/CategorySheet.tsx': 'src/screens/useChangeCategory.test.tsx',
   'src/screens/DeleteTorrentDialog.tsx': 'src/screens/useDeleteTorrents.test.tsx',
+  // What deleting a torrent's unselected files says, in its confirmation and its toast.
+  'src/screens/notDeletedText.ts': 'src/screens/useDeleteUnselected.test.tsx',
   'src/screens/MediaNamesSheet.tsx': 'src/screens/useMediaNames.test.tsx',
   'src/screens/RecheckDialog.tsx': 'src/screens/useRecheck.test.tsx',
   'src/screens/SpeedLimitsSheet.tsx': 'src/screens/useSpeedLimits.test.tsx',

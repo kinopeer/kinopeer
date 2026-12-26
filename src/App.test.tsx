@@ -20,8 +20,10 @@ import { markReloadedFor } from './pwa/updates'
 import { getSettings, initSettingsSync, resetSettings, SETTINGS_STORAGE_KEY } from './settings/settings'
 import { captureUsage } from './telemetry/usage'
 import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
+import { mainData, torrent } from './test/fixtures'
 import { NO_INCOMING, waitedForIncoming } from './test/noIncoming'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
+import { RECHECK_TAG } from './torrents/deleteUnselected'
 
 vi.mock('./api/qbittorrent', async (importOriginal) => {
   const actual = await importOriginal<typeof api>()
@@ -36,6 +38,7 @@ vi.mock('./api/qbittorrent', async (importOriginal) => {
     setTorrentLocation: vi.fn(),
     toggleSpeedLimitsMode: vi.fn(),
     stopTorrents: vi.fn(),
+    recheckTorrents: vi.fn(),
   }
 })
 
@@ -705,6 +708,13 @@ describe('App', () => {
     // App's requests are linked to its poll: they asked it again and show the state meanwhile.
     expect(await within(screen.getByRole('listitem')).findByText('Paused')).toBeInTheDocument()
     expect(getMainData).toHaveBeenCalledTimes(2)
+  })
+
+  it('begins the recheck of a torrent whose files were deleted before this page was opened (#875)', async () => {
+    vi.mocked(api.recheckTorrents).mockResolvedValue()
+    getMainData.mockResolvedValue(mainData([torrent('show', { state: 'stoppedDL', tags: RECHECK_TAG }), torrent('alien')]))
+    renderApp('/')
+    await waitFor(() => expect(api.recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show']))
   })
 
   it('asks for the TMDB key when the server has none, then goes in', async () => {

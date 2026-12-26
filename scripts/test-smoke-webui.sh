@@ -16,7 +16,7 @@ run="kinopeer-webui-smoke-$$"
 cleanup() {
   docker rm -f "$run-qbittorrent" >/dev/null 2>&1 || true
   docker network rm "$run" >/dev/null 2>&1 || true
-  docker volume rm "$run-config" >/dev/null 2>&1 || true
+  docker volume rm "$run-config" "$run-downloads" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 # Ctrl-C, which reaches the whole process group, ends the run (the EXIT trap cleans up) rather than
@@ -31,16 +31,18 @@ docker network create "$run" >/dev/null
 docker volume create "$run-config" >/dev/null
 docker run --rm --entrypoint sh -v "$run-config":/config -v "$PWD/e2e/webui":/seed:ro "$QBITTORRENT_IMAGE" \
   -c 'mkdir -p /config/qBittorrent/config && cp /seed/qBittorrent.conf /config/qBittorrent/config/'
+# Its downloads, which the journeys reach too, to put a torrent's files there and see what's left of them.
+docker volume create "$run-downloads" >/dev/null
 # The folder qBittorrent serves, there before the build fills its public/, which qBittorrent reads on
 # each request; nothing asks for a page before the journeys do.
 mkdir -p dist-webui
 docker run -d --name "$run-qbittorrent" --network "$run" --network-alias qbittorrent \
-  -e QBT_LEGAL_NOTICE=confirm -v "$run-config":/config -v "$PWD/dist-webui":/webui:ro "$QBITTORRENT_IMAGE" >/dev/null
+  -e QBT_LEGAL_NOTICE=confirm -v "$run-config":/config -v "$run-downloads":/downloads -v "$PWD/dist-webui":/webui:ro "$QBITTORRENT_IMAGE" >/dev/null
 
 # No TMDB proxy in this build (TMDB_PROXY_URL=), so the journeys never reach the real one.
 status=0
 docker run --rm --init --ipc=host --network "$run" \
-  -v "$PWD":/work -v "$NODE_MODULES_VOLUME":/work/node_modules -w /work \
+  -v "$PWD":/work -v "$NODE_MODULES_VOLUME":/work/node_modules -v "$run-downloads":/downloads -w /work \
   -e CI="${CI:-}" -e PLAYWRIGHT_IMAGE \
   "$PLAYWRIGHT_IMAGE" sh -c 'scripts/install-node-modules.sh && TMDB_PROXY_URL= npm run build:webui && npx playwright test --config playwright.webui.config.ts "$@"' playwright "$@" ||
   status=$?
