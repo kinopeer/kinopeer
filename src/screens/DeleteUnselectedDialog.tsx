@@ -8,7 +8,7 @@ import { useFormatters } from '../lib/format'
 import { useRequest } from '../lib/useRequest'
 import { fileName } from '../releases/fileTree'
 import { NotDeletedError, planDeletion } from '../torrents/deleteUnselected'
-import { notDeletedText } from './notDeletedText'
+import { notDeletedText, oneOrMore } from './notDeletedText'
 import './DeleteUnselectedDialog.css'
 
 /** The files named in the confirmation; the rest are counted. */
@@ -54,13 +54,14 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
   const error = failure?.error ?? plan.error
   const found = plan.data
   const some = found !== undefined && found.files.length > 0
+  const asked = found ? [found.files, found.left, ...found.shared.map((group) => group.files)].flat().length : files.length
   const refused = error instanceof NotDeletedError || (found !== undefined && !some)
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={refused ? t('torrent.unselected.refusedTitle') : t('torrent.unselected.title')}
+      title={refused ? t('torrent.unselected.refusedTitle', { count: oneOrMore(asked) }) : t('torrent.unselected.title')}
       icon="trash"
       tone="danger"
       actions={
@@ -71,7 +72,8 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
         ) : (
           <>
             <Button variant="secondary" block onClick={onClose}>
-              {t('common.cancel')}
+              {/* What's being deleted goes on without this. */}
+              {busy ? t('common.close') : t('common.cancel')}
             </Button>
             <Button variant="danger" block loading={busy} disabled={busy || !some} onClick={() => found && onConfirm(found.files)}>
               {t('torrent.delete')}
@@ -82,7 +84,7 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
     >
       {plan.loading && <p className="t-body c2">{t('torrent.unselected.looking')}</p>}
       {error instanceof NotDeletedError ? (
-        <Banner tone="error">{notDeletedText(t, error)}</Banner>
+        <Banner tone="error">{notDeletedText(t, error, asked)}</Banner>
       ) : (
         <>
           {some && (
@@ -99,20 +101,20 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
           {found?.shared.map(({ by, files: theirs }) => (
             <Fragment key={by.hash}>
               <p className="t-body c2">
-                {some ? t('torrent.unselected.sharedLeft', { count: theirs.length, name: by.name }) : t('torrent.unselected.shared', { name: by.name })}
+                {some ? t('torrent.unselected.sharedLeft', { count: theirs.length, name: by.name }) : t('torrent.unselected.shared', { count: oneOrMore(theirs.length), name: by.name })}
               </p>
               <FileNames files={theirs} />
             </Fragment>
           ))}
           {found && found.left.length > 0 && (
             <>
-              <p className="t-body c2">{some ? t('torrent.unselected.unsure', { count: found.left.length }) : t('torrent.unselected.place')}</p>
+              <p className="t-body c2">{some ? t('torrent.unselected.unsure', { count: found.left.length }) : t('torrent.unselected.place', { count: oneOrMore(found.left.length) })}</p>
               <FileNames files={found.left} />
             </>
           )}
           {error !== undefined && (
             <Banner tone="error" actionLabel={plan.error ? t('common.retry') : undefined} onAction={plan.retry}>
-              {notDeletedText(t, error)}
+              {notDeletedText(t, error, asked)}
             </Banner>
           )}
         </>

@@ -125,3 +125,9 @@
   border-color: var(--on-error);
   border-right-color: transparent;
 }
+
+/* Off while it loads, as most are: on the fill of a disabled button, not on its own. */
+.ks-btn.is-loading:disabled::after {
+  border-color: var(--text);
+  border-right-color: transparent;
+}

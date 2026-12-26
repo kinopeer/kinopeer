@@ -55,7 +55,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
     )
     if (!settled) return
     if (!settled.ok) {
-      if (!settled.showing) toast.show(notDeletedText(t, settled.error), { icon: 'alert', key: TOAST_KEYS.deleteUnselected })
+      if (!settled.showing) toast.show(notDeletedText(t, settled.error, agreed.length), { icon: 'alert', key: TOAST_KEYS.deleteUnselected })
     } else if (rechecked) toast.show(t('torrent.unselected.deleting'))
     else toast.show(t('torrent.unselected.recheckLater'), { icon: 'alert' })
   }

@@ -426,17 +426,29 @@ describe('TorrentFiles', () => {
       expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
     })
 
-    it('don’t say a deletion on its way from here was cut off', async () => {
+    it('hold the list still while they’re being deleted from here, saying neither that it was cut off nor the recheck yet', async () => {
       const found = [LIST[1], LIST[2]]
       planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [], marked: false })
       deleteUnselected.mockReturnValue(new Promise(() => {}))
-      // Its temporary torrent, once listed, is what a cut-off deletion leaves too.
-      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
-      await userEvent.click(within(files).getByRole('button', { name: DELETE }))
+      const props = { torrent: DUNE_TORRENT, status: 'downloading' as const }
+      const { rerender } = render(<TorrentFiles {...props} />, { wrapper: ToastProvider })
+      await userEvent.click(screen.getByRole('button', { name: 'Files' }))
+      const files = screen.getByRole('region', { name: /Files/ })
+      await userEvent.click(await within(files).findByRole('button', { name: DELETE }))
       await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-      expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
-      expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
-      expect(within(files).getByRole('button', { name: DELETE })).toHaveAttribute('aria-busy', 'true')
+      const quiet = () => {
+        expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
+        expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
+        expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
+        expect(within(files).getByRole('button', { name: DELETE })).toHaveAttribute('aria-busy', 'true')
+      }
+      quiet()
+      // The temporary torrent, once listed, is what a deletion cut off leaves too, and so is the mark.
+      const marked = { ...DUNE_TORRENT, tags: RECHECK_TAG }
+      rerender(<TorrentFiles {...props} torrent={marked} interrupted />)
+      quiet()
+      rerender(<TorrentFiles {...props} torrent={marked} />)
+      quiet()
     })
   })
 })

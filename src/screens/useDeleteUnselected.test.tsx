@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { TorrentFile } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
+import i18n from '../i18n'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { GB, torrent } from '../test/fixtures'
 import { held } from '../test/held'
@@ -90,7 +91,8 @@ function renderScreens() {
 
 const REFUSED = 'These files can’t be deleted'
 const deleteIn = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Delete' })
-const cancel = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+/** Once the files are being deleted there's nothing left to cancel. */
+const closeBusy = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -146,15 +148,34 @@ describe('useDeleteUnselected', () => {
   })
 
   it('says why no file can be deleted and what to do, with nothing to confirm', async () => {
-    planDeletion.mockResolvedValue(plan({ files: [], bytes: 0, left: [episode(1)], shared: [{ by: OTHER, files: [episode(2)] }] }))
+    planDeletion.mockResolvedValue(plan({ files: [], bytes: 0, left: [episode(1), episode(3)], shared: [{ by: OTHER, files: [episode(2), episode(4)] }] }))
     const dialog = await renderScreens()('Page', REFUSED)
-    expect(dialog).toHaveTextContent('The torrent “Other” uses these files too. To free up the space, delete it first.')
+    expect(dialog).toHaveTextContent('The torrent “Other” uses these files too. To free up the space, delete that torrent first.')
     expect(dialog).toHaveTextContent('It isn’t clear which files on disk are this torrent’s. Check the folder and delete the ones you don’t need yourself.')
-    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E2.mkv', 'E1.mkv'])
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E2.mkv', 'E4.mkv', 'E1.mkv', 'E3.mkv'])
     expect(dialog).not.toHaveTextContent('recheck')
     expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['Close'])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('says so of a single file', async () => {
+    planDeletion.mockResolvedValueOnce(plan({ files: [], bytes: 0, shared: [{ by: OTHER, files: [episode(1)] }] }))
+    const open = renderScreens()
+    const shared = await open('Page', 'This file can’t be deleted')
+    expect(shared).toHaveTextContent('The torrent “Other” uses this file too. To free up the space, delete that torrent first.')
+    await userEvent.click(within(shared).getByRole('button', { name: 'Close' }))
+    planDeletion.mockResolvedValueOnce(plan({ files: [], bytes: 0, left: [episode(1)] }))
+    expect(await open('Page', 'This file can’t be deleted')).toHaveTextContent(
+      'It isn’t clear which file on disk is this torrent’s. Check the folder and delete the one you don’t need yourself.',
+    )
+  })
+
+  it('says several files in Russian where a number would take the form for one', async () => {
+    await i18n.changeLanguage('ru')
+    planDeletion.mockResolvedValue(plan({ files: [], bytes: 0, left: Array.from({ length: 21 }, (_, index) => episode(index + 1)) }))
+    const dialog = await renderScreens()('Page', 'Файлы не получится удалить')
+    expect(dialog).toHaveTextContent('Непонятно, какие файлы на диске относятся к этому торренту.')
   })
 
   it.each([
@@ -214,8 +235,9 @@ describe('useDeleteUnselected', () => {
     deleteUnselected.mockReturnValue(sent.promise)
     const open = renderScreens()
     const dialog = await open()
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     await userEvent.click(deleteIn(dialog))
-    await cancel(dialog)
+    await closeBusy(dialog)
     expect(screen.getByRole('button', { name: 'Delete in Drawer' })).toHaveAttribute('aria-busy', 'true')
     expect(deleteIn(await open('Drawer'))).toBeDisabled()
 
@@ -239,7 +261,7 @@ describe('useDeleteUnselected', () => {
     const sent = held<TorrentFile[]>()
     deleteUnselected.mockReturnValueOnce(sent.promise).mockReturnValueOnce(new Promise(() => {}))
     await userEvent.click(deleteIn(dialog))
-    await cancel(dialog)
+    await closeBusy(dialog)
     await act(async () => sent.reject(qbittorrentDown()))
     expect(await findToastOnPage(down)).toBeInTheDocument()
 
@@ -264,7 +286,7 @@ namesTheFailedLink('The toast of deleting files, when it fails after its confirm
     deleteUnselected.mockReturnValue(sent.promise)
     const dialog = await renderScreens()()
     await userEvent.click(deleteIn(dialog))
-    await cancel(dialog)
+    await closeBusy(dialog)
     sent.reject(error)
     return screen.findByRole('status', { name: saying(/Couldn’t reach/) })
   },

@@ -124,6 +124,11 @@ describe('planDeletion', () => {
   it('leaves the files alone when a qBittorrent that can say what’s in a folder didn’t', async () => {
     disk = {}
     expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [], left: [E1, E2] })
+    // A version that says nothing, and one that couldn't be asked.
+    getAppVersion.mockResolvedValueOnce('dev')
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [], left: [E1, E2] })
+    getAppVersion.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(planDeletion('show', [E1, E2])).rejects.toThrow('Failed to fetch')
   })
 
   it('refuses while a recheck after an earlier deletion is still to come, but for one that was cut off', async () => {
