@@ -287,6 +287,15 @@ describe('useMediaNames', () => {
     expect(within(sheet).getByRole('alert', { name: saying('Kinopeer stopped answering, so some files may not be renamed.') })).toBeInTheDocument()
   })
 
+  it('says a rename that failed beside Rename (#869)', async () => {
+    renameFiles.mockRejectedValue(new api.QbittorrentError('conflict', 409))
+    const { open } = renderNames()
+    const sheet = await open()
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Rename' }))
+    const failed = await within(sheet).findByRole('alert')
+    expect(within(failed.parentElement!).getByRole('button', { name: 'Rename' })).toBeInTheDocument()
+  })
+
   it('reads the files once as it opens, without renames that failed', async () => {
     const { open } = renderNames()
     const sheet = await open()

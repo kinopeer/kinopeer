@@ -128,7 +128,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   // Free up space once opened: whether it shows, and where it was opened from last, for usage
   // statistics (the sheet or the file picker).
   const [freeUpState, setFreeUp] = useState<{ open: boolean; from: 'options' | 'files' }>()
-  // The file picker's open folders, so it opens again as it was left.
+  // The folders opened or closed in the file picker, so it opens again as it was left.
   const [pickerFolders, setPickerFolders] = useState<ReadonlySet<string>>()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [chosenCategory, setChosenCategory] = useState<string>()
@@ -305,6 +305,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       open
       onClose={onClose}
       title={t('add.title')}
+      failure={addError && <Banner tone="error">{addError}</Banner>}
       footer={
         <div className="add-foot">
           {added ? (
@@ -474,10 +475,6 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
             ))}
           </Accordion>
         )}
-
-        {addError && (
-          <Banner tone="error">{addError}</Banner>
-        )}
       </div>
     </Sheet>
     <SheetPresence>
@@ -489,8 +486,8 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
           free={free}
           estimate={estimate}
           subtitle={release.title}
-          openFolders={pickerFolders}
-          onOpenFolders={setPickerFolders}
+          toggledFolders={pickerFolders}
+          onToggledFolders={setPickerFolders}
           onFreeUp={() => freeUp('files')}
           onDone={() => setFilesOpen(false)}
         />

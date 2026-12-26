@@ -79,9 +79,11 @@ function sheet({ content, pad = 0, max = 600, desktop = false, duration = '0.32s
       id: options.id,
       options,
       playState: 'running',
+      onfinish: undefined as (() => void) | undefined,
       finish: () => {
         animation.playState = 'finished'
         if (keyframes.height) drawn = null
+        animation.onfinish?.()
       },
       cancel: () => {
         animation.playState = 'idle'
@@ -165,6 +167,21 @@ describe('glideToContent', () => {
     const { glides, change } = opened({ content: 2000 })
     change({ content: 3000 })
     expect(glides).toEqual([])
+  })
+
+  // A field that an error's room covered meanwhile is scrolled to then (#869).
+  it('says when a glide is through, not the one that another takes over', () => {
+    const open = sheet({ content: 80 })
+    const glided = vi.fn()
+    glideToContent(open.dialog, glided)
+    resized(open.box)
+    open.change({ content: 280 })
+    open.at(300)
+    open.change({ foot: 70 }, open.foot)
+    expect(open.held.map(({ playState }) => playState)).toEqual(['idle', 'running'])
+    expect(glided).not.toHaveBeenCalled()
+    open.held[1].finish()
+    expect(glided).toHaveBeenCalledOnce()
   })
 
   it('counts a footer that comes or goes with the content', () => {

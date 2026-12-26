@@ -32,6 +32,7 @@
     "accessibilityTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
     "accessibility": {
       "downloads": {
+        "menu-failed-behind-dark-ru": {},
         "desktop-list-past-queue-dark-ru": {},
         "past-queue-actions-dark-ru": {},
         "toast-dark-ru": {},
@@ -54,6 +55,7 @@
         "desktop-select-dark-ru": { "color-contrast": 0, "label-content-name-mismatch": 0 },
         "desktop-sort-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-speed-limits-keyboard-dark-ru": {},
+        "desktop-speed-limits-failed-dark-ru": {},
         "desktop-telemetry-notice-dark-ru": { "label-content-name-mismatch": 0 },
         "empty-dark-ru": {},
         "full-hd-list-dark-ru": { "label-content-name-mismatch": 0 },
@@ -119,6 +121,7 @@
         "desktop-delete-dark-ru": {}
       },
       "releases": {
+        "add-failed-dark-ru": {},
         "add-already-added-dark-ru": {},
         "add-categories-long-320-dark-ru": {},
         "results-320-dark-ru": {},
@@ -255,6 +258,7 @@
         "desktop-drawer-over-title-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-names-restore-light-en": {},
         "error-dark-ru": { "label-content-name-mismatch": 0 },
+        "files-320-light-ru": {},
         "error-menu-dark-ru": {},
         "guess-dark-ru": { "label-content-name-mismatch": 0 },
         "long-category-320-dark-ru": {},

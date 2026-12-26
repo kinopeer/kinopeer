@@ -70,7 +70,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('__WEBUI__', true)
   vi.stubGlobal('__TMDB_PROXY__', 'https://tmdb.example.test/3')
-  // jsdom's page is on localhost, which the proxy answers; a test on a public origin says so.
+  // A page on the home network, which the proxy answers; a test on a public origin says so.
   vi.stubGlobal('location', new URL('http://192.168.1.20:8080/'))
 })
 

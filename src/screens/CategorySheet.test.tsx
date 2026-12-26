@@ -139,5 +139,7 @@ describe('CategorySheet', () => {
   it('says the last change failed', async () => {
     const { sheet } = renderSheet({}, { failure: { error: qbittorrentDown() } })
     expect(within(sheet).getByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+    // Beside the button that was pressed, in the sheet's pinned footer, not at the content's end (#869).
+    expect(within(within(sheet).getByRole('alert').parentElement!).getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 })

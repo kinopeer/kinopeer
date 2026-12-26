@@ -288,13 +288,14 @@ describe('the details drawer on desktop', () => {
     renderApp(['/', '/torrent/dune'])
     const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
     await userEvent.click(await within(drawer).findByRole('button', { name: 'Files' }))
-    expect(await within(drawer).findByRole('combobox', { name: 'Priority: Extras.mkv' })).toBeEnabled()
+    expect(await within(drawer).findByRole('checkbox', { name: 'Extras.mkv' })).toBeEnabled()
     await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
     const confirm = screen.getByRole('alertdialog', { name: 'Delete torrent?' })
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
     fireEvent(confirm, new Event('cancel', { cancelable: true }))
 
-    for (const file of within(drawer).getAllByRole('combobox', { name: /^Priority:/ })) expect(file).toBeDisabled()
+    for (const name of ['Dune.Part.Two.mkv', 'Extras.mkv']) expect(within(drawer).getByRole('checkbox', { name })).toBeDisabled()
+    expect(within(drawer).getByRole('combobox', { name: 'Priority: Dune.Part.Two.mkv' })).toBeDisabled()
   })
 
   it('puts a dot on the drawer’s More when no title was found, highlights Match title in its menu, and drops the dot once one is chosen', async () => {
@@ -319,7 +320,7 @@ describe('the details drawer on desktop', () => {
     await vi.waitFor(() => expect(within(drawer).getByRole('button', { name: 'More actions: Dune' })).not.toHaveAccessibleDescription())
   })
 
-  it('shows a priority change sent before the drawer was closed busy when it opens again, then keeps it over an older poll', async () => {
+  it('shows a file’s change sent before the drawer was closed busy when it opens again, then keeps it over an older poll', async () => {
     getTorrentFiles.mockResolvedValue([
       { index: 0, name: 'Dune.Part.Two/Dune.Part.Two.mkv', size: 19_900_000_000, progress: 0.4, priority: 1 },
       { index: 1, name: 'Dune.Part.Two/Extras.mkv', size: 1_500_000_000, progress: 0, priority: 0 },
@@ -329,21 +330,21 @@ describe('the details drawer on desktop', () => {
     renderApp(['/', '/torrent/dune'])
     const first = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
     await userEvent.click(await within(first).findByRole('button', { name: 'Files' }))
-    await userEvent.selectOptions(await within(first).findByRole('combobox', { name: 'Priority: Extras.mkv' }), 'high')
+    await userEvent.click(await within(first).findByRole('checkbox', { name: 'Extras.mkv' }))
     await userEvent.click(within(first).getByRole('button', { name: 'Close' }))
 
     await userEvent.click(await screen.findByRole('link', { name: /^Dune: Part Two/ }))
     const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
     await userEvent.click(await within(drawer).findByRole('button', { name: 'Files' }))
-    const extras = await within(drawer).findByRole('combobox', { name: 'Priority: Extras.mkv' })
-    expect(extras).toHaveValue('high')
+    const extras = await within(drawer).findByRole('checkbox', { name: 'Extras.mkv' })
+    expect(extras).toBeChecked()
     expect(extras).toBeDisabled()
     expect(setFilePriority).toHaveBeenCalledOnce()
 
-    // The drawer's poll went out before qBittorrent answered, so it still has the old priority.
+    // The drawer's poll went out before qBittorrent answered, so it still has the file unticked.
     await act(async () => answer())
     expect(extras).toBeEnabled()
-    expect(extras).toHaveValue('high')
+    expect(extras).toBeChecked()
   })
 
   it('stays open when Escape cancels its delete confirmation', async () => {
