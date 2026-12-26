@@ -213,7 +213,7 @@ test("a torrent's files that aren't ticked deleted from disk", async ({ page }) 
     await dialog.getByRole('button', { name: 'Удалить' }).click()
     await expect(page.getByText('Файлы удаляются, qBittorrent перепроверяет торрент')).toBeVisible()
 
-    // The recheck's end: the mark it's found by gone, and the temporary torrent with it.
+    // The mark and the temporary torrent gone, and the recheck over, by what's left.
     await expect.poll(async () => (await listTorrents()).filter((torrent) => torrent.hash !== SEEDED_HASH), { timeout: 30_000 }).toEqual([
       // Still to download: the one piece the ticked file shared, and none of the deleted ones.
       expect.objectContaining({ hash: show.hash, name: show.name, tags: '', amount_left: 65_536 }),

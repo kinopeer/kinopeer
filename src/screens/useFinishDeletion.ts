@@ -4,7 +4,7 @@ import { useToast } from '../components/Toast'
 import { qbtFailedText } from '../lib/unreachable'
 import { recheckDeleted } from '../torrents/recheckAfterDeletion'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
-import { stateLag } from '../torrents/stateLag'
+import { readRefreshInterval, stateLag } from '../torrents/stateLag'
 import { withChecking } from '../torrents/status'
 import { TOAST_KEYS } from './toastKeys'
 import { useTorrentAction } from './useTorrentAction'
@@ -25,6 +25,8 @@ export function useFinishDeletion(torrent: Torrent): FinishDeletion {
   const { busy, send } = useTorrentAction(REQUEST_KINDS.recheck)
   const finish = async () => {
     toast.dismiss(TOAST_KEYS.recheck)
+    // How long after the recheck a poll may still show the torrent as it was.
+    void readRefreshInterval()
     const settled = await send(torrent, true, () => recheckDeleted(torrent.hash), { expect: withChecking, hold: stateLag })
     if (settled?.ok) toast.show(t('torrent.rechecking'))
     else if (settled) toast.show(qbtFailedText(t, settled.error), { icon: 'alert', key: TOAST_KEYS.recheck })

@@ -1,6 +1,7 @@
 import { act, renderHook, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { torrent } from '../test/fixtures'
@@ -8,12 +9,16 @@ import { held } from '../test/held'
 import { findToastOnPage, qbittorrentDown, saying } from '../test/render'
 import * as recheck from '../torrents/recheckAfterDeletion'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
-import { stateLag } from '../torrents/stateLag'
+import { resetStateLag } from '../torrents/stateLag'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import { requestKey } from '../torrents/torrentRequests'
 import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { useFinishDeletion } from './useFinishDeletion'
 
+vi.mock('../api/qbittorrent', async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
+  getRefreshInterval: vi.fn(),
+}))
 vi.mock('../torrents/recheckAfterDeletion', async (importOriginal) => ({
   ...(await importOriginal<typeof recheck>()),
   recheckDeleted: vi.fn(),
@@ -29,10 +34,15 @@ const Providers = ({ children }: { children: ReactNode }) => (
 /** The torrent's page and its drawer. */
 const renderBoth = () => renderHook(() => ({ page: useFinishDeletion(SHOW), drawer: useFinishDeletion(SHOW), requests: useTorrentRequests() }), { wrapper: Providers }).result
 
-beforeEach(() => void vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  resetStateLag()
+  vi.mocked(api.getRefreshInterval).mockResolvedValue(undefined)
+})
 
 describe('useFinishDeletion', () => {
-  it('rechecks the torrent once, busy everywhere meanwhile, then says so and shows it checking until qBittorrent does', async () => {
+  it('rechecks the torrent once, busy everywhere meanwhile, then says so and shows it checking for as long as qBittorrent’s own refresh takes', async () => {
+    vi.mocked(api.getRefreshInterval).mockResolvedValue(5_000)
     const sent = held<void>()
     recheckDeleted.mockReturnValue(sent.promise)
     const both = renderBoth()
@@ -46,7 +56,7 @@ describe('useFinishDeletion', () => {
     expect(await findToastOnPage('Checking the files')).toBeInTheDocument()
     const shown = both.current.requests.getExpected().get(requestKey(REQUEST_KINDS.recheck, 'show'))
     expect(shown?.expect(SHOW)).toMatchObject({ state: 'checkingDL' })
-    expect(shown?.until).toBeGreaterThanOrEqual(answered + stateLag())
+    expect(shown?.until).toBeGreaterThanOrEqual(answered + 5_000)
   })
 
   it('says a failure in a toast, which the next try takes back', async () => {

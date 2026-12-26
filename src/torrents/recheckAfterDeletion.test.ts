@@ -66,9 +66,13 @@ describe('recheckDeleted', () => {
   })
 
   it.each([
-    ['the recheck', recheckTorrents, []],
-    ['the switch', toggleFirstLastPiecePrio, ['recheck']],
-  ])('leaves the tag, for the recheck to be asked for again, when %s failed', async (_case, call, before) => {
+    ['the recheck', recheckTorrents, 0, []],
+    ['the switch', toggleFirstLastPiecePrio, 0, ['recheck']],
+    ['the switch back', toggleFirstLastPiecePrio, 1, ['recheck', 'switch']],
+    ['taking it off', removeTags, 0, ['recheck', 'switch', 'switch']],
+  ])('leaves the tag, for the recheck to be asked for again, when %s failed', async (_case, call, went, before) => {
+    const takes = call.getMockImplementation()!
+    for (let n = 0; n < went; n++) call.mockImplementationOnce(takes)
     call.mockRejectedValueOnce(down())
     await expect(recheckDeleted('show')).rejects.toThrow('Failed to fetch')
     expect(sent).toEqual(before)
