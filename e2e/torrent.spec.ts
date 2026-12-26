@@ -87,7 +87,8 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await page.getByRole('alertdialog').getByRole('button', { name: 'Закрыть' }).click()
   const button = page.getByRole('button', { name: /^Удалить 7 файлов/ })
   await expect(button).toHaveAttribute('aria-busy', 'true')
-  await button.scrollIntoViewIfNeeded()
+  await page.setViewportSize({ width: 320, height: 700 })
+  await scrollUnderDelete(page, /S01E05/, -24)
   expect(await tapsRow(page, await middle(button))).toBe(false)
 })
 
