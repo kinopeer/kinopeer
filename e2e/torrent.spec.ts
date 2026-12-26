@@ -82,6 +82,14 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Закрыть' })).toBeVisible()
   await settle(page)
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' })).toHaveScreenshot('delete-unselected-busy-320-light-ru.png')
+
+  // The one in the list, at work too, still keeps a tap from the row behind it.
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Закрыть' }).click()
+  const button = page.getByRole('button', { name: /^Удалить 7 файлов/ })
+  await expect(button).toHaveAttribute('aria-busy', 'true')
+  await button.scrollIntoViewIfNeeded()
+  const at = await middle(button)
+  expect(await button.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), at)).toBe(true)
 })
 
 /** Opens the torrent's Files with 24 episodes, the first `unticked` of them not ticked and whole on the disk. */
@@ -161,6 +169,15 @@ test('a file’s box in view under the button that deletes the files that aren�
   const sent = page.waitForRequest('**/qbt/api/v2/torrents/filePrio')
   await page.mouse.click(at.x, at.y)
   expect((await sent).postData()).toContain('id=15')
+})
+
+// A box's 44px reach out of the list on the left, past the button that hides the box itself.
+test('a tap just beside the button that deletes the files that aren’t ticked, a file’s box hidden behind it', async ({ page }) => {
+  await openLongList(page, {}, 3, 'Файлы')
+  await scrollUnderDelete(page, /S01E16/, -24)
+  const { x, y, height } = (await page.getByRole('button', { name: /^Удалить 3 файла/ }).boundingBox())!
+  await page.mouse.click(x - 5, y + height / 2)
+  await expect(page.getByRole('alertdialog')).toBeVisible()
 })
 
 // Files deleted by a page that was closed before it could ask for the recheck, a phone's and the narrowest one.

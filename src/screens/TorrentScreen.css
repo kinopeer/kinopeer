@@ -276,6 +276,19 @@
   pointer-events: none;
 }
 
+/* At work it lets no tap through to the row behind it, as a button that loads does elsewhere. */
+.ks-btn.tf-delete.is-loading {
+  pointer-events: auto;
+}
+
+/* The rows' boxes reach out of the list on the left, where a tap beside the button would change a file
+   whose box it hides. The spinner takes this layer while it loads, with the boxes off. */
+.tf-delete:not(.is-loading)::after {
+  content: '';
+  position: absolute;
+  inset: 0 100% 0 -11px; /* the boxes' 10px (FileTree.css) from the button's 1px border */
+}
+
 /* With a deletion cut off or running elsewhere, the button stays under the banner that says so. */
 .tf-notice + .ks-btn.tf-delete {
   position: relative;
