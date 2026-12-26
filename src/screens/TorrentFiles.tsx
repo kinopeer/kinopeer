@@ -74,8 +74,8 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
  * the Normal priority, and a folder's box changes only the files that aren't that way yet, so those
  * on High stay there. A folder's priority is its ticked files', Mixed while they differ, and sets
  * only them, so it brings back nothing that was unticked. A change is on its way while the controls
- * of its files are off, and of the folders above them (`useFilePriorities`), so a folder can't
- * change while one of its files does, nor a file while its folder does.
+ * of the files it's for are off, and of the folders above them (`useFilePriorities`), so two
+ * changes never race for a file.
  */
 export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
   const { t } = useTranslation()
