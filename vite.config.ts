@@ -288,8 +288,8 @@ function buildTarget(mode: string): { webui: boolean; outDir: string } {
  * The tests of `src/` that need no DOM, which the `logic` project runs in plain Node and the `app` project
  * leaves out, so each file is in one of the two (#871): the pure folders' (`.oxlintrc.json`), the API
  * clients' and the service worker's modules'. Starting jsdom, React and the texts for each of them took
- * longer than their tests. The names left out are the hooks' tests and those that show a text or
- * render; a new one of those fails here for want of `document`, and its name goes into the list.
+ * longer than their tests. The names left out, and any that begins with one of them, are the tests that render
+ * a hook or show a text; what a new one of those fails with here is in docs/TESTING.md → Layers.
  */
 const LOGIC_TESTS = ['src/{api,logic,releases,search,torrents}/**/!(use[A-Z]*|serverMatches|speedLimits|status|throttledText).test.ts', 'src/pwa/sw*.test.ts']
 

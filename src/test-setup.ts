@@ -28,6 +28,11 @@ Reflect.deleteProperty(Element.prototype, 'setPointerCapture')
 // the page was loaded from it): an empty one, until a test says otherwise.
 performance.getEntriesByType ??= () => []
 
+// jsdom has no fetch, and Node's, which Vitest gives it, throws errors of Node's own classes: a request no
+// test mocks would fail with a TypeError that isn't the window's, so the app's `instanceof TypeError`
+// wouldn't know it (docs/TESTING.md → Layers). This one fails as a browser's does when nothing answers.
+window.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
+
 // Taken before any test can fake it (the afterEach below).
 const realSetTimeout = globalThis.setTimeout
 

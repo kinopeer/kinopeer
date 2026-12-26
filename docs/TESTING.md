@@ -41,14 +41,14 @@ npm run test:requests       # layer 6: each screen's requests on opening and eac
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Pure logic | Parsing release and torrent names, picking a title, filtering and sorting, formatting, the SHA-1 fallback, the checks guard's signs, its reading of a test file and its comparison of the tests that ran, the size budget's rules, the requests budget's rules, the layout shift budget's rules, the accessibility budget's rules, the actual values' rules: functions that import no React, DOM or Node APIs | Rendering, the network | Vitest | `*.test.ts` next to the module: the pure folders ([ARCHITECTURE.md](ARCHITECTURE.md) → Pure logic), the pure modules of `src/lib/` and `server/json.ts`, and each script's modules but those that read or write files | `npm test` |
 | 2 | Components and generic hooks | A shared component renders its props with the right roles and names and reacts to input; a hook that knows nothing of the app's data does its job in a DOM (`useIsDesktop`, `useHeightVar`, `useScrollRestoration`, the theme) | Layout and looks, which jsdom has none of; the app's data | Vitest + Testing Library, jsdom | `src/components/*/*.test.tsx`, the hooks in `src/lib/`, `src/theme/` | `npm test` |
-| 3 | Screens, stores and clients | A screen or a user flow with the API clients mocked (`vi.mock('../api/…')`): what it shows for a state, what it sends, where it navigates. A hook or a store that holds the app's data, with the clients mocked. An API client with `fetch` stubbed: the request it builds and how it reads each answer, errors included | Real HTTP, the server, layout | Vitest + Testing Library + user-event, jsdom | `src/screens/*.test.tsx` (sheets and dialogs included), `src/App.test.tsx`, the hooks and stores in `src/session/`, `src/torrents/`, `src/settings/`, the clients in `src/api/*/` and the browser code that drives one (`src/pwa/push.ts`) | `npm test` |
+| 3 | Screens, stores and clients | A screen or a user flow with the API clients mocked (`vi.mock('../api/…')`): what it shows for a state, what it sends, where it navigates. A hook or a store that holds the app's data, with the clients mocked. An API client with `fetch` stubbed: the request it builds and how it reads each answer, errors included | Real HTTP, the server, layout | Vitest + Testing Library + user-event, jsdom; plain Node for the clients (`logic` project) | `src/screens/*.test.tsx` (sheets and dialogs included), `src/App.test.tsx`, the hooks and stores in `src/session/`, `src/torrents/`, `src/settings/`, the clients in `src/api/*/` and the browser code that drives one (`src/pwa/push.ts`) | `npm test` |
 | 4 | Server | Each middleware under `server/` against fakes of the services it reaches, started in the test: routing, headers, what reaches the service and what comes back | Browser code | Vitest, Node (`server` project) | `server/*.test.ts`, and the tests that start a middleware, a server or a worker, or run a script's modules that read or write files, over the folders or git repository they make for themselves, some also reading the repository's own files (the TMDB proxy's, the scripts', those at the root); not `server/integration/` (layer 5) or the scripts' rule modules (layer 1); fakes in `server/test/fakes.ts` (one per service, Shared test data below), but the TMDB proxy worker's TMDB and rate limiter, faked in `tmdb-proxy/worker.test.ts` itself | `npm test -- --project server` |
 | 5 | Integration | The real clients in `src/api/*` calling the real `kinopeerServer()` in front of the fakes: both ends of each route agree on paths, bodies, cookies and errors, and the flows that cross several routes (login, adding a release, matches) | Rendering; a server without a route (the SPA fallback), which stays in the client tests | Vitest, Node | `server/integration/*.test.ts`, the stand in `server/test/integration.ts` | `npm test -- --project server` |
 | 6 | Browser | How the screens look: the built app in Chromium against baseline PNGs, with every server route mocked, and what axe finds broken in each state they show, against its budget (screenshot tests). And the smoke journeys through the real production server behind a proxy that wants a cookie, with the services faked: the browser and the server together (smoke journeys), and the WebUI build served by a real qBittorrent, the browser and qBittorrent together (the WebUI's smoke journeys). And what each screen asks the servers for when it opens, and each move between screens in short journeys, counted against its budget, with the routes mocked as for the screenshots (the requests tests). And how far each screen moves as it loads on a phone, its answers let land one at a time, against its budget (the layout shift test) | Behavior, which the layers above cover faster | Playwright in Docker; Playwright on the host | `e2e/*.spec.ts` through `e2e/test.ts`, baselines in `e2e/__screenshots__/`; `e2e/smoke/*.smoke.ts`, the stand in `e2e/smoke/stack.ts`; `e2e/webui/*.smoke.ts`; `e2e/performance/*.perf.ts` | `npm run test:visual`; `npm run test:smoke`; `npm run test:smoke:webui`; `npm run test:requests` |
 
 Layers 1–5 run on every `npm test` in three Vitest projects (`vite.config.ts`): `app` is jsdom with
 `src/test-setup.ts` (jest-dom matchers, both languages' texts, which the app loads one at a time, the interface language reset to English, Testing Library's
-cleanup and then a wait on a real timer of no delay, so one of no delay that an unmount leaves runs while the file's jsdom is still there (#630), a no-op `window.scrollTo` since jsdom only logs "not implemented" for it, an empty `performance.getEntriesByType`, which jsdom's window lacks, and no `matchMedia` or `setPointerCapture`, since jsdom's own answer for a desktop window and throw for any pointer id but 1); `logic` is
+cleanup and then a wait on a real timer of no delay, so one of no delay that an unmount leaves runs while the file's jsdom is still there (#630), a no-op `window.scrollTo` since jsdom only logs "not implemented" for it, an empty `performance.getEntriesByType`, which jsdom's window lacks, a `fetch` that fails as a browser's does when nothing answers, and no `matchMedia` or `setPointerCapture`, since jsdom's own answer for a desktop window and throw for any pointer id but 1); `logic` is
 plain Node for the tests of `src/` that need no DOM, which `LOGIC_TESTS` there names: the pure folders', the API
 clients' and the service worker's modules'; `server` is
 plain Node for the tests its `include` there names: the server's, the integration tests included,
@@ -68,8 +68,8 @@ config (`lint()` from `src/test/oxlint.ts`; the texts in the app's JSX, `src/i18
 the pure modules' imports and globals, `src/logic/pureModules.test.ts`).
 
 `npm test` is to stay under 35 seconds on the owner's Mac (10 cores), checked before every release
-([the release's checks](../.claude/skills/release/checks.md) → The suite). Until #871 much of that time wasn't the tests: Vitest started
-every file in a fresh worker, and each `app` file imported jsdom, React, Testing Library and i18n
+([the release's checks](../.claude/skills/release/checks.md) → The suite). Much of that time wasn't the tests until #871: Vitest starts
+a file in a fresh worker, and each `app` file imported jsdom, React, Testing Library and i18n
 again, about half of the run at 0.7.0 (17.8 s for 147 files, the test bodies about 50 s of worker
 time over the ten cores) and about 40% at 1.4.0 (the environment 25–29%, setup 8–9%). So the time
 grew with the number of files more than with slow tests. The
@@ -105,18 +105,25 @@ tests (2026-12-26): 47.7, 90.9 and 100.7 s before, 30.7, 31.5 and 35.4 s after, 
 
 What to do when a test fails in one of these projects and not for what it checks:
 
-- **`document is not defined`** (or `window`, `localStorage`, `HTMLElement`): the file is in `logic`,
-  which has no DOM. If the test needs one, for a hook it renders or a text it shows, add the file's name to the ones
-  `LOGIC_TESTS` leaves out in `vite.config.ts`, and it runs in `app`. If it doesn't, the module it
-  tests reached for the browser: pure logic mustn't.
+- **`document is not defined`** (or `window`, `HTMLElement`), or a text's key where the text should be
+  (`limits.valueDownload`): the file is in `logic`, which has no DOM and no texts loaded. If the test needs
+  one, for a hook it renders or a text it shows, add the file's name to the ones `LOGIC_TESTS` leaves out
+  in `vite.config.ts`, and it runs in `app`. If it doesn't, the module it tests reached for the browser:
+  pure logic mustn't.
 - **`expected SyntaxError … to be an instance of SyntaxError`**, or `Compared values have no visual
-  difference` from `toStrictEqual`: the file is in `app`, whose globals are jsdom's window's, and the value came
-  from Node, such as what Node's own `fetch` throws or `Response.json()` gives. The two have different
+  difference` from `toStrictEqual`: the file is in `app`, whose globals are jsdom's window's, and the
+  value came from Node, such as what `Response.json()` gives or throws. The two have different
   `TypeError`s and `Object`s. Have the test's mock make the value, compare it by its `name` or with
-  `toEqual`, or, for a test that needs no DOM, move it to `logic`. An `instanceof` in the app's own
-  code takes its other branch there just as quietly, where the browser has one realm.
+  `toEqual`, or, for a test that needs no DOM, move it to `logic`. An `instanceof` in the app's own code
+  takes its other branch there without a word, where the browser has one realm: the requests no test of
+  `App` mocked did, so `src/test-setup.ts` gives `app` a `fetch` that fails with the window's
+  `TypeError` (`src/test/environment.test.ts`).
 - **`crypto.subtle` or `ReadableStream` is undefined**: jsdom's window has neither, Node does. A test
   that needs one and no DOM belongs in `logic`.
+- **An error thrown in a timer passes unseen**: in `app` it becomes the window's `error` event, which fails
+  the run unless the test listens for `error` itself. A test that does asserts what its listener got.
+- **Only the mutants' run fails**: Stryker's Vitest runner puts every project in its own pool, `threads`, so
+  there `app` has Node's globals, as in `forks`.
 
 A test in `src/screens/` is layer 3, a sheet or a dialog included: layer 2 is only what knows
 nothing of the app's data. A PR names a test's layer by its number and its name in this table
