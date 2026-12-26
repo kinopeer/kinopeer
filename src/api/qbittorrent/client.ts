@@ -10,7 +10,7 @@ import type {
   TorrentTracker,
   TorrentsQuery,
 } from './types'
-import { KinopeerUnreachableError, QbittorrentError, TorrentRefusedError } from './errors'
+import { KinopeerUnreachableError, QbittorrentError, TorrentFileUnreadableError, TorrentRefusedError } from './errors'
 import { bridgeTransport, webuiTransport } from './transport'
 import { sharedRequests } from '../../logic/sharedRequests'
 import { subcategoriesUnderParent } from '../../torrents/qbittorrentVersion'
@@ -76,7 +76,8 @@ export async function getMainData(rid = 0, signal?: AbortSignal): Promise<MainDa
 
 /**
  * Adds torrents from .torrent files and/or magnet or HTTP links. When none of them could be added
- * (an invalid file, or the torrent is already there) it throws `TorrentRefusedError`.
+ * (the torrent is already there, a link qBittorrent doesn't take) it throws `TorrentRefusedError`,
+ * its `TorrentFileUnreadableError` for a .torrent file qBittorrent can't read.
  */
 export async function addTorrents(options: AddTorrentOptions): Promise<void> {
   const {
@@ -107,8 +108,9 @@ export async function addTorrents(options: AddTorrentOptions): Promise<void> {
     form.append('paused', String(stopped))
   }
   const response = await request('/torrents/add', { form }).catch((error: unknown) => {
-    if (error instanceof QbittorrentError && !(error instanceof KinopeerUnreachableError) && error.status === 409) {
-      throw new TorrentRefusedError(409)
+    if (error instanceof QbittorrentError && !(error instanceof KinopeerUnreachableError)) {
+      if (error.status === 409) throw new TorrentRefusedError(409)
+      if (error.status === 415) throw new TorrentFileUnreadableError()
     }
     throw error
   })

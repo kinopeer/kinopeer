@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { ProwlarrKeyReadError, fetchRelease, type Release, type ReleaseSource } from '../api/prowlarr'
-import { NOTIFY_TAG, TorrentRefusedError, getSaveLocations, getTorrents, unreachable, type Torrent } from '../api/qbittorrent'
+import { NOTIFY_TAG, TorrentFileUnreadableError, TorrentRefusedError, getSaveLocations, getTorrents, unreachable, type Torrent } from '../api/qbittorrent'
 import { posterUrl, type MediaType } from '../api/tmdb'
 import { Accordion } from '../components/Accordion'
 import { Badge } from '../components/Badge'
@@ -251,6 +251,12 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
         count(unreachableText(unreachable(error)) ? 'kinopeer_unreachable' : 'qbittorrent_failed')
         setAdding(false)
         setAddError(qbtFailedText(t, error))
+        return
+      }
+      if (error instanceof TorrentFileUnreadableError) {
+        count('refused')
+        setAdding(false)
+        setAddError(t('add.fileUnreadable'))
         return
       }
       // qBittorrent refuses a torrent it already has, among other reasons: ask it which.

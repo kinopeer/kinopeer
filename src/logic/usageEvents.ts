@@ -184,7 +184,7 @@ export const USAGE_EVENTS = {
     properties: {
       outcome: {
         rule: { kind: 'enum', values: ['added', 'added_unnamed', 'already_there', 'refused', 'maybe_there', 'kinopeer_unreachable', 'qbittorrent_failed'] },
-        description: "Added; added but its files not named for a media server; qBittorrent has it already; refused, and it doesn't have it; refused, and it may have it; Kinopeer's server or qBittorrent not answering",
+        description: "Added; added but its files not named for a media server; qBittorrent has it already; refused, and it doesn't have it or couldn't read the torrent file; refused, and it may have it; Kinopeer's server or qBittorrent not answering",
       },
       source: { rule: { kind: 'enum', values: ['torrent', 'magnet', 'link'] }, description: 'Sent as a .torrent file, a magnet link, or a link qBittorrent fetches' },
       media_names: { rule: { kind: 'boolean' }, description: 'Its files to be named for a media server' },
