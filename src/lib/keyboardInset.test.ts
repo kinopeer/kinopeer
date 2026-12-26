@@ -190,6 +190,17 @@ describe('trackKeyboardInset', () => {
     expect(inset()).toBe('')
   })
 
+  it('leaves it alone on a click no press began, as Enter in a form sends to its button', () => {
+    const { viewport, resize } = stubVisualViewport()
+    focusField()
+    const button = addButton()
+    stop = trackKeyboardInset()
+    resize(508)
+    viewport.height = 500
+    button.click()
+    expect(inset()).toBe('336px')
+  })
+
   it('keeps it through a press on another field', () => {
     const { resize } = stubVisualViewport()
     focusField()
@@ -234,7 +245,8 @@ describe('trackKeyboardInset', () => {
     root.style.setProperty('--keyboard-inset', '1px')
     focusField()
     expect(inset()).toBe('1px')
-    document.body.click()
+    press(document.body, 'mousedown')
+    press(document.body, 'click')
     expect(inset()).toBe('1px')
   })
 

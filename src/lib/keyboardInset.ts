@@ -84,9 +84,14 @@ export function trackKeyboardInset(view: Window = window): () => void {
     pressed = false
     update()
   }
+  // Enter in a form sends its button a click too, with no press to end.
+  const click = () => {
+    if (pressed) release()
+  }
   // Both on their way down, so a handler that stops one doesn't hide it.
-  view.addEventListener('mousedown', press, true)
-  view.addEventListener('click', release, true)
+  const presses = new AbortController()
+  view.addEventListener('mousedown', press, { capture: true, signal: presses.signal })
+  view.addEventListener('click', click, { capture: true, signal: presses.signal })
   // Moving from one field to the next sends both in one task, so the sheet doesn't move in between.
   doc.addEventListener('focusout', clear)
   doc.addEventListener('focusin', update)
@@ -94,8 +99,7 @@ export function trackKeyboardInset(view: Window = window): () => void {
   viewport.addEventListener('scroll', update)
   update()
   return () => {
-    view.removeEventListener('mousedown', press, true)
-    view.removeEventListener('click', release, true)
+    presses.abort()
     doc.removeEventListener('focusout', clear)
     doc.removeEventListener('focusin', update)
     viewport.removeEventListener('resize', release)
