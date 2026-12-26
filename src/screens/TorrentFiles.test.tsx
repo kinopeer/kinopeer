@@ -122,12 +122,27 @@ describe('TorrentFiles', () => {
     expect(within(files).getByRole('combobox', { name: 'Priority: Dune.Part.Two.mkv' })).toBeEnabled()
   })
 
-  it('reports a change qBittorrent refused, keeping the file as it was', async () => {
+  it('keeps the list, with nothing over it, when it can’t be loaded again', async () => {
+    const files = renderFiles()
+    await within(files).findByRole('checkbox', { name: 'Extras.mkv' })
+    getTorrentFiles.mockRejectedValue(new Error('offline'))
+    const toggle = within(files).getByRole('button', { name: /^Files/ })
+    await userEvent.click(toggle)
+    await userEvent.click(toggle)
+    expect(getTorrentFiles).toHaveBeenCalledTimes(2)
+    // The failure's own render, after the request settles.
+    await act(async () => {})
+    expect(within(files).getByRole('checkbox', { name: 'Extras.mkv' })).toBeInTheDocument()
+    expect(within(files).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says a change qBittorrent refused in a toast, not over the list, keeping the file as it was', async () => {
     setFilePriority.mockRejectedValue(new Error('offline'))
     const files = renderFiles()
     const main = await within(files).findByRole('checkbox', { name: 'Dune.Part.Two.mkv' })
     await userEvent.click(main)
-    expect(await within(files).findByRole('alert', { name: saying('Couldn’t apply the change to the file list. Try again.') })).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: saying('Couldn’t apply the change to the file list. Try again.') })).toBeInTheDocument()
+    expect(within(files).queryByRole('alert')).not.toBeInTheDocument()
     expect(main).toBeChecked()
   })
 

@@ -102,7 +102,7 @@ export function FileTree({
     const expanded = open.has(folder.path)
     return (
       <li key={folder.path} className="ft-group">
-        <div className={cx('ft-group-head', folderDetails && 'has-details')}>
+        <div className={cx('ft-group-head', folderDetails && 'has-details', selected === 0 && 'is-off')}>
           {box(folder.name, folder.all)}
           <div className="ft-group-main">
             <button type="button" className="ft-group-toggle" aria-expanded={expanded} onClick={() => toggle(folder.path)}>

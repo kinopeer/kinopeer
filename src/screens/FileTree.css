@@ -107,6 +107,7 @@
 }
 
 /* Dimmed by its color, not the row's opacity, which took what's under it below 4.5:1 (#408). */
-.ft-file.has-details.is-off .ft-file-name {
+.ft-file.has-details.is-off .ft-file-name,
+.ft-group-head.has-details.is-off .ft-group-name {
   color: var(--text3);
 }

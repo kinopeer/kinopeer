@@ -84,10 +84,8 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
   // Closed, the list isn't polled; the last one stays for the count and for opening it again.
   const list = useTorrentFiles(torrent.hash, open)
   const { failed } = list
-  // A failure while closed goes to a toast, since the list that would say it isn't there.
-  const priorities = useFilePriorities(torrent, list, open)
+  const priorities = useFilePriorities(torrent, list)
   const { files } = priorities
-  const saveFailed = priorities.failed
 
   const treeFiles = useMemo(() => files?.map((file) => ({ path: file.name, size: file.size })), [files])
   // Kept here, since the list itself goes when the section is closed.
@@ -169,9 +167,7 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
       onOpenChange={setOpen}
       aria-busy={open && files === undefined}
     >
-      {(saveFailed || (failed && files === undefined)) && (
-        <Banner tone="error">{saveFailed ? t('torrent.filesChangeFailed') : t('torrent.filesFailed')}</Banner>
-      )}
+      {failed && files === undefined && <Banner tone="error">{t('torrent.filesFailed')}</Banner>}
       {files === undefined ? (
         !failed && (
           <div role="status" className="tf-loading">
