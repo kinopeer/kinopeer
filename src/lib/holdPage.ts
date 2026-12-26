@@ -128,7 +128,7 @@ function start(view: Window) {
     if (!swiped) reveal()
   }
   const onTransitionEnd = ({ target }: TransitionEvent) => {
-    if (target instanceof Element && field && target.contains(field)) follow()
+    if ((target as Element).contains(field)) follow()
   }
   const pinned = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : undefined
   const watchPinned = (target: HTMLElement) => {

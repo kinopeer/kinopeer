@@ -106,6 +106,10 @@ function ended(element: Element) {
 /** A field in a box that pins a footer under it, as a phone sheet does. */
 function fieldOverFooter() {
   const { box, field } = fieldInBody(200)
+  // Beside the footer stands the box of the field with its label, not the field itself.
+  const label = document.createElement('div')
+  box.append(label)
+  label.append(field)
   const footer = document.createElement('div')
   footer.style.position = 'sticky'
   const covers = vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 400, 50))
