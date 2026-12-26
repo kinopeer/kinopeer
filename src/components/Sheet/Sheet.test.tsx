@@ -167,6 +167,34 @@ describe('Sheet', () => {
     expect(dialog.scrollTop).toBe(0)
   })
 
+  it('leaves a field swiped out of view in another sheet as this one opens, or fails while closed', () => {
+    const sheets = (front?: ReactNode) => (
+      <>
+        <Sheet open onClose={vi.fn()} title="Speed limits">
+          <input aria-label="Limit" />
+        </Sheet>
+        {front}
+      </>
+    )
+    const { rerender } = render(sheets())
+    const dialog = screen.getByRole('dialog', { name: 'Speed limits' })
+    const field = screen.getByRole('textbox', { name: 'Limit' })
+    dialog.style.overflowY = 'auto'
+    Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
+    Object.defineProperty(dialog, 'clientHeight', { value: 200 })
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 200))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
+    field.focus()
+    dialog.scrollTop = 150
+
+    const front = (open: boolean, failure?: string) => <Sheet key={String(open)} open={open} onClose={vi.fn()} title="Files" failure={failure}>Files</Sheet>
+    rerender(sheets(front(false)))
+    rerender(sheets(front(false, 'Not saved')))
+    expect(dialog.scrollTop).toBe(150)
+    rerender(sheets(front(true)))
+    expect(dialog.scrollTop).toBe(150)
+  })
+
   it('is where the app’s toasts show while it’s open, since the page behind it is inert', () => {
     const Toaster = () => {
       const { show } = useToast()
