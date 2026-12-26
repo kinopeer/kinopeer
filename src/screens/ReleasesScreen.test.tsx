@@ -604,7 +604,9 @@ describe('ReleasesScreen', () => {
     await userEvent.click(within(top).getByRole('button', { name: 'Add to downloads' }))
     const sheet = screen.getByRole('dialog', { name: 'Add to downloads' })
     expect(within(sheet).getByText(DUNE_RELEASES[1].title)).toBeInTheDocument()
-    await userEvent.click(await within(sheet).findByRole('button', { name: /^Download/ }))
+    // It's there from the start, disabled until qBittorrent has said whether it has the torrent.
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: /^Download/ })).toBeEnabled())
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Download/ }))
 
     expect(vi.mocked(qbt.addTorrents)).toHaveBeenCalledWith(
       expect.objectContaining({ urls: ['magnet:?xt=urn:btih:abc'], tags: ['tmdb:movie:693134'] }),
