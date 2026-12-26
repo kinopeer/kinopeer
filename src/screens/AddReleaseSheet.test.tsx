@@ -619,6 +619,15 @@ describe('AddReleaseSheet', () => {
     expect(onAdded).not.toHaveBeenCalled()
   })
 
+  it('says qBittorrent couldn’t read the torrent file, without asking whether it has it', async () => {
+    addRelease.mockRejectedValue(new qbt.TorrentFileUnreadableError())
+    const { onAdded } = renderSheet()
+    await userEvent.click(await offeredDownload())
+    expect(await screen.findByRole('alert', { name: saying('qBittorrent couldn’t read the torrent file. Try another release.') })).toBeInTheDocument()
+    expect(getTorrents).toHaveBeenCalledOnce()
+    expect(onAdded).not.toHaveBeenCalled()
+  })
+
   it('says the torrent is already in downloads when qBittorrent refused it and has it', async () => {
     addRelease.mockRejectedValue(new qbt.TorrentRefusedError(409))
     // Added meanwhile, from another device: qBittorrent has it by the time it refuses it.
@@ -1042,6 +1051,14 @@ describe('AddReleaseSheet in usage statistics', () => {
     renderSheet()
     await userEvent.click(await offeredDownload())
     await waitFor(() => expect(added()).toMatchObject([{ source: 'magnet', files_skipped: false }]))
+  })
+
+  it('counts a torrent file qBittorrent couldn’t read as refused, whatever is in downloads', async () => {
+    addRelease.mockRejectedValue(new qbt.TorrentFileUnreadableError())
+    getTorrents.mockResolvedValueOnce([]).mockResolvedValue([torrent(META.infoHash)])
+    renderSheet()
+    await userEvent.click(await offeredDownload())
+    await waitFor(() => expect(added()).toMatchObject([{ outcome: 'refused' }]))
   })
 
   it('counts a refusal qBittorrent could not then be asked about as maybe there', async () => {
