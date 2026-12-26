@@ -17,13 +17,24 @@ export class QbittorrentError extends Error {
 }
 
 /**
- * qBittorrent added none of the torrents sent to `torrents/add`: an invalid file, or one it has
- * already. It answers 200 "Fails." up to 5.1 and 409 from 5.2 (Web API 2.14.0).
+ * qBittorrent added none of the torrents sent to `torrents/add`: one it has already, or a link it
+ * doesn't take. It answers 200 "Fails." up to 5.1 and 409 from 5.2 (Web API 2.14.0).
  */
 export class TorrentRefusedError extends QbittorrentError {
   constructor(status: number) {
     super('qBittorrent could not add the torrent', status)
     this.name = 'TorrentRefusedError'
+  }
+}
+
+/**
+ * qBittorrent couldn't read the .torrent file sent to `torrents/add`: it isn't one, or it's damaged.
+ * 4.6.0, 5.2.0 and 5.3.1 answer 415; a file it reads but has already is a plain refusal.
+ */
+export class TorrentFileUnreadableError extends TorrentRefusedError {
+  constructor() {
+    super(415)
+    this.name = 'TorrentFileUnreadableError'
   }
 }
 

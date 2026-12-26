@@ -400,7 +400,7 @@ Every event carries the install ID (where none could be kept, a random ID for th
 
 | Field | What it says | Values |
 | --- | --- | --- |
-| `outcome` | Added; added but its files not named for a media server; qBittorrent has it already; refused, and it doesn't have it; refused, and it may have it; Kinopeer's server or qBittorrent not answering | `added`, `added_unnamed`, `already_there`, `refused`, `maybe_there`, `kinopeer_unreachable`, `qbittorrent_failed` |
+| `outcome` | Added; added but its files not named for a media server; qBittorrent has it already; refused, and it doesn't have it or couldn't read the torrent file; refused, and it may have it; Kinopeer's server or qBittorrent not answering | `added`, `added_unnamed`, `already_there`, `refused`, `maybe_there`, `kinopeer_unreachable`, `qbittorrent_failed` |
 | `source` | Sent as a .torrent file, a magnet link, or a link qBittorrent fetches | `torrent`, `magnet`, `link` |
 | `media_names` | Its files to be named for a media server | yes or no |
 | `notify` | To tell when it finishes | yes or no |
