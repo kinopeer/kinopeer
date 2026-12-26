@@ -13,6 +13,7 @@ import {
   QbittorrentError,
   UnauthorizedError,
   addTorrents,
+  TorrentFileUnreadableError,
   TorrentRefusedError,
   deleteTorrents,
   getAppVersion,
@@ -135,14 +136,23 @@ describe('addTorrents', () => {
     await expect(addTorrents({ urls: ['magnet:?xt=urn:btih:abc'] })).rejects.toBeInstanceOf(TorrentRefusedError)
   })
 
+  it('tells a .torrent file qBittorrent couldn’t read from its other refusals', async () => {
+    respond("Error: 'x.torrent' is not a valid torrent file.", 415)
+    await expect(addTorrents({ files: [new File(['<html>'], 'x.torrent')] })).rejects.toBeInstanceOf(TorrentFileUnreadableError)
+    respond('', 409)
+    await expect(addTorrents({ files: [new File(['d'], 'x.torrent')] })).rejects.not.toBeInstanceOf(TorrentFileUnreadableError)
+  })
+
   it('passes on any other failure of an add as it is', async () => {
     respond('', 500)
     const failed = await addTorrents({ urls: ['magnet:?xt=urn:btih:abc'] }).catch((error: unknown) => error)
     expect(failed).toBeInstanceOf(QbittorrentError)
     expect(failed).not.toBeInstanceOf(TorrentRefusedError)
-    // A 409 from something in front of Kinopeer's server, without the bridge's mark, is no refusal.
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 409 }))
-    await expect(addTorrents({ urls: ['magnet:?xt=urn:btih:abc'] })).rejects.toBeInstanceOf(KinopeerUnreachableError)
+    // A 409 or a 415 from something in front of Kinopeer's server, without the bridge's mark, is no refusal.
+    for (const status of [409, 415]) {
+      fetchMock.mockResolvedValueOnce(new Response('', { status }))
+      await expect(addTorrents({ urls: ['magnet:?xt=urn:btih:abc'] })).rejects.toBeInstanceOf(KinopeerUnreachableError)
+    }
   })
 })
 

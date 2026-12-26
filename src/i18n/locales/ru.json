@@ -489,6 +489,7 @@
     "magnetFiles": "Magnet-ссылка: скачаются все файлы. $t(add.skipFilesLater)",
     "notAdded": "qBittorrent не добавил торрент.",
     "addFailed": "$t(add.notAdded) Возможно, он уже есть в загрузках.",
+    "fileUnreadable": "qBittorrent не смог прочитать торрент-файл. Попробуйте другой релиз.",
     "alreadyAdded": "Уже в загрузках",
     "added": "«{{title}}» — добавлено в загрузки",
     "selectFiles": "Выбор файлов",
