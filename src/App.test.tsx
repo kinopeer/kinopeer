@@ -40,6 +40,7 @@ vi.mock('./api/qbittorrent', async (importOriginal) => {
     stopTorrents: vi.fn(),
     removeTags: vi.fn(),
     setFilePriority: vi.fn(),
+    toggleFirstLastPiecePrio: vi.fn(),
   }
 })
 

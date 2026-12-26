@@ -23,14 +23,14 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   recheckTorrents: vi.fn(),
   getTorrentFiles: vi.fn(),
   getTorrents: vi.fn(),
-  setFilePriority: vi.fn(),
+  toggleFirstLastPiecePrio: vi.fn(),
 }))
 vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
   ...(await importOriginal<typeof deletion>()),
   deleteUnselected: vi.fn(),
   planDeletion: vi.fn(),
 }))
-const { recheckTorrents, getTorrentFiles, getTorrents, setFilePriority } = vi.mocked(api)
+const { recheckTorrents, getTorrentFiles, getTorrents, toggleFirstLastPiecePrio } = vi.mocked(api)
 const { deleteUnselected, planDeletion } = vi.mocked(deletion)
 
 const SHOW = torrent('show', { name: 'Show.S01', state: 'stoppedDL', added_on: 1 })
@@ -105,7 +105,7 @@ beforeEach(() => {
   recheckTorrents.mockResolvedValue()
   getTorrentFiles.mockResolvedValue([...FILES, { ...episode(3), priority: 1 }])
   getTorrents.mockResolvedValue([SHOW])
-  setFilePriority.mockResolvedValue()
+  toggleFirstLastPiecePrio.mockResolvedValue()
 })
 
 describe('useDeleteUnselected', () => {
@@ -250,8 +250,8 @@ describe('useDeleteUnselected', () => {
     expect(await findToastOnPage('Deleting the files, qBittorrent is rechecking the torrent')).toBeInTheDocument()
     expect(deleteUnselected).toHaveBeenCalledExactlyOnceWith('show', FILES)
     expect(recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show'])
-    expect(setFilePriority.mock.calls).toEqual([['show', [3], 6], ['show', [3], 1]])
-    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, {})
+    expect(toggleFirstLastPiecePrio.mock.calls).toEqual([[['show']], [['show']]])
+    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, { flipped: false })
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL kinopeer:recheck')
   })
