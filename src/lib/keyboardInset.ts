@@ -49,14 +49,21 @@ export function opensKeyboard(element: Element | null): boolean {
  * `bottom: 0` and `100dvh` stay behind it. Returns a function that stops it.
  *
  * The keyboard is open only while a field has focus, and Safari reports its new size only once it
- * has slid away, so the area goes as soon as focus leaves the field, together with the keyboard.
+ * has slid away, so the area goes as soon as focus leaves the field, together with the keyboard. But
+ * not in the middle of a press: a tap on a button takes the focus first and only then looks for what
+ * its click lands on, so a sheet that moved in between would have taken its button away from under the
+ * finger (#878). It goes with the click then, or, for a press with none, as the browser reports the
+ * keyboard's new size.
  */
 export function trackKeyboardInset(view: Window = window): () => void {
   const viewport = view.visualViewport
   const doc = view.document
   const root = doc.documentElement
   if (!viewport) return () => {}
-  const clear = () => PROPERTIES.forEach((property) => root.style.removeProperty(property))
+  let pressed = false
+  const clear = () => {
+    if (!pressed) PROPERTIES.forEach((property) => root.style.removeProperty(property))
+  }
   const update = () => {
     const area = keyboardArea({
       layoutHeight: view.innerHeight,
@@ -70,17 +77,30 @@ export function trackKeyboardInset(view: Window = window): () => void {
     root.style.setProperty('--visible-height', `${area.height}px`)
     root.style.setProperty('--keyboard-open', '1')
   }
+  const press = () => {
+    pressed = true
+  }
+  const release = () => {
+    pressed = false
+    update()
+  }
+  // Both on their way down, so a handler that stops one doesn't hide it.
+  view.addEventListener('mousedown', press, true)
+  view.addEventListener('click', release, true)
   // Moving from one field to the next sends both in one task, so the sheet doesn't move in between.
   doc.addEventListener('focusout', clear)
   doc.addEventListener('focusin', update)
-  viewport.addEventListener('resize', update)
+  viewport.addEventListener('resize', release)
   viewport.addEventListener('scroll', update)
   update()
   return () => {
+    view.removeEventListener('mousedown', press, true)
+    view.removeEventListener('click', release, true)
     doc.removeEventListener('focusout', clear)
     doc.removeEventListener('focusin', update)
-    viewport.removeEventListener('resize', update)
+    viewport.removeEventListener('resize', release)
     viewport.removeEventListener('scroll', update)
+    pressed = false
     clear()
   }
 }
