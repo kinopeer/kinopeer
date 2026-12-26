@@ -325,6 +325,7 @@ describe('holdPage', () => {
     const pin = (top: number, position = 'sticky', height = 50) => {
       const pinned = document.createElement('div')
       pinned.style.position = position
+      pinned.style.top = '0px'
       vi.spyOn(pinned, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 400, height))
       box.prepend(pinned)
     }
@@ -463,6 +464,10 @@ describe('holdPage', () => {
     stubScreen()
     hold()
     const { box, field } = fieldInBody(200)
+    // In a box of its own that doesn't scroll, as a field with its label is.
+    const label = document.createElement('div')
+    box.append(label)
+    label.append(field)
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(0)
