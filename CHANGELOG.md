@@ -4,6 +4,10 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Added
+
+- Delete from disk the files you no longer need: untick them on the torrent page, and Delete under the list frees their space, after saying which files and how much. The other files stay, and qBittorrent then rechecks the torrent by itself. Kinopeer leaves a file alone when it can't be sure which one on the disk is the torrent's, or when another torrent uses it. ([#875](https://github.com/kinopeer/kinopeer/issues/875))
+
 ### Changed
 
 - A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).
