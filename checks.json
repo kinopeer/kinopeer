@@ -32,6 +32,7 @@
     "accessibilityTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
     "accessibility": {
       "downloads": {
+        "menu-failed-behind-dark-ru": {},
         "desktop-list-past-queue-dark-ru": {},
         "past-queue-actions-dark-ru": {},
         "toast-dark-ru": {},
@@ -119,6 +120,7 @@
         "desktop-delete-dark-ru": {}
       },
       "releases": {
+        "add-failed-dark-ru": {},
         "add-already-added-dark-ru": {},
         "add-categories-long-320-dark-ru": {},
         "results-320-dark-ru": {},

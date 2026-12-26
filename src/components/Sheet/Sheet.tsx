@@ -28,6 +28,11 @@ export interface SheetProps {
   /** Pinned under the scrolling content, e.g. the primary button. */
   footer?: ReactNode
   /**
+   * Why the action the sheet was asked for failed, a `Banner`: pinned over the footer's button, so the
+   * answer to a press is in view wherever the content is scrolled (#869). Without a footer it's pinned alone.
+   */
+  failure?: ReactNode
+  /**
    * `md` fits its content. `lg` is for long lists: on phones at least the height a tall sheet opens
    * at, so it doesn't jump as its list loads, and on desktop a wider modal of a fixed height.
    */
@@ -62,6 +67,7 @@ export function Sheet({
   action,
   toolbar,
   footer,
+  failure,
   size = 'md',
   focusClose = false,
   initialFocus,
@@ -86,7 +92,7 @@ export function Sheet({
   // its owner renders into it meanwhile (a list that goes with its request) doesn't show.
   const [shown, setShown] = useState(open)
   if (open && !shown) setShown(true)
-  const content = { title, subtitle, leading, action, toolbar, footer, children }
+  const content = { title, subtitle, leading, action, toolbar, footer, failure, children }
   // What it showed last while open, taken as it closes, so an open sheet sets no state as it renders.
   const last = useRef(content)
   useLayoutEffect(() => {
@@ -280,7 +286,12 @@ export function Sheet({
             {/* As tall as what's in it, whatever the sheet's height: what glideToContent watches. */}
             <div className="ks-sheet-content">{view.children}</div>
           </div>
-          {view.footer && <div className="ks-sheet-foot">{view.footer}</div>}
+          {(view.footer || view.failure) && (
+            <div className="ks-sheet-foot">
+              {view.failure}
+              {view.footer}
+            </div>
+          )}
         </div>
       )}
     </dialog>

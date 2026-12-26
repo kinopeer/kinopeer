@@ -76,6 +76,28 @@ function shrink(box: HTMLElement, viewport: EventTarget) {
   viewport.dispatchEvent(new Event('resize'))
 }
 
+/** Reports a box's resize to the observers that watch it, as ResizeObserver would. */
+function stubResizes() {
+  const observers = new Map<() => void, Set<Element>>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      callback: () => void
+      constructor(callback: () => void) {
+        this.callback = callback
+        observers.set(callback, new Set())
+      }
+      observe(target: Element) {
+        observers.get(this.callback)?.add(target)
+      }
+      disconnect() {
+        observers.get(this.callback)?.clear()
+      }
+    },
+  )
+  return (target: Element) => observers.forEach((watched, callback) => watched.has(target) && callback())
+}
+
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
@@ -359,6 +381,21 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(30)
   })
 
+  it('takes no room for a title row that scrolls away with the content, as one over an error on a small phone', () => {
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(280)
+    const row = document.createElement('div')
+    row.style.position = 'sticky'
+    row.style.top = '-568px'
+    // All but the box's last 20px, less than the field takes, until it scrolls.
+    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 100 - box.scrollTop, 400, 180))
+    box.prepend(row)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(28)
+  })
+
   it('leaves the box alone for a field in a row it pins, as the title search in a phone sheet’s title row', () => {
     stubScreen()
     hold()
@@ -419,6 +456,73 @@ describe('holdPage', () => {
     field.blur()
     shrink(box, viewport)
     expect(box.scrollTop).toBe(0)
+  })
+
+  it('scrolls the field into view again as its box shrinks after the keyboard has opened, as a sheet that follows it', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(200)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(0)
+
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    resized(box)
+    expect(box.scrollTop).toBe(68)
+  })
+
+  it('scrolls the field into view again as a row its box pins grows, as a sheet’s footer that got an error (#869)', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(200)
+    const footer = document.createElement('div')
+    footer.style.position = 'sticky'
+    const covers = vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 400, 50))
+    box.append(footer)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(0)
+
+    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    resized(footer)
+    expect(box.scrollTop).toBe(68)
+  })
+
+  it('follows the box of the field that has focus, not of one that had it, and none once the hold is released', () => {
+    const resized = stubResizes()
+    stubScreen()
+    const release = hold()
+    const first = fieldInBody(200)
+    const second = fieldInBody(200)
+    const smaller = new DOMRect(0, 100, 400, 80)
+    first.field.focus()
+    nextFrame()
+    second.field.focus()
+    nextFrame()
+
+    vi.mocked(second.box.getBoundingClientRect).mockReturnValue(smaller)
+    resized(first.box)
+    expect(second.box.scrollTop).toBe(0)
+    release()
+    resized(second.box)
+    expect(second.box.scrollTop).toBe(0)
+  })
+
+  it('follows the box of a field that has focus when the hold begins', () => {
+    const resized = stubResizes()
+    stubScreen()
+    const release = hold()
+    const { box, field } = fieldInBody(200)
+    field.focus()
+    release()
+
+    hold()
+    nextFrame()
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    resized(box)
+    expect(box.scrollTop).toBe(68)
   })
 
   it('puts the page back where it was when the hold began, when it scrolls anyway', () => {

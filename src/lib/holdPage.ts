@@ -116,6 +116,13 @@ function start(view: Window) {
     // Out of view, it would be measured 2000px up; the end of the hold reveals it.
     if (field && doc.activeElement === field && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
   }
+  // What the field's scroller leaves it changes for a while after the keyboard has opened, as the sheet
+  // follows it, and as a row pinned in it grows, such as a sheet's footer that got an error (#869).
+  const room = typeof ResizeObserver === 'function' ? new ResizeObserver(reveal) : undefined
+  const watchRoom = (target: HTMLElement) => {
+    room?.disconnect()
+    for (const part of roomOf(target, view)) room?.observe(part)
+  }
   const pin = () => {
     if (unpin || scrollY <= 0) return
     const { marginTop } = doc.body.style
@@ -132,6 +139,7 @@ function start(view: Window) {
     if (!(target instanceof HTMLElement) || !opensKeyboard(target)) return
     pin()
     field = target
+    watchRoom(target)
     const byTap = tapped instanceof Node && target.contains(tapped)
     tapped = null
     // Focused again before the frame that puts it back: that frame still has its own transform.
@@ -155,7 +163,10 @@ function start(view: Window) {
   viewport?.addEventListener('resize', reveal)
   // Its focus came before this hold: StrictMode's second effect run, after showModal focused it.
   const focused = doc.activeElement
-  if (focused instanceof HTMLElement && opensKeyboard(focused)) field = focused
+  if (focused instanceof HTMLElement && opensKeyboard(focused)) {
+    field = focused
+    watchRoom(focused)
+  }
   return {
     stop() {
       doc.removeEventListener('touchstart', onTouchStart, { capture: true })
@@ -163,6 +174,7 @@ function start(view: Window) {
       doc.removeEventListener('focus', onFocus, true)
       view.removeEventListener('scroll', onScroll)
       viewport?.removeEventListener('resize', reveal)
+      room?.disconnect()
       unpin?.()
     },
     pinAhead() {
@@ -178,6 +190,25 @@ function scrollerOf(target: EventTarget | null, axis: Axis, view: Window): Eleme
     if (/auto|scroll/.test(axis === 'x' ? overflowX : overflowY) && overflows(node, axis)) return node
   }
   return null
+}
+
+/** What decides how much of the field shows: the box that scrolls it, whether or not it has more to show yet, and the rows pinned in it. */
+function roomOf(field: HTMLElement, view: Window): Element[] {
+  const pinned: Element[] = []
+  for (let node: Element = field; node.parentElement; node = node.parentElement) {
+    pinned.push(...pinnedBeside(node, view))
+    if (/auto|scroll/.test(view.getComputedStyle(node.parentElement).overflowY)) return [node.parentElement, ...pinned]
+  }
+  return []
+}
+
+/** The rows stuck at an edge of the box, not those whose offset is out of it (`top: -100vh`): they scroll away with the content. */
+function pinnedBeside(node: Element, view: Window): Element[] {
+  return Array.from(node.parentElement?.children ?? []).filter((sibling) => {
+    if (sibling === node) return false
+    const { position, top } = view.getComputedStyle(sibling)
+    return position === 'sticky' && !(Number.parseFloat(top) < 0)
+  })
 }
 
 function overflows(element: Element, axis: Axis): boolean {
@@ -210,8 +241,7 @@ function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: nu
   let bottom = Math.min(box.bottom, visible)
   const end = bottom
   for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
-    for (const sibling of node.parentElement.children) {
-      if (sibling === node || view.getComputedStyle(sibling).position !== 'sticky') continue
+    for (const sibling of pinnedBeside(node, view)) {
       const pinned = sibling.getBoundingClientRect()
       if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
       // Within a pixel: the visual viewport's height can be fractional.

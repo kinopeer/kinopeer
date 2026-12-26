@@ -120,6 +120,18 @@ describe('Sheet', () => {
     expect(sheet.querySelector('.ks-sheet-title .t-cap')).toBeNull()
   })
 
+  it('pins a failure over the footer’s button, outside the content that scrolls (#869)', () => {
+    renderSheet({ failure: <p role="alert">Not added</p> })
+    const foot = screen.getByRole('alert').parentElement!
+    expect(foot).toHaveClass('ks-sheet-foot')
+    expect([...foot.children]).toEqual([screen.getByRole('alert'), screen.getByRole('button', { name: 'Download' })])
+  })
+
+  it('pins a failure with no footer to go with', () => {
+    renderSheet({ footer: undefined, failure: <p role="alert">Not paused</p> })
+    expect(screen.getByRole('alert').parentElement).toHaveClass('ks-sheet-foot')
+  })
+
   it('is where the app’s toasts show while it’s open, since the page behind it is inert', () => {
     const Toaster = () => {
       const { show } = useToast()
@@ -840,7 +852,7 @@ describe('Sheet', () => {
       it('keeps what it showed while it slides out, whatever its owner renders into it meanwhile', () => {
         stubAnimate()
         const sheet = (open: boolean) => (
-          <Sheet open={open} onClose={vi.fn()} title={open ? 'Movies' : 'Folders'} footer={open && <button type="button">Save</button>}>
+          <Sheet open={open} onClose={vi.fn()} title={open ? 'Movies' : 'Folders'} footer={open && <button type="button">Save</button>} failure={open && <p role="alert">Not saved</p>}>
             <p>{open ? 'The movies folder' : 'The list'}</p>
           </Sheet>
         )
@@ -849,6 +861,7 @@ describe('Sheet', () => {
         expect(screen.getByText('The movies folder')).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Save', hidden: true })).toBeInTheDocument()
+        expect(screen.getByText('Not saved')).toBeInTheDocument()
         expect(screen.queryByText('The list')).not.toBeInTheDocument()
       })
 

@@ -305,6 +305,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
       open
       onClose={onClose}
       title={t('add.title')}
+      failure={addError && <Banner tone="error">{addError}</Banner>}
       footer={
         <div className="add-foot">
           {added ? (
@@ -473,10 +474,6 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
               </div>
             ))}
           </Accordion>
-        )}
-
-        {addError && (
-          <Banner tone="error">{addError}</Banner>
         )}
       </div>
     </Sheet>

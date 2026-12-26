@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { atRest, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { atRest, BRIDGE_HEADERS, DESKTOP, DESKTOP_RAIL, LONG_CATEGORIES, emulateNotch, keepToasts, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { keyboardArea } from '../src/lib/keyboardInset.ts'
 import { TITLES } from './fixtures.ts'
 import { TORRENTS } from '../src/test/fixtures.ts'
@@ -84,6 +84,32 @@ async function openOverMenu(page: Page, item: string) {
   return { menu, top: async () => (await sheet.boundingBox())!.y }
 }
 
+// An iPhone SE's first screen, with 315px left above the keyboard: the title row gives its room to the field (#869).
+test.describe('downloads, the smallest phone', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true })
+
+  test('a sheet that failed to save keeps its field, its error and its button in view over the keyboard', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid' })
+    await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+    const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+    await field.fill('2,5')
+    await openKeyboard(page, { height: 315 })
+    await field.press('Enter')
+    const error = sheet.getByRole('alert')
+    await expect(error).toBeVisible()
+    await expect(field).toBeFocused()
+    const seen = async () => {
+      const [dialog, input, said, button] = await Promise.all([sheet, field, error, sheet.getByRole('button', { name: 'Сохранить' })].map(async (each) => (await each.boundingBox())!))
+      return [dialog.y, input.y, input.y + input.height, said.y, said.y + said.height, button.y, button.y + button.height, 315]
+    }
+    // One under the other, none over the next, from the sheet's top to the keyboard.
+    await expect.poll(async () => { const at = await seen(); return at.every((y, index) => index === 0 || at[index - 1] <= y + 0.5) }).toBe(true)
+  })
+})
+
 // The stepped-back menu moves from where it stands back, with no jump at the start (#759).
 test.describe('downloads, phone, with motion', () => {
   test.use({ reducedMotion: 'no-preference' })
@@ -93,6 +119,30 @@ test.describe('downloads, phone, with motion', () => {
     const back = await top()
     await holdFirstFrame(menu, 'forward', () => page.keyboard.press('Escape'))
     expect(Math.abs((await top()) - back)).toBeLessThan(1)
+  })
+
+  // The menu's error is pinned at the screen's bottom, and an item scrolled under it stays hidden as the
+  // menu steps back, which shows some of the sheet below the screen (#869).
+  test('the menu with a failed pause, stepped back under the delete confirmation', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid' })
+    await page.route(/\/torrents\/(stop|pause)$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    const menu = page.getByRole('dialog', { name: 'Дюна: Часть вторая' })
+    await menu.getByRole('button', { name: 'Пауза', exact: true }).click()
+    await expect(menu.getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await settle(page)
+    // An item just below the screen, where the stepped-back menu comes to show the sheet.
+    await menu.evaluate((dialog) => {
+      const item = [...dialog.querySelectorAll('button')].find((each) => each.textContent === 'Перенести файлы…')!.getBoundingClientRect()
+      dialog.scrollBy(0, item.y + item.height / 2 - innerHeight - 16)
+    })
+    // Pressed without scrolling the menu to it, as a screen reader may.
+    await menu.getByRole('button', { name: 'Удалить', exact: true }).evaluate((item: HTMLElement) => item.click())
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await expect(menu).toHaveClass(/is-behind/)
+    await atRest(menu)
+    await settle(page)
+    await expect(page).toHaveScreenshot('menu-failed-behind-dark-ru.png')
   })
 
   test.describe('with a touch screen', () => {

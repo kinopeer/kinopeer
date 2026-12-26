@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -127,6 +127,8 @@ describe('SpeedLimitsSheet', () => {
     renderSheet({}, { failure: { sent: { download: 2_000_000 }, error: qbittorrentDown() } })
     expect(screen.getByRole('alert', { name: saying(/Couldn’t save the limits, or saved only some/) })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    // Beside the button that was pressed, in the sheet's pinned footer, not at the content's end (#869).
+    expect(within(screen.getByRole('alert').parentElement!).getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
   describe('Remove limits', () => {
