@@ -284,6 +284,15 @@ function buildTarget(mode: string): { webui: boolean; outDir: string } {
   return { webui, outDir: webui ? 'dist-webui/public' : 'dist' }
 }
 
+/**
+ * The tests of `src/` that need no DOM, which the `logic` project runs in plain Node and the `app` project
+ * leaves out, so each file is in one of the two (#871): the pure folders' (`.oxlintrc.json`), the API
+ * clients' and the service worker's modules'. Starting jsdom, React and the texts for each of them took
+ * longer than their tests. The names left out are the hooks' tests and those that show a text or
+ * render; a new one of those fails here for want of `document`, and its name goes into the list.
+ */
+const LOGIC_TESTS = ['src/{api,logic,releases,search,torrents}/**/!(use[A-Z]*|serverMatches|speedLimits|status|throttledText).test.ts', 'src/pwa/sw*.test.ts']
+
 // https://vite.dev/config/
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -342,7 +351,13 @@ export default defineConfig(({ mode, command }) => {
       projects: [
         {
           extends: true,
-          test: { name: 'app', include: ['src/**/*.test.{ts,tsx}'], environment: 'jsdom', setupFiles: ['./src/test-setup.ts'] },
+          // A worker keeps jsdom's code loaded from one file to the next, and each file gets a window and
+          // modules of its own (docs/TESTING.md → Layers).
+          test: { name: 'app', include: ['src/**/*.test.{ts,tsx}'], exclude: LOGIC_TESTS, environment: 'jsdom', setupFiles: ['./src/test-setup.ts'], pool: 'vmForks' },
+        },
+        {
+          extends: true,
+          test: { name: 'logic', include: LOGIC_TESTS, environment: 'node', setupFiles: ['./src/test/logicSetup.ts'] },
         },
         {
           extends: true,
