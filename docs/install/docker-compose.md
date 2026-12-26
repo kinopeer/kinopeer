@@ -6,7 +6,7 @@ Kinopeer's [`docker-compose.yml`](../../docker-compose.yml) runs Kinopeer beside
 
 1. Make a `kinopeer` folder with the folder for downloads in it, download the file from the latest release there and start it. This is for a first install; one that's running [updates](#updating) in the folder it has.
 
-   To set Kinopeer's password before it starts, make the `kinopeer` folder first and put a `.env` file in it with `KINOPEER_PASSWORD='…'`, a password of 8 characters or more, in single quotes, so that Compose keeps a `$` in it as it is.
+   To set Kinopeer's password before it starts, first run `mkdir -p kinopeer` and write the file `kinopeer/.env` with the line `KINOPEER_PASSWORD='…'`, a password of 8 characters or more, in single quotes, so that Compose keeps a `$` in it as it is. Then run the block from the same folder, the one `kinopeer` is in, not from inside it: Compose reads only the `.env` next to `docker-compose.yml`.
 
    ```bash
    mkdir -p kinopeer/downloads && cd kinopeer &&
@@ -16,7 +16,7 @@ Kinopeer's [`docker-compose.yml`](../../docker-compose.yml) runs Kinopeer beside
 
    The other `docker compose` commands on this page run in that `kinopeer` folder too.
 
-2. Open Kinopeer at `http://<your server>:8797` right away and set its password: until then, whoever opens it first sets it. With `KINOPEER_PASSWORD` in `.env`, it's set already.
+2. Open Kinopeer at `http://<your server>:8797` right away and set its password: until then, whoever opens it first sets it. With `KINOPEER_PASSWORD` in `.env`, it asks for that password instead; if it asks you to set one, it didn't read the file, so set it there.
 3. Open Prowlarr at `http://<your server>:9696`, set up its login and add your indexers. Kinopeer reads Prowlarr's API key itself.
 
 qBittorrent and TMDB need no setup. To use Kinopeer from a phone, with push notifications: [On your phone](phone.md).
