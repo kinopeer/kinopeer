@@ -185,6 +185,7 @@ describe('TorrentFiles', () => {
     expect(within(files).getByRole('button', { name: /Season 1/ })).toHaveTextContent('1/2')
     const season2 = within(files).getByRole('checkbox', { name: 'Season 2' })
     expect(season2).not.toBeChecked()
+    expect(within(files).getByRole('button', { name: /Season 2/ })).not.toHaveTextContent('0/1')
     expect(within(files).queryByRole('checkbox', { name: 'Show' })).not.toBeInTheDocument()
 
     // The one on High keeps it.
@@ -206,6 +207,8 @@ describe('TorrentFiles', () => {
       { index: 5, name: 'Show/Season 2/Show.S02E01.mkv', size: 1e9, progress: 0, priority: 7 },
       { index: 6, name: 'Show/Season 2/Show.S02E02.mkv', size: 1e9, progress: 0, priority: 0 },
       { index: 8, name: 'Show/Season 3/Show.S03E01.mkv', size: 1e9, progress: 0, priority: 0 },
+      { index: 9, name: 'Show/Season 4/Show.S04E01.mkv', size: 1e9, progress: 0, priority: 1 },
+      { index: 10, name: 'Show/Season 4/Show.S04E02.mkv', size: 1e9, progress: 0, priority: 0 },
     ])
     const files = renderFiles()
     const season1 = await within(files).findByRole('combobox', { name: 'Priority of the selected files in Season 1' })
@@ -214,6 +217,8 @@ describe('TorrentFiles', () => {
     expect(season2).toHaveValue('high')
     // Mixed is a value to show, not one to pick, so a folder whose files agree doesn't have it.
     expect(within(season2).getAllByRole('option', { hidden: true })).toHaveLength(2)
+    // An unticked file has no say in it.
+    expect(within(files).getByRole('combobox', { name: 'Priority of the selected files in Season 4' })).toHaveValue('normal')
     expect(within(files).queryByRole('combobox', { name: 'Priority of the selected files in Season 3' })).not.toBeInTheDocument()
 
     await userEvent.selectOptions(season1, 'high')
@@ -225,8 +230,8 @@ describe('TorrentFiles', () => {
   it('turns a folder’s controls and its files’ off while the folder’s change is on its way, and a folder’s while one of its files’ is', async () => {
     setFilePriority.mockReturnValue(new Promise(() => {}))
     getTorrentFiles.mockResolvedValue([
-      { index: 0, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 1 },
-      { index: 1, name: 'Show/Season 1/Show.S01E02.mkv', size: 1e9, progress: 0, priority: 1 },
+      { index: 1, name: 'Show/Season 1/Show.S01E01.mkv', size: 1e9, progress: 0, priority: 1 },
+      { index: 0, name: 'Show/Season 1/Show.S01E02.mkv', size: 1e9, progress: 0, priority: 1 },
       { index: 2, name: 'Show/Season 2/Show.S02E01.mkv', size: 1e9, progress: 0, priority: 1 },
       { index: 3, name: 'Show/Season 2/Show.S02E02.mkv', size: 1e9, progress: 0, priority: 1 },
     ])
@@ -250,6 +255,7 @@ describe('TorrentFiles', () => {
     expect(season1).toBeDisabled()
     expect(season1).toHaveAttribute('aria-busy', 'true')
     expect(box('Season 1')).toBeDisabled()
+    expect(box('Show.S01E01.mkv')).toBeDisabled()
     expect(box('Show.S01E02.mkv')).toBeEnabled()
   })
 

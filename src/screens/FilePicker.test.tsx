@@ -59,6 +59,24 @@ describe('FilePicker', () => {
     expect(single.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Dune.mkv'])
   })
 
+  it('starts with the folders open as it was left, and says each one opened or closed', async () => {
+    const onOpenFolders = vi.fn()
+    const picker = (openFolders?: ReadonlySet<string>) => (
+      <SheetPresence>
+        <FilePicker meta={META} skipped={new Set()} onChange={vi.fn()} openFolders={openFolders} onOpenFolders={onOpenFolders} subtitle="" onDone={vi.fn()} />
+      </SheetPresence>
+    )
+    render(picker())
+    const season = (number: number) => screen.getByRole('button', { name: new RegExp(`Season ${number}`) })
+    await userEvent.click(season(2))
+    expect(onOpenFolders).toHaveBeenCalledOnce()
+    cleanup()
+
+    render(picker(onOpenFolders.mock.lastCall![0]))
+    expect(season(1)).toHaveAttribute('aria-expanded', 'false')
+    expect(season(2)).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('selects a folder’s files together, and shows a folder with some of them as mixed', async () => {
     const picker = renderPicker()
     await userEvent.click(picker.getByRole('checkbox', { name: 'Season 1' }))
