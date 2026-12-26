@@ -28,16 +28,23 @@ beforeEach(() => void vi.resetAllMocks())
 
 describe('useCancelDeletion', () => {
   it('ends the torrent’s deletion once, busy everywhere meanwhile, and says nothing more', async () => {
-    const sent = held<void>()
+    const sent = held<boolean>()
     cancelDeletion.mockReturnValue(sent.promise)
     const both = renderBoth()
     act(() => void both.current.page.cancel())
     expect(both.current.drawer.busy).toBe(true)
     await act(() => both.current.drawer.cancel())
     expect(cancelDeletion).toHaveBeenCalledExactlyOnceWith('show')
-    await act(async () => sent.resolve())
+    await act(async () => sent.resolve(true))
     expect(both.current.drawer.busy).toBe(false)
     expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
+  })
+
+  it('says when there was nothing left to cancel, as the files may be gone', async () => {
+    cancelDeletion.mockResolvedValue(false)
+    const both = renderBoth()
+    await act(() => both.current.page.cancel())
+    expect(await findToastOnPage('Too late to cancel: the deletion has already ended.')).toBeInTheDocument()
   })
 
   it('says a failure in a toast, which the next try takes back', async () => {

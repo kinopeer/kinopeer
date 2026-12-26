@@ -15,7 +15,8 @@ export interface CancelDeletion {
 
 /**
  * Ending a deletion of the torrent's files that isn't through (`cancelDeletion`). Once it's done the
- * poll, asked again at once, has no such deletion, so nothing else says it; a failure is a toast.
+ * poll, asked again at once, has no such deletion, so nothing else says it. A toast says that it had
+ * ended before, when the files may be gone, or that it failed.
  */
 export function useCancelDeletion(torrent: Torrent): CancelDeletion {
   const { t } = useTranslation()
@@ -23,8 +24,10 @@ export function useCancelDeletion(torrent: Torrent): CancelDeletion {
   const { busy, send } = useTorrentAction(REQUEST_KINDS.cancelDeletion)
   const cancel = async () => {
     toast.dismiss(TOAST_KEYS.cancelDeletion)
-    const settled = await send(torrent, true, () => cancelDeletion(torrent.hash), { expect: (current) => current })
+    let ended = true
+    const settled = await send(torrent, true, async () => void (ended = await cancelDeletion(torrent.hash)), { expect: (current) => current })
     if (settled && !settled.ok) toast.show(qbtFailedText(t, settled.error), { icon: 'alert', key: TOAST_KEYS.cancelDeletion })
+    else if (!ended) toast.show(t('torrent.unselected.tooLate'), { key: TOAST_KEYS.cancelDeletion })
   }
   return { busy: busy(torrent.hash), cancel }
 }

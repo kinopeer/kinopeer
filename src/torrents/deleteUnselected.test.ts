@@ -296,7 +296,24 @@ describe('deleteUnselected', () => {
   it('takes the temporary torrent back, and the mark, when qBittorrent stops answering before the delete', async () => {
     addTags.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
-    expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`, `untag show ${RECHECK_TAG}`])
+    // The mark first, as in `cancelDeletion`.
+    expect(calls.slice(1)).toEqual([`untag show ${RECHECK_TAG}`, `delete ${api.temporaryName('show')} alone`])
+  })
+
+  // The last look, after the mark: what only then can be seen.
+  it.each<[string, string, () => void, string]>([
+    ['a file was ticked again', 'changed', () => (files.show = [E1, { ...E2, priority: 1 }, E3]), ''],
+    ['another deletion’s temporary torrent is there too', 'canceled', () => torrents.push(torrent('late', { name: api.temporaryName('show'), tags: TEMPORARY })), 'late'],
+    ['another page has taken the mark off', 'canceled', () => (show().tags = ''), ''],
+  ])('deletes nothing when, once the torrent is marked, %s', async (_case, reason, happen, stays) => {
+    addTags.mockImplementationOnce(async () => {
+      show().tags = RECHECK_TAG
+      happen()
+    })
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason })
+    expect(calls.filter((call) => call.endsWith('with files'))).toEqual([])
+    expect(show().tags).toBe('')
+    expect(torrents.map((item) => item.hash)).toEqual(['first', 'show', stays].filter(Boolean))
   })
 
   it('leaves a mark it didn’t put on', async () => {
@@ -352,15 +369,15 @@ describe('cancelDeletion', () => {
   it('takes the mark off and then the temporary torrents, without their files, and no other torrent’s', async () => {
     show().tags = RECHECK_TAG
     torrents.push(left(), { ...left(), hash: 'older' }, torrent('others', { name: api.temporaryName('alien'), tags: TEMPORARY }))
-    await cancelDeletion('show')
+    expect(await cancelDeletion('show')).toBe(true)
     // In this order: a mark without its temporary torrent has any page begin a recheck.
     expect(calls).toEqual([`untag show ${RECHECK_TAG}`, `delete ${[1, 2].map(() => api.temporaryName('show'))} alone`])
     expect(torrents.map((item) => item.hash)).toEqual(['first', 'show', 'others'])
   })
 
-  it('leaves the mark when the deletion went through meanwhile, since the files are to be rechecked', async () => {
+  it('leaves the mark when the deletion went through meanwhile, since the files are to be rechecked, and says so', async () => {
     show().tags = RECHECK_TAG
-    await cancelDeletion('show')
+    expect(await cancelDeletion('show')).toBe(false)
     expect(calls).toEqual([])
   })
 

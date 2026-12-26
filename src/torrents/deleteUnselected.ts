@@ -181,10 +181,10 @@ const same = (a: Deletion, b: Deletion) =>
  * 2. the torrent gets `RECHECK_TAG`;
  * 3. the temporary torrent is deleted with its files.
  *
- * Failing before the last step leaves the files alone and takes the temporary torrent back. Another page
- * may cancel it up to then (`cancelDeletion`), so the temporary torrent is looked for just before the
- * last step: qBittorrent answers the delete of one that's gone as any other. When the
- * last call's answer didn't come, qBittorrent is asked whether it took it; the tag stays then, since a
+ * Failing before the last step leaves the files alone and takes the temporary torrent back. Up to then
+ * another page may cancel it (`cancelDeletion`) or begin its own, or a file may be ticked again, so all
+ * of it is looked at once more just before that step: the temporary torrent is there and the only one
+ * for the files, the tag is on, and the files still aren't selected. When the last call's answer didn't come, qBittorrent is asked whether it took it; the tag stays then, since a
  * needless recheck costs time and a missed one broken files.
  */
 export async function deleteUnselected(hash: string, agreed: readonly ShownFile[]): Promise<TorrentFile[]> {
@@ -220,11 +220,17 @@ export async function deleteUnselected(hash: string, agreed: readonly ShownFile[
     if (!same(await planDeletion(hash, agreed), planned)) throw new NotDeletedError('changed')
     tagging = true
     await addTags([hash], [RECHECK_TAG])
-    if (!(await findTorrent(temporary.hash))) throw new NotDeletedError('canceled')
+    const [listed, files] = await Promise.all([getTorrents({ temporary: true }), getTorrentFiles(hash)])
+    const going = temporaryFor(listed, hash).map((item) => item.hash)
+    const marked = listed.some((item) => item.hash === hash && awaitsRecheck(item))
+    if (!going.includes(temporary.hash) || going.length > 1 || !marked) throw new NotDeletedError('canceled')
+    const still = new Set(unselectedOnDisk(files).map((file) => file.index))
+    if (!planned.files.every((file) => still.has(file.index))) throw new NotDeletedError('changed')
   } catch (error) {
-    await takeBack()
-    // The tag may be on though its answer didn't come. One an earlier deletion put on stays.
+    // In this order, as in `cancelDeletion`. The tag may be on though its answer didn't come; one an
+    // earlier deletion put on stays.
     if (tagging && !planned.marked) await removeTags([hash], [RECHECK_TAG]).catch(() => {})
+    await takeBack()
     throw error
   }
 
@@ -248,13 +254,15 @@ export async function deleteUnselected(hash: string, agreed: readonly ShownFile[
  * temporary torrent away, without the files. No recheck is needed: while qBittorrent lists that torrent,
  * it wasn't told to delete the files. It's asked anew, since the poll may be behind: with none listed
  * the files may be deleted, and the mark stays for the recheck. The mark goes first, since without the
- * temporary torrent any page would begin the recheck. A page still deleting them finds its torrent gone.
+ * temporary torrent any page would begin the recheck. A page still deleting them sees either gone.
+ * Says whether there was one to end.
  */
-export async function cancelDeletion(hash: string): Promise<void> {
+export async function cancelDeletion(hash: string): Promise<boolean> {
   const left = temporaryFor(await getTorrents({ temporary: true }), hash)
-  if (left.length === 0) return
+  if (left.length === 0) return false
   await removeTags([hash], [RECHECK_TAG])
   await deleteTorrents(left.map((item) => item.hash), false)
+  return true
 }
 
 /**

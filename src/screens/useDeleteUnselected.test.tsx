@@ -206,7 +206,7 @@ describe('useDeleteUnselected', () => {
 
   it.each([
     [new NotDeletedError('slow'), 'qBittorrent didn’t get the deletion ready in time. Nothing was deleted. Try again.'],
-    [new NotDeletedError('canceled'), 'The deletion was canceled on another page or device. Nothing was deleted.'],
+    [new NotDeletedError('canceled'), 'The deletion was canceled or started again elsewhere. This page deleted nothing.'],
   ])('says why nothing was deleted and can be confirmed again, the files still named: %s', async (error, text) => {
     deleteUnselected.mockRejectedValueOnce(error)
     const dialog = await renderScreens()()
