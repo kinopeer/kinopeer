@@ -60,7 +60,7 @@ export function useFilePriorities(torrent: Torrent, list: TorrentFilesState): Fi
 
   const sayFailed = () => toast.show(t('torrent.filesChangeFailed'), { icon: 'alert', key: TOAST_KEYS.filePriority })
 
-  // Read when a change settles, so it's the torrent shown and the language the app is in then.
+  // Read when a change settles, so it's the torrent shown and the language the app is in then (while the list is there; after it, its last).
   const shown = useRef(torrent)
   const sayFailedRef = useRef(sayFailed)
   useLayoutEffect(() => {

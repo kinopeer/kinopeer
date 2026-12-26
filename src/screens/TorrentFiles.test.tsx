@@ -146,6 +146,22 @@ describe('TorrentFiles', () => {
     expect(main).toBeChecked()
   })
 
+  it('keeps a change qBittorrent took while Files was closed, over the list from before it, once opened again', async () => {
+    let take = () => {}
+    setFilePriority.mockReturnValue(new Promise((resolve) => (take = () => resolve())))
+    const files = renderFiles()
+    await userEvent.click(await within(files).findByRole('checkbox', { name: 'Extras.mkv' }))
+    const toggle = within(files).getByRole('button', { name: /^Files/ })
+    await userEvent.click(toggle)
+    await act(async () => take())
+    // The list asked for as it opens again doesn't come, so it shows the one from before the change.
+    getTorrentFiles.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(toggle)
+    const extras = within(files).getByRole('checkbox', { name: 'Extras.mkv' })
+    expect(extras).toBeChecked()
+    expect(extras).toBeEnabled()
+  })
+
   it('says a change that failed after Files was closed in a toast', async () => {
     let refuse = () => {}
     setFilePriority.mockReturnValue(new Promise((_resolve, reject) => (refuse = () => reject(new Error('500')))))

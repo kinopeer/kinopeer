@@ -230,7 +230,7 @@ describe('useFilePriorities', () => {
     expect(screen.getByRole('status', { name: 'Priorities' })).toHaveTextContent('1,0')
   })
 
-  it('says a failure in the language the app is in by then', async () => {
+  it('says a failure in the language the app is in by then, while the list is there', async () => {
     const change = pendingChange()
     render(<List name="Page" list={POLLED} />, { wrapper: Providers })
     await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))

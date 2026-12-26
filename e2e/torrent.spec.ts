@@ -14,14 +14,14 @@ test('downloading series with its files, dark, Russian', async ({ page }) => {
 })
 
 // The narrowest list: a folder's count, size and progress take two lines beside its priority. The boxes and priorities
-// of a change on its way are off, a ticked box still showing its tick.
+// of a change on its way are off, a ticked box still showing its tick. A folder with nothing ticked is dimmed.
 test('files on a 320px phone, a change on its way, light, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await openApp(page, '/torrent/a2', { theme: 'light' })
   const episode = (index: number, season: number, progress: number, priority: number) =>
     ({ index, name: `Shogun.S01/Season ${season}/Shogun.S0${season}E0${index + 1}.2160p.WEB-DL.DDP5.1.H.265.mkv`, size: 106.87 * GB, progress, priority })
   await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
-    route.fulfill({ json: [episode(0, 1, 1, 0), episode(1, 1, 0.37, 1), episode(2, 1, 0, 6), episode(3, 2, 1, 0)] }))
+    route.fulfill({ json: [episode(0, 1, 1, 0), episode(1, 1, 0.37, 1), episode(2, 1, 0, 6), episode(3, 2, 1, 0), episode(4, 3, 1, 0)] }))
   await page.route('**/qbt/api/v2/torrents/filePrio', () => {})
   await page.getByRole('button', { name: 'Файлы' }).click()
   await page.getByRole('button', { name: /^Season 1/ }).click()
