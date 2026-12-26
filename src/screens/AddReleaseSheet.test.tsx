@@ -624,6 +624,8 @@ describe('AddReleaseSheet', () => {
     const { onAdded } = renderSheet()
     await userEvent.click(await offeredDownload())
     expect(await screen.findByRole('alert', { name: saying('qBittorrent couldn’t read the torrent file. Try another release.') })).toBeInTheDocument()
+    // The add is over: Download is no longer busy.
+    expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled()
     expect(getTorrents).toHaveBeenCalledOnce()
     expect(onAdded).not.toHaveBeenCalled()
   })
