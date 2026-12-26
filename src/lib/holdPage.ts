@@ -22,7 +22,7 @@ const PINNED_AT = 1
 type Axis = 'x' | 'y'
 
 let holds = 0
-let current: { stop: () => void; pinAhead: () => void } | null = null
+let current: { stop: () => void; pinAhead: () => void; reveal: () => void } | null = null
 /**
  * Keeps the page behind an open modal still on a touch screen. `overflow: hidden` on <html>
  * (base.css) stops a finger on the page, but with the on-screen keyboard open iOS Safari still
@@ -65,6 +65,14 @@ export function holdPage(modal?: Element | null, view: Window = window): () => v
   }
 }
 
+/**
+ * Brings the field with focus back into view, as after a keyboard's change, while a hold is on: for a
+ * modal whose rows took more of its room, which only it knows of (a sheet's error over its button).
+ */
+export function revealField(): void {
+  current?.reveal()
+}
+
 function start(view: Window) {
   const doc = view.document
   const viewport = view.visualViewport
@@ -75,10 +83,6 @@ function start(view: Window) {
   let touch: { x: number; y: number; target: EventTarget | null } | null = null
   let scrolls: boolean | null = null
   let field: HTMLElement | null = null
-  // Whether a swipe has scrolled something since the field got focus or the keyboard changed, and
-  // whether that left the field out of view.
-  let swiped = false
-  let sweptAway = false
   // What the last finger went down on, until it moves off as a swipe or a focus reads it.
   let tapped: EventTarget | null = null
 
@@ -106,8 +110,7 @@ function start(view: Window) {
       // Decided once per swipe, along the way it first went.
       scrolls = scrollerOf(touch.target, Math.abs(dx) > Math.abs(dy) ? 'x' : 'y', view) !== null
     }
-    if (scrolls) swiped = true
-    else event.preventDefault()
+    if (!scrolls) event.preventDefault()
   }
   const keyboardOpen = () =>
     !!viewport &&
@@ -121,29 +124,10 @@ function start(view: Window) {
     // Out of view, it would be measured 2000px up; the end of the hold reveals it.
     if (field && doc.activeElement === field && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
   }
-  // What the field's scroller leaves it changes after the keyboard has opened too: as a row pinned in it
-  // or beside it grows, such as a sheet's footer that got an error, and as the sheet follows the keyboard,
-  // until its transition ends (#869). Not where a swipe has scrolled the field away since. The scroller's own size
-  // isn't observed: a sheet's glide (sheetResize.ts) changes it from an observer of its own, which would
-  // raise the browser's "ResizeObserver loop" error.
-  const follow = () => {
-    if (!sweptAway) reveal()
-  }
-  const onTransitionEnd = ({ target }: TransitionEvent) => {
-    if ((target as Element).contains(field)) follow()
-  }
-  // Read as it scrolls, not as a row grows: the row covers the field by then.
-  const onBoxScroll = ({ target }: Event) => {
-    if (swiped && field && target instanceof Element && target.contains(field)) sweptAway = !shows(target, field, view)
-  }
-  const pinned = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : undefined
-  const watchPinned = (target: HTMLElement) => {
-    pinned?.disconnect()
-    for (const row of rowsAround(target, view)) pinned?.observe(row)
-  }
-  const onKeyboard = () => {
-    swiped = sweptAway = false
-    reveal()
+  // A sheet follows the keyboard for a while, so where its footer ends up is known only then: its limit
+  // in height changes with nothing else but the window.
+  const onTransitionEnd = ({ target, propertyName }: TransitionEvent) => {
+    if (propertyName === 'max-height' && (target as Element).contains(field)) reveal()
   }
   const pin = () => {
     if (unpin || scrollY <= 0) return
@@ -161,8 +145,6 @@ function start(view: Window) {
     if (!(target instanceof HTMLElement) || !opensKeyboard(target)) return
     pin()
     field = target
-    swiped = sweptAway = false
-    watchPinned(target)
     const byTap = tapped instanceof Node && target.contains(tapped)
     tapped = null
     // Focused again before the frame that puts it back: that frame still has its own transform.
@@ -181,32 +163,27 @@ function start(view: Window) {
   doc.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
   doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
   doc.addEventListener('focus', onFocus, true)
-  doc.addEventListener('scroll', onBoxScroll, true)
   view.addEventListener('scroll', onScroll)
   // The keyboard opening shrinks the sheet, which can hide the field again.
-  viewport?.addEventListener('resize', onKeyboard)
+  viewport?.addEventListener('resize', reveal)
   doc.addEventListener('transitionend', onTransitionEnd)
   // Its focus came before this hold: StrictMode's second effect run, after showModal focused it.
   const focused = doc.activeElement
-  if (focused instanceof HTMLElement && opensKeyboard(focused)) {
-    field = focused
-    watchPinned(focused)
-  }
+  if (focused instanceof HTMLElement && opensKeyboard(focused)) field = focused
   return {
     stop() {
       doc.removeEventListener('touchstart', onTouchStart, { capture: true })
       doc.removeEventListener('touchmove', onTouchMove, { capture: true })
       doc.removeEventListener('focus', onFocus, true)
-      doc.removeEventListener('scroll', onBoxScroll, true)
       view.removeEventListener('scroll', onScroll)
-      viewport?.removeEventListener('resize', onKeyboard)
+      viewport?.removeEventListener('resize', reveal)
       doc.removeEventListener('transitionend', onTransitionEnd)
-      pinned?.disconnect()
       unpin?.()
     },
     pinAhead() {
       if (!keyboardOpen()) pin()
     },
+    reveal,
   }
 }
 
@@ -217,35 +194,6 @@ function scrollerOf(target: EventTarget | null, axis: Axis, view: Window): Eleme
     if (/auto|scroll/.test(axis === 'x' ? overflowX : overflowY) && overflows(node, axis)) return node
   }
   return null
-}
-
-/**
- * The rows that take their room from the field as they grow: pinned in the box that scrolls it, and in
- * a modal whose body scrolls between them, as a desktop sheet's, those beside that box. The modal is a
- * phone sheet's box itself, also while it doesn't scroll along its glide.
- */
-function rowsAround(field: HTMLElement, view: Window): Element[] {
-  const modal = field.closest('dialog')
-  const rows: Element[] = []
-  for (let node: Element = field; node.parentElement; node = node.parentElement) {
-    rows.push(...pinnedBeside(node, view))
-    const box = node.parentElement
-    if (box === modal) return rows
-    if (/auto|scroll/.test(view.getComputedStyle(box).overflowY)) return modal ? [...rows, ...besides(box)] : rows
-  }
-  return []
-}
-
-function besides(node: Element): Element[] {
-  return Array.from(node.parentElement?.children ?? []).filter((sibling) => sibling !== node)
-}
-
-/** The rows stuck at an edge of the box, not those whose offset is out of it (`top: -100vh`): they scroll away with the content. */
-function pinnedBeside(node: Element, view: Window): Element[] {
-  return besides(node).filter((sibling) => {
-    const { position, top } = view.getComputedStyle(sibling)
-    return position === 'sticky' && !(Number.parseFloat(top) < 0)
-  })
 }
 
 function overflows(element: Element, axis: Axis): boolean {
@@ -263,13 +211,6 @@ function bringIntoView(field: HTMLElement, view: Window) {
   else if (rect.bottom > box.bottom) scroller.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top)
 }
 
-/** Whether some of the field shows in the box that scrolls it. */
-function shows(scroller: Element, field: HTMLElement, view: Window): boolean {
-  const box = shownBy(scroller, field, view)
-  const rect = field.getBoundingClientRect()
-  return rect.bottom > box.top && rect.top < box.bottom
-}
-
 /**
  * The part of the scroller that shows its content: without what it pins over it at its top and
  * bottom (a phone sheet's title row and footer, sticky in the dialog that scrolls). Only the
@@ -285,7 +226,11 @@ function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: nu
   let bottom = Math.min(box.bottom, visible)
   const end = bottom
   for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
-    for (const sibling of pinnedBeside(node, view)) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling === node) continue
+      const { position, top: offset } = view.getComputedStyle(sibling)
+      // One whose offset is out of the box (`top: -100vh`) scrolls away with the content.
+      if (position !== 'sticky' || Number.parseFloat(offset) < 0) continue
       const pinned = sibling.getBoundingClientRect()
       if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
       // Within a pixel: the visual viewport's height can be fractional.

@@ -132,6 +132,39 @@ describe('Sheet', () => {
     expect(screen.getByRole('alert').parentElement).toHaveClass('ks-sheet-foot')
   })
 
+  it('brings the field being typed in over a failure each time one shows (#869)', () => {
+    stubTouchScreen()
+    const sheet = (failure?: ReactNode, open = true) => (
+      <Sheet open={open} onClose={vi.fn()} title="Speed limits" footer={<button type="button">Save</button>} failure={failure}>
+        <input aria-label="Limit" />
+      </Sheet>
+    )
+    const { rerender } = render(sheet())
+    const dialog = screen.getByRole('dialog')
+    const field = screen.getByRole('textbox', { name: 'Limit' })
+    dialog.style.overflowY = 'auto'
+    Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
+    Object.defineProperty(dialog, 'clientHeight', { value: 200 })
+    // The failure takes the sheet's last 120px.
+    vi.spyOn(dialog, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 100, 400, screen.queryByRole('alert') ? 80 : 200))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => callback(0))
+    field.focus()
+    expect(dialog.scrollTop).toBe(0)
+
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(68)
+    // Pressed again: the error goes, and the next one shows.
+    rerender(sheet())
+    dialog.scrollTop = 0
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(68)
+    // The same error in a later render leaves the sheet where it's scrolled.
+    dialog.scrollTop = 0
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(0)
+  })
+
   it('is where the app’s toasts show while it’s open, since the page behind it is inert', () => {
     const Toaster = () => {
       const { show } = useToast()

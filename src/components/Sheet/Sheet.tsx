@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cx } from '../../lib/cx'
-import { holdPage } from '../../lib/holdPage'
+import { holdPage, revealField } from '../../lib/holdPage'
 import { useIsDesktop } from '../../lib/useIsDesktop'
 import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
@@ -159,6 +159,11 @@ export function Sheet({
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
+  // An error takes its room from the field being typed in, which it's likely about (#869).
+  const failed = open && Boolean(failure)
+  useLayoutEffect(() => {
+    if (failed) revealField()
+  }, [failed])
 
   useEffect(() => {
     const dialog = ref.current

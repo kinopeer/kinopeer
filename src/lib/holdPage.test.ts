@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdPage } from './holdPage'
+import { holdPage, revealField } from './holdPage'
 import { stubDesktop } from './stubDesktop'
 import { stubTouchScreen, swipe, swipeMovesPage } from './stubTouchScreen'
 
@@ -76,52 +76,9 @@ function shrink(box: HTMLElement, viewport: EventTarget) {
   viewport.dispatchEvent(new Event('resize'))
 }
 
-/** Reports a box's resize to the observers that watch it, as ResizeObserver would. */
-function stubResizes() {
-  const observers = new Map<() => void, Set<Element>>()
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      callback: () => void
-      constructor(callback: () => void) {
-        this.callback = callback
-        observers.set(callback, new Set())
-      }
-      observe(target: Element) {
-        observers.get(this.callback)?.add(target)
-      }
-      disconnect() {
-        observers.get(this.callback)?.clear()
-      }
-    },
-  )
-  return (target: Element) => observers.forEach((watched, callback) => watched.has(target) && callback())
-}
-
-/** The end of an element's own transition, as a sheet's once it has followed the keyboard. */
-function ended(element: Element) {
-  element.dispatchEvent(new Event('transitionend', { bubbles: true }))
-}
-
-/** A field in a box that pins a footer under it, as a phone sheet does. */
-function fieldOverFooter() {
-  const { box, field } = fieldInBody(200)
-  // Beside the footer stands the box of the field with its label, not the field itself.
-  const label = document.createElement('div')
-  box.append(label)
-  label.append(field)
-  const footer = document.createElement('div')
-  footer.style.position = 'sticky'
-  const covers = vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 400, 50))
-  box.append(footer)
-  return { box, field, footer, covers }
-}
-
-/** A swipe up over the box that scrolls it to `scrollTop`, and the event it fires. */
-function swipeTo(box: HTMLElement, scrollTop: number) {
-  swipe(box, [{ dx: 0, dy: -50 }])
-  box.scrollTop = scrollTop
-  box.dispatchEvent(new Event('scroll'))
+/** The end of an element's own transition, by default on the limit a sheet's height follows the keyboard with. */
+function ended(element: Element, propertyName = 'max-height') {
+  element.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName }))
 }
 
 beforeEach(() => {
@@ -351,7 +308,6 @@ describe('holdPage', () => {
     const pin = (top: number, position = 'sticky', height = 50) => {
       const pinned = document.createElement('div')
       pinned.style.position = position
-      pinned.style.top = '0px'
       vi.spyOn(pinned, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 400, height))
       box.prepend(pinned)
     }
@@ -406,21 +362,6 @@ describe('holdPage', () => {
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(30)
-  })
-
-  it('takes no room for a title row that scrolls away with the content, as one over an error on a small phone', () => {
-    stubScreen()
-    hold()
-    const { box, field } = fieldInBody(280)
-    const row = document.createElement('div')
-    row.style.position = 'sticky'
-    row.style.top = '-568px'
-    // All but the box's last 20px, less than the field takes, until it scrolls.
-    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 100 - box.scrollTop, 400, 180))
-    box.prepend(row)
-    field.focus()
-    nextFrame()
-    expect(box.scrollTop).toBe(28)
   })
 
   it('leaves the box alone for a field in a row it pins, as the title search in a phone sheet’s title row', () => {
@@ -485,255 +426,56 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(0)
   })
 
-  it('scrolls the field into view again as its box shrinks after the keyboard has opened, as a sheet that follows it', () => {
+  it('scrolls the field into view again once its box has followed the keyboard, and by no other transition', () => {
     stubScreen()
-    hold()
+    const release = hold()
     const { box, field } = fieldInBody(200)
-    // In a box of its own that doesn't scroll, as a field with its label is.
-    const label = document.createElement('div')
-    box.append(label)
-    label.append(field)
-    field.focus()
-    nextFrame()
-    expect(box.scrollTop).toBe(0)
-
-    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    // A button's own transition says nothing of the box.
-    label.append(document.createElement('button'))
-    ended(label.lastElementChild!)
-    expect(box.scrollTop).toBe(0)
-    ended(box)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  it('leaves the size of the field’s box unwatched, since a sheet’s glide changes it in the frame it reports', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { box, field } = fieldInBody(200)
+    const button = document.createElement('button')
+    box.append(button)
     field.focus()
     nextFrame()
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    resized(box)
+    ended(button)
+    ended(box, 'transform')
+    expect(box.scrollTop).toBe(0)
+    ended(box)
+    expect(box.scrollTop).toBe(68)
+
+    box.scrollTop = 0
+    release()
+    ended(box)
     expect(box.scrollTop).toBe(0)
   })
 
-  it('scrolls the field into view again as a row its box pins grows, as a sheet’s footer that got an error (#869)', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { box, field, footer, covers } = fieldOverFooter()
-    field.focus()
-    nextFrame()
-    expect(box.scrollTop).toBe(0)
-
-    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    resized(footer)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  it('follows the rows pinned beside the field that has focus, not beside one that had it, and none once the hold is released', () => {
-    const resized = stubResizes()
+  it('scrolls the field into view again when its modal says it took more room, as a sheet with an error, while it holds', () => {
     stubScreen()
     const release = hold()
-    const first = fieldOverFooter()
-    const second = fieldOverFooter()
-    first.field.focus()
-    nextFrame()
-    second.field.focus()
-    nextFrame()
-
-    second.covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    resized(first.footer)
-    expect(second.box.scrollTop).toBe(0)
-    release()
-    resized(second.footer)
-    ended(second.box)
-    expect(second.box.scrollTop).toBe(0)
-  })
-
-  it('follows the rows pinned beside a field that has focus when the hold begins', () => {
-    const resized = stubResizes()
-    stubScreen()
-    const release = hold()
-    const { box, field, footer, covers } = fieldOverFooter()
-    field.focus()
-    release()
-
-    hold()
-    nextFrame()
-    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    resized(footer)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  // On a desktop's width, an iPad's among them, the body scrolls between the title row and the footer.
-  it('scrolls the field into view again as a row beside its box in the modal grows, as a desktop sheet’s footer', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { modal } = modalWithField()
     const { box, field } = fieldInBody(200)
-    const footer = document.createElement('div')
-    modal.replaceChildren(box, footer)
     field.focus()
     nextFrame()
-    expect(box.scrollTop).toBe(0)
-
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    resized(footer)
+    revealField()
     expect(box.scrollTop).toBe(68)
-  })
 
-  it('leaves what stands beside the modal unwatched', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { modal } = modalWithField()
-    const { box, field } = fieldInBody(200)
-    modal.style.overflowY = 'auto'
-    modal.replaceChildren(field)
-    const page = document.createElement('div')
-    document.body.append(page)
-    field.focus()
-    nextFrame()
-    const measured = vi.mocked(field.getBoundingClientRect).mock.calls.length
-    resized(page)
-    resized(box)
-    expect(field.getBoundingClientRect).toHaveBeenCalledTimes(measured)
-  })
-
-  it('follows a row pinned in a modal that doesn’t scroll as the field gets focus, as a sheet along its glide', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { modal } = modalWithField()
-    const { box, field, footer, covers } = fieldOverFooter()
-    box.style.overflowY = 'hidden'
-    modal.replaceChildren(...box.children)
-    Object.defineProperty(modal, 'clientHeight', { value: 200 })
-    Object.defineProperty(modal, 'scrollHeight', { value: 600 })
-    vi.spyOn(modal, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 200))
-    vi.mocked(field.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 200 - modal.scrollTop, 400, 48))
-    modal.style.overflowY = 'hidden'
-    field.focus()
-    nextFrame()
-
-    modal.style.overflowY = 'auto'
-    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    resized(footer)
-    expect(modal.scrollTop).toBe(68)
-  })
-
-  it('leaves the box where a swipe scrolled the field out of view as a row it pins grows or it moves, until the field gets focus again', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { box, field, footer, covers } = fieldOverFooter()
-    field.focus()
-    nextFrame()
-    // Its bottom edge at the box's top one.
-    swipeTo(box, 148)
-    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    resized(footer)
-    ended(box)
-    expect(box.scrollTop).toBe(148)
-
-    field.blur()
-    field.focus()
-    nextFrame()
-    expect(box.scrollTop).toBe(100)
-  })
-
-  it('reads nothing of the field as its box scrolls once the hold is released', () => {
-    stubScreen()
-    const release = hold()
-    const { box, field } = fieldOverFooter()
-    field.focus()
-    nextFrame()
-    swipeTo(box, 20)
+    box.scrollTop = 0
     release()
-    const measured = vi.mocked(field.getBoundingClientRect).mock.calls.length
-    box.dispatchEvent(new Event('scroll'))
-    expect(field.getBoundingClientRect).toHaveBeenCalledTimes(measured)
+    revealField()
+    expect(box.scrollTop).toBe(0)
   })
 
-  it('leaves the box where a swipe scrolled the field below what it shows', () => {
-    const resized = stubResizes()
+  it('takes no room for a title row that scrolls away with the content, as one over an error on a small phone', () => {
     stubScreen()
     hold()
-    const { box, field, footer } = fieldOverFooter()
-    vi.mocked(field.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 350 - box.scrollTop, 400, 48))
+    const { box, field } = fieldInBody(280)
+    const row = document.createElement('div')
+    row.style.position = 'sticky'
+    row.style.top = '-568px'
+    // All but the box's last 20px, less than the field takes, until it scrolls.
+    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 100 - box.scrollTop, 400, 180))
+    box.prepend(row)
     field.focus()
     nextFrame()
-    expect(box.scrollTop).toBe(148)
-    swipeTo(box, 100)
-    resized(footer)
-    expect(box.scrollTop).toBe(100)
-  })
-
-  it.each([
-    ['left the field in view', [20]],
-    ['brought the field back into view', [200, 20]],
-  ])('scrolls the field into view as a row its box pins grows after a swipe that %s', (_, stops) => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { box, field, footer, covers } = fieldOverFooter()
-    field.focus()
-    nextFrame()
-    stops.forEach((stop) => swipeTo(box, stop))
-    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    resized(footer)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  // As the browser moves the content while the sheet follows the keyboard.
-  it.each(['after', 'before'])('scrolls the field into view as a row its box pins grows after a scroll no swipe made, focused %s the hold began', (when) => {
-    const resized = stubResizes()
-    stubScreen()
-    const { box, field, footer } = fieldOverFooter()
-    if (when === 'after') hold()
-    field.focus()
-    if (when === 'before') hold()
-    nextFrame()
-    box.scrollTop = 200
-    box.dispatchEvent(new Event('scroll'))
-    resized(footer)
-    expect(box.scrollTop).toBe(100)
-  })
-
-  it('scrolls the field into view as a row its box pins grows while a swipe scrolls another box, as a row of chips', () => {
-    const resized = stubResizes()
-    stubScreen()
-    hold()
-    const { box, field, footer, covers } = fieldOverFooter()
-    const chips = scroller({ overflowing: true, axis: 'x', parent: box })
-    field.focus()
-    nextFrame()
-    swipe(chips.box, [{ dx: -50, dy: 0 }])
-    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
-    chips.box.dispatchEvent(new Event('scroll'))
-    resized(footer)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  it('brings the field back into a box a swipe scrolled as the keyboard changes, which the box then follows', () => {
-    stubScreen()
-    const viewport = stubViewport()
-    hold()
-    const { box, field } = fieldInBody(200)
-    // Tapped, so it's back in its place by the next frame though the keyboard is open.
-    swipe(field, [])
-    field.focus()
-    nextFrame()
-    swipeTo(box, 200)
-    viewport.dispatchEvent(new Event('resize'))
-    expect(box.scrollTop).toBe(100)
-
-    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 140, 400, 80))
-    ended(box)
-    expect(box.scrollTop).toBe(60)
+    expect(box.scrollTop).toBe(28)
   })
 
   it('puts the page back where it was when the hold began, when it scrolls anyway', () => {
