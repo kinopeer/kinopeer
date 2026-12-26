@@ -68,6 +68,14 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await expect(page.getByRole('alertdialog')).toBeHidden()
   await showWholePage(page)
   await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot('delete-unselected-interrupted-320-light-ru.png')
+
+  // At work, a filled button is off, and its ring shows on the fill of one that is.
+  await page.route('**/qbt/api/v2/torrents/delete', () => {})
+  await page.getByRole('button', { name: /^Удалить 7 файлов/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' }).click()
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Закрыть' })).toBeVisible()
+  await settle(page)
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' })).toHaveScreenshot('delete-unselected-busy-320-light-ru.png')
 })
 
 test('with notifications set up, the switch in Download, dark, Russian', async ({ page }) => {
