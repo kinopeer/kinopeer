@@ -22,7 +22,7 @@ const PINNED_AT = 1
 type Axis = 'x' | 'y'
 
 let holds = 0
-let current: { stop: () => void; pinAhead: () => void; reveal: () => void } | null = null
+let current: { stop: () => void; pinAhead: () => void } | null = null
 /**
  * Keeps the page behind an open modal still on a touch screen. `overflow: hidden` on <html>
  * (base.css) stops a finger on the page, but with the on-screen keyboard open iOS Safari still
@@ -66,11 +66,13 @@ export function holdPage(modal?: Element | null, view: Window = window): () => v
 }
 
 /**
- * Brings the field with focus back into view, as after a keyboard's change, while a hold is on: for a
- * modal whose rows took more of its room, which only it knows of (a sheet's error over its button).
+ * Brings the text field with focus back into view in its own scroller: as the keyboard changes, and for
+ * a modal whose rows took or gave back room, which only it knows of (a sheet's error over its button).
  */
-export function revealField(): void {
-  current?.reveal()
+export function revealField(view: Window = window): void {
+  const field = view.document.activeElement
+  // Out of view, it would be measured 2000px up; the end of the hold reveals it.
+  if (field instanceof HTMLElement && opensKeyboard(field) && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
 }
 
 function start(view: Window) {
@@ -82,7 +84,6 @@ function start(view: Window) {
   let unpin: (() => void) | null = null
   let touch: { x: number; y: number; target: EventTarget | null } | null = null
   let scrolls: boolean | null = null
-  let field: HTMLElement | null = null
   // What the last finger went down on, until it moves off as a swipe or a focus reads it.
   let tapped: EventTarget | null = null
 
@@ -120,14 +121,11 @@ function start(view: Window) {
       offsetTop: viewport.offsetTop,
       scale: viewport.scale,
     })
-  const reveal = () => {
-    // Out of view, it would be measured 2000px up; the end of the hold reveals it.
-    if (field && doc.activeElement === field && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
-  }
+  const reveal = () => revealField(view)
   // A sheet follows the keyboard for a while, so where its footer ends up is known only then: its limit
   // in height changes with nothing else but the window.
   const onTransitionEnd = ({ target, propertyName }: TransitionEvent) => {
-    if (propertyName === 'max-height' && (target as Element).contains(field)) reveal()
+    if (propertyName === 'max-height' && (target as Element).contains(doc.activeElement)) reveal()
   }
   const pin = () => {
     if (unpin || scrollY <= 0) return
@@ -144,7 +142,6 @@ function start(view: Window) {
     const target = event.target
     if (!(target instanceof HTMLElement) || !opensKeyboard(target)) return
     pin()
-    field = target
     const byTap = tapped instanceof Node && target.contains(tapped)
     tapped = null
     // Focused again before the frame that puts it back: that frame still has its own transform.
@@ -167,9 +164,6 @@ function start(view: Window) {
   // The keyboard opening shrinks the sheet, which can hide the field again.
   viewport?.addEventListener('resize', reveal)
   doc.addEventListener('transitionend', onTransitionEnd)
-  // Its focus came before this hold: StrictMode's second effect run, after showModal focused it.
-  const focused = doc.activeElement
-  if (focused instanceof HTMLElement && opensKeyboard(focused)) field = focused
   return {
     stop() {
       doc.removeEventListener('touchstart', onTouchStart, { capture: true })
@@ -183,7 +177,6 @@ function start(view: Window) {
     pinAhead() {
       if (!keyboardOpen()) pin()
     },
-    reveal,
   }
 }
 

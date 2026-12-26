@@ -159,11 +159,15 @@ export function Sheet({
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
-  // An error takes its room from the field being typed in, which it's likely about (#869).
-  const failed = open && Boolean(failure)
+  // An error takes its room from the field being typed in, which it's likely about, and as it goes the
+  // title row is pinned over the field again (#869).
+  const failed = Boolean(failure)
+  const hadFailed = useRef(failed)
   useLayoutEffect(() => {
-    if (failed) revealField()
-  }, [failed])
+    if (hadFailed.current === failed) return
+    hadFailed.current = failed
+    if (open) revealField()
+  }, [failed, open])
 
   useEffect(() => {
     const dialog = ref.current

@@ -447,20 +447,19 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(0)
   })
 
-  it('scrolls the field into view again when its modal says it took more room, as a sheet with an error, while it holds', () => {
-    stubScreen()
-    const release = hold()
+  it('scrolls the field being typed in into view when its modal says its room changed, under a mouse too', () => {
     const { box, field } = fieldInBody(200)
-    field.focus()
-    nextFrame()
+    const button = document.createElement('button')
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 200, 400, 48))
+    box.append(button)
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    revealField()
-    expect(box.scrollTop).toBe(68)
-
-    box.scrollTop = 0
-    release()
+    button.focus()
     revealField()
     expect(box.scrollTop).toBe(0)
+
+    field.focus()
+    revealField()
+    expect(box.scrollTop).toBe(68)
   })
 
   it('takes no room for a title row that scrolls away with the content, as one over an error on a small phone', () => {

@@ -108,6 +108,26 @@ test.describe('downloads, the smallest phone', () => {
     // One under the other, none over the next, from the sheet's top to the keyboard.
     await expect.poll(async () => { const at = await seen(); return at.every((y, index) => index === 0 || at[index - 1] <= y + 0.5) }).toBe(true)
   })
+
+  test('a sheet saving again after a failure keeps its field under its title row, which is pinned again', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'grid' })
+    let saves = 0
+    // The first save fails, the second waits for its answer.
+    await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => (saves++ ? undefined : route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' })))
+    await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+    const field = sheet.getByRole('textbox', { name: 'Лимит загрузки, МБ/с' })
+    await field.fill('2,5')
+    await openKeyboard(page, { height: 315 })
+    await field.press('Enter')
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await field.press('Enter')
+    await expect(sheet.getByRole('alert')).toBeHidden()
+    const [title, input, button] = await Promise.all([sheet.locator('.ks-sheet-handle'), field, sheet.locator('.ks-sheet-foot')].map(async (each) => (await each.boundingBox())!))
+    expect(input.y).toBeGreaterThanOrEqual(title.y + title.height - 0.5)
+    expect(input.y + input.height).toBeLessThanOrEqual(button.y + 0.5)
+  })
 })
 
 // The stepped-back menu moves from where it stands back, with no jump at the start (#759).

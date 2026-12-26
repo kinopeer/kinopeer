@@ -132,7 +132,7 @@ describe('Sheet', () => {
     expect(screen.getByRole('alert').parentElement).toHaveClass('ks-sheet-foot')
   })
 
-  it('brings the field being typed in over a failure each time one shows (#869)', () => {
+  it('brings the field being typed in back into view each time a failure shows or goes (#869)', () => {
     stubTouchScreen()
     const sheet = (failure?: ReactNode) => (
       <Sheet open onClose={vi.fn()} title="Speed limits" footer={<button type="button">Save</button>} failure={failure}>
@@ -154,10 +154,10 @@ describe('Sheet', () => {
 
     rerender(sheet(<p role="alert">Not saved</p>))
     expect(dialog.scrollTop).toBe(68)
-    // Pressed again: the error goes, which moves nothing, and the next one shows.
+    // Pressed again: the error goes, and the title row is pinned over the field again; then the next one shows.
     dialog.scrollTop = 150
     rerender(sheet())
-    expect(dialog.scrollTop).toBe(150)
+    expect(dialog.scrollTop).toBe(100)
     dialog.scrollTop = 0
     rerender(sheet(<p role="alert">Not saved</p>))
     expect(dialog.scrollTop).toBe(68)
