@@ -16,6 +16,7 @@ import { FileTree } from './FileTree'
 import { useCancelDeletion } from './useCancelDeletion'
 import { useDeleteUnselected } from './useDeleteUnselected'
 import { useFilePriorities } from './useFilePriorities'
+import { useFinishDeletion } from './useFinishDeletion'
 
 export interface TorrentFilesProps {
   torrent: Torrent
@@ -85,10 +86,11 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
  * changes never race for a file.
  *
  * Under the list, the files that aren't ticked and are on disk can be deleted (`useDeleteUnselected`),
- * whenever they were unticked. From then to the end of the recheck nothing in the list can be changed,
- * since qBittorrent still counts them as downloaded: one ticked again would stay broken. A deletion cut
- * off before it was through can be begun again there, or ended (`useCancelDeletion`), which is the only
- * way out when no file is left to delete.
+ * whenever they were unticked. From then until the recheck is asked for nothing in the list can be
+ * changed, since qBittorrent still counts them as downloaded: one ticked again would stay broken. A
+ * deletion cut off before it was through can be begun again there, or ended (`useCancelDeletion`), which
+ * is the only way out when no file is left to delete. One cut off after that, with the files gone and no
+ * recheck asked for, has a button for it (`useFinishDeletion`).
  */
 export function TorrentFiles({ torrent, status, disabled: off, interrupted }: TorrentFilesProps) {
   const { t } = useTranslation()
@@ -102,13 +104,15 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
 
   const deletion = useDeleteUnselected(torrent)
   const cancellation = useCancelDeletion(torrent)
+  const finishing = useFinishDeletion(torrent)
   // Once the recheck began, the temporary torrent is only still in the poll's last answer.
   const cutOff = interrupted && !isRechecking(torrent)
   const awaiting = awaitsRecheck(torrent) && !cutOff
   const disabled = off || deletion.busy || awaiting
   // What's on disk isn't known while it's being read or moved, but for the ones being deleted from here.
   const deletable = files && (deletion.busy || (status !== 'checking' && !awaiting)) ? unselectedOnDisk(files) : []
-  const rechecking = awaiting && !deletion.busy
+  // A check may be the recheck, its page about to take the tag off; one that didn't leaves it for after.
+  const notRechecked = awaiting && !deletion.busy && status !== 'checking'
 
   const treeFiles = useMemo(() => files?.map((file) => ({ path: file.name, size: file.size })), [files])
   // Kept here, since the list itself goes when the section is closed.
@@ -217,7 +221,7 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
             fileDetails={fileDetails}
             folderDetails={folderDetails}
           />
-          {(cutOff || rechecking || deletable.length > 0) && (
+          {(cutOff || notRechecked || deletable.length > 0) && (
             <div className="tf-unselected">
               {cutOff && !deletion.busy && (
                 <Banner
@@ -230,11 +234,16 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
                   {deletable.length > 0 ? t('torrent.unselected.interrupted') : t('torrent.unselected.interruptedNone')}
                 </Banner>
               )}
-              {rechecking && (
-                <p role="status" className="t-cap c2 tf-rechecking">
-                  <span className="ks-spin ca" aria-hidden="true" />
-                  <span>{t('torrent.unselected.rechecking')}</span>
-                </p>
+              {notRechecked && (
+                <Banner
+                  icon="alert"
+                  actionLabel={t('torrent.recheck')}
+                  onAction={() => void finishing.finish()}
+                  actionDisabled={off || finishing.busy}
+                  wrapActions
+                >
+                  {t('torrent.unselected.notRechecked')}
+                </Banner>
               )}
               {deletable.length > 0 && (
                 <Button

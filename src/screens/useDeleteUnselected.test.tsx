@@ -21,6 +21,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   getRefreshInterval: vi.fn(async () => 1500),
   recheckTorrents: vi.fn(),
+  removeTags: vi.fn(),
   getTorrentFiles: vi.fn(),
   getTorrents: vi.fn(),
   toggleFirstLastPiecePrio: vi.fn(),
@@ -251,18 +252,18 @@ describe('useDeleteUnselected', () => {
     expect(deleteUnselected).toHaveBeenCalledExactlyOnceWith('show', FILES)
     expect(recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show'])
     expect(toggleFirstLastPiecePrio.mock.calls).toEqual([[['show']], [['show']]])
-    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, { flipped: false })
+    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES)
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL kinopeer:recheck')
+    expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL')
   })
 
-  it('says a recheck that didn’t begin comes later, and leaves it to the poll', async () => {
+  it('says a recheck that couldn’t be asked for is still to come, and leaves it to the torrent’s page', async () => {
     const deleted = vi.spyOn(recheckAfterDeletion, 'deleted')
     recheckTorrents.mockRejectedValue(qbittorrentDown())
     const dialog = await renderScreens()()
     await userEvent.click(deleteIn(dialog))
-    expect(await findToastOnPage('The files are deleted, but the recheck didn’t start. Kinopeer will start it once qBittorrent answers.')).toBeInTheDocument()
-    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, undefined)
+    expect(await findToastOnPage('The files are deleted, but qBittorrent hasn’t rechecked the torrent yet.')).toBeInTheDocument()
+    expect(deleted).not.toHaveBeenCalled()
     expect(screen.getByRole('status', { name: 'Expected' })).not.toHaveTextContent('checkingDL')
   })
 

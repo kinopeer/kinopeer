@@ -7,6 +7,7 @@ import { ToastProvider } from '../components/Toast'
 import { DUNE_TORRENT } from '../test/fixtures'
 import * as deletion from '../torrents/deleteUnselected'
 import { RECHECK_TAG } from '../torrents/deleteUnselected'
+import * as recheck from '../torrents/recheckAfterDeletion'
 import { TorrentFiles, type TorrentFilesProps } from './TorrentFiles'
 import { saying } from '../test/render'
 
@@ -21,8 +22,13 @@ vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
   deleteUnselected: vi.fn(),
   planDeletion: vi.fn(),
 }))
+vi.mock('../torrents/recheckAfterDeletion', async (importOriginal) => ({
+  ...(await importOriginal<typeof recheck>()),
+  recheckDeleted: vi.fn(),
+}))
 
 const { cancelDeletion, deleteUnselected, planDeletion } = vi.mocked(deletion)
+const recheckDeleted = vi.mocked(recheck.recheckDeleted)
 const getTorrentFiles = vi.mocked(api.getTorrentFiles)
 const setFilePriority = vi.mocked(api.setFilePriority)
 
@@ -354,6 +360,7 @@ describe('TorrentFiles', () => {
       { index: 3, name: 'Show/E04.mkv', size: 1e9, progress: 0, priority: 0, piece_range: [300, 399] },
     ]
     const DELETE = /^Delete \d+ files?/
+    const NOT_RECHECKED = 'The files are deleted, but qBittorrent hasn’t rechecked the torrent yet.'
     const CUT_OFF = 'Deleting the files hasn’t finished. It may still be running on another device. If not, '
     beforeEach(() => void getTorrentFiles.mockResolvedValue(LIST))
 
@@ -397,19 +404,35 @@ describe('TorrentFiles', () => {
       expect(within(await open({ disabled: true })).getByRole('button', { name: DELETE })).toBeDisabled()
     })
 
-    it('hold the list still from their deletion to the end of the recheck', async () => {
+    it('hold the list still once deleted until the recheck, which can be asked for here', async () => {
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: `mine, ${RECHECK_TAG}` } })
       expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
       expect(within(files).getByRole('combobox', { name: 'Priority: E01.mkv' })).toBeDisabled()
       expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
       expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
-      expect(within(files).getByText('qBittorrent is rechecking the torrent’s files.')).toBeInTheDocument()
+      expect(within(files).getByText(NOT_RECHECKED)).toBeInTheDocument()
+
+      recheckDeleted.mockReturnValue(new Promise(() => {}))
+      await userEvent.click(within(files).getByRole('button', { name: 'Force recheck' }))
+      expect(recheckDeleted).toHaveBeenCalledExactlyOnceWith('dune')
+      expect(within(files).getByRole('button', { name: 'Force recheck' })).toBeDisabled()
+    })
+
+    it.each(['checkingDL', 'moving'] as const)('offer no recheck while qBittorrent reads or moves the files (%s)', async (state) => {
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG, state }, status: 'checking' })
+      expect(within(files).queryByText(NOT_RECHECKED)).not.toBeInTheDocument()
+      expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
+    })
+
+    it('can’t have the recheck asked for while qBittorrent is unreachable', async () => {
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, disabled: true })
+      expect(within(files).getByRole('button', { name: 'Force recheck' })).toBeDisabled()
     })
 
     it('say a deletion that was cut off, which can be done again or canceled', async () => {
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
       expect(within(files).getByText(`${CUT_OFF}delete the files again or cancel the deletion.`)).toBeInTheDocument()
-      expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
+      expect(within(files).queryByText(NOT_RECHECKED)).not.toBeInTheDocument()
       expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeEnabled()
       expect(within(files).getByRole('button', { name: DELETE })).toBeEnabled()
 
@@ -423,14 +446,14 @@ describe('TorrentFiles', () => {
     it('don’t take a temporary torrent still in the last answer for a cut-off deletion once the recheck began', async () => {
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG, state: 'checkingDL' }, status: 'checking', interrupted: true })
       expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
-      expect(within(files).getByText(/is rechecking/)).toBeInTheDocument()
+      expect(within(files).queryByText(NOT_RECHECKED)).not.toBeInTheDocument()
       expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
     })
 
     it('say a cut-off deletion while the torrent is moved, which isn’t the recheck', async () => {
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG, state: 'moving' }, status: 'checking', interrupted: true })
       expect(within(files).getByText(/^Deleting the files hasn’t finished\./)).toBeInTheDocument()
-      expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
+      expect(within(files).queryByText(NOT_RECHECKED)).not.toBeInTheDocument()
       expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
     })
 
@@ -447,7 +470,7 @@ describe('TorrentFiles', () => {
       expect(within(files).getByRole('button', { name: 'Cancel the deletion' })).toBeDisabled()
     })
 
-    it('hold the list still while they’re being deleted from here, saying neither that it was cut off nor the recheck yet', async () => {
+    it('hold the list still while they’re being deleted from here, saying neither that it was cut off nor that it wasn’t rechecked', async () => {
       const found = [LIST[1], LIST[2]]
       planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, neighborsMove: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
       deleteUnselected.mockReturnValue(new Promise(() => {}))
@@ -459,7 +482,7 @@ describe('TorrentFiles', () => {
       await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
       const quiet = () => {
         expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
-        expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
+        expect(within(files).queryByText(NOT_RECHECKED)).not.toBeInTheDocument()
         expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
         expect(within(files).getByRole('button', { name: DELETE })).toHaveAttribute('aria-busy', 'true')
       }

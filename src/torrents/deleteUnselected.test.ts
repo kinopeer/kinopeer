@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { AddTorrentOptions, Torrent, TorrentFile } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
-import { RECHECK_TAG, awaitsRecheck, cancelDeletion, deleteUnselected, planDeletion, temporaryFor, withRecheck } from './deleteUnselected'
+import { RECHECK_TAG, awaitsRecheck, cancelDeletion, deleteUnselected, planDeletion, temporaryFor } from './deleteUnselected'
 import { readTorrentFile } from './torrentFile'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -506,13 +506,6 @@ describe('two deletions of the same files at once, from two pages', () => {
   })
 })
 
-describe('withRecheck', () => {
-  it('is the torrent with the mark beside its tags, once', () => {
-    const marked = withRecheck(torrent('show', { tags: 'mine' }))
-    expect(marked.tags).toBe(`${RECHECK_TAG}, mine`)
-    expect(withRecheck(marked)).toBe(marked)
-  })
-})
 
 describe('awaitsRecheck and temporaryFor', () => {
   it('read a torrent’s tags, and the temporary torrents made for it by name and tag', () => {

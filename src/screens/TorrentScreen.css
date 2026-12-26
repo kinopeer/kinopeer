@@ -253,13 +253,6 @@
   padding-bottom: var(--space-4);
 }
 
-.tf-rechecking {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0; /* the paragraph's own */
-}
-
 /* The section's own line closes the list. */
 .tf-body > .ft-list > :last-child {
   border-bottom: none;

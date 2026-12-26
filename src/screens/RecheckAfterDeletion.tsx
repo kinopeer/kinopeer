@@ -9,8 +9,8 @@ import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { TOAST_KEYS } from './toastKeys'
 
 /**
- * Sees the rechecks after deleted files through (`recheckAfterDeletion`) with each answer of the
- * shared poll, which it doesn't start or keep on, and says when the files are still there after one.
+ * Hands the shared poll's answers, without starting it or keeping it on, to `recheckAfterDeletion`,
+ * and says when files deleted from this page are still there after the recheck.
  * Renders nothing.
  */
 export function RecheckAfterDeletion() {
@@ -27,7 +27,7 @@ export function RecheckAfterDeletion() {
         data,
         requestedAt,
         (hash) => requests.getSnapshot().has(requestKey(REQUEST_KINDS.deleteUnselected, hash)),
-        (_torrent, count) => toast.show(t('torrent.unselected.left', { count }), { icon: 'alert', key: TOAST_KEYS.deleteUnselected }),
+        (count) => toast.show(t('torrent.unselected.left', { count }), { icon: 'alert', key: TOAST_KEYS.deleteUnselected }),
       )
     }
     follow()

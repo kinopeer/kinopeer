@@ -29,15 +29,13 @@ import { bytesOnDisk, filesFolder, foldersOnDisk, losingPiece, pathsOnDisk, plac
  */
 
 /**
- * On a torrent whose files were, or are about to be, deleted under it: qBittorrent goes on counting
- * them as downloaded until a recheck, which any page of Kinopeer sees through (`recheckAfterDeletion.ts`).
+ * On a torrent whose files were, or are about to be, deleted under it, with no recheck asked for yet:
+ * until one, qBittorrent goes on counting them as downloaded. The page that deletes them asks for it
+ * and takes the tag off (`recheckDeleted`); where it didn't get to, the torrent's page offers it.
  */
 export const RECHECK_TAG = 'kinopeer:recheck'
 
 export const awaitsRecheck = (torrent: Pick<Torrent, 'tags'>): boolean => tagsOf(torrent).includes(RECHECK_TAG)
-
-/** The torrent as qBittorrent lists it with `RECHECK_TAG`. */
-export const withRecheck = (torrent: Torrent): Torrent => (awaitsRecheck(torrent) ? torrent : { ...torrent, tags: [...tagsOf(torrent), RECHECK_TAG].sort().join(', ') })
 
 /** The temporary torrents left or being used for deleting files of the torrent. */
 export const temporaryFor = (torrents: Iterable<Torrent>, hash: string): Torrent[] =>
@@ -266,7 +264,7 @@ export async function deleteUnselected(hash: string, agreed: readonly ShownFile[
  * temporary torrent away, without the files. No recheck is needed: while qBittorrent lists that torrent,
  * it wasn't told to delete the files. It's asked anew, since the poll may be behind: with none listed
  * the files may be deleted, and the mark stays for the recheck. The mark goes first, since without the
- * temporary torrent any page would begin the recheck. A page still deleting them sees either gone.
+ * temporary torrent it says the files are deleted. A page still deleting them sees either gone.
  * Says whether there was one to end.
  */
 export async function cancelDeletion(hash: string): Promise<boolean> {

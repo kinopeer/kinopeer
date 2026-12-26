@@ -254,6 +254,8 @@
         "delete-unselected-320-light-ru": {},
         "delete-unselected-busy-320-light-ru": {},
         "delete-unselected-interrupted-320-light-ru": {},
+        "delete-unselected-not-rechecked-320-light-ru": {},
+        "delete-unselected-not-rechecked-390-dark-ru": {},
         "desktop-drawer-completed-light-en": {},
         "desktop-drawer-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-drawer-no-title-dark-ru": { "label-content-name-mismatch": 0 },

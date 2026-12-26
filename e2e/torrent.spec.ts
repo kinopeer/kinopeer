@@ -79,6 +79,24 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' })).toHaveScreenshot('delete-unselected-busy-320-light-ru.png')
 })
 
+// Files deleted by a page that was closed before it could ask for the recheck, a phone's and the narrowest one.
+for (const { width, theme } of [{ width: 390, theme: 'dark' }, { width: 320, theme: 'light' }] as const) {
+  test(`files deleted with the recheck still to be asked for, on a ${width}px phone, ${theme}, Russian`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const torrents = TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, tags: 'kinopeer:recheck' } : torrent))
+    await openApp(page, '/torrent/a2', { theme, torrents })
+    await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
+      route.fulfill({
+        json: [0, 1, 2].map((index) => ({ index, name: `Shogun.S01E0${index + 1}.2160p.WEB-DL.mkv`, size: 6.4 * GB, progress: 1, priority: index < 2 ? 0 : 1, piece_range: [index * 100, index * 100 + 99] })),
+      }),
+    )
+    await page.getByRole('button', { name: 'Файлы' }).click()
+    await expect(page.getByText('qBittorrent ещё не перепроверил торрент')).toBeVisible()
+    await showWholePage(page)
+    await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot(`delete-unselected-not-rechecked-${width}-${theme}-ru.png`)
+  })
+}
+
 test('with notifications set up, the switch in Download, dark, Russian', async ({ page }) => {
   await openApp(page, '/torrent/a2', { telegram: { bot: 'kinopeer_home_bot', chat: { name: 'Alex', type: 'private' }, refused: null } })
   await expect(page.getByRole('switch', { name: 'Уведомить о завершении' })).toBeVisible()

@@ -23,7 +23,7 @@ import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
 import { mainData, torrent } from './test/fixtures'
 import { NO_INCOMING, waitedForIncoming } from './test/noIncoming'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
-import { RECHECK_TAG } from './torrents/deleteUnselected'
+import { recheckAfterDeletion } from './torrents/recheckAfterDeletion'
 
 vi.mock('./api/qbittorrent', async (importOriginal) => {
   const actual = await importOriginal<typeof api>()
@@ -38,9 +38,7 @@ vi.mock('./api/qbittorrent', async (importOriginal) => {
     setTorrentLocation: vi.fn(),
     toggleSpeedLimitsMode: vi.fn(),
     stopTorrents: vi.fn(),
-    removeTags: vi.fn(),
     setFilePriority: vi.fn(),
-    toggleFirstLastPiecePrio: vi.fn(),
   }
 })
 
@@ -712,15 +710,16 @@ describe('App', () => {
     expect(getMainData).toHaveBeenCalledTimes(2)
   })
 
-  it('sees through the recheck of a torrent whose files were deleted before this page was opened (#875)', async () => {
+  it('follows the deletion of a torrent’s files with its poll, on any screen (#875)', async () => {
     vi.mocked(api.getTorrentFiles).mockResolvedValue([{ index: 0, name: 'Show/E1.mkv', size: 1e9, progress: 0, priority: 0, piece_range: [0, 9] }])
-    const listed = (state: api.Torrent['state']) => mainData([torrent('show', { state, tags: RECHECK_TAG }), torrent('alien')])
+    const listed = (state: api.Torrent['state']) => mainData([torrent('show', { state })])
     getMainData.mockResolvedValueOnce(listed('checkingDL')).mockResolvedValue(listed('stoppedDL'))
+    recheckAfterDeletion.deleted('show', [{ index: 0 }])
     renderApp('/')
     expect(await screen.findByText('Checking')).toBeInTheDocument()
     // Polls right away.
     act(() => void window.dispatchEvent(new Event('online')))
-    await waitFor(() => expect(api.removeTags).toHaveBeenCalledExactlyOnceWith(['show'], [RECHECK_TAG]))
+    await waitFor(() => expect(api.getTorrentFiles).toHaveBeenCalledExactlyOnceWith('show'))
   })
 
   it('asks for the TMDB key when the server has none, then goes in', async () => {

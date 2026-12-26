@@ -5,7 +5,6 @@ import type { Torrent } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
 import { torrent } from '../test/fixtures'
 import { findToastOnPage, saying } from '../test/render'
-import { RECHECK_TAG } from '../torrents/deleteUnselected'
 import { recheckAfterDeletion } from '../torrents/recheckAfterDeletion'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { EMPTY_SYNC_STATE } from '../torrents/sync'
@@ -16,15 +15,16 @@ import { RecheckAfterDeletion } from './RecheckAfterDeletion'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
+  addTags: vi.fn(),
   getTorrentFiles: vi.fn(),
   getTorrents: vi.fn(),
   recheckTorrents: vi.fn(),
   removeTags: vi.fn(),
   toggleFirstLastPiecePrio: vi.fn(),
 }))
-const { getTorrentFiles, getTorrents, recheckTorrents, removeTags } = vi.mocked(api)
+const { getTorrentFiles, getTorrents, recheckTorrents } = vi.mocked(api)
 
-const SHOW = torrent('show', { state: 'stoppedDL', tags: RECHECK_TAG })
+const SHOW = torrent('show', { state: 'stoppedDL' })
 
 /** The app's shared poll, whose answers the test gives. */
 function poll() {
@@ -78,22 +78,19 @@ beforeEach(() => {
   vi.useFakeTimers()
   recheckAfterDeletion.clear()
   getTorrents.mockResolvedValue([SHOW])
-  recheckTorrents.mockResolvedValue()
-  removeTags.mockResolvedValue()
   getTorrentFiles.mockResolvedValue([{ index: 0, name: 'Show/E1.mkv', size: 1e9, progress: 1, priority: 0, piece_range: [0, 9] }])
 })
 
 afterEach(() => void vi.useRealTimers())
 
 describe('RecheckAfterDeletion', () => {
-  it('sees a marked torrent through its rechecks with the shared poll, which it doesn’t start, and says files are left', async () => {
+  it('follows a deletion from this page by the shared poll, which it doesn’t start, and says files are left', async () => {
     const { store, answer, subscribe } = poll()
-    recheckAfterDeletion.deleted('show', [{ index: 0 }], { flipped: false })
+    recheckAfterDeletion.deleted('show', [{ index: 0 }])
     renderWith(store)
     subscribe.mockClear()
     for (const state of ['checkingDL', 'stoppedDL', 'checkingDL', 'stoppedDL'] as const) await answer({ ...SHOW, state })
     expect(recheckTorrents).toHaveBeenCalledOnce()
-    expect(removeTags).toHaveBeenCalledExactlyOnceWith(['show'], [RECHECK_TAG])
     vi.useRealTimers()
     expect(await findToastOnPage('qBittorrent couldn’t delete 1 file. Check its access rights to the folder and its trash setting.')).toBeInTheDocument()
     expect(subscribe).not.toHaveBeenCalled()
@@ -101,9 +98,10 @@ describe('RecheckAfterDeletion', () => {
 
   it('leaves a torrent whose files this page is deleting to the deletion', async () => {
     const { store, answer } = poll()
+    recheckAfterDeletion.deleted('show', [{ index: 0 }])
     renderWith(store)
     act(() => screen.getByRole('button', { name: 'Delete' }).click())
-    await answer(SHOW)
+    for (const state of ['checkingDL', 'stoppedDL'] as const) await answer({ ...SHOW, state })
     expect(recheckTorrents).not.toHaveBeenCalled()
     expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
   })
