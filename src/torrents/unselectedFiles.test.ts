@@ -103,6 +103,8 @@ describe('torrentsAround', () => {
       { hash: 'no metadata', content_path: '' },
     ]
     expect(torrentsAround(torrents, 'own', ['/downloads/Show/Cafe\u0301.mkv']).map((torrent) => torrent.hash)).toEqual(['same', 'above', 'file'])
+    // Around one of the files is enough.
+    expect(torrentsAround(torrents, 'own', ['/downloads/Show/a.mkv', '/downloads/Show/b.mkv']).map((torrent) => torrent.hash)).toContain('other file')
   })
 })
 

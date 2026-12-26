@@ -172,6 +172,7 @@ describe('addTorrents', () => {
     expect(form.get('stopped')).toBe('true')
     expect(form.get('paused')).toBe('true')
     expect(form.has('savepath')).toBe(false)
+    for (const key of ['rename', 'skip_checking', 'seedMode', 'contentLayout']) expect(form.has(key)).toBe(false)
     expect(form.has('stopCondition')).toBe(false)
     expect(form.has('sequentialDownload')).toBe(false)
     expect(form.has('firstLastPiecePrio')).toBe(false)

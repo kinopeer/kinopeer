@@ -112,6 +112,7 @@ describe('useDeleteUnselected', () => {
     expect(dialog).not.toHaveTextContent('Checking where the files are…')
     expect(dialog).not.toHaveTextContent('trash')
     expect(dialog).not.toHaveTextContent('it isn’t clear')
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
     expect(deleteIn(dialog)).toBeEnabled()
     expect(deleteUnselected).not.toHaveBeenCalled()
   })
@@ -123,6 +124,11 @@ describe('useDeleteUnselected', () => {
     expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv', 'E4.mkv', 'E5.mkv', 'and 2 more', 'E8.mkv'])
     expect(dialog).toHaveTextContent('1 file stays: it isn’t clear which file on disk is this torrent’s.')
     expect(dialog).toHaveTextContent('qBittorrent moves deleted files to the trash')
+  })
+
+  it('names every file while there are no more than five', async () => {
+    planDeletion.mockResolvedValue(plan({ files: [1, 2, 3, 4, 5].map(episode) }))
+    expect(within(await renderScreens()()).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv', 'E4.mkv', 'E5.mkv'])
   })
 
   it('can’t be confirmed when no file’s place is sure', async () => {

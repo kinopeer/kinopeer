@@ -17,10 +17,11 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
 }))
 vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
   ...(await importOriginal<typeof deletion>()),
-  planDeletion: vi.fn(() => new Promise(() => {})),
+  deleteUnselected: vi.fn(),
+  planDeletion: vi.fn(),
 }))
 
-const planDeletion = vi.mocked(deletion.planDeletion)
+const { deleteUnselected, planDeletion } = vi.mocked(deletion)
 const getTorrentFiles = vi.mocked(api.getTorrentFiles)
 const setFilePriority = vi.mocked(api.setFilePriority)
 
@@ -407,6 +408,25 @@ describe('TorrentFiles', () => {
       expect(within(files).getByText(/^Deleting the files hasn’t finished\./)).toBeInTheDocument()
       expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeEnabled()
       expect(within(files).getByRole('button', { name: DELETE })).toBeEnabled()
+    })
+
+    it('say only the cut-off deletion when none is left on disk', async () => {
+      getTorrentFiles.mockResolvedValue([LIST[0], LIST[3]])
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
+      expect(within(files).getByText(/^Deleting the files hasn’t finished\./)).toBeInTheDocument()
+      expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
+    })
+
+    it('don’t say a deletion on its way from here was cut off', async () => {
+      const found = [LIST[1], LIST[2]]
+      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
+      deleteUnselected.mockReturnValue(new Promise(() => {}))
+      // Its temporary torrent, once listed, is what a cut-off deletion leaves too.
+      const files = await open({ interrupted: true })
+      await userEvent.click(within(files).getByRole('button', { name: DELETE }))
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+      expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
+      expect(within(files).getByRole('button', { name: DELETE })).toHaveAttribute('aria-busy', 'true')
     })
   })
 })

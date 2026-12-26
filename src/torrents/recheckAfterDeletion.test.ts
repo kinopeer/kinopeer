@@ -59,6 +59,8 @@ describe('recheckAfterDeletion', () => {
     // The mark, still in the answers for a moment, begins nothing again.
     await later(100)
     await poll('stoppedDL')
+    await later(100)
+    await poll('stoppedDL')
     await poll('stoppedDL', { tags: '' })
     expect(recheckTorrents).not.toHaveBeenCalled()
     expect(removeTags).toHaveBeenCalledOnce()
@@ -67,12 +69,24 @@ describe('recheckAfterDeletion', () => {
   it('takes a check nobody saw for over only once qBittorrent has had time to say it', async () => {
     page.deleted('show', [file(0)], true)
     // Sent before the recheck, answered after it.
-    await poll('stoppedDL', { requestedAt: Date.now() - 1 })
+    await poll('checkingDL', { requestedAt: Date.now() - 1 })
     await later(stateLag() - 1)
     await poll('stoppedDL')
     expect(removeTags).not.toHaveBeenCalled()
     await later(1)
     await poll('stoppedDL')
+    expect(removeTags).toHaveBeenCalledOnce()
+  })
+
+  it('keeps what it knows while the mark isn’t in qBittorrent’s answers yet', async () => {
+    page.deleted('show', [file(0)], true)
+    await later(100)
+    await poll('stoppedDL', { tags: '' })
+    await later(100)
+    await poll('checkingDL')
+    await later(100)
+    await poll('stoppedDL')
+    expect(recheckTorrents).not.toHaveBeenCalled()
     expect(removeTags).toHaveBeenCalledOnce()
   })
 
@@ -127,6 +141,11 @@ describe('recheckAfterDeletion', () => {
     await later(100)
     await poll('stoppedDL')
     expect(recheckTorrents).toHaveBeenCalledOnce()
+    // Its own check isn't over for the first one having been seen.
+    await later(100)
+    await poll('stoppedDL')
+    expect(recheckTorrents).toHaveBeenCalledOnce()
+    expect(removeTags).not.toHaveBeenCalled()
     await later(stateLag())
     await poll('stoppedDL')
     await later(stateLag())
@@ -158,12 +177,21 @@ describe('recheckAfterDeletion', () => {
     expect(recheckTorrents).toHaveBeenCalledTimes(2)
   })
 
-  it('begins anew for another deletion of the same torrent', async () => {
-    await poll('checkingDL')
-    await later(100)
-    await poll('stoppedDL')
-    expect(removeTags).toHaveBeenCalledOnce()
+  it.each([
+    ['its answers still had the mark in between', RECHECK_TAG],
+    ['another page took the mark off in between', ''],
+  ])('begins anew for another deletion of the same torrent, from another page, when %s', async (_case, tags) => {
+    page.deleted('show', [file(0)], true)
+    if (tags) {
+      await later(100)
+      await poll('checkingDL')
+      await later(100)
+      await poll('stoppedDL')
+      expect(removeTags).toHaveBeenCalledOnce()
+    }
     await later(stateLag())
+    if (!tags) await poll('stoppedDL', { tags })
+    expect(recheckTorrents).not.toHaveBeenCalled()
     await poll('stoppedDL')
     expect(recheckTorrents).toHaveBeenCalledOnce()
   })

@@ -40,6 +40,8 @@ let calls: string[]
 /** What becomes of a temporary torrent as it's added. */
 let added: (made: Torrent, its: TorrentFile[]) => void
 
+const show = () => torrents.find((item) => item.hash === 'show')!
+
 async function add({ files: [made] = [], name, savePath, tags }: AddTorrentOptions): Promise<void> {
   const read = await readTorrentFile(new Uint8Array(await made.arrayBuffer()))
   calls.push(`add ${read.files.map((item) => `${item.path} ${item.size}`).join(', ')}`)
@@ -56,7 +58,10 @@ beforeEach(() => {
   // Its waits run at once, one timer after the other.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   vi.setTimerTickMode('nextTimerAsync')
-  torrents = [torrent('show', { name: 'Show', content_path: '/downloads/Show', state: 'stoppedDL' })]
+  torrents = [
+    torrent('first', { name: 'First', content_path: '/films/First', state: 'stoppedDL' }),
+    torrent('show', { name: 'Show', content_path: '/downloads/Show', state: 'stoppedDL' }),
+  ]
   files = { show: [E1, E2, E3] }
   disk = { '/downloads/Show/S1/': ['E1.mkv', 'E2.mkv', 'E3.mkv'] }
   calls = []
@@ -121,6 +126,10 @@ describe('planDeletion', () => {
     // Ours is in .unwanted, theirs may have any of its names.
     disk = { '/downloads/Show/S1/': [], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
     await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    // Theirs is the one file, at the plain name.
+    other.content_path = '/downloads/Show/S1/E1.mkv'
+    files.other = [file(0, 'E1.mkv')]
+    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
     files.other = []
     await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
     // Kinopeer's own, left by a deletion that was cut off.
@@ -130,9 +139,9 @@ describe('planDeletion', () => {
 
   it.each<[string, () => void, string]>([
     ['the torrent is gone', () => (torrents = []), 'changed'],
-    ['its files are being read', () => (torrents[0].state = 'checkingDL'), 'changed'],
+    ['its files are being read', () => (show().state = 'checkingDL'), 'changed'],
     ['none of the files shown is left to delete', () => (files.show = [{ ...E1, priority: 1 }, E2, E3]), 'changed'],
-    ['its folder isn’t the one its files say', () => (torrents[0].content_path = '/downloads/Other'), 'place'],
+    ['its folder isn’t the one its files say', () => (show().content_path = '/downloads/Other'), 'place'],
   ])('refuses when %s', async (_case, change, reason) => {
     change()
     await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason })
@@ -153,18 +162,22 @@ describe('deleteUnselected', () => {
     )
   })
 
-  it('waits for qBittorrent to list the temporary torrent, look at it and have its files', async () => {
+  it.each([
+    [1000, 2000],
+    [2000, 1000],
+  ])('waits for qBittorrent to look at the temporary torrent (%i ms) and have its files (%i ms)', async (looked, listed) => {
     let start = 0
     added = (made, own) => {
       start = Date.now()
       made.state = 'checkingResumeData'
       const its = own.splice(0)
-      setTimeout(() => (made.state = 'missingFiles'), 1000)
-      setTimeout(() => own.push(...its), 2000)
+      setTimeout(() => (made.state = 'missingFiles'), looked)
+      setTimeout(() => own.push(...its), listed)
     }
     await deleteUnselected('show', [E1])
     expect(calls.at(-1)).toBe(`delete ${api.temporaryName('show')} with files`)
     expect(Date.now() - start).toBeGreaterThanOrEqual(2000)
+    expect(Date.now() - start).toBeLessThan(3000)
   })
 
   it.each<[string, (made: Torrent, its: TorrentFile[]) => void]>([
@@ -173,17 +186,18 @@ describe('deleteUnselected', () => {
     ['never looks at it', (made) => (made.state = 'checkingResumeData')],
     ['puts it in another folder', (made) => (made.save_path = '/incomplete')],
     ['reads another name', (_made, its) => (its[0].name = 'E1.mkv')],
-    ['reads another number of files', (_made, its) => its.push(file(1, 'Show/S1/E3.mkv'))],
+    ['reads another name for one of them', (_made, its) => (its[1].name = 'E2.mkv')],
+    ['reads another number of files', (_made, its) => its.push(file(2, 'Show/S1/E3.mkv'))],
   ])('deletes nothing and takes the temporary torrent back when qBittorrent %s', async (_case, change) => {
     added = change
-    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'place' })
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'place' })
     expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
   })
 
   it.each<[string, () => void]>([
     ['a file was ticked again', () => (files.show = [E1, { ...E2, priority: 1 }, E3])],
     ['a file is at another place', () => (disk = { '/downloads/Show/S1/': ['E2.mkv'], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] })],
-    ['the torrent was moved', () => ((torrents[0].content_path = '/films/Show'), (disk = { '/films/Show/S1/': ['E1.mkv', 'E2.mkv'] }))],
+    ['the torrent was moved', () => ((show().content_path = '/films/Show'), (disk = { '/films/Show/S1/': ['E1.mkv', 'E2.mkv'] }))],
   ])('deletes nothing when meanwhile %s', async (_case, change) => {
     added = change
     await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'changed' })
@@ -207,8 +221,12 @@ describe('deleteUnselected', () => {
     ])
 
     calls = []
-    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
-    deleteTorrents.mockImplementation(async () => void calls.push('delete'))
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }), torrent('older', { name: api.temporaryName('show'), tags: TEMPORARY }))
+    // Only one of the two goes.
+    deleteTorrents.mockImplementation(async () => {
+      calls.push('delete')
+      torrents = torrents.filter((item) => item.hash !== 'old')
+    })
     await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'place' })
     expect(calls).toEqual(['delete'])
   })
