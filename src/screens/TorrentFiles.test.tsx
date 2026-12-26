@@ -401,11 +401,13 @@ describe('TorrentFiles', () => {
       expect(within(files).getByRole('combobox', { name: 'Priority: E01.mkv' })).toBeDisabled()
       expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
       expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
+      expect(within(files).getByText('qBittorrent is rechecking the torrent after the files were deleted.')).toBeInTheDocument()
     })
 
     it('say a deletion that was cut off, which can be done again', async () => {
       const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
       expect(within(files).getByText(/^Deleting the files hasn’t finished\./)).toBeInTheDocument()
+      expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
       expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeEnabled()
       expect(within(files).getByRole('button', { name: DELETE })).toBeEnabled()
     })
@@ -419,13 +421,14 @@ describe('TorrentFiles', () => {
 
     it('don’t say a deletion on its way from here was cut off', async () => {
       const found = [LIST[1], LIST[2]]
-      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
+      planDeletion.mockResolvedValue({ files: found, bytes: 1.5e9, left: [], shared: [], toTrash: false, folder: '/downloads/', paths: found.map((file) => file.name), contentPath: '/downloads/Show', leftovers: [] })
       deleteUnselected.mockReturnValue(new Promise(() => {}))
       // Its temporary torrent, once listed, is what a cut-off deletion leaves too.
-      const files = await open({ interrupted: true })
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, interrupted: true })
       await userEvent.click(within(files).getByRole('button', { name: DELETE }))
       await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
       expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
+      expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
       expect(within(files).getByRole('button', { name: DELETE })).toHaveAttribute('aria-busy', 'true')
     })
   })

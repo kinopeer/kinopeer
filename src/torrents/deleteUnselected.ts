@@ -33,22 +33,22 @@ export const RECHECK_TAG = 'kinopeer:recheck'
 
 export const awaitsRecheck = (torrent: Pick<Torrent, 'tags'>): boolean => tagsOf(torrent).includes(RECHECK_TAG)
 
+/** The torrent as qBittorrent lists it with `RECHECK_TAG`. */
+export const withRecheck = (torrent: Torrent): Torrent => (awaitsRecheck(torrent) ? torrent : { ...torrent, tags: [...tagsOf(torrent), RECHECK_TAG].sort().join(', ') })
+
 /** The temporary torrents left or being used for deleting files of the torrent. */
 export const temporaryFor = (torrents: Iterable<Torrent>, hash: string): Torrent[] =>
   [...torrents].filter((torrent) => tagsOf(torrent).includes(TEMPORARY_TAG) && torrent.name === temporaryName(hash))
 
 /**
  * Why nothing was deleted, other than qBittorrent not answering: where the files are isn't sure
- * (`place`), another torrent uses them (`shared`, with its name), or they aren't as the person saw
- * them (`changed`).
+ * (`place`), or they aren't as the person saw them (`changed`).
  */
 export class NotDeletedError extends Error {
-  readonly reason: 'place' | 'shared' | 'changed'
-  readonly by: string | undefined
-  constructor(reason: 'place' | 'shared' | 'changed', by?: string) {
+  readonly reason: 'place' | 'changed'
+  constructor(reason: 'place' | 'changed') {
     super(`The files weren't deleted: ${reason}`)
     this.reason = reason
-    this.by = by
   }
 }
 
@@ -59,6 +59,8 @@ export interface Deletion {
   bytes: number
   /** The files not selected that stay, since which file on disk is theirs isn't sure (`placeOnDisk`). */
   left: TorrentFile[]
+  /** Those that stay since another torrent uses them, by the first that does. */
+  shared: { by: Torrent; files: TorrentFile[] }[]
   /** qBittorrent moves deleted files to the trash. */
   toTrash: boolean
   /** The folder the files' paths start from, and those paths, in the files' order. */
@@ -75,8 +77,8 @@ export type ShownFile = Pick<TorrentFile, 'index' | 'name'>
 
 /**
  * What deleting the torrent's files that aren't selected would delete, read from qBittorrent now:
- * of `shown` only those still not selected and on disk. Throws `NotDeletedError` when nothing may be
- * deleted.
+ * of `shown` only those still not selected and on disk. A file another torrent uses, or whose place
+ * isn't sure, stays; `files` is empty when all do. Throws `NotDeletedError` when none can be looked at.
  */
 export async function planDeletion(hash: string, shown: readonly ShownFile[], signal?: AbortSignal): Promise<Deletion> {
   const [listed, files, settings] = await Promise.all([
@@ -95,25 +97,26 @@ export async function planDeletion(hash: string, shown: readonly ShownFile[], si
 
   const placeOf = await places(folder, found, settings.incompleteExtension, signal)
   const sure = found.filter((file) => placeOf(file) !== undefined)
-  const paths = sure.map((file) => placeOf(file)!)
-  const full = [...paths, ...sure.map((file) => file.name)].map((path) => folder + path)
+  /** Where the file is and where it would be by its name, either of which may be another torrent's. */
+  const pathsOf = (file: TorrentFile) => [folder + placeOf(file)!, folder + file.name]
   const others = await Promise.all(
-    torrentsAround(listed.filter((item) => !tagsOf(item).includes(TEMPORARY_TAG)), hash, full).map(async (other) => {
+    torrentsAround(listed.filter((item) => !tagsOf(item).includes(TEMPORARY_TAG)), hash, sure.flatMap(pathsOf)).map(async (other) => {
       const theirs = (await getTorrentFiles(other.hash, signal)).map((file) => file.name)
       const base = filesFolder(other.content_path, theirs)
       return { torrent: other, files: base === undefined ? undefined : theirs.flatMap(pathsOnDisk).map((path) => base + path) }
     }),
   )
-  const user = sharedWith(full, others)
-  if (user) throw new NotDeletedError('shared', user.name)
+  const userOf = new Map(sure.map((file) => [file, sharedWith(pathsOf(file), others)]))
+  const own = sure.filter((file) => !userOf.get(file))
 
   return {
-    files: sure,
-    bytes: sure.reduce((sum, file) => sum + bytesOnDisk(file), 0),
+    files: own,
+    bytes: own.reduce((sum, file) => sum + bytesOnDisk(file), 0),
     left: found.filter((file) => placeOf(file) === undefined),
+    shared: [...new Set(userOf.values())].flatMap((by) => (by ? [{ by, files: sure.filter((file) => userOf.get(file) === by) }] : [])),
     toTrash: settings.toTrash,
     folder,
-    paths,
+    paths: own.map((file) => placeOf(file)!),
     contentPath: torrent.content_path,
     leftovers: temporaryFor(listed, hash).map((item) => item.hash),
   }

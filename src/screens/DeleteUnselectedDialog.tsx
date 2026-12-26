@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TorrentFile } from '../api/qbittorrent'
 import { Banner } from '../components/Banner'
@@ -6,12 +7,12 @@ import { Dialog } from '../components/Dialog'
 import { useFormatters } from '../lib/format'
 import { useRequest } from '../lib/useRequest'
 import { fileName } from '../releases/fileTree'
-import { planDeletion } from '../torrents/deleteUnselected'
+import { NotDeletedError, planDeletion } from '../torrents/deleteUnselected'
 import { notDeletedText } from './notDeletedText'
 import './DeleteUnselectedDialog.css'
 
 /** The files named in the confirmation; the rest are counted. */
-const NAMED = 5
+const NAMED = 3
 
 function FileNames({ files }: { files: readonly TorrentFile[] }) {
   const { t } = useTranslation()
@@ -42,7 +43,8 @@ export interface DeleteUnselectedDialogProps {
 /**
  * Confirms deleting a torrent's files that aren't selected. It asks qBittorrent first what would be
  * deleted (`planDeletion`), so what can't be is said before the person agrees to it; the deletion
- * asks again. `useDeleteUnselected` renders it and sends the deletion.
+ * asks again. With nothing to agree to, it says why and only closes. `useDeleteUnselected` renders it
+ * and sends the deletion.
  */
 export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, onClose }: DeleteUnselectedDialogProps) {
   const { t } = useTranslation()
@@ -50,41 +52,70 @@ export function DeleteUnselectedDialog({ hash, files, busy, failure, onConfirm, 
   const plan = useRequest(`qbt|delete-unselected|${hash}`, (signal) => planDeletion(hash, files, signal))
   const error = failure?.error ?? plan.error
   const found = plan.data
+  const some = found !== undefined && found.files.length > 0
+  const refused = error instanceof NotDeletedError || (found !== undefined && !some)
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={t('torrent.unselected.title')}
+      title={refused ? t('torrent.unselected.refusedTitle') : t('torrent.unselected.title')}
       icon="trash"
       tone="danger"
       actions={
-        <>
+        refused ? (
           <Button variant="secondary" block onClick={onClose}>
-            {t('common.cancel')}
+            {t('common.close')}
           </Button>
-          <Button variant="danger" block loading={busy} disabled={busy || !found?.files.length} onClick={onConfirm}>
-            {t('torrent.delete')}
-          </Button>
-        </>
+        ) : (
+          <>
+            <Button variant="secondary" block onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" block loading={busy} disabled={busy || !some} onClick={onConfirm}>
+              {t('torrent.delete')}
+            </Button>
+          </>
+        )
       }
     >
-      {!found && !plan.error && <p className="t-body c2">{t('torrent.unselected.looking')}</p>}
-      {found && found.files.length > 0 && (
+      {plan.loading && <p className="t-body c2">{t('torrent.unselected.looking')}</p>}
+      {error instanceof NotDeletedError ? (
+        <Banner tone="error">{notDeletedText(t, error)}</Banner>
+      ) : (
         <>
-          <p className="t-label">{t('torrent.unselected.size', { count: found.files.length, size: format.size(found.bytes) })}</p>
-          <FileNames files={found.files} />
-          <p className="t-body c2">{t('torrent.unselected.recheck')}</p>
-          {found.toTrash && <p className="t-body c2">{t('torrent.unselected.trash')}</p>}
+          {some && (
+            <>
+              <p className="t-label">
+                {t('torrent.unselected.size', { count: found.files.length, size: format.size(found.bytes) })}
+                {!found.toTrash && ` ${t('torrent.unselected.irreversible')}`}
+              </p>
+              <FileNames files={found.files} />
+              <p className="t-body c2">{t('torrent.unselected.recheck')}</p>
+              {found.toTrash && <p className="t-body c2">{t('torrent.unselected.trash')}</p>}
+            </>
+          )}
+          {found?.shared.map(({ by, files: theirs }) => (
+            <Fragment key={by.hash}>
+              <p className="t-body c2">
+                {some ? t('torrent.unselected.sharedLeft', { count: theirs.length, name: by.name }) : t('torrent.unselected.shared', { name: by.name })}
+              </p>
+              <FileNames files={theirs} />
+            </Fragment>
+          ))}
+          {found && found.left.length > 0 && (
+            <>
+              <p className="t-body c2">{some ? t('torrent.unselected.unsure', { count: found.left.length }) : t('torrent.unselected.place')}</p>
+              <FileNames files={found.left} />
+            </>
+          )}
+          {error !== undefined && (
+            <Banner tone="error" actionLabel={plan.error ? t('common.retry') : undefined} onAction={plan.retry}>
+              {notDeletedText(t, error)}
+            </Banner>
+          )}
         </>
       )}
-      {found && found.left.length > 0 && (
-        <>
-          <p className="t-body c2">{t('torrent.unselected.unsure', { count: found.left.length })}</p>
-          <FileNames files={found.left} />
-        </>
-      )}
-      {error !== undefined && <Banner tone="error">{notDeletedText(t, error)}</Banner>}
     </Dialog>
   )
 }

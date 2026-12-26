@@ -95,8 +95,14 @@ export function torrentsAround<T extends Pick<Torrent, 'hash' | 'content_path'>>
   return [...torrents].filter((other) => other.hash !== hash && ours.some((path) => isUnder(path, comparable(other.content_path))))
 }
 
-/** The first of `others` with one of `paths` among its files, or whose files aren't known (`files` undefined). */
-export function sharedWith<T>(paths: readonly string[], others: readonly { torrent: T; files: readonly string[] | undefined }[]): T | undefined {
+/**
+ * The first of `others` with one of `paths` (one file's) among its files; one whose files aren't known
+ * (`files` undefined) may have anything at or under its content path.
+ */
+export function sharedWith<T extends Pick<Torrent, 'hash' | 'content_path'>>(
+  paths: readonly string[],
+  others: readonly { torrent: T; files: readonly string[] | undefined }[],
+): T | undefined {
   const ours = new Set(paths.map(comparable))
-  return others.find(({ files }) => !files || files.some((file) => ours.has(comparable(file))))?.torrent
+  return others.find(({ torrent, files }) => (files ? files.some((file) => ours.has(comparable(file))) : torrentsAround([torrent], '', paths).length > 0))?.torrent
 }

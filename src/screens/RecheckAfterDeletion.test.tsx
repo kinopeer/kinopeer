@@ -82,10 +82,11 @@ beforeEach(() => {
 describe('RecheckAfterDeletion', () => {
   it('sees a marked torrent through its rechecks with the shared poll, which it doesn’t start, and says files are left', async () => {
     const { store, answer, subscribe } = poll()
+    recheckAfterDeletion.deleted('show', [{ index: 0 }], true)
     renderWith(store)
     subscribe.mockClear()
-    for (const state of ['stoppedDL', 'checkingDL', 'stoppedDL', 'checkingDL', 'stoppedDL'] as const) await answer({ ...SHOW, state })
-    expect(recheckTorrents).toHaveBeenCalledTimes(2)
+    for (const state of ['checkingDL', 'stoppedDL', 'checkingDL', 'stoppedDL'] as const) await answer({ ...SHOW, state })
+    expect(recheckTorrents).toHaveBeenCalledOnce()
     expect(removeTags).toHaveBeenCalledExactlyOnceWith(['show'], [RECHECK_TAG])
     expect(await findToastOnPage('qBittorrent couldn’t delete 1 file. Check its access rights to the folder and its trash setting.')).toBeInTheDocument()
     expect(subscribe).not.toHaveBeenCalled()

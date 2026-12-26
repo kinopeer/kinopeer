@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { recheckTorrents, type Torrent, type TorrentFile } from '../api/qbittorrent'
 import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
-import { deleteUnselected } from '../torrents/deleteUnselected'
+import { deleteUnselected, withRecheck } from '../torrents/deleteUnselected'
 import { recheckAfterDeletion } from '../torrents/recheckAfterDeletion'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { readRefreshInterval, stateLag } from '../torrents/stateLag'
@@ -51,7 +51,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
         )
         recheckAfterDeletion.deleted(of.hash, deleted, rechecked)
       },
-      { expect: (current) => (rechecked ? withChecking(current) : current), hold: stateLag },
+      { expect: (current) => (rechecked ? withRecheck(withChecking(current)) : current), hold: stateLag },
     )
     if (!settled) return
     if (!settled.ok) {

@@ -111,9 +111,11 @@ describe('torrentsAround', () => {
 describe('sharedWith', () => {
   const paths = ['/downloads/Show/a.mkv', '/downloads/Show/b.mkv']
   it('is the first torrent with one of the files, or whose files aren’t known', () => {
-    const none = { torrent: 'none', files: ['/downloads/Show/c.mkv', '/downloads/Show/a.mkv.nfo'] }
+    const at = (hash: string, content_path: string) => ({ hash, content_path })
+    const none = { torrent: at('none', '/downloads/Show'), files: ['/downloads/Show/c.mkv', '/downloads/Show/a.mkv.nfo'] }
     expect(sharedWith(paths, [none])).toBeUndefined()
-    expect(sharedWith(paths, [none, { torrent: 'same', files: ['/downloads/show/B.mkv'] }])).toBe('same')
-    expect(sharedWith(paths, [none, { torrent: 'unread', files: undefined }])).toBe('unread')
+    expect(sharedWith(paths, [none, { torrent: at('same', '/downloads/show'), files: ['/downloads/show/B.mkv'] }])?.hash).toBe('same')
+    expect(sharedWith(paths, [none, { torrent: at('unread', '/downloads/show'), files: undefined }])?.hash).toBe('unread')
+    expect(sharedWith(paths, [{ torrent: at('elsewhere', '/downloads/Show/Extras'), files: undefined }])).toBeUndefined()
   })
 })

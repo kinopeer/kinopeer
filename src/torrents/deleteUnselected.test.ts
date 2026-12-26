@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { AddTorrentOptions, Torrent, TorrentFile } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
-import { RECHECK_TAG, awaitsRecheck, deleteUnselected, planDeletion, temporaryFor } from './deleteUnselected'
+import { RECHECK_TAG, awaitsRecheck, deleteUnselected, planDeletion, temporaryFor, withRecheck } from './deleteUnselected'
 import { readTorrentFile } from './torrentFile'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -91,6 +91,7 @@ describe('planDeletion', () => {
       files: [E1, E2],
       bytes: 1500,
       left: [],
+      shared: [],
       toTrash: true,
       folder: '/downloads/',
       paths: ['Show/S1/.unwanted/E1.mkv', 'Show/S1/E2.mkv.!qB'],
@@ -116,25 +117,41 @@ describe('planDeletion', () => {
     expect(await planDeletion('show', [E1, E2])).toMatchObject({ paths: ['Show/S1/E1.mkv'], left: [E2] })
   })
 
-  it('refuses when another torrent has one of the files, on disk or by its name, or doesn’t say its files', async () => {
+  it('leaves the files another torrent has, on disk or by their names, or may have, not saying its files, and says whose', async () => {
     const other = torrent('other', { name: 'Other', content_path: '/downloads/Show/S1' })
     torrents.push(other)
     files.other = [file(0, 'S1/E9.mkv'), file(1, 'S1/E8.mkv')]
-    expect((await planDeletion('show', [E1])).files).toEqual([E1])
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [E1, E2], shared: [] })
+
     files.other = [file(0, 'S1/E9.mkv'), file(1, 'S1/E1.mkv')]
-    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    const one = { files: [E2], paths: ['Show/S1/E2.mkv'], bytes: 500, left: [], shared: [{ by: other, files: [E1] }] }
+    expect(await planDeletion('show', [E1, E2])).toMatchObject(one)
     // Ours is in .unwanted, theirs may have any of its names.
-    disk = { '/downloads/Show/S1/': [], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
-    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    disk = { '/downloads/Show/S1/': ['E2.mkv'], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
+    expect(await planDeletion('show', [E1, E2])).toMatchObject(one)
     // Theirs is the one file, at the plain name.
     other.content_path = '/downloads/Show/S1/E1.mkv'
     files.other = [file(0, 'E1.mkv')]
-    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    expect(await planDeletion('show', [E1, E2])).toMatchObject(one)
     files.other = []
-    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    expect(await planDeletion('show', [E1, E2])).toMatchObject(one)
+    other.content_path = '/downloads/Show/S1'
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [], paths: [], bytes: 0, shared: [{ by: other, files: [E1, E2] }] })
+
     // Kinopeer's own, left by a deletion that was cut off.
     other.tags = TEMPORARY
-    expect((await planDeletion('show', [E1])).files).toEqual([E1])
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [E1, E2], shared: [] })
+  })
+
+  it('says each torrent that has some of the files with those', async () => {
+    const [first, second] = ['E1', 'E2'].map((name) => torrent(name, { name, content_path: `/downloads/Show/S1/${name}.mkv` }))
+    torrents.push(second, first)
+    files.E1 = [file(0, 'E1.mkv')]
+    files.E2 = [file(0, 'E2.mkv')]
+    expect((await planDeletion('show', [E1, E2])).shared).toEqual([
+      { by: first, files: [E1] },
+      { by: second, files: [E2] },
+    ])
   })
 
   it.each<[string, () => void, string]>([
@@ -204,6 +221,22 @@ describe('deleteUnselected', () => {
     expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
   })
 
+  it('deletes only the files no other torrent has', async () => {
+    torrents.push(torrent('other', { name: 'Other', content_path: '/downloads/Show/S1/E1.mkv' }))
+    files.other = [file(0, 'E1.mkv')]
+    expect(await deleteUnselected('show', [E1, E2])).toEqual([E2])
+    expect(calls[0]).toBe('add Show/S1/E2.mkv 1001')
+  })
+
+  it('deletes nothing when meanwhile another torrent was added over one of the files', async () => {
+    added = () => {
+      torrents.push(torrent('other', { name: 'Other', content_path: '/downloads/Show/S1/E1.mkv' }))
+      files.other = [file(0, 'E1.mkv')]
+    }
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'changed' })
+    expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
+  })
+
   it('adds nothing when no file’s place is sure', async () => {
     disk = { '/downloads/Show/S1/': ['E3.mkv'] }
     await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'changed' })
@@ -265,6 +298,14 @@ describe('deleteUnselected', () => {
     })
     await expect(deleteUnselected('show', [E1])).rejects.toBe(lost)
     expect(calls.slice(1)).toEqual([`tag show ${RECHECK_TAG}`])
+  })
+})
+
+describe('withRecheck', () => {
+  it('is the torrent with the mark beside its tags, once', () => {
+    const marked = withRecheck(torrent('show', { tags: 'mine' }))
+    expect(marked.tags).toBe(`${RECHECK_TAG}, mine`)
+    expect(withRecheck(marked)).toBe(marked)
   })
 })
 

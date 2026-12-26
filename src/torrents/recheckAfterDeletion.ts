@@ -58,13 +58,13 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
       own.checked = false
     }
     if (own.rechecks === 0 && !own.checked) return recheck()
-    // Another page's deletion may have left out files partly downloaded, so of those it can't say.
     const left = unselectedOnDisk(await getTorrentFiles(torrent.hash)).filter((file) => own.deleted?.has(file.index) ?? file.progress >= 1)
     if (left.length > 0 && own.rechecks < MAX_RECHECKS) return recheck()
     await removeTags([torrent.hash], [RECHECK_TAG])
     own.done = true
     own.checked = false
-    if (left.length > 0) onLeft(torrent, left.length)
+    // Another page's deletion may have left some on purpose, so only the one that deleted them can say.
+    if (left.length > 0 && own.deleted) onLeft(torrent, left.length)
   }
 
   return {

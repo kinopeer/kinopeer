@@ -100,8 +100,9 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
   const deletion = useDeleteUnselected(torrent)
   const awaiting = awaitsRecheck(torrent) && !interrupted
   const disabled = off || deletion.busy || awaiting
-  // What's on disk isn't known while it's being read or moved.
-  const deletable = files && status !== 'checking' && !awaiting ? unselectedOnDisk(files) : []
+  // What's on disk isn't known while it's being read or moved, but for the ones being deleted from here.
+  const deletable = files && (deletion.busy || (status !== 'checking' && !awaiting)) ? unselectedOnDisk(files) : []
+  const rechecking = awaiting && !deletion.busy
 
   const treeFiles = useMemo(() => files?.map((file) => ({ path: file.name, size: file.size })), [files])
   // Kept here, since the list itself goes when the section is closed.
@@ -119,7 +120,7 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
     return (
       <div className="tf-details">
         <div className="tf-progress">
-          <span className="t-cap ks-num c3">
+          <span className="t-cap ks-num c3 tf-size">
             {format.percent(file.progress)} · {format.size(file.size)}
           </span>
           <ProgressBar
@@ -210,9 +211,15 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
             fileDetails={fileDetails}
             folderDetails={folderDetails}
           />
-          {(interrupted || deletable.length > 0) && (
+          {(interrupted || rechecking || deletable.length > 0) && (
             <div className="tf-unselected">
               {interrupted && !deletion.busy && <Banner icon="alert">{t('torrent.unselected.interrupted')}</Banner>}
+              {rechecking && (
+                <p role="status" className="t-cap c2 tf-rechecking">
+                  <span className="ks-spin ca" aria-hidden="true" />
+                  <span>{t('torrent.unselected.rechecking')}</span>
+                </p>
+              )}
               {deletable.length > 0 && (
                 <Button
                   variant="danger-ghost"

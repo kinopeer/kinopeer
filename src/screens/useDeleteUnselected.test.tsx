@@ -31,11 +31,13 @@ const { deleteUnselected, planDeletion } = vi.mocked(deletion)
 
 const SHOW = torrent('show', { name: 'Show.S01', state: 'stoppedDL', added_on: 1 })
 const episode = (index: number): TorrentFile => ({ index, name: `Show/S1/E${index}.mkv`, size: GB, progress: 1, priority: 0, piece_range: [index, index] })
+const OTHER = torrent('other', { name: 'Other' })
 const FILES = [episode(1), episode(2)]
 const plan = (over: Partial<Deletion> = {}): Deletion => ({
   files: FILES,
   bytes: 2 * GB,
   left: [],
+  shared: [],
   toTrash: false,
   folder: '/downloads/',
   paths: FILES.map((file) => file.name),
@@ -61,7 +63,7 @@ function Screen({ name }: { name: string }) {
 function Expected() {
   const requests = useTorrentRequests()
   const expected = useSyncExternalStore(requests.subscribe, requests.getExpected)
-  return <output aria-label="Expected">{[...expected.values()].map((item) => item.expect(SHOW)?.state).join()}</output>
+  return <output aria-label="Expected">{[...expected.values()].map((item) => item.expect(SHOW)).map((item) => `${item?.state} ${item?.tags}`).join()}</output>
 }
 
 const Providers = ({ children }: { children: ReactNode }) => (
@@ -79,12 +81,13 @@ function renderScreens() {
     </>,
     { wrapper: Providers },
   )
-  return async (name = 'Page') => {
+  return async (name = 'Page', title = 'Delete the files from disk?') => {
     await userEvent.click(screen.getByRole('button', { name: `Delete in ${name}` }))
-    return within(screen.getByRole('region', { name })).getByRole('alertdialog', { name: 'Delete the files from disk?' })
+    return within(screen.getByRole('region', { name })).getByRole('alertdialog', { name: title })
   }
 }
 
+const REFUSED = 'These files can’t be deleted'
 const deleteIn = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Delete' })
 const cancel = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
@@ -119,35 +122,61 @@ describe('useDeleteUnselected', () => {
 
   it('names the first files and counts the rest, says which stay, and that the trash still has them', async () => {
     const many = Array.from({ length: 7 }, (_, index) => episode(index + 1))
-    planDeletion.mockResolvedValue(plan({ files: many, bytes: 7 * GB, left: [episode(8)], toTrash: true }))
+    planDeletion.mockResolvedValue(plan({ files: many, bytes: 7 * GB, left: [episode(9)], shared: [{ by: OTHER, files: [episode(8)] }], toTrash: true }))
     const dialog = await renderScreens()()
-    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv', 'E4.mkv', 'E5.mkv', 'and 2 more', 'E8.mkv'])
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv', 'and 4 more', 'E8.mkv', 'E9.mkv'])
     expect(dialog).toHaveTextContent('1 file stays: it isn’t clear which file on disk is this torrent’s.')
+    expect(dialog).toHaveTextContent('1 file stays: the torrent “Other” uses it too.')
     expect(dialog).toHaveTextContent('qBittorrent moves deleted files to the trash')
-  })
-
-  it('names every file while there are no more than five', async () => {
-    planDeletion.mockResolvedValue(plan({ files: [1, 2, 3, 4, 5].map(episode) }))
-    expect(within(await renderScreens()()).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv', 'E4.mkv', 'E5.mkv'])
-  })
-
-  it('can’t be confirmed when no file’s place is sure', async () => {
-    planDeletion.mockResolvedValue(plan({ files: [], bytes: 0, left: FILES }))
-    const dialog = await renderScreens()()
-    expect(dialog).toHaveTextContent('2 files stay')
     expect(dialog).not.toHaveTextContent('This can’t be undone')
-    expect(deleteIn(dialog)).toBeDisabled()
+    expect(deleteIn(dialog)).toBeEnabled()
+  })
+
+  it('names every file while there are no more than three', async () => {
+    planDeletion.mockResolvedValue(plan({ files: [1, 2, 3].map(episode) }))
+    expect(within(await renderScreens()()).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E1.mkv', 'E2.mkv', 'E3.mkv'])
+  })
+
+  it('says why no file can be deleted and what to do, with nothing to confirm', async () => {
+    planDeletion.mockResolvedValue(plan({ files: [], bytes: 0, left: [episode(1)], shared: [{ by: OTHER, files: [episode(2)] }] }))
+    const dialog = await renderScreens()('Page', REFUSED)
+    expect(dialog).toHaveTextContent('The torrent “Other” uses these files too. To free up the space, delete it first.')
+    expect(dialog).toHaveTextContent('It isn’t clear which files on disk are this torrent’s. Check the folder and delete the ones you don’t need yourself.')
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['E2.mkv', 'E1.mkv'])
+    expect(dialog).not.toHaveTextContent('recheck')
+    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['Close'])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it.each([
-    [new NotDeletedError('place'), 'Kinopeer can’t tell for sure where these files are on disk, so it won’t delete them.'],
-    [new NotDeletedError('shared', 'Other'), 'The torrent “Other” uses these files too, so Kinopeer won’t delete them.'],
+    [new NotDeletedError('place'), 'It isn’t clear which files on disk are this torrent’s. Check the folder and delete the ones you don’t need yourself.'],
     [new NotDeletedError('changed'), 'The files changed in the meantime. Close this and check the list.'],
-  ])('says why nothing can be deleted: %s', async (error, text) => {
-    planDeletion.mockRejectedValue(error)
-    const dialog = await renderScreens()()
+  ])('says why nothing can be deleted, looking or deleting, with nothing to confirm: %s', async (error, text) => {
+    planDeletion.mockRejectedValueOnce(error)
+    const open = renderScreens()
+    const dialog = await open('Page', REFUSED)
     expect(within(dialog).getByRole('alert', { name: saying(text) })).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['Close'])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    deleteUnselected.mockRejectedValue(error)
+    const again = await open()
+    await userEvent.click(deleteIn(again))
+    expect(await within(again).findByRole('alert', { name: saying(text) })).toBeInTheDocument()
+    expect(again).toHaveAccessibleName(REFUSED)
+    expect(within(again).queryAllByRole('listitem')).toEqual([])
+    expect(within(again).getAllByRole('button').map((button) => button.textContent)).toEqual(['Close'])
+    expect(recheckTorrents).not.toHaveBeenCalled()
+  })
+
+  it('looks again on Try again when qBittorrent didn’t answer', async () => {
+    planDeletion.mockRejectedValueOnce(qbittorrentDown())
+    const dialog = await renderScreens()()
     expect(deleteIn(dialog)).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(deleteIn(dialog)).toBeEnabled()
   })
 
   it('deletes the files shown, begins the recheck, closes, says so and shows the torrent checking', async () => {
@@ -159,7 +188,7 @@ describe('useDeleteUnselected', () => {
     expect(recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show'])
     expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, true)
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL')
+    expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL kinopeer:recheck')
   })
 
   it('says a recheck that didn’t begin comes later, and leaves it to the poll', async () => {
@@ -189,24 +218,25 @@ describe('useDeleteUnselected', () => {
   })
 
   it('keeps a failure in the confirmation that shows the torrent, else says it in a toast, which the next try takes back', async () => {
-    deleteUnselected.mockRejectedValueOnce(new NotDeletedError('changed'))
-    const changed = 'The files changed in the meantime. Close this and check the list.'
+    deleteUnselected.mockRejectedValueOnce(qbittorrentDown())
+    const down = /^Couldn’t reach qBittorrent/
     const open = renderScreens()
     const dialog = await open()
     await userEvent.click(deleteIn(dialog))
-    expect(await within(dialog).findByRole('alert', { name: saying(changed) })).toBeInTheDocument()
+    expect(await within(dialog).findByRole('alert', { name: saying(down) })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     expect(recheckTorrents).not.toHaveBeenCalled()
-    expect(screen.queryByRole('status', { name: saying(changed) })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(down) })).not.toBeInTheDocument()
 
     const sent = held<TorrentFile[]>()
     deleteUnselected.mockReturnValueOnce(sent.promise).mockReturnValueOnce(new Promise(() => {}))
     await userEvent.click(deleteIn(dialog))
     await cancel(dialog)
-    await act(async () => sent.reject(new NotDeletedError('changed')))
-    expect(await findToastOnPage(changed)).toBeInTheDocument()
+    await act(async () => sent.reject(qbittorrentDown()))
+    expect(await findToastOnPage(down)).toBeInTheDocument()
 
     await userEvent.click(deleteIn(await open()))
-    expect(screen.queryByRole('status', { name: saying(changed) })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(down) })).not.toBeInTheDocument()
   })
 })
 
