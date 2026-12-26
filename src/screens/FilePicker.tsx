@@ -19,10 +19,10 @@ export interface FilePickerProps {
   estimate?: boolean
   /** Opens Free up space, offered while the selected files don't fit. */
   onFreeUp?: () => void
-  /** The folders to start with open, as the picker was left; else initiallyOpen's. */
-  openFolders?: ReadonlySet<string>
-  /** Each time a folder is opened or closed, so the picker can start as it was left. */
-  onOpenFolders?: (open: ReadonlySet<string>) => void
+  /** The folders opened or closed by hand when the picker was left, to start as it was. */
+  toggledFolders?: ReadonlySet<string>
+  /** Each time a folder is opened or closed: `toggledFolders` from now on. */
+  onToggledFolders?: (toggled: ReadonlySet<string>) => void
   subtitle: string
   onDone: () => void
 }
@@ -31,7 +31,7 @@ export interface FilePickerProps {
  * Full-height sheet to pick which files of a torrent to download, as a folder tree, over the add
  * sheet: Done, Escape, a swipe or the backdrop come back to it, with what's picked kept.
  */
-export function FilePicker({ meta, skipped, onChange, free: reported, estimate, onFreeUp, openFolders, onOpenFolders, subtitle, onDone }: FilePickerProps) {
+export function FilePicker({ meta, skipped, onChange, free: reported, estimate, onFreeUp, toggledFolders, onToggledFolders, subtitle, onDone }: FilePickerProps) {
   const { t } = useTranslation()
   const format = useFormatters()
   // Under one folder, as qBittorrent's paths are under the torrent's own, which .torrent paths leave
@@ -110,8 +110,8 @@ export function FilePicker({ meta, skipped, onChange, free: reported, estimate, 
         files={files}
         isSelected={(index) => !skipped.has(index)}
         onSelect={setFiles}
-        openFolders={openFolders}
-        onOpenFolders={onOpenFolders}
+        toggledFolders={toggledFolders}
+        onToggledFolders={onToggledFolders}
       />
     </Sheet>
   )

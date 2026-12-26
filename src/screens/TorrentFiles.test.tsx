@@ -190,8 +190,9 @@ describe('TorrentFiles', () => {
 
     const season2 = within(files).getByRole('button', { name: /Season 2/ })
     expect(season2).toHaveAttribute('aria-expanded', 'false')
-    expect(within(files).getByText('1 file · 1.00 GB · 0%')).toBeInTheDocument()
-    expect(within(files).getByText('1 file · 1.00 GB · 50%')).toBeInTheDocument()
+    const row = (name: string) => within(files).getByRole('checkbox', { name }).closest('li')!
+    expect(within(row('Season 2')).getByText('1 file · 1.00 GB · 0%')).toBeInTheDocument()
+    expect(within(row('Season 1')).getByText('1 file · 1.00 GB · 50%')).toBeInTheDocument()
     await userEvent.click(season2)
     expect(within(files).getByRole('combobox', { name: 'Priority: Show.S02E01.mkv' })).toBeInTheDocument()
 
@@ -201,6 +202,26 @@ describe('TorrentFiles', () => {
     expect(within(files).getByRole('button', { name: /Season 2/ })).toHaveAttribute('aria-expanded', 'true')
     await userEvent.click(within(files).getByRole('button', { name: /Season 2/ }))
     expect(within(files).queryByRole('combobox', { name: 'Priority: Show.S02E01.mkv' })).not.toBeInTheDocument()
+  })
+
+  it('opens the only folder of a list whose folders changed since one was opened, as naming for a media server changes them', async () => {
+    getTorrentFiles.mockResolvedValue([
+      { index: 0, name: 'Show/Show.S01E01.mkv', size: 1e9, progress: 1, priority: 1 },
+      { index: 1, name: 'Show/Subs/Show.S01E01.srt', size: 1e5, progress: 1, priority: 1 },
+    ])
+    const files = renderFiles()
+    await userEvent.click(await within(files).findByRole('button', { name: /Subs/ }))
+
+    // The next answer, asked for as the section opens again.
+    getTorrentFiles.mockResolvedValue([
+      { index: 0, name: 'Show (2024)/Season 01/Show S01E01.mkv', size: 1e9, progress: 1, priority: 1 },
+      { index: 1, name: 'Show (2024)/Season 01/Show S01E01.srt', size: 1e5, progress: 1, priority: 1 },
+    ])
+    const toggle = within(files).getByRole('button', { name: /^Files/ })
+    await userEvent.click(toggle)
+    await userEvent.click(toggle)
+    expect(await within(files).findByRole('button', { name: /Season 01/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(files).getByRole('checkbox', { name: 'Show S01E01.mkv' })).toBeInTheDocument()
   })
 
   it('ticks a folder by the files under it, mixed while they differ, and changes only those that aren’t that way', async () => {

@@ -17,10 +17,10 @@ export interface FileTreeProps {
   /** Whether the file's change is on its way: its box, and those of the folders above it, are off. */
   isBusy?: (position: number) => boolean
   disabled?: boolean
-  /** The folders to start with open, as the list was left; else initiallyOpen's. */
-  openFolders?: ReadonlySet<string>
-  /** Each time a folder is opened or closed, so the list can start as it was left. */
-  onOpenFolders?: (open: ReadonlySet<string>) => void
+  /** The folders opened or closed by hand when the list was left, to start as it was. */
+  toggledFolders?: ReadonlySet<string>
+  /** Each time a folder is opened or closed: `toggledFolders` from now on. */
+  onToggledFolders?: (toggled: ReadonlySet<string>) => void
   /** What goes under a file's name in place of its size beside it. */
   fileDetails?: (position: number) => ReactNode
   /** What goes under a folder's name in place of its count and size, outside the button that opens it. */
@@ -38,23 +38,24 @@ export function FileTree({
   onSelect,
   isBusy = () => false,
   disabled,
-  openFolders,
-  onOpenFolders,
+  toggledFolders,
+  onToggledFolders,
   fileDetails,
   folderDetails,
 }: FileTreeProps) {
   const { t } = useTranslation()
   const format = useFormatters()
   const tree = useMemo(() => buildFileTree(files), [files])
-  // Unset until a folder is opened or closed, so the first one follows the files.
-  const [left, setLeft] = useState(openFolders)
-  const open = left ?? initiallyOpen(tree)
+  // Only what was opened or closed by hand, over the folders the files start with open, which follow
+  // the files: they may be renamed while the list is there.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(toggledFolders ?? new Set())
+  const open = initiallyOpen(tree)
 
   const toggle = (path: string) => {
-    const next = new Set(open)
+    const next = new Set(toggled)
     if (!next.delete(path)) next.add(path)
-    setLeft(next)
-    onOpenFolders?.(next)
+    setToggled(next)
+    onToggledFolders?.(next)
   }
 
   const box = (label: string, positions: readonly number[]) => {
@@ -99,7 +100,7 @@ export function FileTree({
 
   const folderRow = (folder: FileFolder) => {
     const selected = folder.all.filter(isSelected).length
-    const expanded = open.has(folder.path)
+    const expanded = open.has(folder.path) !== toggled.has(folder.path)
     return (
       <li key={folder.path} className="ft-group">
         <div className={cx('ft-group-head', folderDetails && 'has-details', selected === 0 && 'is-off')}>

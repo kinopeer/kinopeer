@@ -89,7 +89,7 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
 
   const treeFiles = useMemo(() => files?.map((file) => ({ path: file.name, size: file.size })), [files])
   // Kept here, since the list itself goes when the section is closed.
-  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>()
+  const [toggledFolders, setToggledFolders] = useState<ReadonlySet<string>>()
 
   // Positions in the list, which the tree is built from; the requests take qBittorrent's indexes.
   const filesAt = (positions: readonly number[]) => positions.map((position) => files![position])
@@ -180,22 +180,19 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
       ) : files.length === 0 ? (
         <p className="t-body c2">{t('torrent.filesMetadata')}</p>
       ) : (
-        // The children are built here even while closed, so the list only while it's open.
-        open && (
-          <FileTree
-            files={treeFiles!}
-            isSelected={(position) => isSelected(files[position])}
-            onSelect={(positions, on) =>
-              send(filesAt(positions).filter((file) => isSelected(file) !== on), on ? NORMAL : 0)
-            }
-            isBusy={(position) => priorities.busy(files[position].index)}
-            disabled={disabled}
-            openFolders={openFolders}
-            onOpenFolders={setOpenFolders}
-            fileDetails={fileDetails}
-            folderDetails={folderDetails}
-          />
-        )
+        <FileTree
+          files={treeFiles!}
+          isSelected={(position) => isSelected(files[position])}
+          onSelect={(positions, on) =>
+            send(filesAt(positions).filter((file) => isSelected(file) !== on), on ? NORMAL : 0)
+          }
+          isBusy={(position) => priorities.busy(files[position].index)}
+          disabled={disabled}
+          toggledFolders={toggledFolders}
+          onToggledFolders={setToggledFolders}
+          fileDetails={fileDetails}
+          folderDetails={folderDetails}
+        />
       )}
     </Accordion>
   )

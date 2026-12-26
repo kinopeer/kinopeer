@@ -230,6 +230,18 @@ describe('useFilePriorities', () => {
     expect(screen.getByRole('status', { name: 'Priorities' })).toHaveTextContent('1,0')
   })
 
+  it.each([
+    ['another with the same hash, added again', { ...DUNE, added_on: 2 }],
+    ['another torrent', torrent('alien', { added_on: DUNE.added_on })],
+  ])('says a failure in a toast when the list shows %s by then', async (_shown, target) => {
+    const change = pendingChange()
+    const view = render(<List name="Page" list={POLLED} />, { wrapper: Providers })
+    await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
+    view.rerender(<List name="Page" list={POLLED} target={target} />)
+    await change.fail()
+    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
+  })
+
   it('says a failure in the language the app is in by then, while the list is there', async () => {
     const change = pendingChange()
     render(<List name="Page" list={POLLED} />, { wrapper: Providers })

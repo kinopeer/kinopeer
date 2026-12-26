@@ -60,19 +60,19 @@ describe('FilePicker', () => {
   })
 
   it('starts with the folders open as it was left, and says each one opened or closed', async () => {
-    const onOpenFolders = vi.fn()
-    const picker = (openFolders?: ReadonlySet<string>) => (
+    const onToggledFolders = vi.fn()
+    const picker = (toggledFolders?: ReadonlySet<string>) => (
       <SheetPresence>
-        <FilePicker meta={META} skipped={new Set()} onChange={vi.fn()} openFolders={openFolders} onOpenFolders={onOpenFolders} subtitle="" onDone={vi.fn()} />
+        <FilePicker meta={META} skipped={new Set()} onChange={vi.fn()} toggledFolders={toggledFolders} onToggledFolders={onToggledFolders} subtitle="" onDone={vi.fn()} />
       </SheetPresence>
     )
     render(picker())
     const season = (number: number) => screen.getByRole('button', { name: new RegExp(`Season ${number}`) })
     await userEvent.click(season(2))
-    expect(onOpenFolders).toHaveBeenCalledOnce()
+    expect(onToggledFolders).toHaveBeenCalledOnce()
     cleanup()
 
-    render(picker(onOpenFolders.mock.lastCall![0]))
+    render(picker(onToggledFolders.mock.lastCall![0]))
     expect(season(1)).toHaveAttribute('aria-expanded', 'false')
     expect(season(2)).toHaveAttribute('aria-expanded', 'true')
   })
