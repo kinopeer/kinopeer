@@ -34,7 +34,8 @@ test('files on a 320px phone, a change on its way, light, Russian', async ({ pag
 })
 
 // The confirmation at its longest, on the narrowest phone: more files than it names, one whose place on the disk
-// isn't sure, and qBittorrent's trash. Then the list a deletion was cut off in, with the button under it.
+// isn't sure, and qBittorrent's trash. Then the list a deletion was cut off in, its files in a folder, where a whole
+// one's size keeps to its line beside the priority, with the button under it.
 test('deleting the files that aren’t ticked, on a 320px phone, light, Russian', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   const root = 'Shogun.S01.2160p.WEB-DL'
@@ -46,7 +47,7 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
     route.fulfill({
       headers: BRIDGE_HEADERS,
-      json: names.map((file, index) => ({ index, name: `${root}/${file}`, size: 6.4 * GB, progress: 1, priority: index < 7 ? 0 : 1, piece_range: [index * 100, index * 100 + 99] })),
+      json: names.map((file, index) => ({ index, name: `${root}/Season 1/${file}`, size: 6.4 * GB, progress: 1, priority: index < 7 ? 0 : 1, piece_range: [index * 100, index * 100 + 99] })),
     }),
   )
   await page.route('**/qbt/api/v2/app/getDirectoryContent?*', (route) => {
