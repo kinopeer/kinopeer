@@ -262,7 +262,7 @@ describe('useDeleteUnselected', () => {
     recheckTorrents.mockRejectedValue(qbittorrentDown())
     const dialog = await renderScreens()()
     await userEvent.click(deleteIn(dialog))
-    expect(await findToastOnPage('The files are deleted, but qBittorrent hasn’t rechecked the torrent yet.')).toBeInTheDocument()
+    expect(await findToastOnPage('The files are deleted, but the torrent’s recheck isn’t finished.')).toBeInTheDocument()
     expect(deleted).not.toHaveBeenCalled()
     expect(screen.getByRole('status', { name: 'Expected' })).not.toHaveTextContent('checkingDL')
   })

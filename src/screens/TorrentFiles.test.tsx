@@ -360,7 +360,7 @@ describe('TorrentFiles', () => {
       { index: 3, name: 'Show/E04.mkv', size: 1e9, progress: 0, priority: 0, piece_range: [300, 399] },
     ]
     const DELETE = /^Delete \d+ files?/
-    const NOT_RECHECKED = 'The files are deleted, but qBittorrent hasn’t rechecked the torrent yet.'
+    const NOT_RECHECKED = 'The files are deleted, but the torrent’s recheck isn’t finished.'
     const CUT_OFF = 'Deleting the files hasn’t finished. It may still be running on another device. If not, '
     beforeEach(() => void getTorrentFiles.mockResolvedValue(LIST))
 

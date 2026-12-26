@@ -91,7 +91,7 @@ for (const { width, theme } of [{ width: 390, theme: 'dark' }, { width: 320, the
       }),
     )
     await page.getByRole('button', { name: 'Файлы' }).click()
-    await expect(page.getByText('qBittorrent ещё не перепроверил торрент')).toBeVisible()
+    await expect(page.getByText('перепроверка торрента не закончена')).toBeVisible()
     await showWholePage(page)
     await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot(`delete-unselected-not-rechecked-${width}-${theme}-ru.png`)
   })

@@ -587,7 +587,7 @@
       "slow": "qBittorrent didn’t get the deletion ready in time. Nothing was deleted. Try again.",
       "canceled": "The deletion was canceled or started again elsewhere. This page deleted nothing.",
       "deleting": "Deleting the files, qBittorrent is rechecking the torrent",
-      "notRechecked": "The files are deleted, but qBittorrent hasn’t rechecked the torrent yet.",
+      "notRechecked": "The files are deleted, but the torrent’s recheck isn’t finished.",
       "left_one": "qBittorrent couldn’t delete {{count}} file. Check its access rights to the folder and its trash setting.",
       "left_other": "qBittorrent couldn’t delete {{count}} files. Check its access rights to the folder and its trash setting.",
       "interrupted": "Deleting the files hasn’t finished. It may still be running on another device. If not, delete the files again or cancel the deletion.",
