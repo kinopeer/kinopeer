@@ -134,7 +134,7 @@ function start(view: Window) {
   }
   // Read as it scrolls, not as a row grows: the row covers the field by then.
   const onBoxScroll = ({ target }: Event) => {
-    if (swiped && field && target instanceof Element && target.contains(field)) sweptAway = !inView(field, view)
+    if (swiped && field && target instanceof Element && target.contains(field)) sweptAway = !shows(target, field, view)
   }
   const pinned = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : undefined
   const watchPinned = (target: HTMLElement) => {
@@ -263,10 +263,8 @@ function bringIntoView(field: HTMLElement, view: Window) {
   else if (rect.bottom > box.bottom) scroller.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top)
 }
 
-/** Whether some of the field shows in its own scroller. */
-function inView(field: HTMLElement, view: Window): boolean {
-  const scroller = scrollerOf(field.parentElement, 'y', view)
-  if (!scroller) return true
+/** Whether some of the field shows in the box that scrolls it. */
+function shows(scroller: Element, field: HTMLElement, view: Window): boolean {
   const box = shownBy(scroller, field, view)
   const rect = field.getBoundingClientRect()
   return rect.bottom > box.top && rect.top < box.bottom

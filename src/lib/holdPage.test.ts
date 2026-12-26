@@ -632,16 +632,30 @@ describe('holdPage', () => {
     const { box, field, footer, covers } = fieldOverFooter()
     field.focus()
     nextFrame()
-    swipeTo(box, 200)
+    // Its bottom edge at the box's top one.
+    swipeTo(box, 148)
     covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
     resized(footer)
     ended(box)
-    expect(box.scrollTop).toBe(200)
+    expect(box.scrollTop).toBe(148)
 
     field.blur()
     field.focus()
     nextFrame()
     expect(box.scrollTop).toBe(100)
+  })
+
+  it('reads nothing of the field as its box scrolls once the hold is released', () => {
+    stubScreen()
+    const release = hold()
+    const { box, field } = fieldOverFooter()
+    field.focus()
+    nextFrame()
+    swipeTo(box, 20)
+    release()
+    const measured = vi.mocked(field.getBoundingClientRect).mock.calls.length
+    box.dispatchEvent(new Event('scroll'))
+    expect(field.getBoundingClientRect).toHaveBeenCalledTimes(measured)
   })
 
   it('leaves the box where a swipe scrolled the field below what it shows', () => {
@@ -675,12 +689,13 @@ describe('holdPage', () => {
   })
 
   // As the browser moves the content while the sheet follows the keyboard.
-  it('scrolls the field into view as a row its box pins grows after a scroll no swipe made', () => {
+  it.each(['after', 'before'])('scrolls the field into view as a row its box pins grows after a scroll no swipe made, focused %s the hold began', (when) => {
     const resized = stubResizes()
     stubScreen()
-    hold()
     const { box, field, footer } = fieldOverFooter()
+    if (when === 'after') hold()
     field.focus()
+    if (when === 'before') hold()
     nextFrame()
     box.scrollTop = 200
     box.dispatchEvent(new Event('scroll'))
