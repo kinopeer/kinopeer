@@ -128,6 +128,16 @@ describe('trackKeyboardInset', () => {
     expect(inset()).toBe('336px')
   })
 
+  it('follows a keyboard open before it started, and drops it as focus leaves', () => {
+    const { viewport } = stubVisualViewport()
+    viewport.height = 508
+    const field = focusField()
+    stop = trackKeyboardInset()
+    expect(inset()).toBe('336px')
+    field.blur()
+    expect(inset()).toBe('')
+  })
+
   it('keeps it while focus moves from one field to another', () => {
     const { resize } = stubVisualViewport()
     focusField()

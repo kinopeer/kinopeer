@@ -52,8 +52,8 @@ export function opensKeyboard(element: Element | null): boolean {
  * has slid away, so the area goes as soon as focus leaves the field, together with the keyboard. But
  * not in the middle of a press: a tap on a button takes the focus first and only then looks for what
  * its click lands on, so a sheet that moved in between would have taken its button away from under the
- * finger (#878). It goes with the click then, or, for a press with none, as the browser reports the
- * keyboard's new size.
+ * finger (#878). It goes with the click then, or as the browser reports the keyboard's new size, if
+ * that comes first or there's no click.
  */
 export function trackKeyboardInset(view: Window = window): () => void {
   const viewport = view.visualViewport
