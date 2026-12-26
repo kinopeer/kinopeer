@@ -32,7 +32,7 @@ export function LocalhostHint({ service, hostAddress, onUse }: LocalhostHintProp
 
 /**
  * On qBittorrent's login, when it asks for one the server has none for (#509): its login first,
- * the temporary one included, as README says, and its auth bypass as the other way, with what else that lets in.
+ * the temporary one included, as docs/install/own-services.md says, and its auth bypass as the other way, with what else that lets in.
  */
 export function BypassHint({ source }: { source: SourceAddress }) {
   const { t } = useTranslation()

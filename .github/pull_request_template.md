@@ -76,7 +76,7 @@ Baselines: <!-- each changed or new PNG — what changed and why, intended or a 
 ## Docs
 
 <!-- What changed in the docs, or "none". The docs are every file that describes what the diff
-     changes: CLAUDE.md and the files in its docs table (README, CONTRIBUTING, SECURITY, SPEC,
+     changes: CLAUDE.md and the files in its docs table (README, the guides in docs/install/, CONTRIBUTING, SECURITY, SPEC,
      ARCHITECTURE, the rules in .claude/rules/, COORDINATOR, DEVELOPMENT, TESTING, QUALITY, CHANGELOG), the release and review skills
      in .claude/skills/, and this template, the workflows and the config, whose comments are docs
      too, with .env.example. Search them for what the diff moved or renamed: which test owns a

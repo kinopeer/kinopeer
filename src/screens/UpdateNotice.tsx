@@ -3,7 +3,7 @@ import type { UpdateInstall } from '../api/settings'
 import { Banner } from '../components/Banner'
 import { releaseUrl } from '../lib/links'
 
-/** Each install's update command, as README → Updating says it: a command, not a text to translate. */
+/** Each install's update command, as its guide in docs/install/ says it under Updating: a command, not a text to translate. */
 const UPDATE_COMMANDS = {
   compose: { how: 'update.howCompose', command: 'docker compose pull && docker compose up -d' },
   webui: { how: 'webui.updateHow', command: 'unzip -o kinopeer-webui.zip' },

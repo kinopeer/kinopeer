@@ -5,7 +5,7 @@ import { RELEASES, TORRENTS } from './fixtures.ts'
 import type { Torrent } from '../src/api/qbittorrent/types.ts'
 
 /**
- * Renders the README screenshots, and three desktop ones only for the Umbrel App Store, into
+ * Renders the README screenshots, and two desktop ones only for the Umbrel App Store, into
  * docs/screenshots/ (not a test: nothing is compared). Run with
  * `npm run screenshots:readme`. Titles and posters come from TMDB for real, through Kinopeer's edge
  * TMDB proxy without a key of your own (the dev server's default). The interface is in English,
@@ -95,7 +95,7 @@ test.describe('desktop', () => {
   })
 
   // The rest are 16:10 at the desktop size, for the Umbrel App Store's gallery, which Umbrel makes
-  // from screenshots like these.
+  // from screenshots like these; the README shows the releases one too.
 
   test('search', async ({ page }) => {
     await openApp(page, '/search', options)
@@ -106,10 +106,9 @@ test.describe('desktop', () => {
   test('releases', async ({ page }) => {
     await openApp(page, '/title/tv/126308/releases', options)
     await expect(page.getByText(RELEASES[0].title)).toBeVisible()
-    // The table is what this one shows, under the title's In downloads card: the page ends too soon
-    // below the table to scroll the card out of view whole.
+    // The table is what this one shows, from its heading down.
     await page
-      .getByRole('heading', { level: 2, name: 'In downloads' })
+      .getByRole('heading', { level: 2, name: 'Releases' })
       .evaluate((heading) => window.scrollBy(0, heading.getBoundingClientRect().top - 24))
     await shoot(page, 'desktop-releases', { top: false })
   })

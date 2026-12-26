@@ -1,4 +1,4 @@
-// docker-compose.yml is the install beside Umbrel's (#358): what the README tells people to download.
+// docker-compose.yml is the install beside Umbrel's (#358): what the README and its guide tell people to download.
 // What ties its services together is checked here, read with a YAML parser as Compose reads it: the
 // scripts that set qBittorrent up on its first start and add FlareSolverr to Prowlarr, run in a shell,
 // and the addresses, ports and mounts each service relies on in another. Starting it in Docker isn't: that needs the images and the
