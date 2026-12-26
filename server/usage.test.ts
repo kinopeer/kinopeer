@@ -313,6 +313,11 @@ describe('torrentCount', () => {
     expect(get).toHaveBeenCalledWith('/api/v2/torrents/info', signal)
   })
 
+  it('leaves out the torrents the page adds for a moment', async () => {
+    const torrents = [{ hash: 'a', tags: 'mine' }, { hash: 't', tags: 'mine, kinopeer:temporary' }, { hash: 'b', tags: '' }]
+    await expect(torrentCount(async () => Response.json(torrents))).resolves.toBe(2)
+  })
+
   it('gives nothing when qBittorrent refuses or answers something else', async () => {
     await expect(torrentCount(async () => new Response('Forbidden', { status: 403 }))).resolves.toBeUndefined()
     await expect(torrentCount(async () => Response.json({ torrents: [] }))).resolves.toBeUndefined()

@@ -23,6 +23,7 @@ import { limitInMb, ownLimits } from '../torrents/speedLimits'
 import { downloadStatus, isRunning } from '../torrents/status'
 import { useTitleMatches } from '../torrents/useTitleMatches'
 import { trackerHosts } from '../torrents/trackers'
+import { temporaryFor } from '../torrents/deleteUnselected'
 import { useMainData } from '../torrents/useMainData'
 import { OfflineBanner } from './OfflineBanner'
 import { TorrentActionsSheet } from './TorrentActionsSheet'
@@ -374,7 +375,12 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
             </dl>
           </Accordion>
 
-          <TorrentFiles torrent={torrent} status={status} disabled={offline || deleting} />
+          <TorrentFiles
+            torrent={torrent}
+            status={status}
+            disabled={offline || deleting}
+            interrupted={temporaryFor(Object.values(data.temporary), hash).length > 0}
+          />
         </div>
       </div>
 

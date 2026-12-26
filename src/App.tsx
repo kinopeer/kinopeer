@@ -30,6 +30,7 @@ import { useQbitSession } from './session/useQbitSession'
 import { useSetupSteps } from './session/useSetupSteps'
 import { freeSpace } from './torrents/freeSpace'
 import { downloadStatus } from './torrents/status'
+import { RecheckAfterDeletion } from './screens/RecheckAfterDeletion'
 import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
@@ -127,6 +128,7 @@ function SignedIn() {
           <UpdatedToast />
           <WebuiHeartbeat version={session.version} />
           <TorrentRequestsProvider>
+            <RecheckAfterDeletion />
             <div className="app-shell">
               {/* Keyed by screen, so a crash on one screen goes away when the user switches tabs. */}
               <ErrorBoundary key={screenKey}>

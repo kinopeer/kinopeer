@@ -14,6 +14,8 @@ export const TOAST_KEYS = {
   recheck: 'recheck-failed',
   /** Deleting torrents: the confirmation for a row, the selection or the torrent's details. */
   delete: 'delete-failed',
+  /** Deleting a torrent's files that aren't selected: its confirmation. */
+  deleteUnselected: 'delete-unselected-failed',
   /** Saving a torrent's title: the title search, opened from any screen. */
   title: 'title-failed',
   /** A torrent's category: the category sheet, opened from any screen. */

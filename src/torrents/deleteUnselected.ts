@@ -1,0 +1,241 @@
+import {
+  TEMPORARY_TAG,
+  addTags,
+  addTorrents,
+  deleteTorrents,
+  getFileSettings,
+  getFolderFiles,
+  getTorrentFiles,
+  getTorrents,
+  removeTags,
+  temporaryName,
+  torrentFile,
+  type Torrent,
+  type TorrentFile,
+} from '../api/qbittorrent'
+import { tagsOf } from './notify'
+import { downloadStatus } from './status'
+import { temporaryTorrent } from './temporaryTorrent'
+import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, torrentsAround, unselectedOnDisk } from './unselectedFiles'
+
+/*
+ * Deletes a torrent's files that aren't selected from disk (#875). qBittorrent has no call that
+ * deletes one file of a torrent, but it deletes a torrent with its files, so Kinopeer adds a stopped
+ * one that describes exactly those files and has qBittorrent delete it. To be dropped once
+ * qBittorrent has a call of its own.
+ */
+
+/**
+ * On a torrent whose files were, or are about to be, deleted under it: qBittorrent goes on counting
+ * them as downloaded until a recheck, which any page of Kinopeer sees through (`recheckAfterDeletion.ts`).
+ */
+export const RECHECK_TAG = 'kinopeer:recheck'
+
+export const awaitsRecheck = (torrent: Pick<Torrent, 'tags'>): boolean => tagsOf(torrent).includes(RECHECK_TAG)
+
+/** The temporary torrents left or being used for deleting files of the torrent. */
+export const temporaryFor = (torrents: Iterable<Torrent>, hash: string): Torrent[] =>
+  [...torrents].filter((torrent) => tagsOf(torrent).includes(TEMPORARY_TAG) && torrent.name === temporaryName(hash))
+
+/**
+ * Why nothing was deleted, other than qBittorrent not answering: where the files are isn't sure
+ * (`place`), another torrent uses them (`shared`, with its name), or they aren't as the person saw
+ * them (`changed`).
+ */
+export class NotDeletedError extends Error {
+  readonly reason: 'place' | 'shared' | 'changed'
+  readonly by: string | undefined
+  constructor(reason: 'place' | 'shared' | 'changed', by?: string) {
+    super(`The files weren't deleted: ${reason}`)
+    this.reason = reason
+    this.by = by
+  }
+}
+
+export interface Deletion {
+  /** The files to delete, as qBittorrent lists them now. */
+  files: TorrentFile[]
+  /** What they take on disk (bytes). */
+  bytes: number
+  /** The files not selected that stay, since which file on disk is theirs isn't sure (`placeOnDisk`). */
+  left: TorrentFile[]
+  /** qBittorrent moves deleted files to the trash. */
+  toTrash: boolean
+  /** The folder the files' paths start from, and those paths, in the files' order. */
+  folder: string
+  paths: string[]
+  /** The torrent's content path the folder comes from. */
+  contentPath: string
+  /** Temporary torrents an earlier deletion left. */
+  leftovers: string[]
+}
+
+/** The file as the person was shown it: the one at its index, under the name it had. */
+export type ShownFile = Pick<TorrentFile, 'index' | 'name'>
+
+/**
+ * What deleting the torrent's files that aren't selected would delete, read from qBittorrent now:
+ * of `shown` only those still not selected and on disk. Throws `NotDeletedError` when nothing may be
+ * deleted.
+ */
+export async function planDeletion(hash: string, shown: readonly ShownFile[], signal?: AbortSignal): Promise<Deletion> {
+  const [listed, files, settings] = await Promise.all([
+    getTorrents({ temporary: true }, signal),
+    getTorrentFiles(hash, signal),
+    getFileSettings(signal),
+  ])
+  const torrent = listed.find((item) => item.hash === hash)
+  // Its files are being moved or read: where they are, or what is on disk, isn't settled.
+  if (!torrent || downloadStatus(torrent) === 'checking') throw new NotDeletedError('changed')
+  const names = new Map(shown.map((file) => [file.index, file.name]))
+  const found = unselectedOnDisk(files).filter((file) => names.get(file.index) === file.name)
+  if (found.length === 0) throw new NotDeletedError('changed')
+  const folder = filesFolder(torrent.content_path, files.map((file) => file.name))
+  if (folder === undefined) throw new NotDeletedError('place')
+
+  const placeOf = await places(folder, found, settings.incompleteExtension, signal)
+  const sure = found.filter((file) => placeOf(file) !== undefined)
+  const paths = sure.map((file) => placeOf(file)!)
+  const full = [...paths, ...sure.map((file) => file.name)].map((path) => folder + path)
+  const others = await Promise.all(
+    torrentsAround(listed.filter((item) => !tagsOf(item).includes(TEMPORARY_TAG)), hash, full).map(async (other) => {
+      const theirs = (await getTorrentFiles(other.hash, signal)).map((file) => file.name)
+      const base = filesFolder(other.content_path, theirs)
+      return { torrent: other, files: base === undefined ? undefined : theirs.flatMap(pathsOnDisk).map((path) => base + path) }
+    }),
+  )
+  const user = sharedWith(full, others)
+  if (user) throw new NotDeletedError('shared', user.name)
+
+  return {
+    files: sure,
+    bytes: sure.reduce((sum, file) => sum + bytesOnDisk(file), 0),
+    left: found.filter((file) => placeOf(file) === undefined),
+    toTrash: settings.toTrash,
+    folder,
+    paths,
+    contentPath: torrent.content_path,
+    leftovers: temporaryFor(listed, hash).map((item) => item.hash),
+  }
+}
+
+/**
+ * Where each of the files is under `folder`. qBittorrent 5.0 and later say what's in their folders;
+ * an older one, which has no `.unwanted`, doesn't, so there a file is at its name, and an incomplete
+ * one isn't sure while such files are marked.
+ */
+async function places(folder: string, files: readonly TorrentFile[], marked: boolean, signal?: AbortSignal): Promise<(file: TorrentFile) => string | undefined> {
+  const folders = foldersOnDisk(files.map((file) => file.name))
+  const listed = await Promise.all(folders.map(async (path) => (await getFolderFiles(folder + path, signal))?.map((name) => path + name)))
+  if (listed.every((names) => names === undefined)) return (file) => (marked && file.progress < 1 ? undefined : file.name)
+  const onDisk = new Set(listed.flatMap((names) => names ?? []))
+  return (file) => placeOnDisk(file.name, onDisk)
+}
+
+/** How often and how long qBittorrent is asked whether it took a torrent added or deleted, which it does after answering. */
+const ASK_EVERY_MS = 300
+const ASK_FOR_MS = 15_000
+
+async function until<T>(ask: () => Promise<T | undefined>): Promise<T | undefined> {
+  const end = Date.now() + ASK_FOR_MS
+  for (;;) {
+    const answer = await ask()
+    if (answer !== undefined || Date.now() >= end) return answer
+    await new Promise((resolve) => setTimeout(resolve, ASK_EVERY_MS))
+  }
+}
+
+const findTorrent = async (hash: string) => (await getTorrents({ hashes: [hash], temporary: true })).find((item) => item.hash === hash)
+
+const withoutSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
+
+/** Whether the two deletions are of the same files at the same places. */
+const same = (a: Deletion, b: Deletion) =>
+  a.contentPath === b.contentPath && a.paths.length === b.paths.length && a.paths.every((path, index) => path === b.paths[index])
+
+/**
+ * Deletes from disk the torrent's files that aren't selected, of those `shown`, and says which. In
+ * this order, so that wherever it stops nothing else is deleted and the recheck isn't forgotten:
+ *
+ * 1. the temporary torrent is added, and what qBittorrent made of it checked (`compare`);
+ * 2. the torrent gets `RECHECK_TAG`;
+ * 3. the temporary torrent is deleted with its files.
+ *
+ * Failing before the last step leaves the files alone and takes the temporary torrent back. When the
+ * last call's answer didn't come, qBittorrent is asked whether it took it; the tag stays then, since a
+ * needless recheck costs time and a missed one broken files.
+ */
+export async function deleteUnselected(hash: string, shown: readonly ShownFile[]): Promise<TorrentFile[]> {
+  const planned = await planDeletion(hash, shown)
+  if (planned.files.length === 0) throw new NotDeletedError('changed')
+  if (planned.leftovers.length > 0) {
+    await deleteTorrents(planned.leftovers, false)
+    const gone = await until(async () => ((await Promise.all(planned.leftovers.map(findTorrent))).some(Boolean) ? undefined : true))
+    if (!gone) throw new NotDeletedError('place')
+  }
+
+  // Each a byte too large on purpose, so qBittorrent finds the files missing. It renames the files of a
+  // torrent it finds complete to its own rules, out of `.unwanted` and without `.!qB`, over whatever is
+  // at that name (5.0 to 5.2) or beside it (5.3), and then deletes by the new name: somebody else's
+  // file goes, or this one stays. A torrent with files missing it leaves as it was described.
+  const temporary = await temporaryTorrent(
+    temporaryName(hash),
+    planned.files.map((file, index) => ({ path: planned.paths[index], size: file.size + 1 })),
+  )
+  const takeBack = () => deleteTorrents([temporary.hash], false).catch(() => {})
+  try {
+    await addTorrents({
+      files: [torrentFile(temporary.bytes, 'kinopeer-temporary.torrent')],
+      name: temporaryName(hash),
+      savePath: planned.folder,
+      tags: [TEMPORARY_TAG],
+      stopped: true,
+      inPlace: true,
+    })
+    await compare(temporary.hash, planned)
+    // What the person or qBittorrent did meanwhile: a file ticked again, the files moved.
+    if (!same(await planDeletion(hash, shown), planned)) throw new NotDeletedError('changed')
+    await addTags([hash], [RECHECK_TAG])
+  } catch (error) {
+    await takeBack()
+    // The tag may be on though its answer didn't come.
+    if (!(error instanceof NotDeletedError)) await removeTags([hash], [RECHECK_TAG]).catch(() => {})
+    throw error
+  }
+
+  try {
+    await deleteTorrents([temporary.hash], true)
+  } catch (error) {
+    // Unknown whether it's gone: what's left of it says so on the torrent's page.
+    const left = await findTorrent(temporary.hash).catch(() => {
+      throw error
+    })
+    if (left) {
+      await takeBack()
+      throw error
+    }
+  }
+  return planned.files
+}
+
+/**
+ * Waits for qBittorrent to have looked at the temporary torrent, and checks that it found the files
+ * missing (their sizes are wrong), which is when it leaves their names alone, and describes the
+ * planned ones where they are. Anything else, as a version that behaves otherwise, deletes nothing.
+ */
+async function compare(hash: string, planned: Deletion): Promise<void> {
+  const added = await until(async () => {
+    const torrent = await findTorrent(hash)
+    if (!torrent || downloadStatus(torrent) === 'checking') return undefined
+    const files = await getTorrentFiles(hash)
+    return files.length > 0 ? { torrent, files } : undefined
+  })
+  // qBittorrent leaves `.unwanted` and `.!qB` out of the names it gives, so they read as the torrent's own.
+  const right =
+    added &&
+    added.torrent.state === 'missingFiles' &&
+    withoutSlash(added.torrent.save_path) === withoutSlash(planned.folder) &&
+    added.files.length === planned.files.length &&
+    added.files.every((file, index) => file.name === planned.files[index].name)
+  if (!right) throw new NotDeletedError('place')
+}

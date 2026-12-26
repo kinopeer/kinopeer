@@ -23,9 +23,13 @@ import {
   getMainData,
   getRefreshInterval,
   getSaveLocations,
+  getFileSettings,
+  getFolderFiles,
   getTorrentFiles,
   getTorrentTrackers,
   getTorrents,
+  temporaryName,
+  torrentFile,
   prepareFolder,
   reannounceTorrents,
   removeCategories,
@@ -87,7 +91,71 @@ describe('getTorrents', () => {
   })
 })
 
+describe('getTorrents and the temporary torrents', () => {
+  const list = [
+    { hash: 'a', name: 'Show' },
+    { hash: 't', name: temporaryName('a'), tags: 'mine, kinopeer:temporary' },
+    // Its torrent is gone, so nothing but the list would lead anybody to it.
+    { hash: 'left', name: temporaryName('gone'), tags: 'kinopeer:temporary' },
+    { hash: 'named', name: 'Show 2', tags: 'kinopeer:temporary' },
+    { hash: 'tagless', name: temporaryName('a'), tags: 'kinopeer:temporary2' },
+  ]
+
+  it('leaves out the ones of a torrent that’s there', async () => {
+    respond(JSON.stringify(list))
+    expect((await getTorrents()).map((torrent) => torrent.hash)).toEqual(['a', 'left', 'named', 'tagless'])
+  })
+
+  it('gives them when asked, without passing that on to qBittorrent', async () => {
+    respond(JSON.stringify(list))
+    expect(await getTorrents({ temporary: true })).toHaveLength(5)
+    expect(fetchMock.mock.lastCall?.[0]).toBe('/qbt/api/v2/torrents/info')
+  })
+})
+
+describe('getFolderFiles', () => {
+  it('is the names of the files in the folder', async () => {
+    respond(JSON.stringify(['/downloads/Show 1/a.mkv', '/downloads/Show 1/b.mkv.!qB']))
+    expect(await getFolderFiles('/downloads/Show 1/')).toEqual(['a.mkv', 'b.mkv.!qB'])
+    expect(fetchMock.mock.lastCall?.[0]).toBe('/qbt/api/v2/app/getDirectoryContent?dirPath=%2Fdownloads%2FShow+1%2F&mode=files')
+  })
+
+  it('isn’t known for a folder that isn’t there, or a qBittorrent without the call (4.x), and passes on any other failure', async () => {
+    respond('Not Found', 404)
+    expect(await getFolderFiles('/downloads/')).toBeUndefined()
+    respond('', 500)
+    await expect(getFolderFiles('/downloads/')).rejects.toMatchObject({ status: 500 })
+  })
+})
+
+describe('getFileSettings', () => {
+  it('reads what the deletion of files needs, off where qBittorrent doesn’t say', async () => {
+    respond(JSON.stringify({ incomplete_files_ext: true, torrent_content_remove_option: 'MoveToTrash' }))
+    expect(await getFileSettings()).toEqual({ incompleteExtension: true, toTrash: true })
+    respond(JSON.stringify({ incomplete_files_ext: false, torrent_content_remove_option: 'Delete' }))
+    expect(await getFileSettings()).toEqual({ incompleteExtension: false, toTrash: false })
+    respond('{}')
+    expect(await getFileSettings()).toEqual({ incompleteExtension: false, toTrash: false })
+  })
+})
+
 describe('addTorrents', () => {
+  it('adds a torrent whose files are there already, under a name, unchecked and with nothing moved', async () => {
+    respond('Ok.')
+    await addTorrents({ files: [torrentFile(new Uint8Array([1, 2]), 'made.torrent')], name: 'Kinopeer 1', savePath: '/downloads/', inPlace: true })
+    const form = fetchMock.mock.lastCall?.[1]?.body as FormData
+    expect(form.get('torrents')).toMatchObject({ name: 'made.torrent', size: 2 })
+    expect(Object.fromEntries([...form].filter(([key]) => key !== 'torrents'))).toEqual({
+      rename: 'Kinopeer 1',
+      savepath: '/downloads/',
+      skip_checking: 'true',
+      seedMode: 'true',
+      contentLayout: 'NoSubfolder',
+      autoTMM: 'false',
+      useDownloadPath: 'false',
+    })
+  })
+
   it('posts files, links and options as multipart form data', async () => {
     respond('Ok.')
     const file = new File([new Uint8Array([100, 101])], 'dune.torrent')
@@ -156,12 +224,14 @@ describe('what a screen can cancel', () => {
     { name: 'getMainData', read: () => getMainData(0, signal), requests: 1 },
     { name: 'getSaveLocations', read: () => getSaveLocations(signal), requests: 3 },
     { name: 'getFolders', read: () => getFolders(signal), requests: 2 },
-    { name: 'getTorrents', read: () => getTorrents({ hashes: ['abc'] }, signal), requests: 1 },
+    { name: 'getTorrents', read: () => getTorrents({ hashes: ['abc'] }, signal), requests: 1, body: '[]' },
+    { name: 'getFolderFiles', read: () => getFolderFiles('/downloads', signal), requests: 1, body: '[]' },
+    { name: 'getFileSettings', read: () => getFileSettings(signal), requests: 1 },
     { name: 'getTorrentTrackers', read: () => getTorrentTrackers('abc', signal), requests: 1 },
-  ])('$name hands the signal to every request', async ({ read, requests }) => {
+  ])('$name hands the signal to every request', async ({ read, requests, body = '{}' }) => {
     // The version getSaveLocations reads is the page's shared answer, which sharedRequests cancels.
     sharedRequests.set(APP_VERSION_KEY, '5.0.4')
-    fetchMock.mockImplementation(async () => new Response('{}'))
+    fetchMock.mockImplementation(async () => new Response(body))
     await read()
 
     expect(fetchMock).toHaveBeenCalledTimes(requests)

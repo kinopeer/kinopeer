@@ -3,13 +3,17 @@ import { useTranslation } from 'react-i18next'
 import type { FilePriority, Torrent, TorrentFile } from '../api/qbittorrent'
 import { Accordion } from '../components/Accordion'
 import { Banner } from '../components/Banner'
+import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { ProgressBar } from '../components/ProgressBar'
 import { useFormatters } from '../lib/format'
 import { fileName, type FileFolder } from '../releases/fileTree'
 import type { DownloadStatus } from '../torrents/status'
+import { awaitsRecheck } from '../torrents/deleteUnselected'
+import { bytesOnDisk, unselectedOnDisk } from '../torrents/unselectedFiles'
 import { useTorrentFiles } from '../torrents/useTorrentFiles'
 import { FileTree } from './FileTree'
+import { useDeleteUnselected } from './useDeleteUnselected'
 import { useFilePriorities } from './useFilePriorities'
 
 export interface TorrentFilesProps {
@@ -18,6 +22,8 @@ export interface TorrentFilesProps {
   status: DownloadStatus
   /** qBittorrent is unreachable, or the torrent is being deleted: priorities can't be changed. */
   disabled?: boolean
+  /** A deletion of its files that was begun, here or elsewhere, and isn't through: its temporary torrent is there. */
+  interrupted?: boolean
 }
 
 /** A ticked file's priority: qBittorrent's 6 and 7 are both High here. */
@@ -76,8 +82,12 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
  * only them, so it brings back nothing that was unticked. A change is on its way while the controls
  * of the files it's for are off, and of the folders above them (`useFilePriorities`), so two
  * changes never race for a file.
+ *
+ * Under the list, the files that aren't ticked and are on disk can be deleted (`useDeleteUnselected`),
+ * whenever they were unticked. From then to the end of the recheck nothing in the list can be changed,
+ * since qBittorrent still counts them as downloaded: one ticked again would stay broken.
  */
-export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
+export function TorrentFiles({ torrent, status, disabled: off, interrupted }: TorrentFilesProps) {
   const { t } = useTranslation()
   const format = useFormatters()
   const [open, setOpen] = useState(false)
@@ -86,6 +96,12 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
   const { failed } = list
   const priorities = useFilePriorities(torrent, list)
   const { files } = priorities
+
+  const deletion = useDeleteUnselected(torrent)
+  const awaiting = awaitsRecheck(torrent) && !interrupted
+  const disabled = off || deletion.busy || awaiting
+  // What's on disk isn't known while it's being read or moved.
+  const deletable = files && status !== 'checking' && !awaiting ? unselectedOnDisk(files) : []
 
   const treeFiles = useMemo(() => files?.map((file) => ({ path: file.name, size: file.size })), [files])
   // Kept here, since the list itself goes when the section is closed.
@@ -180,20 +196,39 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
       ) : files.length === 0 ? (
         <p className="t-body c2">{t('torrent.filesMetadata')}</p>
       ) : (
-        <FileTree
-          files={treeFiles!}
-          isSelected={(position) => isSelected(files[position])}
-          onSelect={(positions, on) =>
-            send(filesAt(positions).filter((file) => isSelected(file) !== on), on ? NORMAL : 0)
-          }
-          isBusy={(position) => priorities.busy(files[position].index)}
-          disabled={disabled}
-          toggledFolders={toggledFolders}
-          onToggledFolders={setToggledFolders}
-          fileDetails={fileDetails}
-          folderDetails={folderDetails}
-        />
+        <>
+          <FileTree
+            files={treeFiles!}
+            isSelected={(position) => isSelected(files[position])}
+            onSelect={(positions, on) =>
+              send(filesAt(positions).filter((file) => isSelected(file) !== on), on ? NORMAL : 0)
+            }
+            isBusy={(position) => priorities.busy(files[position].index)}
+            disabled={disabled}
+            toggledFolders={toggledFolders}
+            onToggledFolders={setToggledFolders}
+            fileDetails={fileDetails}
+            folderDetails={folderDetails}
+          />
+          {interrupted && !deletion.busy && <Banner tone="warning">{t('torrent.unselected.interrupted')}</Banner>}
+          {deletable.length > 0 && (
+            <Button
+              variant="danger-ghost"
+              icon="trash"
+              block
+              loading={deletion.busy}
+              disabled={disabled || files.some((file) => priorities.busy(file.index))}
+              onClick={() => deletion.open(deletable)}
+            >
+              {t('torrent.unselected.delete', {
+                count: deletable.length,
+                size: format.size(deletable.reduce((sum, file) => sum + bytesOnDisk(file), 0)),
+              })}
+            </Button>
+          )}
+        </>
       )}
+      {deletion.element}
     </Accordion>
   )
 }

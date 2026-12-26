@@ -35,6 +35,8 @@ const EVERY_CALL: Record<ClientCall, () => Promise<unknown>> = {
   getDefaultSavePath: () => client.getDefaultSavePath(),
   getSaveLocations: () => client.getSaveLocations(),
   getRefreshInterval: () => client.getRefreshInterval(),
+  getFileSettings: () => client.getFileSettings(),
+  getFolderFiles: () => client.getFolderFiles('/downloads'),
   getTorrentFiles: () => client.getTorrentFiles('a1'),
   setFilePriority: () => client.setFilePriority('a1', [0], 0),
   renameFiles: () => client.renameFiles('a1', [{ from: 'Movie.mkv', to: 'Movie (2020)/Movie (2020).mkv' }]),

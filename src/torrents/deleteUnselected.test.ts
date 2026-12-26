@@ -1,0 +1,261 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../api/qbittorrent'
+import type { AddTorrentOptions, Torrent, TorrentFile } from '../api/qbittorrent'
+import { torrent } from '../test/fixtures'
+import { RECHECK_TAG, awaitsRecheck, deleteUnselected, planDeletion, temporaryFor } from './deleteUnselected'
+import { readTorrentFile } from './torrentFile'
+
+vi.mock('../api/qbittorrent', async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
+  addTags: vi.fn(),
+  addTorrents: vi.fn(),
+  deleteTorrents: vi.fn(),
+  getFileSettings: vi.fn(),
+  getFolderFiles: vi.fn(),
+  getTorrentFiles: vi.fn(),
+  getTorrents: vi.fn(),
+  removeTags: vi.fn(),
+}))
+const { addTags, addTorrents, deleteTorrents, getFileSettings, getFolderFiles, getTorrentFiles, getTorrents, removeTags } = vi.mocked(api)
+
+const TEMPORARY = 'kinopeer:temporary'
+const file = (index: number, name: string, over: Partial<TorrentFile> = {}): TorrentFile => ({
+  index,
+  name,
+  size: 1000,
+  progress: 1,
+  priority: 0,
+  piece_range: [index * 100, index * 100 + 99],
+  ...over,
+})
+const E1 = file(0, 'Show/S1/E1.mkv')
+const E2 = file(1, 'Show/S1/E2.mkv', { progress: 0.5 })
+const E3 = file(2, 'Show/S1/E3.mkv', { priority: 1 })
+
+/** What the qBittorrent below has: its torrents with their files, what's on disk by folder, and what was asked of it that changes something. */
+let torrents: Torrent[]
+let files: Record<string, TorrentFile[]>
+let disk: Record<string, string[] | undefined>
+let calls: string[]
+/** What becomes of a temporary torrent as it's added. */
+let added: (made: Torrent, its: TorrentFile[]) => void
+
+async function add({ files: [made] = [], name, savePath, tags }: AddTorrentOptions): Promise<void> {
+  const read = await readTorrentFile(new Uint8Array(await made.arrayBuffer()))
+  calls.push(`add ${read.files.map((item) => `${item.path} ${item.size}`).join(', ')}`)
+  const own = torrent(read.infoHash, { name, save_path: savePath!.replace(/\/$/, ''), tags: tags!.join(), state: 'missingFiles', progress: 0 })
+  // As qBittorrent names them, without what it adds on disk.
+  const its = read.files.map((item, index) => file(index, item.path.replace('.unwanted/', '').replace(/\.!qB$/, ''), { size: item.size, priority: 1, progress: 0 }))
+  added(own, its)
+  torrents.push(own)
+  files[own.hash] = its
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  // Its waits run at once, one timer after the other.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.setTimerTickMode('nextTimerAsync')
+  torrents = [torrent('show', { name: 'Show', content_path: '/downloads/Show', state: 'stoppedDL' })]
+  files = { show: [E1, E2, E3] }
+  disk = { '/downloads/Show/S1/': ['E1.mkv', 'E2.mkv', 'E3.mkv'] }
+  calls = []
+  added = () => {}
+  getTorrents.mockImplementation(async ({ hashes, temporary } = {}) => {
+    if (!temporary) throw new Error('the temporary ones left out')
+    return torrents.filter((item) => !hashes || hashes.includes(item.hash))
+  })
+  getTorrentFiles.mockImplementation(async (hash) => files[hash] ?? [])
+  getFolderFiles.mockImplementation(async (folder) => disk[folder])
+  getFileSettings.mockResolvedValue({ incompleteExtension: false, toTrash: false })
+  addTorrents.mockImplementation(add)
+  addTags.mockImplementation(async (hashes, tags) => void calls.push(`tag ${hashes} ${tags}`))
+  removeTags.mockImplementation(async (hashes, tags) => void calls.push(`untag ${hashes} ${tags}`))
+  deleteTorrents.mockImplementation(async (hashes, withFiles) => {
+    calls.push(`delete ${hashes.map((hash) => torrents.find((item) => item.hash === hash)?.name)} ${withFiles ? 'with files' : 'alone'}`)
+    torrents = torrents.filter((item) => !hashes.includes(item.hash))
+  })
+  return () => vi.useRealTimers()
+})
+
+describe('planDeletion', () => {
+  it('is the files shown that aren’t selected and are on disk, where they are', async () => {
+    disk = { '/downloads/Show/S1/': ['E2.mkv.!qB', 'E3.mkv'], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
+    getFileSettings.mockResolvedValue({ incompleteExtension: true, toTrash: true })
+    expect(await planDeletion('show', [E1, E2, E3])).toEqual({
+      files: [E1, E2],
+      bytes: 1500,
+      left: [],
+      toTrash: true,
+      folder: '/downloads/',
+      paths: ['Show/S1/.unwanted/E1.mkv', 'Show/S1/E2.mkv.!qB'],
+      contentPath: '/downloads/Show',
+      leftovers: [],
+    })
+  })
+
+  it('leaves out a file that wasn’t shown, or whose place has another name by now', async () => {
+    expect((await planDeletion('show', [E2])).files).toEqual([E2])
+    expect((await planDeletion('show', [E1, { ...E2, name: 'Show/S1/Old.mkv' }])).files).toEqual([E1])
+  })
+
+  it('leaves a file alone, and says which, when another with one of its names is beside it or none is there', async () => {
+    disk = { '/downloads/Show/S1/': ['E1.mkv', 'E1.mkv.!qB'] }
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ files: [], bytes: 0, left: [E1, E2] })
+  })
+
+  it('goes by the names on a qBittorrent that doesn’t say what’s in a folder, but for incomplete files while it marks them', async () => {
+    disk = {}
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ paths: ['Show/S1/E1.mkv', 'Show/S1/E2.mkv'], left: [] })
+    getFileSettings.mockResolvedValue({ incompleteExtension: true, toTrash: false })
+    expect(await planDeletion('show', [E1, E2])).toMatchObject({ paths: ['Show/S1/E1.mkv'], left: [E2] })
+  })
+
+  it('refuses when another torrent has one of the files, on disk or by its name, or doesn’t say its files', async () => {
+    const other = torrent('other', { name: 'Other', content_path: '/downloads/Show/S1' })
+    torrents.push(other)
+    files.other = [file(0, 'S1/E9.mkv'), file(1, 'S1/E8.mkv')]
+    expect((await planDeletion('show', [E1])).files).toEqual([E1])
+    files.other = [file(0, 'S1/E9.mkv'), file(1, 'S1/E1.mkv')]
+    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    // Ours is in .unwanted, theirs may have any of its names.
+    disk = { '/downloads/Show/S1/': [], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
+    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    files.other = []
+    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason: 'shared', by: 'Other' })
+    // Kinopeer's own, left by a deletion that was cut off.
+    other.tags = TEMPORARY
+    expect((await planDeletion('show', [E1])).files).toEqual([E1])
+  })
+
+  it.each<[string, () => void, string]>([
+    ['the torrent is gone', () => (torrents = []), 'changed'],
+    ['its files are being read', () => (torrents[0].state = 'checkingDL'), 'changed'],
+    ['none of the files shown is left to delete', () => (files.show = [{ ...E1, priority: 1 }, E2, E3]), 'changed'],
+    ['its folder isn’t the one its files say', () => (torrents[0].content_path = '/downloads/Other'), 'place'],
+  ])('refuses when %s', async (_case, change, reason) => {
+    change()
+    await expect(planDeletion('show', [E1])).rejects.toMatchObject({ reason })
+  })
+})
+
+describe('deleteUnselected', () => {
+  it('has qBittorrent delete a torrent of exactly those files, each a byte too large, the recheck marked before', async () => {
+    disk = { '/downloads/Show/S1/': ['E2.mkv.!qB', 'E3.mkv'], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] }
+    expect(await deleteUnselected('show', [E1, E2])).toEqual([E1, E2])
+    expect(calls).toEqual([
+      'add Show/S1/.unwanted/E1.mkv 1001, Show/S1/E2.mkv.!qB 1001',
+      `tag show ${RECHECK_TAG}`,
+      `delete ${api.temporaryName('show')} with files`,
+    ])
+    expect(addTorrents).toHaveBeenCalledWith(
+      expect.objectContaining({ name: api.temporaryName('show'), savePath: '/downloads/', tags: [TEMPORARY], stopped: true, inPlace: true }),
+    )
+  })
+
+  it('waits for qBittorrent to list the temporary torrent, look at it and have its files', async () => {
+    let start = 0
+    added = (made, own) => {
+      start = Date.now()
+      made.state = 'checkingResumeData'
+      const its = own.splice(0)
+      setTimeout(() => (made.state = 'missingFiles'), 1000)
+      setTimeout(() => own.push(...its), 2000)
+    }
+    await deleteUnselected('show', [E1])
+    expect(calls.at(-1)).toBe(`delete ${api.temporaryName('show')} with files`)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(2000)
+  })
+
+  it.each<[string, (made: Torrent, its: TorrentFile[]) => void]>([
+    // As a version that finds it complete would: it renames the files first.
+    ['doesn’t find its files missing', (made) => (made.state = 'stoppedUP')],
+    ['never looks at it', (made) => (made.state = 'checkingResumeData')],
+    ['puts it in another folder', (made) => (made.save_path = '/incomplete')],
+    ['reads another name', (_made, its) => (its[0].name = 'E1.mkv')],
+    ['reads another number of files', (_made, its) => its.push(file(1, 'Show/S1/E3.mkv'))],
+  ])('deletes nothing and takes the temporary torrent back when qBittorrent %s', async (_case, change) => {
+    added = change
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'place' })
+    expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
+  })
+
+  it.each<[string, () => void]>([
+    ['a file was ticked again', () => (files.show = [E1, { ...E2, priority: 1 }, E3])],
+    ['a file is at another place', () => (disk = { '/downloads/Show/S1/': ['E2.mkv'], '/downloads/Show/S1/.unwanted/': ['E1.mkv'] })],
+    ['the torrent was moved', () => ((torrents[0].content_path = '/films/Show'), (disk = { '/films/Show/S1/': ['E1.mkv', 'E2.mkv'] }))],
+  ])('deletes nothing when meanwhile %s', async (_case, change) => {
+    added = change
+    await expect(deleteUnselected('show', [E1, E2])).rejects.toMatchObject({ reason: 'changed' })
+    expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`])
+  })
+
+  it('adds nothing when no file’s place is sure', async () => {
+    disk = { '/downloads/Show/S1/': ['E3.mkv'] }
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'changed' })
+    expect(calls).toEqual([])
+  })
+
+  it('first removes what an earlier deletion of these files left, without files, and adds nothing until it’s gone', async () => {
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }), torrent('others', { name: api.temporaryName('alien'), tags: TEMPORARY }))
+    await deleteUnselected('show', [E1])
+    expect(calls).toEqual([
+      `delete ${api.temporaryName('show')} alone`,
+      'add Show/S1/E1.mkv 1001',
+      `tag show ${RECHECK_TAG}`,
+      `delete ${api.temporaryName('show')} with files`,
+    ])
+
+    calls = []
+    torrents.push(torrent('old', { name: api.temporaryName('show'), tags: TEMPORARY }))
+    deleteTorrents.mockImplementation(async () => void calls.push('delete'))
+    await expect(deleteUnselected('show', [E1])).rejects.toMatchObject({ reason: 'place' })
+    expect(calls).toEqual(['delete'])
+  })
+
+  it('takes the temporary torrent back, and the mark, when qBittorrent stops answering before the delete', async () => {
+    addTags.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(deleteUnselected('show', [E1])).rejects.toThrow('Failed to fetch')
+    expect(calls.slice(1)).toEqual([`delete ${api.temporaryName('show')} alone`, `untag show ${RECHECK_TAG}`])
+  })
+
+  it('fails as it did when taking back fails too', async () => {
+    addTags.mockRejectedValue(new Error('first'))
+    deleteTorrents.mockRejectedValue(new Error('second'))
+    removeTags.mockRejectedValue(new Error('third'))
+    await expect(deleteUnselected('show', [E1])).rejects.toThrow('first')
+  })
+
+  it('asks what became of a delete whose answer didn’t come: done, not taken, or not known', async () => {
+    const lost = new TypeError('Failed to fetch')
+    deleteTorrents.mockImplementationOnce(async (hashes) => {
+      torrents = torrents.filter((item) => !hashes.includes(item.hash))
+      throw lost
+    })
+    expect(await deleteUnselected('show', [E1])).toEqual([E1])
+
+    calls = []
+    deleteTorrents.mockRejectedValueOnce(lost)
+    await expect(deleteUnselected('show', [E1])).rejects.toBe(lost)
+    // The mark stays: a recheck nobody needed costs less than one missed.
+    expect(calls.slice(1)).toEqual([`tag show ${RECHECK_TAG}`, `delete ${api.temporaryName('show')} alone`])
+
+    calls = []
+    deleteTorrents.mockImplementationOnce(async () => {
+      getTorrents.mockRejectedValue(new Error('still nothing'))
+      throw lost
+    })
+    await expect(deleteUnselected('show', [E1])).rejects.toBe(lost)
+    expect(calls.slice(1)).toEqual([`tag show ${RECHECK_TAG}`])
+  })
+})
+
+describe('awaitsRecheck and temporaryFor', () => {
+  it('read a torrent’s tags, and the temporary torrents made for it by name and tag', () => {
+    expect(awaitsRecheck({ tags: `mine, ${RECHECK_TAG}` })).toBe(true)
+    expect(awaitsRecheck({ tags: 'mine' })).toBe(false)
+    const made = torrent('t', { name: api.temporaryName('show'), tags: TEMPORARY })
+    const list = [made, torrent('x', { name: api.temporaryName('alien'), tags: TEMPORARY }), torrent('y', { name: api.temporaryName('show') })]
+    expect(temporaryFor(list, 'show')).toEqual([made])
+  })
+})
