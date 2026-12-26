@@ -137,7 +137,10 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
       <div className="tf-details tf-folder">
         <span className="t-cap ks-num c3 tf-progress">
           {/* Where they take two lines, a dot stays at the end of the first. */}
-          {t('add.files', { count: folder.all.length })}&nbsp;· {format.size(folder.size)}&nbsp;·{' '}
+          {t('add.files', { count: folder.all.length })}
+          {'\u00a0· '}
+          {format.size(folder.size)}
+          {'\u00a0· '}
           {format.percent(folder.size ? done / folder.size : 0)}
         </span>
         {selected.length > 0 && (
