@@ -75,8 +75,10 @@ function start(view: Window) {
   let touch: { x: number; y: number; target: EventTarget | null } | null = null
   let scrolls: boolean | null = null
   let field: HTMLElement | null = null
-  // Whether a swipe has scrolled something since the field was last brought into view.
+  // Whether a swipe has scrolled something since the field got focus or the keyboard changed, and
+  // whether that left the field out of view.
   let swiped = false
+  let sweptAway = false
   // What the last finger went down on, until it moves off as a swipe or a focus reads it.
   let tapped: EventTarget | null = null
 
@@ -120,23 +122,27 @@ function start(view: Window) {
     if (field && doc.activeElement === field && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
   }
   // What the field's scroller leaves it changes after the keyboard has opened too: as a row pinned in it
-  // grows, such as a sheet's footer that got an error, and as the sheet follows the keyboard, until its
-  // transition ends (#869). Not where a swipe has scrolled the field away since. The scroller's own size
+  // or beside it grows, such as a sheet's footer that got an error, and as the sheet follows the keyboard,
+  // until its transition ends (#869). Not where a swipe has scrolled the field away since. The scroller's own size
   // isn't observed: a sheet's glide (sheetResize.ts) changes it from an observer of its own, which would
   // raise the browser's "ResizeObserver loop" error.
   const follow = () => {
-    if (!swiped) reveal()
+    if (!sweptAway) reveal()
   }
   const onTransitionEnd = ({ target }: TransitionEvent) => {
     if ((target as Element).contains(field)) follow()
   }
+  // Read as it scrolls, not as a row grows: the row covers the field by then.
+  const onBoxScroll = ({ target }: Event) => {
+    if (swiped && field && target instanceof Element && target.contains(field)) sweptAway = !inView(field, view)
+  }
   const pinned = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : undefined
   const watchPinned = (target: HTMLElement) => {
     pinned?.disconnect()
-    for (const row of pinnedAround(target, view)) pinned?.observe(row)
+    for (const row of rowsAround(target, view)) pinned?.observe(row)
   }
   const onKeyboard = () => {
-    swiped = false
+    swiped = sweptAway = false
     reveal()
   }
   const pin = () => {
@@ -155,7 +161,7 @@ function start(view: Window) {
     if (!(target instanceof HTMLElement) || !opensKeyboard(target)) return
     pin()
     field = target
-    swiped = false
+    swiped = sweptAway = false
     watchPinned(target)
     const byTap = tapped instanceof Node && target.contains(tapped)
     tapped = null
@@ -175,6 +181,7 @@ function start(view: Window) {
   doc.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
   doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
   doc.addEventListener('focus', onFocus, true)
+  doc.addEventListener('scroll', onBoxScroll, true)
   view.addEventListener('scroll', onScroll)
   // The keyboard opening shrinks the sheet, which can hide the field again.
   viewport?.addEventListener('resize', onKeyboard)
@@ -190,6 +197,7 @@ function start(view: Window) {
       doc.removeEventListener('touchstart', onTouchStart, { capture: true })
       doc.removeEventListener('touchmove', onTouchMove, { capture: true })
       doc.removeEventListener('focus', onFocus, true)
+      doc.removeEventListener('scroll', onBoxScroll, true)
       view.removeEventListener('scroll', onScroll)
       viewport?.removeEventListener('resize', onKeyboard)
       doc.removeEventListener('transitionend', onTransitionEnd)
@@ -211,20 +219,30 @@ function scrollerOf(target: EventTarget | null, axis: Axis, view: Window): Eleme
   return null
 }
 
-/** The rows pinned in the box that scrolls the field, whether or not it has more to show yet. */
-function pinnedAround(field: HTMLElement, view: Window): Element[] {
+/**
+ * The rows that take their room from the field as they grow: pinned in the box that scrolls it, and in
+ * a modal whose body scrolls between them, as a desktop sheet's, those beside that box. The modal is a
+ * phone sheet's box itself, also while it doesn't scroll along its glide.
+ */
+function rowsAround(field: HTMLElement, view: Window): Element[] {
+  const modal = field.closest('dialog')
   const rows: Element[] = []
   for (let node: Element = field; node.parentElement; node = node.parentElement) {
     rows.push(...pinnedBeside(node, view))
-    if (/auto|scroll/.test(view.getComputedStyle(node.parentElement).overflowY)) return rows
+    const box = node.parentElement
+    if (box === modal) return rows
+    if (/auto|scroll/.test(view.getComputedStyle(box).overflowY)) return modal ? [...rows, ...besides(box)] : rows
   }
   return []
 }
 
+function besides(node: Element): Element[] {
+  return Array.from(node.parentElement?.children ?? []).filter((sibling) => sibling !== node)
+}
+
 /** The rows stuck at an edge of the box, not those whose offset is out of it (`top: -100vh`): they scroll away with the content. */
 function pinnedBeside(node: Element, view: Window): Element[] {
-  return Array.from(node.parentElement?.children ?? []).filter((sibling) => {
-    if (sibling === node) return false
+  return besides(node).filter((sibling) => {
     const { position, top } = view.getComputedStyle(sibling)
     return position === 'sticky' && !(Number.parseFloat(top) < 0)
   })
@@ -243,6 +261,15 @@ function bringIntoView(field: HTMLElement, view: Window) {
   if (rect.top < box.top) scroller.scrollTop -= box.top - rect.top
   // A field taller than the box keeps its top in view.
   else if (rect.bottom > box.bottom) scroller.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top)
+}
+
+/** Whether some of the field shows in its own scroller. */
+function inView(field: HTMLElement, view: Window): boolean {
+  const scroller = scrollerOf(field.parentElement, 'y', view)
+  if (!scroller) return true
+  const box = shownBy(scroller, field, view)
+  const rect = field.getBoundingClientRect()
+  return rect.bottom > box.top && rect.top < box.bottom
 }
 
 /**

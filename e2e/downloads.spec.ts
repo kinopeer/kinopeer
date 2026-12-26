@@ -735,6 +735,29 @@ test.describe('downloads, narrow desktop', () => {
     await expect(page).toHaveScreenshot('desktop-speed-limits-keyboard-dark-ru.png')
   })
 
+  // An iPad: the footer stands beside the body that scrolls, not pinned in it, and grows with the error (#869).
+  test.describe('with a touch screen', () => {
+    test.use({ hasTouch: true })
+
+    test('a modal that failed to save keeps its field in view over the error', async ({ page }) => {
+      await openDownloads(page, { downloadsView: 'list' })
+      await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('menuitem', { name: 'Лимиты скорости' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+      await field.fill('2,5')
+      await openKeyboard(page, { height: 360 })
+      await field.press('Enter')
+      const error = sheet.getByRole('alert')
+      await expect(error).toBeVisible()
+      await expect(field).toBeFocused()
+      await expect.poll(async () => (await field.boundingBox())!.y + (await field.boundingBox())!.height - (await error.boundingBox())!.y).toBeLessThanOrEqual(0)
+      await settle(page)
+      await expect(page).toHaveScreenshot('desktop-speed-limits-failed-dark-ru.png')
+    })
+  })
+
   test('alternative speed limits on, in the rail', async ({ page }) => {
     await openDownloads(page, { altSpeedLimits: true })
     const status = page.getByRole('region', { name: 'qBittorrent' })

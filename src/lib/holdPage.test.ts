@@ -117,6 +117,13 @@ function fieldOverFooter() {
   return { box, field, footer, covers }
 }
 
+/** A swipe up over the box that scrolls it to `scrollTop`, and the event it fires. */
+function swipeTo(box: HTMLElement, scrollTop: number) {
+  swipe(box, [{ dx: 0, dy: -50 }])
+  box.scrollTop = scrollTop
+  box.dispatchEvent(new Event('scroll'))
+}
+
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
@@ -560,22 +567,138 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(68)
   })
 
-  it('leaves the box where a swipe scrolled it as a row it pins grows or it moves, until the field gets focus again', () => {
+  // On a desktop's width, an iPad's among them, the body scrolls between the title row and the footer.
+  it('scrolls the field into view again as a row beside its box in the modal grows, as a desktop sheet’s footer', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { modal } = modalWithField()
+    const { box, field } = fieldInBody(200)
+    const footer = document.createElement('div')
+    modal.replaceChildren(box, footer)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(0)
+
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    resized(footer)
+    expect(box.scrollTop).toBe(68)
+  })
+
+  it('leaves what stands beside the modal unwatched', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { modal } = modalWithField()
+    const { box, field } = fieldInBody(200)
+    modal.style.overflowY = 'auto'
+    modal.replaceChildren(field)
+    const page = document.createElement('div')
+    document.body.append(page)
+    field.focus()
+    nextFrame()
+    const measured = vi.mocked(field.getBoundingClientRect).mock.calls.length
+    resized(page)
+    resized(box)
+    expect(field.getBoundingClientRect).toHaveBeenCalledTimes(measured)
+  })
+
+  it('follows a row pinned in a modal that doesn’t scroll as the field gets focus, as a sheet along its glide', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { modal } = modalWithField()
+    const { box, field, footer, covers } = fieldOverFooter()
+    box.style.overflowY = 'hidden'
+    modal.replaceChildren(...box.children)
+    Object.defineProperty(modal, 'clientHeight', { value: 200 })
+    Object.defineProperty(modal, 'scrollHeight', { value: 600 })
+    vi.spyOn(modal, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 200))
+    vi.mocked(field.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 200 - modal.scrollTop, 400, 48))
+    modal.style.overflowY = 'hidden'
+    field.focus()
+    nextFrame()
+
+    modal.style.overflowY = 'auto'
+    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    resized(footer)
+    expect(modal.scrollTop).toBe(68)
+  })
+
+  it('leaves the box where a swipe scrolled the field out of view as a row it pins grows or it moves, until the field gets focus again', () => {
     const resized = stubResizes()
     stubScreen()
     hold()
     const { box, field, footer, covers } = fieldOverFooter()
     field.focus()
     nextFrame()
-    swipe(box, [{ dx: 0, dy: -50 }])
+    swipeTo(box, 200)
     covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
     resized(footer)
     ended(box)
-    expect(box.scrollTop).toBe(0)
+    expect(box.scrollTop).toBe(200)
 
     field.blur()
     field.focus()
     nextFrame()
+    expect(box.scrollTop).toBe(100)
+  })
+
+  it('leaves the box where a swipe scrolled the field below what it shows', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field, footer } = fieldOverFooter()
+    vi.mocked(field.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 350 - box.scrollTop, 400, 48))
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(148)
+    swipeTo(box, 100)
+    resized(footer)
+    expect(box.scrollTop).toBe(100)
+  })
+
+  it.each([
+    ['left the field in view', [20]],
+    ['brought the field back into view', [200, 20]],
+  ])('scrolls the field into view as a row its box pins grows after a swipe that %s', (_, stops) => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field, footer, covers } = fieldOverFooter()
+    field.focus()
+    nextFrame()
+    stops.forEach((stop) => swipeTo(box, stop))
+    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    resized(footer)
+    expect(box.scrollTop).toBe(68)
+  })
+
+  // As the browser moves the content while the sheet follows the keyboard.
+  it('scrolls the field into view as a row its box pins grows after a scroll no swipe made', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field, footer } = fieldOverFooter()
+    field.focus()
+    nextFrame()
+    box.scrollTop = 200
+    box.dispatchEvent(new Event('scroll'))
+    resized(footer)
+    expect(box.scrollTop).toBe(100)
+  })
+
+  it('scrolls the field into view as a row its box pins grows while a swipe scrolls another box, as a row of chips', () => {
+    const resized = stubResizes()
+    stubScreen()
+    hold()
+    const { box, field, footer, covers } = fieldOverFooter()
+    const chips = scroller({ overflowing: true, axis: 'x', parent: box })
+    field.focus()
+    nextFrame()
+    swipe(chips.box, [{ dx: -50, dy: 0 }])
+    covers.mockReturnValue(new DOMRect(0, 180, 400, 120))
+    chips.box.dispatchEvent(new Event('scroll'))
     resized(footer)
     expect(box.scrollTop).toBe(68)
   })
@@ -589,12 +712,13 @@ describe('holdPage', () => {
     swipe(field, [])
     field.focus()
     nextFrame()
-    swipe(box, [{ dx: 0, dy: -50 }])
+    swipeTo(box, 200)
     viewport.dispatchEvent(new Event('resize'))
+    expect(box.scrollTop).toBe(100)
 
-    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
+    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 140, 400, 80))
     ended(box)
-    expect(box.scrollTop).toBe(68)
+    expect(box.scrollTop).toBe(60)
   })
 
   it('puts the page back where it was when the hold began, when it scrolls anyway', () => {
