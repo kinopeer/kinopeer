@@ -304,7 +304,7 @@ describe('deleteUnselected', () => {
   it.each<[string, string, () => void, string]>([
     ['a file was ticked again', 'changed', () => (files.show = [E1, { ...E2, priority: 1 }, E3]), ''],
     ['another deletion’s temporary torrent is there too', 'canceled', () => torrents.push(torrent('late', { name: api.temporaryName('show'), tags: TEMPORARY })), 'late'],
-    ['another page has taken the mark off', 'canceled', () => (show().tags = ''), ''],
+    ['another page has taken the mark off, though another torrent has one', 'canceled', () => ((show().tags = ''), (torrents[0].tags = RECHECK_TAG)), ''],
   ])('deletes nothing when, once the torrent is marked, %s', async (_case, reason, happen, stays) => {
     addTags.mockImplementationOnce(async () => {
       show().tags = RECHECK_TAG

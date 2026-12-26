@@ -7,7 +7,10 @@ import { torrent } from '../test/fixtures'
 import { held } from '../test/held'
 import { findToastOnPage, qbittorrentDown, saying } from '../test/render'
 import * as deletion from '../torrents/deleteUnselected'
+import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
+import { requestKey } from '../torrents/torrentRequests'
+import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { useCancelDeletion } from './useCancelDeletion'
 
 vi.mock('../torrents/deleteUnselected', async (importOriginal) => ({
@@ -38,6 +41,14 @@ describe('useCancelDeletion', () => {
     await act(async () => sent.resolve(true))
     expect(both.current.drawer.busy).toBe(false)
     expect(screen.queryByRole('status', { name: saying(/./) })).not.toBeInTheDocument()
+  })
+
+  it('has the poll asked again and the torrent shown as it was meanwhile', async () => {
+    cancelDeletion.mockResolvedValue(true)
+    const { result } = renderHook(() => ({ deletion: useCancelDeletion(torrent('show')), requests: useTorrentRequests() }), { wrapper: Providers })
+    await act(() => result.current.deletion.cancel())
+    const shown = result.current.requests.getExpected().get(requestKey(REQUEST_KINDS.cancelDeletion, 'show'))
+    expect(shown?.expect(torrent('show'))).toEqual(torrent('show'))
   })
 
   it('says when there was nothing left to cancel, as the files may be gone', async () => {
