@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FilePriority, Torrent } from '../api/qbittorrent'
+import type { FilePriority, Torrent, TorrentFile } from '../api/qbittorrent'
 import { Accordion } from '../components/Accordion'
 import { Banner } from '../components/Banner'
 import { Icon } from '../components/Icon'
 import { ProgressBar } from '../components/ProgressBar'
 import { useFormatters } from '../lib/format'
-import { buildFileTree, fileName, initiallyOpen, type FileFolder } from '../releases/fileTree'
+import { fileName, type FileFolder } from '../releases/fileTree'
 import type { DownloadStatus } from '../torrents/status'
 import { useTorrentFiles } from '../torrents/useTorrentFiles'
+import { FileTree } from './FileTree'
 import { useFilePriorities } from './useFilePriorities'
 
 export interface TorrentFilesProps {
@@ -19,15 +20,18 @@ export interface TorrentFilesProps {
   disabled?: boolean
 }
 
-const NONE: ReadonlySet<string> = new Set()
+/** A ticked file's priority: qBittorrent's 6 and 7 are both High here. */
+type PriorityChoice = 'normal' | 'high'
 
-type PriorityChoice = 'skip' | 'normal' | 'high'
-
-const PRIORITY_VALUE: Record<PriorityChoice, FilePriority> = { skip: 0, normal: 1, high: 6 }
+const NORMAL: FilePriority = 1
+const PRIORITY_VALUE: Record<PriorityChoice, FilePriority> = { normal: NORMAL, high: 6 }
 
 function priorityChoice(priority: FilePriority): PriorityChoice {
-  return priority === 0 ? 'skip' : priority === 1 ? 'normal' : 'high'
+  return priority === NORMAL ? 'normal' : 'high'
 }
+
+/** Whether qBittorrent downloads the file. */
+const isSelected = (file: TorrentFile) => file.priority !== 0
 
 interface PrioritySelectProps {
   label: string
@@ -55,7 +59,6 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
             {t('torrent.priorityMixed')}
           </option>
         )}
-        <option value="skip">{t('torrent.prioritySkip')}</option>
         <option value="normal">{t('torrent.priorityNormal')}</option>
         <option value="high">{t('torrent.priorityHigh')}</option>
       </select>
@@ -65,12 +68,14 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
 }
 
 /**
- * A torrent's files with their progress and download priority, as the torrent's folder tree, in a
- * section that's closed at first and polls the files only while open; their count shows once the
- * list has loaded. A
- * folder's priority sets every file under it, and shows Mixed while they differ. A change is on its
- * way while the pickers of its files are off, and of the folders above them (`useFilePriorities`),
- * so a folder can't change while one of its files does, nor a file while its folder does.
+ * A torrent's files as its folder tree (`FileTree`), ticked when qBittorrent downloads them, with
+ * their progress and, for the ticked ones, their priority, in a section that's closed at first and
+ * polls the files only while open; their count shows once the list has loaded. Ticking gives a file
+ * the Normal priority, and a folder's box changes only the files that aren't that way yet, so those
+ * on High stay there. A folder's priority is its ticked files', Mixed while they differ, and sets
+ * only them, so it brings back nothing that was unticked. A change is on its way while the controls
+ * of the files it's for are off, and of the folders above them (`useFilePriorities`), so two
+ * changes never race for a file.
  */
 export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
   const { t } = useTranslation()
@@ -79,96 +84,75 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
   // Closed, the list isn't polled; the last one stays for the count and for opening it again.
   const list = useTorrentFiles(torrent.hash, open)
   const { failed } = list
-  // A failure while closed goes to a toast, since the list that would say it isn't there.
-  const priorities = useFilePriorities(torrent, list, open)
+  const priorities = useFilePriorities(torrent, list)
   const { files } = priorities
-  const saveFailed = priorities.failed
 
-  // Built only while open, since nothing shows it while closed.
-  const tree = useMemo(
-    () => (open && files ? buildFileTree(files.map((file) => ({ path: file.name, size: file.size }))) : undefined),
-    [open, files],
-  )
-  // Folders the user opened or closed; the rest follow initiallyOpen, which needs the file list first.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
-  const opened = tree ? initiallyOpen(tree) : NONE
-  const isOpen = (path: string) => opened.has(path) !== toggled.has(path)
-  const toggle = (path: string) =>
-    setToggled((current) => {
-      const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+  const treeFiles = useMemo(() => files?.map((file) => ({ path: file.name, size: file.size })), [files])
+  // Kept here, since the list itself goes when the section is closed.
+  const [toggledFolders, setToggledFolders] = useState<ReadonlySet<string>>()
 
-  const fileRow = (position: number) => {
+  // Positions in the list, which the tree is built from; the requests take qBittorrent's indexes.
+  const filesAt = (positions: readonly number[]) => positions.map((position) => files![position])
+  const send = (changed: TorrentFile[], priority: FilePriority) =>
+    priorities.set(changed.map((file) => file.index), priority)
+
+  const fileDetails = (position: number) => {
     const file = files![position]
     const label = fileName(file.name)
-    const choice = priorityChoice(file.priority)
-    const busy = priorities.busy(file.index)
+    const selected = isSelected(file)
     return (
-      <li key={file.index} className={choice === 'skip' ? 'tf-file is-skipped' : 'tf-file'}>
-        <div className="tf-file-body">
-          <div className="t-cap tf-file-name ks-trunc" title={label}>
-            {label}
-          </div>
-          <div className="tf-file-progress">
-            <ProgressBar
-              value={file.progress}
-              status={choice === 'skip' ? 'paused' : file.progress >= 1 ? 'completed' : status}
-              label={t('common.progressOf', { name: label })}
-              className="tf-bar"
-            />
-            <span className="t-cap ks-num c3 tf-meta">
-              {format.percent(file.progress)} · {format.size(file.size)}
-            </span>
-          </div>
+      <div className="tf-details">
+        <div className="tf-progress">
+          <span className="t-cap ks-num c3">
+            {format.percent(file.progress)} · {format.size(file.size)}
+          </span>
+          <ProgressBar
+            value={file.progress}
+            status={!selected ? 'paused' : file.progress >= 1 ? 'completed' : status}
+            label={t('common.progressOf', { name: label })}
+            className={selected ? undefined : 'tf-bar-off'}
+          />
         </div>
-        <PrioritySelect
-          label={t('torrent.priorityOf', { name: label })}
-          value={choice}
-          busy={busy}
-          disabled={disabled}
-          onChange={(priority) => priorities.set([file.index], priority)}
-        />
-      </li>
+        {selected && (
+          <PrioritySelect
+            label={t('torrent.priorityOf', { name: label })}
+            value={priorityChoice(file.priority)}
+            busy={priorities.busy(file.index)}
+            disabled={disabled}
+            onChange={(priority) => send([file], priority)}
+          />
+        )}
+      </div>
     )
   }
 
-  const folderRow = (folder: FileFolder) => {
-    const expanded = isOpen(folder.path)
-    // Positions in the list, which the tree is built from; the requests take qBittorrent's indexes.
-    const inside = folder.all.map((position) => files![position])
+  const folderDetails = (folder: FileFolder) => {
+    const inside = filesAt(folder.all)
     const done = inside.reduce((sum, file) => sum + file.size * file.progress, 0)
-    const choices = new Set(inside.map((file) => priorityChoice(file.priority)))
+    const selected = inside.filter(isSelected)
+    const choices = new Set(selected.map((file) => priorityChoice(file.priority)))
     return (
-      <li key={folder.path} className="tf-folder">
-        <div className="tf-folder-head">
-          <button type="button" className="tf-folder-toggle" aria-expanded={expanded} onClick={() => toggle(folder.path)}>
-            <Icon name="folder" className="c2" />
-            <span className="tf-folder-text">
-              <span className="t-body tf-folder-name ks-trunc">{folder.name}</span>
-              <span className="t-cap c3 ks-num">
-                {t('add.files', { count: folder.all.length })} · {format.size(folder.size)} ·{' '}
-                {format.percent(folder.size ? done / folder.size : 0)}
-              </span>
-            </span>
-            <Icon name="chevron-down" size={18} className="c3 tf-chevron" />
-          </button>
+      <div className="tf-details tf-folder">
+        <span className="t-cap ks-num c3 tf-progress">
+          {/* Where they take two lines, a dot stays at the end of the first. */}
+          {t('add.files', { count: folder.all.length })}
+          {'\u00a0· '}
+          {format.size(folder.size)}
+          {'\u00a0· '}
+          {format.percent(folder.size ? done / folder.size : 0)}
+        </span>
+        {selected.length > 0 && (
           <PrioritySelect
             label={t('torrent.priorityOfFolder', { name: folder.name })}
             value={choices.size === 1 ? [...choices][0] : 'mixed'}
             busy={inside.some((file) => priorities.busy(file.index))}
             disabled={disabled}
-            onChange={(priority) => priorities.set(inside.map((file) => file.index), priority)}
+            onChange={(priority) => send(selected, priority)}
           />
-        </div>
-        {expanded && <ul className="tf-list tf-sub">{contents(folder)}</ul>}
-      </li>
+        )}
+      </div>
     )
   }
-
-  const contents = (folder: FileFolder) => [...folder.folders.map(folderRow), ...folder.files.map(fileRow)]
 
   return (
     <Accordion
@@ -183,9 +167,7 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
       onOpenChange={setOpen}
       aria-busy={open && files === undefined}
     >
-      {(saveFailed || (failed && files === undefined)) && (
-        <Banner tone="error">{saveFailed ? t('torrent.priorityFailed') : t('torrent.filesFailed')}</Banner>
-      )}
+      {failed && files === undefined && <Banner tone="error">{t('torrent.filesFailed')}</Banner>}
       {files === undefined ? (
         !failed && (
           <div role="status" className="tf-loading">
@@ -198,8 +180,19 @@ export function TorrentFiles({ torrent, status, disabled }: TorrentFilesProps) {
       ) : files.length === 0 ? (
         <p className="t-body c2">{t('torrent.filesMetadata')}</p>
       ) : (
-        // The children are built here even while closed, so the rows only when there's a tree.
-        tree && <ul className="tf-list">{contents(tree)}</ul>
+        <FileTree
+          files={treeFiles!}
+          isSelected={(position) => isSelected(files[position])}
+          onSelect={(positions, on) =>
+            send(filesAt(positions).filter((file) => isSelected(file) !== on), on ? NORMAL : 0)
+          }
+          isBusy={(position) => priorities.busy(files[position].index)}
+          disabled={disabled}
+          toggledFolders={toggledFolders}
+          onToggledFolders={setToggledFolders}
+          fileDetails={fileDetails}
+          folderDetails={folderDetails}
+        />
       )}
     </Accordion>
   )

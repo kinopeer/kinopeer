@@ -23,16 +23,15 @@ const FILES: TorrentFile[] = [
   { index: 0, name: 'Dune/Dune.mkv', size: 19e9, progress: 0.4, priority: 1 },
   { index: 1, name: 'Dune/Extras.mkv', size: 1e9, progress: 0, priority: 0 },
 ]
-const FAILED = 'Couldn’t change the priority. Try again.'
+const FAILED = 'Couldn’t apply the change to the file list. Try again.'
 
 /** A file list for Dune, as the torrent's page has: `list` is what its poll says. */
-function List({ name, list, target = DUNE, open }: { name: string; list: TorrentFilesState; target?: Torrent; open?: boolean }) {
-  const priorities = useFilePriorities(target, list, open)
+function List({ name, list, target = DUNE }: { name: string; list: TorrentFilesState; target?: Torrent }) {
+  const priorities = useFilePriorities(target, list)
   return (
     <section aria-label={name}>
       <output aria-label="Priorities">{priorities.files?.map((file) => file.priority).join()}</output>
       <output aria-label="Busy">{FILES.filter((file) => priorities.busy(file.index)).map((file) => file.index).join()}</output>
-      {priorities.failed && <p role="alert">Failed</p>}
       <button type="button" onClick={() => priorities.set([1], 6)}>
         Extras high
       </button>
@@ -76,7 +75,6 @@ function renderLists() {
       return {
         priorities: () => within(list).getByRole('status', { name: 'Priorities' }).textContent,
         busy: () => within(list).getByRole('status', { name: 'Busy' }).textContent,
-        failed: () => within(list).queryByRole('alert'),
         press: (button: string) => userEvent.click(within(list).getByRole('button', { name: button })),
       }
     },
@@ -176,32 +174,27 @@ describe('useFilePriorities', () => {
     expect(lists.in('Page').priorities()).toBe('1,0')
   })
 
-  it('keeps a failure in the list that shows the torrent, not in a toast as well, until it’s tried again', async () => {
+  it('says a failure in one toast, however many lists show the torrent, which the next try takes back', async () => {
     const change = pendingChange()
     const lists = renderLists()
     await lists.in('Page').press('Extras high')
     await change.fail()
-    expect(lists.in('Page').failed()).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
     expect(lists.in('Page').priorities()).toBe('1,0')
-    expect(screen.queryByRole('status', { name: saying(FAILED) })).not.toBeInTheDocument()
+    expect(lists.in('Page').busy()).toBe('')
 
     pendingChange()
     await lists.in('Page').press('Extras high')
-    expect(lists.in('Page').failed()).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: saying(FAILED) })).not.toBeInTheDocument()
   })
 
-  it('says a failure in a toast once no list shows the torrent, which the next try takes back', async () => {
+  it('says a failure in a toast once no list shows the torrent', async () => {
     const change = pendingChange()
     const lists = renderLists()
     await lists.in('Page').press('Extras high')
     lists.update([])
     await change.fail()
     expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
-
-    lists.update(['Page'])
-    pendingChange()
-    await lists.in('Page').press('Extras high')
-    expect(screen.queryByRole('status', { name: saying(FAILED) })).not.toBeInTheDocument()
   })
 
   it('says nothing when a change goes through after no list shows the torrent', async () => {
@@ -228,55 +221,43 @@ describe('useFilePriorities', () => {
     expect(result.current.files?.map((file) => file.priority)).toEqual([1, 6])
   })
 
-  it('leaves a failure to a toast when the list shows another torrent with the same hash, added again', async () => {
+  it('keeps nothing qBittorrent took for the torrent before it, when the list shows another with the same hash, added again', async () => {
     const change = pendingChange()
     const view = render(<List name="Page" list={POLLED} />, { wrapper: Providers })
     await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
     view.rerender(<List name="Page" list={POLLED} target={{ ...DUNE, added_on: 2 }} />)
-    await change.fail()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
+    await change.answer()
+    expect(screen.getByRole('status', { name: 'Priorities' })).toHaveTextContent('1,0')
   })
 
-  it('says a failure while closed in the language the app is in by then', async () => {
+  it.each([
+    ['another with the same hash, added again', { ...DUNE, added_on: 2 }],
+    ['another torrent', torrent('alien', { added_on: DUNE.added_on })],
+  ])('says a failure in a toast when the list shows %s by then', async (_shown, target) => {
     const change = pendingChange()
     const view = render(<List name="Page" list={POLLED} />, { wrapper: Providers })
     await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
-    view.rerender(<List name="Page" list={POLLED} open={false} />)
-    await act(() => i18n.changeLanguage('ru'))
+    view.rerender(<List name="Page" list={POLLED} target={target} />)
     await change.fail()
-    expect(screen.getByRole('status', { name: saying('Не удалось изменить приоритет. Попробуйте ещё раз.') })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
   })
 
-  it('leaves a failure to a toast when the list shows another torrent by then', async () => {
+  it('says a failure in the language the app is in by then, while the list is there', async () => {
+    const change = pendingChange()
+    render(<List name="Page" list={POLLED} />, { wrapper: Providers })
+    await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
+    await act(() => i18n.changeLanguage('ru'))
+    await change.fail()
+    expect(screen.getByRole('status', { name: saying('Не удалось применить изменение к списку файлов. Попробуйте ещё раз.') })).toBeInTheDocument()
+  })
+
+  it('keeps nothing qBittorrent took for another torrent than the list shows by then', async () => {
     const change = pendingChange()
     const view = render(<List name="Page" list={POLLED} />, { wrapper: Providers })
     await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
     // Added at the same moment, so only the hash tells them apart.
     view.rerender(<List name="Page" list={POLLED} target={torrent('alien', { added_on: DUNE.added_on })} />)
-    await change.fail()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
-  })
-
-  it('keeps a priority qBittorrent took while the list was closed, over the poll from before it', async () => {
-    const change = pendingChange()
-    const view = render(<List name="Page" list={POLLED} />, { wrapper: Providers })
-    await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
-    view.rerender(<List name="Page" list={POLLED} open={false} />)
     await change.answer()
-    // Opened again with the list kept from before the change, as a closed list isn't polled.
-    view.rerender(<List name="Page" list={POLLED} open />)
-    expect(screen.getByRole('status', { name: 'Priorities' })).toHaveTextContent('1,6')
-  })
-
-  it('leaves a failure to a toast when the list that shows the torrent was closed meanwhile', async () => {
-    const change = pendingChange()
-    const view = render(<List name="Page" list={POLLED} />, { wrapper: Providers })
-    await userEvent.click(screen.getByRole('button', { name: 'Extras high' }))
-    view.rerender(<List name="Page" list={POLLED} open={false} />)
-    await change.fail()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('status', { name: saying(FAILED) })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Priorities' })).toHaveTextContent('1,0')
   })
 })
