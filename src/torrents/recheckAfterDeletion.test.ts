@@ -86,6 +86,20 @@ describe('recheckAfterDeletion', () => {
     expect(onLeft).toHaveBeenCalledOnce()
   })
 
+  it('on the page that deleted the files but couldn’t begin the check, checks nothing again once another page did', async () => {
+    page.deleted('show', [file(0)], false)
+    // The mark may come later than the deletion's answer: its absence says nothing yet.
+    await poll('stoppedDL', { tags: '' })
+    await later(stateLag() - 1)
+    await poll('stoppedDL', { tags: '' })
+    expect(getTorrentFiles).not.toHaveBeenCalled()
+    await later(1)
+    await poll('stoppedDL', { tags: '' })
+    expect(getTorrentFiles).toHaveBeenCalledOnce()
+    expect(recheckTorrents).not.toHaveBeenCalled()
+    expect(onLeft).not.toHaveBeenCalled()
+  })
+
   it('takes a check nobody saw for over only once qBittorrent has had time to say it', async () => {
     page.deleted('show', [file(0)], true)
     // Sent before the recheck, answered after it.

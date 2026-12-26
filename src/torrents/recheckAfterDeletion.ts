@@ -99,6 +99,8 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
           continue
         }
         if (settling) continue
+        // No tag any more: another page saw a check through, whether or not this one could begin it.
+        if (!awaitsRecheck(torrent)) own.rechecks ||= 1
         const current = own
         current.busy = true
         void step(torrent, current, onLeft)
