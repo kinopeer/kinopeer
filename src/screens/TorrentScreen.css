@@ -1,7 +1,4 @@
 .torrent {
-  /* The page's background and side padding, which the drawer has its own of. */
-  --torrent-bg: var(--bg);
-  --torrent-pad: var(--space-5);
   position: relative;
   width: 100%;
   max-width: var(--column);
@@ -56,7 +53,7 @@
 .torrent-body {
   position: relative;
   margin-top: -118px;
-  padding: 0 var(--torrent-pad) var(--space-8);
+  padding: 0 var(--space-5) var(--space-8);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -249,35 +246,41 @@
   height: 44px;
 }
 
-/* A banner under the list, clear of the section's own line or of the button's. */
+/* A banner under the list, clear of the section's own line. */
 .tf-notice {
   padding-bottom: var(--space-4);
 }
 
-/* Delete, under the list: in view from the moment a file is unticked, over the rows still to come,
-   and in its own place at the list's end. It covers the page's side padding too, since the rows'
-   boxes reach into it. */
-.tf-delete {
+/* Delete, under the list: in view from the moment a file is unticked, floating over the rows still
+   to come, and in its own place at the list's end. Only the button is there, so taps around it reach
+   the rows. Both classes, so it wins over Button.css whatever order the stylesheets load in. */
+.ks-btn.tf-delete {
   position: sticky;
-  bottom: var(--nav-bottom);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  /* Up by the body's gap, so the line closes the list; out by the page's side padding. */
-  margin: calc(-1 * var(--space-3)) calc(-1 * var(--torrent-pad)) 0;
-  padding: 0 var(--torrent-pad) var(--space-4);
-  background: var(--torrent-bg);
+  bottom: calc(var(--nav-bottom) + var(--space-4));
+  /* Clear of the section's own line; not the body's padding, which a list without the button would get too. */
+  margin-bottom: var(--space-4);
 }
 
+/* Opaque over the rows; off, it has the fill of any button that's off. */
+.ks-btn.tf-delete:not(:disabled) {
+  background: var(--raised);
+}
+
+/* The shadow in a layer of its own: a button's box-shadow is its tint when hovered or pressed. */
 .tf-delete::before {
   content: '';
-  height: 1px;
-  background: var(--border);
+  position: absolute;
+  inset: -1px; /* over the button's 1px border */
+  border-radius: inherit;
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
 }
 
 /* With a deletion cut off or running elsewhere, the button stays under the banner that says so. */
-.tf-notice + .tf-delete {
-  position: static;
+.tf-notice + .ks-btn.tf-delete {
+  position: relative;
+  bottom: auto;
+  margin-top: calc(-1 * var(--space-4)); /* the banner's room under it, which the button has its own of */
 }
 
 /* The section's own line closes the list. */
@@ -402,8 +405,6 @@
 }
 
 .torrent.is-drawer {
-  --torrent-bg: var(--raised);
-  --torrent-pad: var(--space-6);
   /* Close and More stay put over the scrolling content, placed against the dialog. */
   position: static;
   flex: 1;
@@ -440,6 +441,7 @@
 
 .is-drawer .torrent-body {
   margin-top: -78px;
+  padding: 0 var(--space-6) var(--space-8);
 }
 
 .is-drawer .torrent-poster {

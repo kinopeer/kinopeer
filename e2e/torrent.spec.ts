@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 import { atRest, BRIDGE_HEADERS, DESKTOP, LONG_CATEGORIES, everyTitleShown, openApp, settle, showWholePage } from './app.ts'
 import { DUNE, duneTorrent, GB, GUESSED, infoHash, movieFiles, TORRENTS, torrentFiles } from './fixtures.ts'
@@ -94,14 +94,40 @@ async function openLongList(page: Page, options: Parameters<typeof openApp>[2], 
   )
   await page.getByRole('button', { name: files }).click()
   await expect(page.getByRole('checkbox', { name: /S01E24/ })).toBeVisible()
+  // The title found, whose release name under it moves the list down: a scroll before that would miss.
+  await expect(page.getByRole('heading', { name: options?.lang === 'en' ? 'Shōgun' : 'Сёгун', exact: true }).last()).toBeVisible()
+  await settle(page)
   // Off the buttons the scroll brings under it.
   await page.mouse.move(0, 0)
 }
 
-// Files not ticked at the top of a long list: Delete sticks to the bottom of the screen, over the rows still to come,
-// and rests under the last one, none of them left behind it.
+const middle = async (part: Locator) => {
+  const { x, y, width, height } = (await part.boundingBox())!
+  return { x: x + width / 2, y: y + height / 2 }
+}
+
+/**
+ * Scrolls until a file's row passes under Delete, its progress bar behind the button and the middle of
+ * its box `above` the button's top edge: far enough for its controls to keep in view the 24px axe asks of a
+ * target, so a scroll's passing state takes no accessibility budget.
+ */
+async function scrollUnderDelete(page: Page, file: RegExp, above: number) {
+  const box = page.getByRole('checkbox', { name: file })
+  const button = page.getByRole('button', { name: /^(Удалить|Delete) \d+/ })
+  // The list's start in view first: until then the button is held under it, lower than it sticks.
+  await box.scrollIntoViewIfNeeded()
+  const { y } = (await button.boundingBox())!
+  await page.mouse.move((await middle(button)).x, y - 200)
+  await page.mouse.wheel(0, (await middle(box)).y - (y - above))
+  await expect.poll(async () => Math.abs((await middle(box)).y - (y - above))).toBeLessThan(1)
+  await page.mouse.move(0, 0)
+}
+
+// Files not ticked at the top of a long list: Delete floats at the bottom of the screen, opaque over the
+// row passing under it, and rests under the last one, none of them left behind it.
 for (const { width, theme, lang, safeBottom } of [
   { width: 390, theme: 'dark', lang: 'ru', safeBottom: 34 },
+  { width: 390, theme: 'light', lang: 'ru', safeBottom: 0 },
   { width: 320, theme: 'light', lang: 'ru', safeBottom: 0 },
   { width: 320, theme: 'dark', lang: 'en', safeBottom: 0 },
 ] as const) {
@@ -111,14 +137,31 @@ for (const { width, theme, lang, safeBottom } of [
     test('deleting the files that aren’t ticked, in view partway through the list and at its end', async ({ page }) => {
       await openLongList(page, { theme, lang }, 20, lang === 'ru' ? 'Файлы' : 'Files')
       await page.evaluate((inset) => document.documentElement.style.setProperty('--safe-bottom', `${inset}px`), safeBottom)
-      await page.getByRole('checkbox', { name: /S01E10/ }).evaluate((box) => box.scrollIntoView({ block: 'center' }))
       await settle(page)
+      await scrollUnderDelete(page, /S01E16/, 6)
       await expect(page).toHaveScreenshot(`delete-unselected-stuck-${width}-${theme}-${lang}.png`)
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       await expect(page).toHaveScreenshot(`delete-unselected-end-${width}-${theme}-${lang}.png`)
     })
   })
 }
+
+// Only the button floats over the rows: what's seen under it, down to the tab bar, takes its taps.
+test('a file’s box in view under the button that deletes the files that aren’t ticked, tapped', async ({ page }) => {
+  await openLongList(page, {}, 3, 'Файлы')
+  const button = page.getByRole('button', { name: /^Удалить 3 файла/ })
+  const box = page.getByRole('checkbox', { name: /S01E16/ })
+  await box.scrollIntoViewIfNeeded()
+  // Midway between the button and the tab bar.
+  const { y, height } = (await button.boundingBox())!
+  const top = (await page.getByRole('navigation').boundingBox())!.y
+  await page.evaluate((by) => window.scrollBy(0, by), (await middle(box)).y - (y + height + top) / 2)
+  const at = await middle(box)
+  expect(at.y).toBeGreaterThan(y + height)
+  const sent = page.waitForRequest('**/qbt/api/v2/torrents/filePrio')
+  await page.mouse.click(at.x, at.y)
+  expect((await sent).postData()).toContain('id=15')
+})
 
 // Files deleted by a page that was closed before it could ask for the recheck, a phone's and the narrowest one.
 for (const { width, theme } of [{ width: 390, theme: 'dark' }, { width: 320, theme: 'light' }] as const) {
@@ -360,9 +403,10 @@ test.describe('desktop drawer', () => {
   for (const theme of ['dark', 'light'] as const) {
     test(`deleting the files that aren’t ticked, in view partway through a long list, ${theme}, Russian`, async ({ page }) => {
       await openLongList(page, { theme }, 3, 'Файлы')
-      await page.getByRole('checkbox', { name: /S01E10/ }).evaluate((box) => box.scrollIntoView({ block: 'center' }))
       await everyTitleShown(page)
       await settle(page)
+      // The priority beside the box reaches lower.
+      await scrollUnderDelete(page, /S01E16/, 12)
       await expect(page.getByRole('dialog', { name: 'Сёгун' })).toHaveScreenshot(`desktop-drawer-delete-stuck-${theme}-ru.png`)
     })
   }

@@ -6,7 +6,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Added
 
-- Delete from disk the files you no longer need: untick them on the torrent page, and Delete under the list, which stays in view while a long list scrolls, frees their space, after saying which files and how much. The other files stay on the disk, and qBittorrent then rechecks the torrent by itself. If qBittorrent marks incomplete files with `.!qB` or keeps them in a folder of their own, it may rename or move the neighboring files until it has downloaded a small part of them again, and Kinopeer says so before you delete. Kinopeer leaves a file alone when it can't be sure which one on the disk is the torrent's, or when another torrent uses it. This doesn't work yet with qBittorrent on Windows. ([#875](https://github.com/kinopeer/kinopeer/issues/875))
+- Delete from disk the files you no longer need: untick them on the torrent page, and Delete under the list, which floats over a long list while it scrolls, frees their space, after saying which files and how much. The other files stay on the disk, and qBittorrent then rechecks the torrent by itself. If qBittorrent marks incomplete files with `.!qB` or keeps them in a folder of their own, it may rename or move the neighboring files until it has downloaded a small part of them again, and Kinopeer says so before you delete. Kinopeer leaves a file alone when it can't be sure which one on the disk is the torrent's, or when another torrent uses it. This doesn't work yet with qBittorrent on Windows. ([#875](https://github.com/kinopeer/kinopeer/issues/875))
 
 ### Changed
 
