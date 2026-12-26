@@ -78,7 +78,7 @@ Kinopeer doesn't play video and never downloads anything on its own: you pick ev
 They run the same app; [the full comparison](docs/install/README.md) has their notifications, logins and updates side by side.
 
 <details>
-<summary><h3>Install on Umbrel</h3></summary>
+<summary id="install-on-umbrel"><b>Install on Umbrel</b></summary>
 
 It needs the **qBittorrent** and **Prowlarr** apps from the Umbrel App Store. It works with qBittorrent 4.6.0 or later.
 
@@ -97,7 +97,7 @@ Umbrel offers updates when a new version is out. What changed is in [CHANGELOG.m
 </details>
 
 <details>
-<summary><h3>Install with Docker Compose</h3></summary>
+<summary id="install-with-docker-compose"><b>Install with Docker Compose</b></summary>
 
 This makes a `kinopeer` folder with the file and the downloads folder in it, and starts it all:
 
@@ -114,7 +114,7 @@ Open Kinopeer at `http://<your server>:8797` right away and set its password: un
 </details>
 
 <details>
-<summary><h3>Install next to your own qBittorrent and Prowlarr</h3></summary>
+<summary id="install-next-to-your-own-qbittorrent-and-prowlarr"><b>Install next to your own qBittorrent and Prowlarr</b></summary>
 
 ```bash
 docker run -d --name kinopeer --restart unless-stopped -p 8797:8080 -v kinopeer-data:/data ghcr.io/kinopeer/kinopeer:1
@@ -127,7 +127,7 @@ Open Kinopeer at `http://<your server>:8797` right away and set its password: un
 </details>
 
 <details>
-<summary><h3>Install as qBittorrent's Alternative WebUI</h3></summary>
+<summary id="install-as-qbittorrents-alternative-webui"><b>Install as qBittorrent's Alternative WebUI</b></summary>
 
 qBittorrent 5.2.0 or later can serve Kinopeer in place of its own web interface, with no Docker and no server of Kinopeer's. Without that server there are no notifications, and [a few other things](docs/install/alternative-webui.md#what-it-doesnt-have) work differently.
 
@@ -142,8 +142,9 @@ Kinopeer is a web app: add it to the Home Screen, and it opens full screen like 
 ## Privacy and security
 
 - **Your keys stay on your server.** The TMDB and Prowlarr keys, the qBittorrent login and the notifications' tokens never reach the browser. The exception is [qBittorrent's Alternative WebUI](docs/install/alternative-webui.md#what-it-doesnt-have), which has no Kinopeer server.
-- **TMDB works without a key of your own**, through Kinopeer's proxy, which sees your server's IP address and what you search for. With your own key in Settings, calls go to TMDB directly. [What the proxy keeps](PRIVACY.md#kinopeers-tmdb-proxy).
+- **TMDB works without a key of your own**, through Kinopeer's proxy, which sees your server's IP address (your browser's, as the Alternative WebUI) and what you search for. With your own key in Settings, calls go to TMDB directly. [What the proxy keeps](PRIVACY.md#kinopeers-tmdb-proxy).
 - **Error reports and usage statistics** go to Kinopeer's maintainers, never with titles, searches, release names, addresses or keys. Both are on until you turn them off in Settings → Privacy, and nothing is sent until Kinopeer has told you about it. [What is sent](PRIVACY.md#what-is-sent), and [every other service Kinopeer talks to](PRIVACY.md#other-services-kinopeer-talks-to).
+- **Kinopeer never stores tracker logins:** that's Prowlarr's job.
 - **Kinopeer has a password of its own**, except where Umbrel's or qBittorrent's login protects it. [What it covers and what it doesn't](SECURITY.md).
 
 ## Ideas, bugs and questions

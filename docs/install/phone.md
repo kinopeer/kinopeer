@@ -14,7 +14,12 @@ As qBittorrent's Alternative WebUI, Kinopeer installs as an app the same way whe
 
 ## Push notifications
 
-Push notifications need that HTTPS address with the certificate trusted on your device, as Umbrel's guide says, and on an iPhone or iPad, Kinopeer added to the Home Screen from it: Safari gives push only to Home Screen apps.
+Push notifications need two things:
+
+- Kinopeer opened over HTTPS with a certificate your device trusts: on Umbrel, the address above; elsewhere, a reverse proxy ([with Docker Compose](docker-compose.md#https), [next to your own services](own-services.md#names-and-https)).
+- On an iPhone or iPad, Kinopeer added to the Home Screen from that address: Safari gives push only to Home Screen apps.
+
+As qBittorrent's Alternative WebUI, Kinopeer has neither push nor Live Activities: its own server sends them.
 
 Turn them on for each device in Settings → Connections → Push notifications, which says what's missing when a device can't get them.
 

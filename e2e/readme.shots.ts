@@ -5,7 +5,7 @@ import { RELEASES, TORRENTS } from './fixtures.ts'
 import type { Torrent } from '../src/api/qbittorrent/types.ts'
 
 /**
- * Renders the README screenshots, and three desktop ones only for the Umbrel App Store, into
+ * Renders the README screenshots, and two desktop ones only for the Umbrel App Store, into
  * docs/screenshots/ (not a test: nothing is compared). Run with
  * `npm run screenshots:readme`. Titles and posters come from TMDB for real, through Kinopeer's edge
  * TMDB proxy without a key of your own (the dev server's default). The interface is in English,
@@ -95,7 +95,7 @@ test.describe('desktop', () => {
   })
 
   // The rest are 16:10 at the desktop size, for the Umbrel App Store's gallery, which Umbrel makes
-  // from screenshots like these.
+  // from screenshots like these; the README shows the releases one too.
 
   test('search', async ({ page }) => {
     await openApp(page, '/search', options)

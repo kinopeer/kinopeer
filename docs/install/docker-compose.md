@@ -84,7 +84,11 @@ docker compose pull && docker compose up -d
 
 Kinopeer's image follows the newest 1.x release, qBittorrent's, Prowlarr's and FlareSolverr's their newest releases.
 
-A release that changes `docker-compose.yml` says so in [CHANGELOG.md](../../CHANGELOG.md); download it again then, keeping your `.env`.
+A release that changes `docker-compose.yml` says so in [CHANGELOG.md](../../CHANGELOG.md). Download it again then, in the folder that has your `docker-compose.yml`, which keeps your `.env` and `downloads`:
+
+```bash
+curl -fLO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml && docker compose up -d
+```
 
 Settings → About says when a new version is out, and a dot marks Settings until you update: once a day Kinopeer's server asks GitHub for the latest release ([what that sends](../../PRIVACY.md#the-update-check); Settings → Privacy → Check for new versions turns it off).
 

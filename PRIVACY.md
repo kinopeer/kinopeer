@@ -83,8 +83,9 @@ Kinopeer's server names its version in each of its calls to TMDB, the proxy and 
 
 ## Other services Kinopeer talks to
 
-None of this reaches the maintainers. Besides your qBittorrent and Prowlarr, Kinopeer talks to:
+None of this reaches the maintainers. Besides your qBittorrent and Prowlarr, and GitHub for [the update check](#the-update-check), Kinopeer talks to:
 
+- **TMDB's API**, for titles and search, once you enter a key of your own; without one, [Kinopeer's TMDB proxy](#kinopeers-tmdb-proxy) stands in between.
 - **TMDB's image server**, for posters and backdrops, with or without a key of your own. The server loads them itself, or as the Alternative WebUI the browser, so TMDB sees that IP address and the titles opened.
 - **Telegram**, once you set up its notifications: the server sends it the finished download's title and release name.
 - **Notify!'s servers**, once you set up Live Activities: each marked download's title, progress, speed and time left while it runs.
