@@ -1,4 +1,4 @@
-import { addTags, getTorrentFiles, getTorrents, recheckTorrents, removeTags, toggleFirstLastPiecePrio, type Torrent, type TorrentFile } from '../api/qbittorrent'
+import { addTags, getTorrentFiles, getTorrents, recheckTorrents, removeTags, toggleFirstLastPiecePrio, type Torrent } from '../api/qbittorrent'
 import { RECHECK_TAG } from './deleteUnselected'
 import { stateLag } from './stateLag'
 import { downloadStatus, isRechecking } from './status'
@@ -7,21 +7,26 @@ import { unselectedOnDisk } from './unselectedFiles'
 
 /**
  * Whether a check has begun, by qBittorrent's answers rather than the poll's, which show it only at
- * qBittorrent's next refresh. From the moment it takes the recheck until then the files' progress is 0 while
- * the torrent's is still what it was, so the files are read first: a refresh between the two answers is in the
- * second. Both are 0 of a torrent with nothing downloaded or its files missing, which a recheck is for when
- * they were put in place by hand.
+ * qBittorrent's next refresh. From the moment it takes the recheck until then the files' progress is 0 (an empty
+ * file's is always 1) while the torrent is still what it was, so the files are read first: a refresh between
+ * the two answers is in the second.
+ *
+ * Files at 0 say so of a torrent that had data (`hadData`) or was whole. Of any other they say nothing: it may
+ * have nothing downloaded or not one whole piece, have lost its files, or have been stopped during a check,
+ * and a recheck is what finds the files put in place by hand since.
  */
-async function hasBegun(hash: string, files: readonly TorrentFile[]): Promise<boolean> {
+async function hasBegun(hash: string, hadData: boolean): Promise<boolean> {
+  const files = await getTorrentFiles(hash)
   const [torrent] = await getTorrents({ hashes: [hash] })
   if (!torrent) return false
-  return isRechecking(torrent) || torrent.state === 'checkingResumeData' || (torrent.progress > 0 && files.every((file) => file.progress === 0))
+  const zeroed = files.every((file) => file.progress === 0 || file.size === 0)
+  return isRechecking(torrent) || torrent.state === 'checkingResumeData' || (zeroed && (hadData || torrent.progress === 1))
 }
 
 /**
  * Rechecks a torrent, every recheck Kinopeer asks for. None is asked for during a check: a second one may leave
  * it standing until the torrent is stopped and started (seen on 4.6.0, 5.2.0 and 5.3.1). The rest is done
- * then too, so one that failed half way is finished by asking again.
+ * then too, so where the recheck went and the switch didn't, asking again finishes it.
  *
  * Of a torrent it had whole, qBittorrent forgets in a recheck which files aren't selected, though it still
  * says so of them, and downloads the deleted ones again: libtorrent before 2.0.12, which 4.6.0 and 5.2.0
@@ -31,8 +36,8 @@ async function hasBegun(hash: string, files: readonly TorrentFile[]): Promise<bo
  * priority set anew would do too, but from 5.0 with `.!qB` on that renames every file not checked yet, those
  * kept and one still being deleted, which then stays.
  */
-export async function recheckTorrent(hash: string): Promise<void> {
-  if (!(await hasBegun(hash, await getTorrentFiles(hash)))) await recheckTorrents([hash])
+export async function recheckTorrent(hash: string, { hadData = false } = {}): Promise<void> {
+  if (!(await hasBegun(hash, hadData))) await recheckTorrents([hash])
   await toggleFirstLastPiecePrio([hash])
   await toggleFirstLastPiecePrio([hash])
 }
@@ -42,7 +47,8 @@ export async function recheckTorrent(hash: string): Promise<void> {
  * offers this again on any device, so a call that fails leaves the tag.
  */
 export async function recheckDeleted(hash: string): Promise<void> {
-  await recheckTorrent(hash)
+  // The files deleted count as downloaded until the recheck.
+  await recheckTorrent(hash, { hadData: true })
   await removeTags([hash], [RECHECK_TAG])
 }
 

@@ -22,7 +22,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   removeTags: vi.fn(),
   toggleFirstLastPiecePrio: vi.fn(),
 }))
-const { getRefreshInterval, getTorrentFiles, getTorrents, recheckTorrents, toggleFirstLastPiecePrio } = vi.mocked(api)
+const { getRefreshInterval, getTorrentFiles, getTorrents, recheckTorrents, removeTags, toggleFirstLastPiecePrio } = vi.mocked(api)
 
 const DUNE = torrent('dune', { name: 'Dune.Part.Two.2024.2160p', state: 'stoppedDL', progress: 0.4, added_on: 1 })
 const FILES: TorrentFile[] = [
@@ -134,9 +134,12 @@ describe('useRecheck', () => {
     expect(await findToastOnPage(CHECKING)).toBeInTheDocument()
     expect(toggleFirstLastPiecePrio.mock.calls).toEqual([[['dune']], [['dune']]])
     expect(recheckTorrents.mock.invocationCallOrder[0]).toBeLessThan(toggleFirstLastPiecePrio.mock.invocationCallOrder[0])
+    // The mark of a deletion may be another page's, still deleting.
+    expect(removeTags).not.toHaveBeenCalled()
   })
 
   it('says it when that failed, and the next press asks for no second recheck during the first, which could leave the torrent checking', async () => {
+    getTorrents.mockResolvedValue([{ ...DUNE, state: 'stoppedUP', progress: 1 }])
     toggleFirstLastPiecePrio.mockRejectedValueOnce(qbittorrentDown())
     const { open } = renderScreens()
     const dialog = await open('Downloads')

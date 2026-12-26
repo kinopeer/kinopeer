@@ -3,7 +3,7 @@ import * as api from '../api/qbittorrent'
 import type { Torrent, TorrentFile } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
 import { RECHECK_TAG } from './deleteUnselected'
-import { createRecheckAfterDeletion, recheckDeleted, type RecheckAfterDeletion } from './recheckAfterDeletion'
+import { createRecheckAfterDeletion, recheckDeleted, recheckTorrent, type RecheckAfterDeletion } from './recheckAfterDeletion'
 import { resetStateLag, stateLag } from './stateLag'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
@@ -49,24 +49,14 @@ describe('recheckDeleted', () => {
   })
 
   it.each([
-    ['a poll doesn’t show yet, by the progress it zeroed', [file(0), file(1, { priority: 1 })], 'stoppedUP'],
+    ['a poll doesn’t show yet, by the progress it zeroed', [file(0), file(1, { priority: 1 })], 'stoppedDL'],
     ['shows between the answers', [file(0, { progress: 1 }), file(1, { priority: 1 })], 'checkingUP'],
     ['begins', [file(0, { progress: 1 }), file(1, { priority: 1 })], 'checkingResumeData'],
   ] as const)('asks for no second check during one qBittorrent %s, which would leave the torrent checking, and does the rest', async (_case, files, state) => {
     getTorrentFiles.mockResolvedValue([...files])
-    getTorrents.mockResolvedValue([torrent('show', { state, progress: 1 })])
+    getTorrents.mockResolvedValue([torrent('show', { state, progress: 0.4 })])
     await recheckDeleted('show')
     expect(sent).toEqual(['switch', 'switch', 'tag off'])
-  })
-
-  it.each([
-    ['has nothing downloaded, though its files may have been put there by hand', 'stoppedDL'],
-    ['lost its files', 'missingFiles'],
-  ] as const)('rechecks a torrent that %s, whose files’ progress is 0 with no check begun', async (_case, state) => {
-    getTorrentFiles.mockResolvedValue([file(0), file(1, { priority: 1 })])
-    getTorrents.mockResolvedValue([torrent('show', { state, progress: 0 })])
-    await recheckDeleted('show')
-    expect(sent).toEqual(FULL)
   })
 
   it('reads the files before the state, since qBittorrent may refresh both in between', async () => {
@@ -86,6 +76,26 @@ describe('recheckDeleted', () => {
     call.mockRejectedValueOnce(down())
     await expect(recheckDeleted('show')).rejects.toThrow('Failed to fetch')
     expect(sent).toEqual(before)
+  })
+})
+
+describe('recheckTorrent', () => {
+  it.each([
+    ['has nothing downloaded', 'stoppedDL', 0],
+    ['lost its files', 'missingFiles', 0],
+    ['has parts of pieces and not one whole', 'stoppedDL', 0.003],
+    ['was stopped during a check, whose progress it shows, before anything was found', 'stoppedDL', 0.2],
+  ] as const)('rechecks a torrent that %s: its files read 0 with no check begun, and may have been put there by hand', async (_case, state, progress) => {
+    getTorrentFiles.mockResolvedValue([file(0), file(1, { priority: 1 })])
+    getTorrents.mockResolvedValue([torrent('show', { state, progress })])
+    await recheckTorrent('show')
+    expect(sent).toEqual(['recheck', 'switch', 'switch'])
+  })
+
+  it('asks for no second check of a torrent qBittorrent had whole, by its files’ progress, 0 but for an empty file’s, which is always 1', async () => {
+    getTorrentFiles.mockResolvedValue([file(0), file(1, { priority: 1 }), file(2, { size: 0, progress: 1 })])
+    await recheckTorrent('show')
+    expect(sent).toEqual(['switch', 'switch'])
   })
 })
 
