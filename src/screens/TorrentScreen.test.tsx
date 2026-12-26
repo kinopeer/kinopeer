@@ -47,6 +47,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     setSpeedLimits: vi.fn(),
     reannounceTorrents: vi.fn(),
     getTorrents: vi.fn(),
+    toggleFirstLastPiecePrio: vi.fn(),
     toggleSequentialDownload: vi.fn(),
     setCategory: vi.fn(),
     setAutoManagement: vi.fn(),
@@ -648,6 +649,7 @@ describe('TorrentScreen', () => {
   })
 
   it('reannounces, and rechecks after a confirmation, from the More menu, each with a toast', async () => {
+    vi.mocked(api.getTorrents).mockResolvedValue([DUNE_TORRENT])
     vi.mocked(api.recheckTorrents).mockResolvedValue()
     vi.mocked(api.reannounceTorrents).mockResolvedValue()
     renderScreen()

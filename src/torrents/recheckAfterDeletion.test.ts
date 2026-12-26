@@ -32,7 +32,7 @@ beforeEach(() => {
   sent = []
   const takes = (name: string) => async () => void sent.push(name)
   getTorrentFiles.mockResolvedValue(THERE)
-  getTorrents.mockResolvedValue([torrent('show', { state: 'stoppedUP' })])
+  getTorrents.mockResolvedValue([torrent('show', { state: 'stoppedUP', progress: 1 })])
   addTags.mockImplementation(takes('tag on'))
   recheckTorrents.mockImplementation(takes('recheck'))
   toggleFirstLastPiecePrio.mockImplementation(takes('switch'))
@@ -54,9 +54,19 @@ describe('recheckDeleted', () => {
     ['begins', [file(0, { progress: 1 }), file(1, { priority: 1 })], 'checkingResumeData'],
   ] as const)('asks for no second check during one qBittorrent %s, which would leave the torrent checking, and does the rest', async (_case, files, state) => {
     getTorrentFiles.mockResolvedValue([...files])
-    getTorrents.mockResolvedValue([torrent('show', { state })])
+    getTorrents.mockResolvedValue([torrent('show', { state, progress: 1 })])
     await recheckDeleted('show')
     expect(sent).toEqual(['switch', 'switch', 'tag off'])
+  })
+
+  it.each([
+    ['has nothing downloaded, though its files may have been put there by hand', 'stoppedDL'],
+    ['lost its files', 'missingFiles'],
+  ] as const)('rechecks a torrent that %s, whose files’ progress is 0 with no check begun', async (_case, state) => {
+    getTorrentFiles.mockResolvedValue([file(0), file(1, { priority: 1 })])
+    getTorrents.mockResolvedValue([torrent('show', { state, progress: 0 })])
+    await recheckDeleted('show')
+    expect(sent).toEqual(FULL)
   })
 
   it('reads the files before the state, since qBittorrent may refresh both in between', async () => {

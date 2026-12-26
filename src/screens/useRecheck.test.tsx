@@ -3,22 +3,32 @@ import userEvent from '@testing-library/user-event'
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
-import type { Torrent } from '../api/qbittorrent'
+import type { Torrent, TorrentFile } from '../api/qbittorrent'
 import { ToastProvider } from '../components/Toast'
 import { torrent } from '../test/fixtures'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { findToastOnPage, qbittorrentDown, saying } from '../test/render'
+import { resetStateLag } from '../torrents/stateLag'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import { useTorrentRequests } from '../torrents/useTorrentRequests'
 import { useRecheck } from './useRecheck'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
+  getRefreshInterval: vi.fn(),
+  getTorrentFiles: vi.fn(),
+  getTorrents: vi.fn(),
   recheckTorrents: vi.fn(),
+  removeTags: vi.fn(),
+  toggleFirstLastPiecePrio: vi.fn(),
 }))
-const recheckTorrents = vi.mocked(api.recheckTorrents)
+const { getRefreshInterval, getTorrentFiles, getTorrents, recheckTorrents, toggleFirstLastPiecePrio } = vi.mocked(api)
 
 const DUNE = torrent('dune', { name: 'Dune.Part.Two.2024.2160p', state: 'stoppedDL', progress: 0.4, added_on: 1 })
+const FILES: TorrentFile[] = [
+  { index: 0, name: 'Dune/Dune.mkv', size: 1e9, progress: 0.4, priority: 1, piece_range: [0, 9] },
+  { index: 1, name: 'Dune/Extras.mkv', size: 1e9, progress: 0.4, priority: 0, piece_range: [10, 19] },
+]
 const FAILED = 'Couldn’t reach qBittorrent. Try again.'
 const CHECKING = 'Checking the files'
 
@@ -39,7 +49,13 @@ function Screen({ name, torrents }: { name: string; torrents: Record<string, Tor
 function Expected() {
   const requests = useTorrentRequests()
   const expected = useSyncExternalStore(requests.subscribe, requests.getExpected)
-  return <output aria-label="Expected">{[...expected.values()].map((item) => item.expect(DUNE)?.state).join()}</output>
+  const items = [...expected.values()]
+  return (
+    <>
+      <output aria-label="Expected">{items.map((item) => item.expect(DUNE)?.state).join()}</output>
+      <output aria-label="Held until">{items.map((item) => item.until).join()}</output>
+    </>
+  )
 }
 
 function Providers({ children }: { children: ReactNode }) {
@@ -70,6 +86,10 @@ const confirmIn = (dialog: HTMLElement) => userEvent.click(within(dialog).getByR
 
 beforeEach(() => {
   vi.resetAllMocks()
+  resetStateLag()
+  getRefreshInterval.mockResolvedValue(undefined)
+  getTorrentFiles.mockResolvedValue(FILES)
+  getTorrents.mockResolvedValue([DUNE])
 })
 
 describe('useRecheck', () => {
@@ -105,6 +125,38 @@ describe('useRecheck', () => {
     answer()
     expect(await findToastOnPage(CHECKING)).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('has qBittorrent go by the files ticked after it, so those deleted from the disk aren’t downloaded again (#889)', async () => {
+    const { open } = renderScreens()
+    await confirmIn(await open('Downloads'))
+    expect(await findToastOnPage(CHECKING)).toBeInTheDocument()
+    expect(toggleFirstLastPiecePrio.mock.calls).toEqual([[['dune']], [['dune']]])
+    expect(recheckTorrents.mock.invocationCallOrder[0]).toBeLessThan(toggleFirstLastPiecePrio.mock.invocationCallOrder[0])
+  })
+
+  it('says it when that failed, and the next press asks for no second recheck during the first, which could leave the torrent checking (#889)', async () => {
+    toggleFirstLastPiecePrio.mockRejectedValueOnce(qbittorrentDown())
+    const { open } = renderScreens()
+    const dialog = await open('Downloads')
+    await confirmIn(dialog)
+    expect(await within(dialog).findByRole('alert', { name: saying(FAILED) })).toBeInTheDocument()
+
+    // qBittorrent took the recheck: the files read 0 at once, its list only at its next refresh.
+    getTorrentFiles.mockResolvedValue(FILES.map((file) => ({ ...file, progress: 0 })))
+    await confirmIn(dialog)
+    expect(await findToastOnPage(CHECKING)).toBeInTheDocument()
+    expect(recheckTorrents).toHaveBeenCalledOnce()
+    expect(toggleFirstLastPiecePrio).toHaveBeenCalledTimes(3)
+  })
+
+  it('shows the torrent checking for as long as qBittorrent’s own refresh takes, so it isn’t offered again meanwhile (#889)', async () => {
+    getRefreshInterval.mockResolvedValue(5_000)
+    const { open } = renderScreens()
+    const from = Date.now()
+    await confirmIn(await open('Downloads'))
+    expect(await findToastOnPage(CHECKING)).toBeInTheDocument()
+    expect(Number(screen.getByRole('status', { name: 'Held until' }).textContent)).toBeGreaterThanOrEqual(from + 5_000)
   })
 
   it('keeps a failure in the confirmation that shows the torrent, not in a toast as well', async () => {

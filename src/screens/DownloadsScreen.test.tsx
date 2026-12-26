@@ -46,6 +46,8 @@ vi.mock('../api/qbittorrent', async (importOriginal) => {
     setTorrentLocation: vi.fn(),
     toggleSpeedLimitsMode: vi.fn(),
     getTorrentFiles: vi.fn(),
+    getTorrents: vi.fn(),
+    toggleFirstLastPiecePrio: vi.fn(),
     exportTorrent: vi.fn(),
     renameFiles: vi.fn(),
   }
@@ -457,6 +459,8 @@ describe('DownloadsScreen', () => {
   })
 
   it('reannounces a torrent from the row menu, and rechecks it after confirmation', async () => {
+    vi.mocked(api.getTorrentFiles).mockResolvedValue([{ index: 0, name: 'Andor.S02.1080p.mkv', size: 1e9, progress: 1, priority: 1 }])
+    vi.mocked(api.getTorrents).mockResolvedValue([SNAPSHOT.torrents!.andor as Torrent])
     vi.mocked(api.recheckTorrents).mockResolvedValue()
     vi.mocked(api.reannounceTorrents).mockResolvedValue()
     renderScreen()
