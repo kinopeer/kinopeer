@@ -106,10 +106,9 @@ test.describe('desktop', () => {
   test('releases', async ({ page }) => {
     await openApp(page, '/title/tv/126308/releases', options)
     await expect(page.getByText(RELEASES[0].title)).toBeVisible()
-    // The table is what this one shows, under the title's In downloads card: the page ends too soon
-    // below the table to scroll the card out of view whole.
+    // The table is what this one shows, from its heading down.
     await page
-      .getByRole('heading', { level: 2, name: 'In downloads' })
+      .getByRole('heading', { level: 2, name: 'Releases' })
       .evaluate((heading) => window.scrollBy(0, heading.getBoundingClientRect().top - 24))
     await shoot(page, 'desktop-releases', { top: false })
   })

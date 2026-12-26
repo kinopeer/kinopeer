@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- The README's cover and the repository's social preview, which e2e/readme.covers.ts opens as #cover
+     and #social from the disk. Both are 1280×640, GitHub's size for a social preview. Colors and the
+     font come from the app's tokens; the sizes are the picture's own, larger than any screen's. -->
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kinopeer covers</title>
+    <link rel="stylesheet" href="../node_modules/@fontsource-variable/onest/index.css" />
+    <link rel="stylesheet" href="../src/styles/tokens.css" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body { color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+      img { display: block; width: 100%; }
+      main {
+        position: relative;
+        display: none;
+        flex-direction: column;
+        justify-content: center;
+        width: 1280px;
+        height: 640px;
+        overflow: hidden;
+        background:
+          radial-gradient(700px 420px at 92% 0, color-mix(in srgb, var(--accent) 22%, transparent), transparent),
+          radial-gradient(500px 320px at 0 100%, color-mix(in srgb, var(--accent) 11%, transparent), transparent),
+          var(--bg);
+      }
+      main:target { display: flex; }
+      .brand { display: flex; align-items: center; gap: 0.2em; font-weight: 800; line-height: 1; letter-spacing: -0.045em; }
+      .brand img { width: 1.08em; border-radius: 22%; box-shadow: var(--shadow-2); }
+      .brand span { color: var(--accent); }
+      h1 { font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+      p { color: var(--text2); line-height: 1.5; }
+
+      #social { align-items: center; gap: 36px; }
+      #social .brand { font-size: 136px; }
+      #social h1 { font-size: 42px; }
+      #social p { font-size: 28px; }
+
+      #cover { gap: 24px; padding-left: 56px; }
+      #cover .brand { font-size: 68px; }
+      #cover h1 { font-size: 32px; }
+      #cover p { font-size: 22px; }
+      .desktop, .phone { position: absolute; border: 1px solid var(--border-strong); box-shadow: var(--shadow-2); }
+      .desktop { top: 72px; left: 460px; width: 700px; overflow: hidden; border-radius: 14px; }
+      .phone { right: 40px; bottom: 36px; width: 214px; padding: 6px; border-radius: 36px; background: var(--surface); }
+      /* The strip a phone keeps for its clock and camera, which a screenshot of the page doesn't have. */
+      .screen { position: relative; overflow: hidden; padding-top: 28px; border-radius: 30px; background: var(--bg); }
+      .screen::before { position: absolute; top: 9px; left: calc(50% - 28px); width: 56px; height: 15px; border-radius: 8px; background: #000; content: ''; }
+    </style>
+  </head>
+  <body>
+    <main id="social">
+      <div class="brand"><img src="../scripts/icons/icon-full.svg" alt="" /><div>kino<span>peer</span></div></div>
+      <h1>A qBittorrent web UI built around movies and TV series</h1>
+      <p>Find a title · pick a release · download it</p>
+    </main>
+    <main id="cover">
+      <div class="brand"><img src="../scripts/icons/icon-full.svg" alt="" /><div>kino<span>peer</span></div></div>
+      <h1>A qBittorrent web UI<br />built around movies<br />and TV series</h1>
+      <p>Find a title,<br />pick a release,<br />download it</p>
+      <div class="desktop"><img src="../docs/screenshots/desktop-title.png" alt="" /></div>
+      <div class="phone"><div class="screen"><img src="../docs/screenshots/downloads.png" alt="" /></div></div>
+    </main>
+  </body>
+</html>
