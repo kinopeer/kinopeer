@@ -581,7 +581,7 @@
       "sharedLeft_other": "{{count}} files stay: the torrent “{{name}}” uses them too.",
       "changed": "The files changed in the meantime. Close this and check the list.",
       "deleting": "Deleting the files, qBittorrent is rechecking the torrent",
-      "rechecking": "qBittorrent is rechecking the torrent after the files were deleted.",
+      "rechecking": "qBittorrent is rechecking the torrent’s files.",
       "recheckLater": "The files are deleted, but the recheck didn’t start. Kinopeer will start it once qBittorrent answers.",
       "left_one": "qBittorrent couldn’t delete {{count}} file. Check its access rights to the folder and its trash setting.",
       "left_other": "qBittorrent couldn’t delete {{count}} files. Check its access rights to the folder and its trash setting.",

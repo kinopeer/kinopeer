@@ -66,6 +66,26 @@ describe('recheckAfterDeletion', () => {
     expect(removeTags).toHaveBeenCalledOnce()
   })
 
+  it('on the page that deleted the files, goes on when another page took the mark off first, and says files are left', async () => {
+    getTorrentFiles.mockResolvedValue(THERE)
+    page.deleted('show', [file(0)], true)
+    await later(100)
+    await poll('checkingDL')
+    await later(100)
+    await poll('stoppedDL', { tags: '' })
+    expect(recheckTorrents).toHaveBeenCalledOnce()
+    await later(100)
+    await poll('checkingDL', { tags: '' })
+    await later(100)
+    await poll('stoppedDL', { tags: '' })
+    expect(onLeft).toHaveBeenCalledExactlyOnceWith(expect.anything(), 1)
+
+    await later(stateLag())
+    await poll('stoppedDL', { tags: '' })
+    expect(recheckTorrents).toHaveBeenCalledOnce()
+    expect(onLeft).toHaveBeenCalledOnce()
+  })
+
   it('takes a check nobody saw for over only once qBittorrent has had time to say it', async () => {
     page.deleted('show', [file(0)], true)
     // Sent before the recheck, answered after it.
@@ -199,7 +219,10 @@ describe('recheckAfterDeletion', () => {
       expect(removeTags).toHaveBeenCalledOnce()
     }
     await later(stateLag())
-    if (!tags) await poll('stoppedDL', { tags })
+    if (!tags) {
+      await poll('stoppedDL', { tags })
+      await later(stateLag())
+    }
     expect(recheckTorrents).not.toHaveBeenCalled()
     await poll('stoppedDL')
     expect(recheckTorrents).toHaveBeenCalledOnce()

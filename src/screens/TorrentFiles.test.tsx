@@ -401,7 +401,7 @@ describe('TorrentFiles', () => {
       expect(within(files).getByRole('combobox', { name: 'Priority: E01.mkv' })).toBeDisabled()
       expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
       expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
-      expect(within(files).getByText('qBittorrent is rechecking the torrent after the files were deleted.')).toBeInTheDocument()
+      expect(within(files).getByText('qBittorrent is rechecking the torrent’s files.')).toBeInTheDocument()
     })
 
     it('say a deletion that was cut off, which can be done again', async () => {
@@ -413,10 +413,17 @@ describe('TorrentFiles', () => {
     })
 
     it('don’t take a temporary torrent still in the last answer for a cut-off deletion once the recheck began', async () => {
-      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG }, status: 'checking', interrupted: true })
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG, state: 'checkingDL' }, status: 'checking', interrupted: true })
       expect(within(files).queryByText(/hasn’t finished/)).not.toBeInTheDocument()
       expect(within(files).getByText(/is rechecking/)).toBeInTheDocument()
       expect(within(files).getByRole('checkbox', { name: 'E02.mkv' })).toBeDisabled()
+    })
+
+    it('say a cut-off deletion while the torrent is moved, which isn’t the recheck', async () => {
+      const files = await open({ torrent: { ...DUNE_TORRENT, tags: RECHECK_TAG, state: 'moving' }, status: 'checking', interrupted: true })
+      expect(within(files).getByText(/^Deleting the files hasn’t finished\./)).toBeInTheDocument()
+      expect(within(files).queryByText(/is rechecking/)).not.toBeInTheDocument()
+      expect(within(files).queryByRole('button', { name: DELETE })).not.toBeInTheDocument()
     })
 
     it('say only the cut-off deletion when none is left on disk', async () => {

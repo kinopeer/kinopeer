@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon'
 import { ProgressBar } from '../components/ProgressBar'
 import { useFormatters } from '../lib/format'
 import { fileName, type FileFolder } from '../releases/fileTree'
-import type { DownloadStatus } from '../torrents/status'
+import { isRechecking, type DownloadStatus } from '../torrents/status'
 import { awaitsRecheck } from '../torrents/deleteUnselected'
 import { bytesOnDisk, unselectedOnDisk } from '../torrents/unselectedFiles'
 import { useTorrentFiles } from '../torrents/useTorrentFiles'
@@ -99,7 +99,7 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
 
   const deletion = useDeleteUnselected(torrent)
   // Once the recheck began, the temporary torrent is only still in the poll's last answer.
-  const cutOff = interrupted && status !== 'checking'
+  const cutOff = interrupted && !isRechecking(torrent)
   const awaiting = awaitsRecheck(torrent) && !cutOff
   const disabled = off || deletion.busy || awaiting
   // What's on disk isn't known while it's being read or moved, but for the ones being deleted from here.

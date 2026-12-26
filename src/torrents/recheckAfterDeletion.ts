@@ -1,7 +1,7 @@
 import { getTorrentFiles, recheckTorrents, removeTags, type Torrent } from '../api/qbittorrent'
 import { RECHECK_TAG, awaitsRecheck, temporaryFor } from './deleteUnselected'
 import { stateLag } from './stateLag'
-import { downloadStatus } from './status'
+import { downloadStatus, isRechecking } from './status'
 import type { SyncState } from './sync'
 import { unselectedOnDisk } from './unselectedFiles'
 
@@ -85,7 +85,8 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         let own = followed.get(hash)
         if (own && (own.busy || requestedAt < own.since)) continue
         const settling = own !== undefined && !own.checked && requestedAt < own.since + stateLag()
-        if (!awaitsRecheck(torrent)) {
+        // The page that deleted the files goes on though another took the tag off, as only it can say some are left.
+        if (!awaitsRecheck(torrent) && (!own?.deleted || own.done)) {
           if (!settling) followed.delete(hash)
           continue
         }
@@ -94,7 +95,7 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         if (!own || (own.done && !settling)) followed.set(hash, (own = { rechecks: 0, since: 0, checked: false, busy: false, done: false }))
         if (downloadStatus(torrent) === 'checking') {
           // Being moved or loaded isn't a check, though its files can't be read meanwhile either.
-          if (torrent.state === 'checkingDL' || torrent.state === 'checkingUP') own.checked = true
+          if (isRechecking(torrent)) own.checked = true
           continue
         }
         if (settling) continue
