@@ -14,12 +14,12 @@ import {
   type Torrent,
   type TorrentFile,
 } from '../api/qbittorrent'
-import { inIncompleteFolder, isWindows } from './folders'
+import { inIncompleteFolder, isWindows, sameFolder } from './folders'
 import { tagsOf } from './notify'
 import { listsFolders } from './qbittorrentVersion'
 import { downloadStatus } from './status'
 import { temporaryTorrent } from './temporaryTorrent'
-import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, sharesPieceWithWhole, torrentsAround, unselectedOnDisk } from './unselectedFiles'
+import { bytesOnDisk, filesFolder, foldersOnDisk, losingPiece, pathsOnDisk, placeOnDisk, sharedWith, torrentsAround, unselectedOnDisk } from './unselectedFiles'
 
 /*
  * Deletes a torrent's files that aren't selected from disk (#875). qBittorrent has no call that
@@ -71,8 +71,8 @@ export interface Deletion {
   /** qBittorrent moves deleted files to the trash. */
   toTrash: boolean
   /**
-   * qBittorrent may rename whole files kept, or move them with the torrent to its folder for incomplete
-   * downloads, until it has the pieces they share with those deleted again.
+   * Once it has rechecked the torrent, qBittorrent may rename whole files kept, those that share a piece
+   * with one deleted, or move the torrent to its folder for incomplete downloads.
    */
   neighborsMove: boolean
   /** The folder the files' paths start from, and those paths, in the files' order. */
@@ -126,7 +126,10 @@ export async function planDeletion(hash: string, shown: readonly ShownFile[], si
   const own = sure.filter((file) => !userOf.get(file))
 
   const { content_path: content, save_path: save, download_path: incomplete } = torrent
-  const wouldMove = Boolean(incomplete) && !inIncompleteFolder(content, save, incomplete!)
+  const apart = incomplete && sameFolder(incomplete) !== sameFolder(save) && !inIncompleteFolder(content, save, incomplete)
+  const losing = losingPiece(files, own)
+  // Any file is marked as incomplete, while a torrent is unfinished only by those that are selected.
+  const unfinished = files.some((file) => file.priority > 0 && (file.progress < 1 || losing.includes(file)))
 
   return {
     files: own,
@@ -134,7 +137,7 @@ export async function planDeletion(hash: string, shown: readonly ShownFile[], si
     left: found.filter((file) => placeOf(file) === undefined),
     shared: [...new Set(userOf.values())].flatMap((by) => (by ? [{ by, files: sure.filter((file) => userOf.get(file) === by) }] : [])),
     toTrash: settings.toTrash,
-    neighborsMove: (settings.incompleteExtension || wouldMove) && sharesPieceWithWhole(files, own),
+    neighborsMove: (settings.incompleteExtension && losing.length > 0) || (Boolean(apart) && unfinished),
     folder,
     paths: own.map((file) => placeOf(file)!),
     contentPath: torrent.content_path,

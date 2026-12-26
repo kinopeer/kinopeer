@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TorrentFile } from '../api/qbittorrent'
-import { bytesOnDisk, filesFolder, foldersOnDisk, pathsOnDisk, placeOnDisk, sharedWith, sharesPieceWithWhole, torrentsAround, unselectedOnDisk } from './unselectedFiles'
+import { bytesOnDisk, filesFolder, foldersOnDisk, losingPiece, pathsOnDisk, placeOnDisk, sharedWith, torrentsAround, unselectedOnDisk } from './unselectedFiles'
 
 const file = (over: Partial<TorrentFile> = {}): TorrentFile => ({
   index: 0,
@@ -46,18 +46,19 @@ describe('unselectedOnDisk', () => {
   })
 })
 
-describe('sharesPieceWithWhole', () => {
+describe('losingPiece', () => {
   const deleted = file({ index: 1, piece_range: [10, 20] })
   it.each<[string, Partial<TorrentFile>, boolean]>([
     ['its last piece is the deleted one’s first', { piece_range: [0, 10] }, true],
     ['its first piece is the deleted one’s last', { piece_range: [20, 30] }, true],
     ['it has no piece of the deleted one before it', { piece_range: [0, 9] }, false],
     ['it has no piece of the deleted one after it', { piece_range: [21, 30] }, false],
-    ['it isn’t selected', { piece_range: [0, 10], priority: 0 }, false],
+    ['it isn’t selected', { piece_range: [0, 10], priority: 0 }, true],
     ['it isn’t whole, so it’s named and placed as such already', { piece_range: [0, 10], progress: 0.99 }, false],
     ['its pieces aren’t said', { piece_range: undefined }, true],
-  ])('tells of a file kept when %s: %#', (_case, over, shares) => {
-    expect(sharesPieceWithWhole([file({ priority: 1, ...over }), deleted], [deleted])).toBe(shares)
+  ])('is the whole files that stay and have a piece of one deleted: %s', (_case, over, loses) => {
+    const kept = file({ priority: 1, ...over })
+    expect(losingPiece([kept, deleted], [deleted])).toEqual(loses ? [kept] : [])
   })
 })
 

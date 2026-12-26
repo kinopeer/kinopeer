@@ -201,6 +201,19 @@ describe('planDeletion’s neighborsMove', () => {
     ['neither setting is on', () => {}, false],
     ['incomplete files are marked', () => getFileSettings.mockResolvedValue({ incompleteExtension: true, toTrash: false }), true],
     ['the torrent has a folder for incomplete downloads', () => (show().download_path = '/incomplete'), true],
+    ['incomplete files are marked, it isn’t selected either', () => {
+      files.show = [E1, E2, { ...beside, priority: 0 }]
+      getFileSettings.mockResolvedValue({ incompleteExtension: true, toTrash: false })
+    }, true],
+    ['the torrent has a folder for incomplete downloads, but it isn’t selected, so nothing is to come', () => {
+      files.show = [E1, E2, { ...beside, priority: 0 }]
+      show().download_path = '/incomplete'
+    }, false],
+    ['that folder is the save path', () => Object.assign(show(), { save_path: '/downloads', download_path: '/downloads/' }), false],
+    ['nothing shares a piece, but a selected file is still to come', () => {
+      files.show = [E1, E2, { ...beside, progress: 0, piece_range: [200, 299] }]
+      show().download_path = '/incomplete'
+    }, true],
     ['the torrent is in that folder already', () => {
       Object.assign(show(), { download_path: '/incomplete', content_path: '/incomplete/Show' })
       disk = { '/incomplete/Show/S1/': ['E1.mkv', 'E2.mkv', 'E3.mkv'] }

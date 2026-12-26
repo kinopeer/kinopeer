@@ -19,6 +19,7 @@ vi.mock('../api/qbittorrent', async (importOriginal) => ({
   getTorrentFiles: vi.fn(),
   recheckTorrents: vi.fn(),
   removeTags: vi.fn(),
+  setFilePriority: vi.fn(),
 }))
 const { getTorrentFiles, recheckTorrents, removeTags } = vi.mocked(api)
 

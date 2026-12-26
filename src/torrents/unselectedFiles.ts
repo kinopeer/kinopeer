@@ -29,12 +29,13 @@ export function unselectedOnDisk(files: readonly TorrentFile[]): TorrentFile[] {
 }
 
 /**
- * Whether deleting `deleted` takes a piece of a whole file that is selected, or may, its pieces not
- * being said: qBittorrent then counts that file as incomplete until it has the piece again.
+ * The whole files, selected or not, that stay and lose a piece they share with one of `deleted`, or may,
+ * their pieces not being said: after a recheck qBittorrent counts them as incomplete.
  */
-export function sharesPieceWithWhole(files: readonly TorrentFile[], deleted: readonly TorrentFile[]): boolean {
+export function losingPiece(files: readonly TorrentFile[], deleted: readonly TorrentFile[]): TorrentFile[] {
+  const gone = new Set(deleted.map((file) => file.index))
   const share = ({ piece_range: a }: TorrentFile, { piece_range: b }: TorrentFile) => !a || !b || (a[0] <= b[1] && b[0] <= a[1])
-  return files.some((file) => file.priority > 0 && file.progress >= 1 && deleted.some((gone) => share(file, gone)))
+  return files.filter((file) => !gone.has(file.index) && file.progress >= 1 && deleted.some((other) => share(file, other)))
 }
 
 /** The folder every path is in, as qBittorrent finds a torrent's root folder: none when a file is in no folder. */

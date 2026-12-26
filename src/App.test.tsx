@@ -712,6 +712,7 @@ describe('App', () => {
 
   it('begins the recheck of a torrent whose files were deleted before this page was opened (#875)', async () => {
     vi.mocked(api.recheckTorrents).mockResolvedValue()
+    vi.mocked(api.getTorrentFiles).mockResolvedValue([])
     getMainData.mockResolvedValue(mainData([torrent('show', { state: 'stoppedDL', tags: RECHECK_TAG }), torrent('alien')]))
     renderApp('/')
     await waitFor(() => expect(api.recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show']))

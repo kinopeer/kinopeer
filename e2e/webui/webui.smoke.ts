@@ -207,7 +207,8 @@ test("a torrent's files that aren't ticked deleted from disk", async ({ page }) 
 
     // The recheck's end: the mark it's found by gone, and the temporary torrent with it.
     await expect.poll(async () => (await listTorrents()).filter((torrent) => torrent.hash !== SEEDED_HASH), { timeout: 30_000 }).toEqual([
-      expect.objectContaining({ hash: show.hash, name: show.name, tags: '' }),
+      // Still to download: the one piece the ticked file shared, and none of the deleted ones.
+      expect.objectContaining({ hash: show.hash, name: show.name, tags: '', amount_left: 65_536 }),
     ])
     const after = await filesIn(show.name)
     expect(Object.keys(after).sort()).toEqual(['E01.mkv', 'E02.nfo'])

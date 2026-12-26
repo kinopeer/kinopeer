@@ -1,4 +1,4 @@
-import { getTorrentFiles, recheckTorrents, removeTags, type Torrent } from '../api/qbittorrent'
+import { getTorrentFiles, recheckTorrents, removeTags, setFilePriority, type Torrent, type TorrentFile } from '../api/qbittorrent'
 import { RECHECK_TAG, awaitsRecheck, temporaryFor } from './deleteUnselected'
 import { stateLag } from './stateLag'
 import { downloadStatus, isRechecking } from './status'
@@ -7,6 +7,25 @@ import { unselectedOnDisk } from './unselectedFiles'
 
 /** The rechecks of one torrent a page knows of, at most: a second for a disk that removed the files only after the first read them. */
 const MAX_RECHECKS = 2
+
+/** Sets a file's priority to another and back, which has qBittorrent go by every file's again. */
+async function renewPriorities(hash: string, { index, priority }: TorrentFile): Promise<void> {
+  await setFilePriority(hash, [index], priority === 1 ? 6 : 1)
+  await setFilePriority(hash, [index], priority)
+}
+
+/**
+ * Rechecks a torrent whose files were deleted. Of a torrent it had whole, qBittorrent forgets in a
+ * recheck which files aren't selected, though it still says so of them, and downloads the deleted ones
+ * again (seen on 4.6.0 and 5.2.0, and on 5.3.1 with no file selected). So the priorities are renewed
+ * right after the recheck is taken, before anything can be downloaded. With no file selected that waits
+ * for the check's end (`step`): during it 5.3.1 stops the torrent with an error.
+ */
+export async function recheckDeleted(hash: string): Promise<void> {
+  const selected = (await getTorrentFiles(hash)).find((file) => file.priority > 0)
+  await recheckTorrents([hash])
+  if (selected) await renewPriorities(hash, selected)
+}
 
 interface Followed {
   /** When this page's last recheck went out (ms since epoch): a poll sent before says nothing of it. */
@@ -53,13 +72,15 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
 
   const step = async (torrent: Torrent, own: Followed, onLeft: (torrent: Torrent, count: number) => void) => {
     const recheck = async () => {
-      await recheckTorrents([torrent.hash])
+      await recheckDeleted(torrent.hash)
       own.rechecks++
       own.checked = false
     }
     if (own.rechecks === 0) return recheck()
-    const left = unselectedOnDisk(await getTorrentFiles(torrent.hash)).filter((file) => own.deleted?.has(file.index) ?? file.progress >= 1)
+    const files = await getTorrentFiles(torrent.hash)
+    const left = unselectedOnDisk(files).filter((file) => own.deleted?.has(file.index) ?? file.progress >= 1)
     if (left.length > 0 && own.rechecks < MAX_RECHECKS) return recheck()
+    if (files.every((file) => file.priority === 0)) await renewPriorities(torrent.hash, files[0])
     await removeTags([torrent.hash], [RECHECK_TAG])
     own.done = true
     own.checked = false

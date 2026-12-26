@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { recheckTorrents, type Torrent, type TorrentFile } from '../api/qbittorrent'
+import type { Torrent, TorrentFile } from '../api/qbittorrent'
 import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { deleteUnselected, withRecheck } from '../torrents/deleteUnselected'
-import { recheckAfterDeletion } from '../torrents/recheckAfterDeletion'
+import { recheckAfterDeletion, recheckDeleted } from '../torrents/recheckAfterDeletion'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { readRefreshInterval, stateLag } from '../torrents/stateLag'
 import { withChecking } from '../torrents/status'
@@ -45,7 +45,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
         // How long after the recheck a poll may still show the torrent as it was.
         void readRefreshInterval()
         const deleted = await deleteUnselected(of.hash, agreed)
-        rechecked = await recheckTorrents([of.hash]).then(
+        rechecked = await recheckDeleted(of.hash).then(
           () => true,
           () => false,
         )
