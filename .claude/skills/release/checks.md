@@ -1,6 +1,6 @@
 # The release's checks
 
-What to check before a release (`SKILL.md` → 2. The checks). The first two, and the Umbrel package after it updates, are for every release; each other one runs when the diff since the last tag touches what its **When** names, and when in doubt. A **When** names the modules the check's steps run and the files that call them on that path. Callers change between releases, so before skipping a check, find its modules' callers again (`git grep -l <the module's export>`): a caller the diff touches, on the path the steps run, calls for the check and goes into its **When** in the release PR; a caller on another path (a button the steps never press) doesn't. The release PR's description notes what each found, and each check skipped with why. A check here is for what no test layer sees (`docs/TESTING.md` → Known blind spots).
+What to check before a release (`SKILL.md` → 2. The checks). The ones under Every release, and the Umbrel package after it updates, are for every release; each other one runs when the diff since the last tag touches what its **When** names, and when in doubt. A **When** names the modules the check's steps run and the files that call them on that path. Callers change between releases, so before skipping a check, find its modules' callers again (`git grep -l <the module's export>`): a caller the diff touches, on the path the steps run, calls for the check and goes into its **When** in the release PR; a caller on another path (a button the steps never press) doesn't. The release PR's description notes what each found, and each check skipped with why. A check here is for what no test layer sees (`docs/TESTING.md` → Known blind spots).
 
 ## Every release
 
@@ -11,6 +11,17 @@ New duplicates between layers (a statement checked twice without a comment sayin
 ### BuildKit's image
 
 `release.yml`, `edge.yml` and `ci.yml` pin `moby/buildkit` by digest in `setup-buildx-action`'s `driver-opts`, where Dependabot doesn't look. Take the newest release that isn't an rc from <https://github.com/moby/buildkit/releases>, with its date; when it isn't the pinned version and came out a week ago or more, check that `docker buildx imagetools inspect moby/buildkit:vX.Y.Z` names the same `Digest` as `docker buildx imagetools inspect moby/buildkit:buildx-stable-1` (the image Docker's actions use by default), then put that version and digest into all three in a PR of its own before the release PR, so its `docker` check and the next Edge run try it first. When the two digests differ, Docker hasn't moved `buildx-stable-1` to that release yet: leave the pin as it is until they agree.
+
+### The README, its pictures and the install guides
+
+No check in CI compares them with the app (the posters come from TMDB for real, so the pictures differ on nearly every run), and they fall behind quietly. On an up-to-date `main`:
+
+1. Run `npm run screenshots:readme` and compare the pictures with the committed ones (`git diff --stat -- docs`, then open each). Other posters in Search aren't a reason to commit; a screen that changed is.
+2. When a screen the demo passes through changed, run `npm run demo:readme` and look over its sheet of frames (`docs/TESTING.md` → README screenshots).
+3. Read `README.md` and `docs/install/` against the version's section of the changelog: no step that's out of date, and nothing major the version brings that the README doesn't mention. Small things stay out of the README.
+4. When `docs/social-preview.png` changed, ask the owner to upload it in the repository's settings.
+
+What changes goes in a PR of its own before the release PR.
 
 ## By the diff
 

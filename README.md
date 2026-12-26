@@ -77,14 +77,14 @@ Kinopeer doesn't play video and never downloads anything on its own: you pick ev
 
 They run the same app; [the full comparison](docs/install/README.md) has their notifications, logins and updates side by side.
 
-### Install on Umbrel
+<details>
+<summary><h3>Install on Umbrel</h3></summary>
 
 It needs the **qBittorrent** and **Prowlarr** apps from the Umbrel App Store. It works with qBittorrent 4.6.0 or later.
 
 1. Open **App Store** → the **⋯** menu at the top right → **Community App Stores**.
 2. Paste `https://github.com/MrShakhov/umbrel-homelab-store` → **Add**.
 3. Open **Homelab App Store** → **Kinopeer** → **Install**.
-4. Kinopeer opens at `http://umbrel.local:8797`.
 
 On first launch:
 
@@ -94,19 +94,16 @@ On first launch:
 
 Umbrel offers updates when a new version is out. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
-### Install with Docker Compose
+</details>
 
-In an empty folder:
+<details>
+<summary><h3>Install with Docker Compose</h3></summary>
 
-```bash
-curl -LO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml
-```
-
-```bash
-mkdir downloads
-```
+This makes a `kinopeer` folder with the file and the downloads folder in it, and starts it all:
 
 ```bash
+mkdir -p kinopeer/downloads && cd kinopeer &&
+curl -fLO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml &&
 docker compose up -d
 ```
 
@@ -114,7 +111,10 @@ Open Kinopeer at `http://<your server>:8797` right away and set its password: un
 
 **[The full guide](docs/install/docker-compose.md):** indexers behind Cloudflare, the downloads folder, the port for peers, settings, updating, HTTPS.
 
-### Install next to your own qBittorrent and Prowlarr
+</details>
+
+<details>
+<summary><h3>Install next to your own qBittorrent and Prowlarr</h3></summary>
 
 ```bash
 docker run -d --name kinopeer --restart unless-stopped -p 8797:8080 -v kinopeer-data:/data ghcr.io/kinopeer/kinopeer:1
@@ -124,11 +124,16 @@ Open Kinopeer at `http://<your server>:8797` right away and set its password: un
 
 **[The full guide](docs/install/own-services.md):** a Compose file, which address to enter, what to check when it doesn't connect, updating, names and HTTPS.
 
-### Install as qBittorrent's Alternative WebUI
+</details>
+
+<details>
+<summary><h3>Install as qBittorrent's Alternative WebUI</h3></summary>
 
 qBittorrent 5.2.0 or later can serve Kinopeer in place of its own web interface, with no Docker and no server of Kinopeer's. Without that server there are no notifications, and [a few other things](docs/install/alternative-webui.md#what-it-doesnt-have) work differently.
 
 **[The full guide](docs/install/alternative-webui.md):** unpacking it, turning it on, the way back to qBittorrent's own interface, updating.
+
+</details>
 
 ## On your phone
 

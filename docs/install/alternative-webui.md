@@ -11,10 +11,7 @@ Without a server of its own Kinopeer can't send notifications or have a login of
 1. Download `kinopeer-webui.zip` from the latest release and unpack it on the machine qBittorrent runs on, where qBittorrent can read it:
 
    ```bash
-   curl -LO https://github.com/kinopeer/kinopeer/releases/latest/download/kinopeer-webui.zip
-   ```
-
-   ```bash
+   curl -fLO https://github.com/kinopeer/kinopeer/releases/latest/download/kinopeer-webui.zip &&
    unzip kinopeer-webui.zip
    ```
 

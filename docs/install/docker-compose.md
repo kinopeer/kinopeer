@@ -4,19 +4,15 @@
 
 Kinopeer's [`docker-compose.yml`](../../docker-compose.yml) runs Kinopeer beside **qBittorrent** (the qBittorrent project's own image), **Prowlarr** (LinuxServer.io's image, which Prowlarr's wiki points to) and **FlareSolverr** (its project's own image), each in a container of its own. It needs Docker with Compose.
 
-1. In an empty folder, download the file from the latest release, make the folder for downloads and start it:
+1. Make a `kinopeer` folder with the folder for downloads in it, download the file from the latest release there and start it:
 
    ```bash
-   curl -LO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml
-   ```
-
-   ```bash
-   mkdir downloads
-   ```
-
-   ```bash
+   mkdir -p kinopeer/downloads && cd kinopeer &&
+   curl -fLO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml &&
    docker compose up -d
    ```
+
+   The other `docker compose` commands on this page run in that `kinopeer` folder too.
 
 2. Open Kinopeer at `http://<your server>:8797` right away and set its password: until then, whoever opens it first sets it. To set it beforehand, put `KINOPEER_PASSWORD='…'` with a password of 8 characters or more in a `.env` file next to `docker-compose.yml`, in single quotes, so that Compose keeps a `$` in it as it is.
 3. Open Prowlarr at `http://<your server>:9696`, set up its login and add your indexers. Kinopeer reads Prowlarr's API key itself.
@@ -83,11 +79,7 @@ If `docker compose up` says the network's range overlaps another, change the ran
 ## Updating
 
 ```bash
-docker compose pull
-```
-
-```bash
-docker compose up -d
+docker compose pull && docker compose up -d
 ```
 
 Kinopeer's image follows the newest 1.x release, qBittorrent's, Prowlarr's and FlareSolverr's their newest releases.
