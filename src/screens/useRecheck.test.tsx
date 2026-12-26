@@ -127,7 +127,8 @@ describe('useRecheck', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
-  it('has qBittorrent go by the files ticked after it, so those deleted from the disk aren’t downloaded again (#889)', async () => {
+  // The three of #889, which only real qBittorrents with a peer showed.
+  it('has qBittorrent go by the files ticked after it, so those deleted from the disk aren’t downloaded again', async () => {
     const { open } = renderScreens()
     await confirmIn(await open('Downloads'))
     expect(await findToastOnPage(CHECKING)).toBeInTheDocument()
@@ -135,7 +136,7 @@ describe('useRecheck', () => {
     expect(recheckTorrents.mock.invocationCallOrder[0]).toBeLessThan(toggleFirstLastPiecePrio.mock.invocationCallOrder[0])
   })
 
-  it('says it when that failed, and the next press asks for no second recheck during the first, which could leave the torrent checking (#889)', async () => {
+  it('says it when that failed, and the next press asks for no second recheck during the first, which could leave the torrent checking', async () => {
     toggleFirstLastPiecePrio.mockRejectedValueOnce(qbittorrentDown())
     const { open } = renderScreens()
     const dialog = await open('Downloads')
@@ -150,7 +151,7 @@ describe('useRecheck', () => {
     expect(toggleFirstLastPiecePrio).toHaveBeenCalledTimes(3)
   })
 
-  it('shows the torrent checking for as long as qBittorrent’s own refresh takes, so it isn’t offered again meanwhile (#889)', async () => {
+  it('shows the torrent checking for as long as qBittorrent’s own refresh takes, so it isn’t offered again meanwhile', async () => {
     getRefreshInterval.mockResolvedValue(5_000)
     const { open } = renderScreens()
     const from = Date.now()
