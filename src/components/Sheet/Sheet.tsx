@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cx } from '../../lib/cx'
-import { holdPage } from '../../lib/holdPage'
+import { holdPage, revealField } from '../../lib/holdPage'
 import { useIsDesktop } from '../../lib/useIsDesktop'
 import { IconButton } from '../IconButton'
 import { useToastLayer } from '../Toast'
@@ -27,6 +27,11 @@ export interface SheetProps {
   toolbar?: ReactNode
   /** Pinned under the scrolling content, e.g. the primary button. */
   footer?: ReactNode
+  /**
+   * Why the action the sheet was asked for failed, a `Banner`: pinned over the footer's button, so the
+   * answer to a press is in view wherever the content is scrolled (#869). Without a footer it's pinned alone.
+   */
+  failure?: ReactNode
   /**
    * `md` fits its content. `lg` is for long lists: on phones at least the height a tall sheet opens
    * at, so it doesn't jump as its list loads, and on desktop a wider modal of a fixed height.
@@ -62,6 +67,7 @@ export function Sheet({
   action,
   toolbar,
   footer,
+  failure,
   size = 'md',
   focusClose = false,
   initialFocus,
@@ -86,7 +92,7 @@ export function Sheet({
   // its owner renders into it meanwhile (a list that goes with its request) doesn't show.
   const [shown, setShown] = useState(open)
   if (open && !shown) setShown(true)
-  const content = { title, subtitle, leading, action, toolbar, footer, children }
+  const content = { title, subtitle, leading, action, toolbar, footer, failure, children }
   // What it showed last while open, taken as it closes, so an open sheet sets no state as it renders.
   const last = useRef(content)
   useLayoutEffect(() => {
@@ -153,6 +159,14 @@ export function Sheet({
   // Before showModal, which focuses the first control. A layout effect, so a sheet that goes with its
   // screen puts the page back before the next screen's layout effects restore their own place.
   useLayoutEffect(() => (open ? holdPage(ref.current) : undefined), [open])
+  // Only this sheet's field, not one in a sheet over it.
+  const revealOwnField = useEffectEvent(() => {
+    if (document.activeElement?.closest('dialog') === ref.current) revealField()
+  })
+  // An error takes its room from the field being typed in, which it's likely about, and as it goes the
+  // title row is pinned over the field again (#869).
+  const failed = Boolean(failure)
+  useLayoutEffect(() => revealOwnField(), [failed])
 
   useEffect(() => {
     const dialog = ref.current
@@ -218,7 +232,7 @@ export function Sheet({
     }
   }, [open, focusClose, initialFocus, isDesktop, forced])
   // After showModal, so the first height it reads is the one it opens at.
-  useEffect(() => (open && ref.current ? glideToContent(ref.current) : undefined), [open])
+  useEffect(() => (open && ref.current ? glideToContent(ref.current, () => revealOwnField()) : undefined), [open])
   // After showModal: toasts show inside the top modal, since the page outside it is inert.
   useToastLayer(ref, open, forced)
 
@@ -280,7 +294,12 @@ export function Sheet({
             {/* As tall as what's in it, whatever the sheet's height: what glideToContent watches. */}
             <div className="ks-sheet-content">{view.children}</div>
           </div>
-          {view.footer && <div className="ks-sheet-foot">{view.footer}</div>}
+          {(view.footer || view.failure) && (
+            <div className="ks-sheet-foot">
+              {view.failure}
+              {view.footer}
+            </div>
+          )}
         </div>
       )}
     </dialog>

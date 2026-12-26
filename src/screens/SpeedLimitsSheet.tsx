@@ -80,6 +80,7 @@ export function SpeedLimitsSheet({ torrent, title, offline, pending, failure, on
       onClose={onClose}
       title={t('limits.title')}
       subtitle={title}
+      failure={failure && <Banner tone="error">{t('limits.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
       // Pinned under the fields, so it stays in sight when the keyboard leaves them too little room.
       footer={
         <Button
@@ -117,7 +118,6 @@ export function SpeedLimitsSheet({ torrent, title, offline, pending, failure, on
             {t('limits.remove')}
           </Button>
         )}
-        {failure && <Banner tone="error">{t('limits.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
       </form>
     </Sheet>
   )

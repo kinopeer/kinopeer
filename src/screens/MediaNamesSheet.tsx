@@ -147,6 +147,7 @@ export function MediaNamesSheet({ torrent, type, title, year, tmdbId, taken: tak
       onClose={onClose}
       title={mode === 'restore' ? t('names.restoreOriginal') : t('names.title')}
       subtitle={torrent.name}
+      failure={failure && <Banner tone="error">{t('names.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
       footer={footer}
     >
       <div className="names-body">
@@ -165,7 +166,6 @@ export function MediaNamesSheet({ torrent, type, title, year, tmdbId, taken: tak
         {data && (pending || mode === 'restore') && <RenamesList renames={renames} />}
         {data && !pending && mode === 'name' && names && <NamesPreview type={type} names={names} taken={taken} />}
         {data && mode === 'name' && data.original === undefined && <p className="t-cap c3">{t('names.originalUnread')}</p>}
-        {failure && <Banner tone="error">{t('names.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
       </div>
     </Sheet>
   )

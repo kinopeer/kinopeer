@@ -561,6 +561,8 @@ describe('TorrentActionsSheet on a phone', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Reannounce' }))
     expect(api.reannounceTorrents).toHaveBeenCalledWith(['b1'])
     expect(await within(sheet).findByRole('alert', { name: saying('Couldn’t reach qBittorrent. Try again.') })).toBeInTheDocument()
+    // Pinned apart from the items, which scroll under it (#869).
+    expect(within(within(sheet).getByRole('alert').parentElement!).queryByRole('button')).not.toBeInTheDocument()
     expect(handlers.onClose).not.toHaveBeenCalled()
     expect(screen.queryByRole('status', { name: saying('Couldn’t reach qBittorrent. Try again.') })).not.toBeInTheDocument()
   })

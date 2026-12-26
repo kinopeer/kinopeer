@@ -120,6 +120,127 @@ describe('Sheet', () => {
     expect(sheet.querySelector('.ks-sheet-title .t-cap')).toBeNull()
   })
 
+  it('pins a failure over the footer’s button, outside the content that scrolls (#869)', () => {
+    renderSheet({ failure: <p role="alert">Not added</p> })
+    const foot = screen.getByRole('alert').parentElement!
+    expect(foot).toHaveClass('ks-sheet-foot')
+    expect([...foot.children]).toEqual([screen.getByRole('alert'), screen.getByRole('button', { name: 'Download' })])
+  })
+
+  it('pins a failure with no footer to go with', () => {
+    renderSheet({ footer: undefined, failure: <p role="alert">Not paused</p> })
+    expect(screen.getByRole('alert').parentElement).toHaveClass('ks-sheet-foot')
+  })
+
+  it('brings the field being typed in back into view each time a failure shows or goes (#869)', () => {
+    stubTouchScreen()
+    const sheet = (failure?: ReactNode) => (
+      <Sheet open onClose={vi.fn()} title="Speed limits" footer={<button type="button">Save</button>} failure={failure}>
+        <input aria-label="Limit" />
+      </Sheet>
+    )
+    const { rerender } = render(sheet())
+    const dialog = screen.getByRole('dialog')
+    const field = screen.getByRole('textbox', { name: 'Limit' })
+    dialog.style.overflowY = 'auto'
+    Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
+    Object.defineProperty(dialog, 'clientHeight', { value: 200 })
+    // The failure takes the sheet's last 120px.
+    vi.spyOn(dialog, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 100, 400, screen.queryByRole('alert') ? 80 : 200))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => callback(0))
+    field.focus()
+    expect(dialog.scrollTop).toBe(0)
+
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(68)
+    // Pressed again: the error goes, and the title row is pinned over the field again; then the next one shows.
+    dialog.scrollTop = 150
+    rerender(sheet())
+    expect(dialog.scrollTop).toBe(100)
+    dialog.scrollTop = 0
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(68)
+    // The same error in a later render leaves the sheet where it's scrolled.
+    dialog.scrollTop = 0
+    rerender(sheet(<p role="alert">Not saved</p>))
+    expect(dialog.scrollTop).toBe(0)
+  })
+
+  it('brings the field over a failure once the glide that held its scroller is through', () => {
+    let report = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        report = callback
+      }
+      observe() {}
+      disconnect() {}
+    })
+    const animations: Array<ReturnType<typeof slideStub> & { onfinish?: () => void }> = []
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => (animations.push(slideStub()), animations.at(-1)), configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'animate'))
+    const sheet = (failure?: ReactNode) => (
+      <Sheet open onClose={vi.fn()} title="Speed limits" failure={failure}>
+        <input aria-label="Limit" />
+      </Sheet>
+    )
+    const { rerender } = render(sheet())
+    const dialog = screen.getByRole('dialog')
+    const field = screen.getByRole('textbox', { name: 'Limit' })
+    dialog.style.transitionProperty = 'height'
+    dialog.style.transitionDuration = '0.32s'
+    let height = 100
+    const content = field.parentElement!
+    Object.defineProperty(content, 'offsetHeight', { get: () => height })
+    // Laid out once at its old height, for the glide to start from.
+    Object.defineProperty(dialog, 'offsetHeight', { get: () => parseFloat(content.style.height) || height })
+    report()
+    Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
+    Object.defineProperty(dialog, 'clientHeight', { value: 80 })
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 80))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
+    field.focus()
+    dialog.style.overflowY = 'hidden'
+    rerender(sheet(<p role="alert">Not saved</p>))
+    height = 200
+    report()
+    expect(dialog.scrollTop).toBe(0)
+    dialog.style.overflowY = 'auto'
+    for (const animation of animations) animation.onfinish?.()
+    expect(dialog.scrollTop).toBe(68)
+  })
+
+  it('leaves a field swiped out of view in another sheet as this one opens, fails while closed or fails behind it', () => {
+    const sheets = (front?: ReactNode) => (
+      <>
+        <Sheet open onClose={vi.fn()} title="Speed limits">
+          <input aria-label="Limit" />
+        </Sheet>
+        {front}
+      </>
+    )
+    const { rerender } = render(sheets())
+    const dialog = screen.getByRole('dialog', { name: 'Speed limits' })
+    const field = screen.getByRole('textbox', { name: 'Limit' })
+    dialog.style.overflowY = 'auto'
+    Object.defineProperty(dialog, 'scrollHeight', { value: 600 })
+    Object.defineProperty(dialog, 'clientHeight', { value: 200 })
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 400, 200))
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - dialog.scrollTop, 400, 48))
+    field.focus()
+    dialog.scrollTop = 150
+
+    const front = (open: boolean, failure?: string) => <Sheet key={String(open)} open={open} onClose={vi.fn()} title="Files" failure={failure}>Files</Sheet>
+    rerender(sheets(front(false)))
+    rerender(sheets(front(false, 'Not saved')))
+    expect(dialog.scrollTop).toBe(150)
+    rerender(sheets(front(true)))
+    expect(dialog.scrollTop).toBe(150)
+    // Open still, as a menu whose pause fails under the sheet opened over it.
+    rerender(sheets(front(true, 'Not saved')))
+    expect(dialog.scrollTop).toBe(150)
+  })
+
   it('is where the app’s toasts show while it’s open, since the page behind it is inert', () => {
     const Toaster = () => {
       const { show } = useToast()
@@ -840,7 +961,7 @@ describe('Sheet', () => {
       it('keeps what it showed while it slides out, whatever its owner renders into it meanwhile', () => {
         stubAnimate()
         const sheet = (open: boolean) => (
-          <Sheet open={open} onClose={vi.fn()} title={open ? 'Movies' : 'Folders'} footer={open && <button type="button">Save</button>}>
+          <Sheet open={open} onClose={vi.fn()} title={open ? 'Movies' : 'Folders'} footer={open && <button type="button">Save</button>} failure={open && <p role="alert">Not saved</p>}>
             <p>{open ? 'The movies folder' : 'The list'}</p>
           </Sheet>
         )
@@ -849,6 +970,7 @@ describe('Sheet', () => {
         expect(screen.getByText('The movies folder')).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Save', hidden: true })).toBeInTheDocument()
+        expect(screen.getByText('Not saved')).toBeInTheDocument()
         expect(screen.queryByText('The list')).not.toBeInTheDocument()
       })
 

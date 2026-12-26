@@ -118,6 +118,8 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
         open={open}
         onClose={close}
         title={t('speed.title')}
+        // Whether or not the limits came: a save sent before the sheet was opened again may fail meanwhile.
+        failure={failure && <Banner tone="error">{t('speed.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
         // Pinned under the fields, as the torrent's limits have it.
         footer={
           shown && (
@@ -134,9 +136,6 @@ export function SpeedQueueSheet({ open, onClose }: SpeedQueueSheetProps) {
               {t(unreachableText(unreachable(limits.error)) === 'kinopeer' ? 'common.qbtFailed_kinopeer' : 'speed.loadFailed')}
             </Banner>
           )}
-          {/* Above the fields, so it's in sight rather than under the pinned Save, and whether or not
-              the limits came: a save sent before the sheet was opened again may fail meanwhile. */}
-          {failure && <Banner tone="error">{t('speed.failed', { context: unreachableText(unreachable(failure.error)) })}</Banner>}
           {limits.loading && <span className="ks-spin folders-loading" role="status" aria-label={t('speed.loading')} />}
           {shown && values && data && (
             <>

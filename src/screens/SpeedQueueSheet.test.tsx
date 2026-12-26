@@ -232,6 +232,8 @@ describe('SpeedQueueSheet', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     expect(await within(sheet).findByRole('alert', { name: saying(/^Couldn’t save the speed and queue settings\./) })).toBeInTheDocument()
     expect(screen.queryByRole('status', { name: saying(FAILED_CLOSED) })).not.toBeInTheDocument()
+    // Beside the button that was pressed, in the sheet's pinned footer, not at the content's end (#869).
+    expect(within(within(sheet).getByRole('alert').parentElement!).getByRole('button', { name: 'Save' })).toBeInTheDocument()
 
     // qBittorrent may have taken it: the field goes out again, as none.
     await type(field(sheet, 'Regular', 'Download, MB/s'), '')

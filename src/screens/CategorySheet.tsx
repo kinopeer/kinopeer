@@ -54,6 +54,7 @@ export function CategorySheet({ torrent, offline, pending, failure, onSave, onCl
       onClose={onClose}
       title={t('category.title')}
       subtitle={torrent.name}
+      failure={failure && <Banner tone="error">{qbtFailedText(t, failure.error)}</Banner>}
       footer={
         <Button
           variant="primary"
@@ -100,7 +101,6 @@ export function CategorySheet({ torrent, offline, pending, failure, onSave, onCl
           })}
         </fieldset>
         {change && !unchanged && <p className="t-cap c2">{noteOf(change, t)}</p>}
-        {failure && <Banner tone="error">{qbtFailedText(t, failure.error)}</Banner>}
       </div>
     </Sheet>
   )
