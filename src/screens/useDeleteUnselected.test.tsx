@@ -251,7 +251,7 @@ describe('useDeleteUnselected', () => {
     expect(deleteUnselected).toHaveBeenCalledExactlyOnceWith('show', FILES)
     expect(recheckTorrents).toHaveBeenCalledExactlyOnceWith(['show'])
     expect(setFilePriority.mock.calls).toEqual([['show', [3], 6], ['show', [3], 1]])
-    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, expect.objectContaining({ index: 3, priority: 1 }))
+    expect(deleted).toHaveBeenCalledExactlyOnceWith('show', FILES, {})
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByRole('status', { name: 'Expected' })).toHaveTextContent('checkingDL kinopeer:recheck')
   })

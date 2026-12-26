@@ -1,6 +1,6 @@
 import { getTorrentFiles, getTorrents, recheckTorrents, removeTags, setFilePriority, type Torrent, type TorrentFile } from '../api/qbittorrent'
 import { RECHECK_TAG, awaitsRecheck, temporaryFor } from './deleteUnselected'
-import { stateLag } from './stateLag'
+import { readRefreshInterval, stateLag } from './stateLag'
 import { downloadStatus, isRechecking } from './status'
 import type { SyncState } from './sync'
 import { unselectedOnDisk } from './unselectedFiles'
@@ -8,8 +8,13 @@ import { unselectedOnDisk } from './unselectedFiles'
 /** The rechecks of one torrent a page knows of, at most: a second for a disk that removed the files only after the first read them. */
 const MAX_RECHECKS = 2
 
-/** A file by whose priority the others' are renewed, as it was before. */
-export type Renewed = Pick<TorrentFile, 'index' | 'priority'>
+type Renewed = Pick<TorrentFile, 'index' | 'priority'>
+
+/** How renewing the priorities went. */
+export interface Renewal {
+  /** The file it was done by, as it was before, when it failed: it may have been left with another priority. */
+  leftover?: Renewed
+}
 
 /** The priority set for a moment. A page gone meanwhile leaves the file with it: High for Normal, Normal for the others. */
 const otherThan = (priority: number) => (priority === 1 ? 6 : 1)
@@ -51,17 +56,20 @@ async function hasBegun(hash: string, files: readonly TorrentFile[]): Promise<bo
  * as it sees it, and at the check's end (`step`), so a failure here is left to that. With no file selected only then:
  * during the check 5.3.1 stops the torrent with an error.
  */
-export async function recheckDeleted(hash: string): Promise<Renewed> {
+export async function recheckDeleted(hash: string): Promise<Renewal> {
   const files = await getTorrentFiles(hash)
   if (!(await hasBegun(hash, files))) await recheckTorrents([hash])
   return renewDuringCheck(hash, files)
 }
 
-/** Renews the priorities by a selected file, if any (see `recheckDeleted`), and answers with the file to do it by at the end. */
-async function renewDuringCheck(hash: string, files: readonly TorrentFile[]): Promise<Renewed> {
-  const renewed = toRenew(files)
-  if (renewed.priority > 0) await renewPriorities(hash, renewed).catch(() => {})
-  return renewed
+/** Renews the priorities by a selected file, if any (see `recheckDeleted`). */
+async function renewDuringCheck(hash: string, files: readonly TorrentFile[]): Promise<Renewal> {
+  const by = toRenew(files)
+  if (by.priority === 0) return {}
+  return renewPriorities(hash, by).then(
+    () => ({}),
+    () => ({ leftover: by }),
+  )
 }
 
 interface Followed {
@@ -74,15 +82,15 @@ interface Followed {
   /** A check was seen, whoever asked for it. */
   checked: boolean
   busy: boolean
-  /** The file this page renews the priorities by: a try that failed halfway left it with another priority. */
-  renewed?: Renewed
+  /** This page renewed the priorities during the check, or tried to. */
+  renewal?: Renewal
   /** The tag is taken off. */
   done: boolean
 }
 
 export interface RecheckAfterDeletion {
-  /** This page deleted the files, and had qBittorrent recheck the torrent (what `recheckDeleted` answered) or not. */
-  deleted: (hash: string, files: readonly { index: number }[], renewed: Renewed | undefined) => void
+  /** This page deleted the files, and had qBittorrent recheck the torrent (`renewal`, what `recheckDeleted` answered) or not. */
+  deleted: (hash: string, files: readonly { index: number }[], renewal: Renewal | undefined) => void
   /**
    * A poll's answer, sent at `requestedAt`: takes each torrent with `RECHECK_TAG` one step on, but
    * those `busy` says are being deleted from here. `onLeft` hears how many of the files deleted are
@@ -105,15 +113,16 @@ export interface RecheckAfterDeletion {
  * A check is over when it was seen and then isn't. One too short to be seen, begun and done between two
  * refreshes of qBittorrent, counts as over by a poll sent `stateLag` after it was asked for. Should
  * qBittorrent refresh later than that, the files read as gone, since it zeroes their progress as it
- * takes the recheck: only the second check is missed, and nothing more is deleted.
+ * takes the recheck: only the second check is missed, and nothing more is deleted. With no file selected
+ * the priority is then changed during that check, for which 5.3.1 stops the torrent (SPEC's known limits).
  */
 export function createRecheckAfterDeletion(): RecheckAfterDeletion {
   const followed = new Map<string, Followed>()
 
   const step = async (torrent: Torrent, own: Followed, onLeft: (torrent: Torrent, count: number) => void) => {
     const recheck = async () => {
-      const renewed = await recheckDeleted(torrent.hash)
-      own.renewed ??= renewed
+      const { leftover } = await recheckDeleted(torrent.hash)
+      own.renewal = { leftover: own.renewal?.leftover ?? leftover }
       own.rechecks++
       own.checked = false
     }
@@ -121,10 +130,10 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
     const files = await getTorrentFiles(torrent.hash)
     const left = unselectedOnDisk(files).filter((file) => own.deleted?.has(file.index) ?? file.progress >= 1)
     if (left.length > 0 && own.rechecks < MAX_RECHECKS) return recheck()
-    // A priority that's neither the file's own nor the one set for a moment was changed elsewhere since: it stays.
-    const now = files.find((file) => file.index === own.renewed?.index)?.priority
-    if (!own.renewed || (now !== own.renewed.priority && now !== otherThan(own.renewed.priority))) own.renewed = toRenew(files)
-    await renewPriorities(torrent.hash, own.renewed)
+    const by = own.renewal?.leftover ?? toRenew(files)
+    own.renewal = { leftover: by }
+    await renewPriorities(torrent.hash, by)
+    own.renewal = {}
     await removeTags([torrent.hash], [RECHECK_TAG])
     own.done = true
     own.checked = false
@@ -145,10 +154,10 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
   }
 
   return {
-    deleted(hash, files, renewed) {
+    deleted(hash, files, renewal) {
       followed.set(hash, {
-        rechecks: renewed ? 1 : 0,
-        renewed,
+        rechecks: renewal ? 1 : 0,
+        renewal,
         since: Date.now(),
         deleted: new Set(files.map((file) => file.index)),
         checked: false,
@@ -170,14 +179,18 @@ export function createRecheckAfterDeletion(): RecheckAfterDeletion {
         }
         if (temporaryFor(Object.values(state.temporary), hash).length > 0) continue
         // Tagged again since: another deletion, from another page.
-        if (!own || (own.done && !settling(own))) followed.set(hash, (own = { rechecks: 0, since: Date.now(), checked: false, busy: false, done: false }))
+        if (!own || (own.done && !settling(own))) {
+          // How long a check may not show yet (`stateLag`).
+          void readRefreshInterval()
+          followed.set(hash, (own = { rechecks: 0, since: Date.now(), checked: false, busy: false, done: false }))
+        }
         if (downloadStatus(torrent) === 'checking') {
           // Being moved or loaded isn't a check, though its files can't be read meanwhile either.
           if (isRechecking(torrent)) {
             own.checked = true
             own.rechecks ||= 1
             const seen = own
-            if (!seen.renewed) run(seen, async () => void (seen.renewed = await renewDuringCheck(hash, await getTorrentFiles(hash))))
+            if (!seen.renewal) run(seen, async () => void (seen.renewal = await renewDuringCheck(hash, await getTorrentFiles(hash))))
           }
           continue
         }

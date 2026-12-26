@@ -4,17 +4,18 @@ import type { Torrent, TorrentFile } from '../api/qbittorrent'
 import { torrent } from '../test/fixtures'
 import { RECHECK_TAG } from './deleteUnselected'
 import { createRecheckAfterDeletion, recheckDeleted, type RecheckAfterDeletion } from './recheckAfterDeletion'
-import { stateLag } from './stateLag'
+import { resetStateLag, stateLag } from './stateLag'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
+  getRefreshInterval: vi.fn(),
   getTorrentFiles: vi.fn(),
   getTorrents: vi.fn(),
   recheckTorrents: vi.fn(),
   removeTags: vi.fn(),
   setFilePriority: vi.fn(),
 }))
-const { getTorrentFiles, getTorrents, recheckTorrents, removeTags, setFilePriority } = vi.mocked(api)
+const { getRefreshInterval, getTorrentFiles, getTorrents, recheckTorrents, removeTags, setFilePriority } = vi.mocked(api)
 
 const file = (index: number, over: Partial<TorrentFile> = {}): TorrentFile => ({ index, name: `Show/E${index}.mkv`, size: 1000, progress: 0, priority: 0, piece_range: [index * 10, index * 10 + 9], ...over })
 const GONE = [file(0), file(1), file(2, { priority: 1, progress: 1 })]
@@ -23,7 +24,7 @@ const THERE = [file(0, { progress: 1 }), file(1), file(2, { priority: 1, progres
 /** The selected file's priority set to another and back. */
 const RENEWED = [['show', [2], 6], ['show', [2], 1]]
 /** What `recheckDeleted` answered the page that deleted the files. */
-const SELECTED = { index: 2, priority: 1 } as const
+const RECHECKED = {}
 
 let page: RecheckAfterDeletion
 let onLeft: ReturnType<typeof vi.fn<(torrent: Torrent, count: number) => void>>
@@ -40,6 +41,8 @@ const later = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 beforeEach(() => {
   vi.resetAllMocks()
   vi.useFakeTimers()
+  resetStateLag()
+  getRefreshInterval.mockResolvedValue(1500)
   getTorrentFiles.mockResolvedValue(GONE)
   getTorrents.mockResolvedValue([torrent('show', { state: 'stoppedDL' })])
   recheckTorrents.mockResolvedValue()
@@ -59,7 +62,7 @@ describe('recheckDeleted', () => {
     ['one that stays, high already', [file(0), file(1, { priority: 7, progress: 1 })], 1, 7, 1],
   ] as const)('rechecks, then sets the priority of %s to another and back, so qBittorrent goes by all of them', async (_case, files, index, own, other) => {
     getTorrentFiles.mockResolvedValue([...files])
-    expect(await recheckDeleted('show')).toMatchObject({ index, priority: own })
+    expect(await recheckDeleted('show')).toEqual({})
     expect(calls()).toEqual([[['show']], ['show', [index], other], ['show', [index], own]])
     expect(recheckTorrents.mock.invocationCallOrder[0]).toBeLessThan(setFilePriority.mock.invocationCallOrder[0])
   })
@@ -83,9 +86,9 @@ describe('recheckDeleted', () => {
 
   it('with no file selected, does that once the check is over, before the mark goes, since during it qBittorrent 5.3 stops the torrent with an error', async () => {
     getTorrentFiles.mockResolvedValueOnce([file(0, { progress: 1 }), file(1, { size: 10, progress: 1 })])
-    expect(await recheckDeleted('show')).toMatchObject({ index: 1, priority: 0 })
+    const rechecked = await recheckDeleted('show')
     getTorrentFiles.mockResolvedValue([file(0), file(1, { size: 10 })])
-    page.deleted('show', [file(0), file(1)], { index: 1, priority: 0 })
+    page.deleted('show', [file(0), file(1)], rechecked)
     await later(100)
     await poll('checkingDL')
     expect(recheckTorrents).toHaveBeenCalledOnce()
@@ -151,14 +154,26 @@ describe('recheckDeleted', () => {
 })
 
 describe('recheckAfterDeletion', () => {
-  it('renews the priorities by the file as it is now when it was changed elsewhere during the check', async () => {
-    page.deleted('show', [file(0)], SELECTED)
+  it('renews the priorities by the files as they are now, so one changed elsewhere during the check stays', async () => {
+    page.deleted('show', [file(0)], await recheckDeleted('show'))
     await later(100)
     await poll('checkingDL')
-    getTorrentFiles.mockResolvedValue([file(0), file(1, { priority: 7 }), file(2)])
+    getTorrentFiles.mockResolvedValue([file(0), file(1), file(2, { priority: 6 })])
+    setFilePriority.mockClear()
     await later(100)
     await poll('stoppedDL')
-    expect(setFilePriority.mock.calls).toEqual([['show', [1], 1], ['show', [1], 7]])
+    expect(setFilePriority.mock.calls).toEqual([['show', [2], 1], ['show', [2], 6]])
+  })
+
+  it('on a page that didn’t delete the files, waits as long as qBittorrent’s own refresh interval has a check not shown', async () => {
+    getRefreshInterval.mockResolvedValue(10_000)
+    await poll('stoppedDL')
+    await later(9_999)
+    await poll('stoppedDL')
+    expect(recheckTorrents).not.toHaveBeenCalled()
+    await later(stateLag() - 9_999)
+    await poll('stoppedDL')
+    expect(recheckTorrents).toHaveBeenCalledOnce()
   })
 
   it('on a page that didn’t delete the files, leaves the one that did time to ask for the recheck', async () => {
@@ -172,7 +187,7 @@ describe('recheckAfterDeletion', () => {
   })
 
   it('on the page that deleted the files, takes the mark off once the check it began was seen and is over', async () => {
-    page.deleted('show', [file(0), file(1)], SELECTED)
+    page.deleted('show', [file(0), file(1)], RECHECKED)
     await later(100)
     await poll('checkingDL')
     await later(100)
@@ -196,7 +211,7 @@ describe('recheckAfterDeletion', () => {
 
   it('on the page that deleted the files, goes on when another page took the mark off first, and says files are left', async () => {
     getTorrentFiles.mockResolvedValue(THERE)
-    page.deleted('show', [file(0)], SELECTED)
+    page.deleted('show', [file(0)], RECHECKED)
     await later(100)
     await poll('checkingDL')
     await later(100)
@@ -229,7 +244,7 @@ describe('recheckAfterDeletion', () => {
   })
 
   it('takes a check nobody saw for over only once qBittorrent has had time to say it', async () => {
-    page.deleted('show', [file(0)], SELECTED)
+    page.deleted('show', [file(0)], RECHECKED)
     // Sent before the recheck, answered after it.
     await poll('checkingDL', { requestedAt: Date.now() - 1 })
     await later(stateLag() - 1)
@@ -241,7 +256,7 @@ describe('recheckAfterDeletion', () => {
   })
 
   it('keeps what it knows while the mark isn’t in qBittorrent’s answers yet', async () => {
-    page.deleted('show', [file(0)], SELECTED)
+    page.deleted('show', [file(0)], RECHECKED)
     await later(100)
     await poll('stoppedDL', { tags: '' })
     await later(100)
@@ -254,7 +269,7 @@ describe('recheckAfterDeletion', () => {
 
   it('checks once more when a file deleted is still there, then says how many are and stops', async () => {
     getTorrentFiles.mockResolvedValue(THERE)
-    page.deleted('show', [file(0), file(1)], SELECTED)
+    page.deleted('show', [file(0), file(1)], RECHECKED)
     await later(100)
     await poll('checkingDL')
     await later(100)
@@ -273,7 +288,7 @@ describe('recheckAfterDeletion', () => {
 
   it('doesn’t count a file it left alone on purpose', async () => {
     getTorrentFiles.mockResolvedValue(THERE)
-    page.deleted('show', [file(1)], SELECTED)
+    page.deleted('show', [file(1)], RECHECKED)
     await later(stateLag())
     await poll('stoppedDL')
     expect(recheckTorrents).not.toHaveBeenCalled()
@@ -383,7 +398,7 @@ describe('recheckAfterDeletion', () => {
     ['its answers still had the mark in between', RECHECK_TAG],
     ['another page took the mark off in between', ''],
   ])('begins anew for another deletion of the same torrent, from another page, when %s', async (_case, tags) => {
-    page.deleted('show', [file(0)], SELECTED)
+    page.deleted('show', [file(0)], RECHECKED)
     if (tags) {
       await later(100)
       await poll('checkingDL')

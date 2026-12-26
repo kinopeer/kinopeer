@@ -4,7 +4,7 @@ import type { Torrent, TorrentFile } from '../api/qbittorrent'
 import { SheetPresence } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { deleteUnselected, withRecheck } from '../torrents/deleteUnselected'
-import { recheckAfterDeletion, recheckDeleted, type Renewed } from '../torrents/recheckAfterDeletion'
+import { recheckAfterDeletion, recheckDeleted, type Renewal } from '../torrents/recheckAfterDeletion'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
 import { readRefreshInterval, stateLag } from '../torrents/stateLag'
 import { withChecking } from '../torrents/status'
@@ -37,7 +37,7 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
 
   const confirm = async (of: Torrent, agreed: TorrentFile[]) => {
     toast.dismiss(TOAST_KEYS.deleteUnselected)
-    let renewed: Renewed | undefined
+    let renewal: Renewal | undefined
     const settled = await send(
       of,
       true,
@@ -45,15 +45,15 @@ export function useDeleteUnselected(target: Torrent): DeleteUnselected {
         // How long after the recheck a poll may still show the torrent as it was.
         void readRefreshInterval()
         const deleted = await deleteUnselected(of.hash, agreed)
-        renewed = await recheckDeleted(of.hash).catch(() => undefined)
-        recheckAfterDeletion.deleted(of.hash, deleted, renewed)
+        renewal = await recheckDeleted(of.hash).catch(() => undefined)
+        recheckAfterDeletion.deleted(of.hash, deleted, renewal)
       },
-      { expect: (current) => (renewed ? withRecheck(withChecking(current)) : current), hold: stateLag },
+      { expect: (current) => (renewal ? withRecheck(withChecking(current)) : current), hold: stateLag },
     )
     if (!settled) return
     if (!settled.ok) {
       if (!settled.showing) toast.show(notDeletedText(t, settled.error, agreed.length), { icon: 'alert', key: TOAST_KEYS.deleteUnselected })
-    } else if (renewed) toast.show(t('torrent.unselected.deleting'))
+    } else if (renewal) toast.show(t('torrent.unselected.deleting'))
     else toast.show(t('torrent.unselected.recheckLater'), { icon: 'alert' })
   }
 
