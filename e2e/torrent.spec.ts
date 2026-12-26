@@ -79,6 +79,42 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' })).toHaveScreenshot('delete-unselected-busy-320-light-ru.png')
 })
 
+/** Opens the torrent's Files with 24 episodes, the first `unticked` of them not ticked and whole on the disk. */
+async function openLongList(page: Page, options: Parameters<typeof openApp>[2], unticked: number, files: string) {
+  await openApp(page, '/torrent/a2', options)
+  await page.route('**/qbt/api/v2/torrents/files?*', (route) =>
+    route.fulfill({
+      json: Array.from({ length: 24 }, (_, index) => ({ index, name: `Shogun.S01E${String(index + 1).padStart(2, '0')}.2160p.WEB-DL.mkv`, size: 106.87 * GB, progress: 1, priority: index < unticked ? 0 : 1, piece_range: [index * 100, index * 100 + 99] })),
+    }),
+  )
+  await page.getByRole('button', { name: files }).click()
+  await expect(page.getByRole('checkbox', { name: /S01E24/ })).toBeVisible()
+  // Off the buttons the scroll brings under it.
+  await page.mouse.move(0, 0)
+}
+
+// Files not ticked at the top of a long list: Delete sticks to the bottom of the screen, over the rows still to come,
+// and rests under the last one, none of them left behind it.
+for (const { width, theme, lang, safeBottom } of [
+  { width: 390, theme: 'dark', lang: 'ru', safeBottom: 34 },
+  { width: 320, theme: 'light', lang: 'ru', safeBottom: 0 },
+  { width: 320, theme: 'dark', lang: 'en', safeBottom: 0 },
+] as const) {
+  test.describe(`a long list on a ${width}px phone, ${theme}, ${lang}`, () => {
+    test.use({ viewport: { width, height: 700 }, locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+
+    test('deleting the files that aren’t ticked, in view partway through the list and at its end', async ({ page }) => {
+      await openLongList(page, { theme, lang }, 20, lang === 'ru' ? 'Файлы' : 'Files')
+      await page.evaluate((inset) => document.documentElement.style.setProperty('--safe-bottom', `${inset}px`), safeBottom)
+      await page.getByRole('checkbox', { name: /S01E10/ }).evaluate((box) => box.scrollIntoView({ block: 'center' }))
+      await settle(page)
+      await expect(page).toHaveScreenshot(`delete-unselected-stuck-${width}-${theme}-${lang}.png`)
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await expect(page).toHaveScreenshot(`delete-unselected-end-${width}-${theme}-${lang}.png`)
+    })
+  })
+}
+
 // Files deleted by a page that was closed before it could ask for the recheck, a phone's and the narrowest one.
 for (const { width, theme } of [{ width: 390, theme: 'dark' }, { width: 320, theme: 'light' }] as const) {
   test(`files deleted with the recheck still to be asked for, on a ${width}px phone, ${theme}, Russian`, async ({ page }) => {
@@ -315,6 +351,16 @@ test.describe('desktop drawer', () => {
     await settle(page)
     await expect(page).toHaveScreenshot('desktop-drawer-dark-ru.png')
   })
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`deleting the files that aren’t ticked, in view partway through a long list, ${theme}, Russian`, async ({ page }) => {
+      await openLongList(page, { theme }, 3, 'Файлы')
+      await page.getByRole('checkbox', { name: /S01E10/ }).evaluate((box) => box.scrollIntoView({ block: 'center' }))
+      await everyTitleShown(page)
+      await settle(page)
+      await expect(page.getByRole('dialog', { name: 'Сёгун' })).toHaveScreenshot(`desktop-drawer-delete-stuck-${theme}-ru.png`)
+    })
+  }
 
   // The drawer's progress card lies on --sunken, darker than any other background a status chip
   // sits on in the light theme, so its Completed chip has contrast of its own to keep (#432).
