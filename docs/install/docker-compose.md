@@ -4,7 +4,9 @@
 
 Kinopeer's [`docker-compose.yml`](../../docker-compose.yml) runs Kinopeer beside **qBittorrent** (the qBittorrent project's own image), **Prowlarr** (LinuxServer.io's image, which Prowlarr's wiki points to) and **FlareSolverr** (its project's own image), each in a container of its own. It needs Docker with Compose.
 
-1. Make a `kinopeer` folder with the folder for downloads in it, download the file from the latest release there and start it:
+1. Make a `kinopeer` folder with the folder for downloads in it, download the file from the latest release there and start it. This is for a first install; one that's running [updates](#updating) in the folder it has.
+
+   To set Kinopeer's password before it starts, make the `kinopeer` folder first and put a `.env` file in it with `KINOPEER_PASSWORD='…'`, a password of 8 characters or more, in single quotes, so that Compose keeps a `$` in it as it is.
 
    ```bash
    mkdir -p kinopeer/downloads && cd kinopeer &&
@@ -14,7 +16,7 @@ Kinopeer's [`docker-compose.yml`](../../docker-compose.yml) runs Kinopeer beside
 
    The other `docker compose` commands on this page run in that `kinopeer` folder too.
 
-2. Open Kinopeer at `http://<your server>:8797` right away and set its password: until then, whoever opens it first sets it. To set it beforehand, put `KINOPEER_PASSWORD='…'` with a password of 8 characters or more in a `.env` file next to `docker-compose.yml`, in single quotes, so that Compose keeps a `$` in it as it is.
+2. Open Kinopeer at `http://<your server>:8797` right away and set its password: until then, whoever opens it first sets it. With `KINOPEER_PASSWORD` in `.env`, it's set already.
 3. Open Prowlarr at `http://<your server>:9696`, set up its login and add your indexers. Kinopeer reads Prowlarr's API key itself.
 
 qBittorrent and TMDB need no setup. To use Kinopeer from a phone, with push notifications: [On your phone](phone.md).
@@ -87,7 +89,8 @@ Kinopeer's image follows the newest 1.x release, qBittorrent's, Prowlarr's and F
 A release that changes `docker-compose.yml` says so in [CHANGELOG.md](../../CHANGELOG.md). Download it again then, in the folder that has your `docker-compose.yml`, which keeps your `.env` and `downloads`:
 
 ```bash
-curl -fLO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml && docker compose up -d
+curl -fLO https://github.com/kinopeer/kinopeer/releases/latest/download/docker-compose.yml &&
+docker compose pull && docker compose up -d
 ```
 
 Settings → About says when a new version is out, and a dot marks Settings until you update: once a day Kinopeer's server asks GitHub for the latest release ([what that sends](../../PRIVACY.md#the-update-check); Settings → Privacy → Check for new versions turns it off).

@@ -99,7 +99,7 @@ Umbrel offers updates when a new version is out. What changed is in [CHANGELOG.m
 <details>
 <summary id="install-with-docker-compose"><b>Install with Docker Compose</b></summary>
 
-This makes a `kinopeer` folder with the file and the downloads folder in it, and starts it all:
+For a first install (to update, see [Updating](docs/install/docker-compose.md#updating)): it makes a `kinopeer` folder with the file and the downloads folder in it, and starts everything.
 
 ```bash
 mkdir -p kinopeer/downloads && cd kinopeer &&
@@ -142,7 +142,7 @@ Kinopeer is a web app: add it to the Home Screen, and it opens full screen like 
 ## Privacy and security
 
 - **Your keys stay on your server.** The TMDB and Prowlarr keys, the qBittorrent login and the notifications' tokens never reach the browser. The exception is [qBittorrent's Alternative WebUI](docs/install/alternative-webui.md#what-it-doesnt-have), which has no Kinopeer server.
-- **TMDB works without a key of your own**, through Kinopeer's proxy, which sees your server's IP address (your browser's, as the Alternative WebUI) and what you search for. With your own key in Settings, calls go to TMDB directly. [What the proxy keeps](PRIVACY.md#kinopeers-tmdb-proxy).
+- **TMDB works without a key of your own**, through Kinopeer's proxy, which sees your server's IP address (your browser's, as the Alternative WebUI) and what you search for. With your own key in Settings, calls go to TMDB directly; the Alternative WebUI [needs one outside your home network](docs/install/alternative-webui.md#tmdb). [What the proxy keeps](PRIVACY.md#kinopeers-tmdb-proxy).
 - **Error reports and usage statistics** go to Kinopeer's maintainers, never with titles, searches, release names, addresses or keys. Both are on until you turn them off in Settings → Privacy, and nothing is sent until Kinopeer has told you about it. [What is sent](PRIVACY.md#what-is-sent), and [every other service Kinopeer talks to](PRIVACY.md#other-services-kinopeer-talks-to).
 - **Kinopeer never stores tracker logins:** that's Prowlarr's job.
 - **Kinopeer has a password of its own**, except where Umbrel's or qBittorrent's login protects it. [What it covers and what it doesn't](SECURITY.md).
