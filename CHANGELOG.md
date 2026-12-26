@@ -4,13 +4,14 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ## Unreleased
 
+### Changed
+
+- A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).
+
 ### Fixed
 
 - On a phone, a sheet whose button failed says so right over the button, wherever the sheet is scrolled: Add to downloads, Speed limits, Speed and queue, Category, Move files, Name for a media server and the More menu of a torrent. Before, the message could stay hidden under the button, as if nothing had happened. On desktop it's over the button too. ([#869](https://github.com/kinopeer/kinopeer/issues/869))
 - With the on-screen keyboard open, the field being typed in stays in view as the sheet rises over the keyboard and as an error appears under it, on the smallest phones too, where the sheet's title scrolls away to make room ([#869](https://github.com/kinopeer/kinopeer/issues/869)).
-### Changed
-
-- A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).
 
 ## 1.6.0 - 2026-12-25
 

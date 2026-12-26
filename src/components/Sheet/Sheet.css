@@ -309,6 +309,13 @@
     background: none;
   }
 
+  /* The row isn't in the scroller here, so it goes instead, where the keyboard leaves too little for it,
+     a field and the error over the button (#869): an iPad in landscape. */
+  .ks-sheet:has(.ks-sheet-foot [role='alert']) .ks-sheet-handle {
+    max-height: calc((1 - var(--keyboard-open)) * 100vh + max(0px, (var(--visible-height) - 400px) * 100)); /* all of it from 400px: the four and the modal's margins take about 365, more under a longer error */
+    overflow: hidden;
+  }
+
   .ks-sheet-body {
     flex: 1;
     min-height: 0;

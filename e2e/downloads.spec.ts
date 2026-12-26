@@ -800,6 +800,27 @@ test.describe('downloads, narrow desktop', () => {
       await settle(page)
       await expect(page).toHaveScreenshot('desktop-speed-limits-failed-dark-ru.png')
     })
+
+    // What an iPad's own keyboard and Safari's bars leave in landscape: too little for the title row too.
+    test('a modal that failed to save shows its field, its error and its button whole over a tall keyboard', async ({ page }) => {
+      await openDownloads(page, { downloadsView: 'list' })
+      await page.route(/\/torrents\/set(Download|Upload)Limit$/, (route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, body: 'qBittorrent is unreachable' }))
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+      await page.getByRole('menuitem', { name: 'Лимиты скорости' }).click()
+      const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
+      const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
+      await field.fill('2,5')
+      await openKeyboard(page, { height: 300 })
+      await field.press('Enter')
+      const error = sheet.getByRole('alert')
+      await expect(error).toBeVisible()
+      // One under the other, none over the next, from the modal's top to its bottom.
+      await expect.poll(async () => {
+        const [modal, input, said, button] = await Promise.all([sheet, field, error, sheet.getByRole('button', { name: 'Сохранить' })].map(async (each) => (await each.boundingBox())!))
+        const at = [modal.y, input.y, input.y + input.height, said.y, said.y + said.height, button.y, button.y + button.height, modal.y + modal.height]
+        return at.every((y, index) => index === 0 || at[index - 1] <= y + 0.5)
+      }).toBe(true)
+    })
   })
 
   test('alternative speed limits on, in the rail', async ({ page }) => {
