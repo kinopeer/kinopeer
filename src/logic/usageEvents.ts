@@ -1,7 +1,7 @@
 /**
  * The usage statistics' event contract: every event Kinopeer sends to PostHog, each property it
  * may carry and the values it may take. The capture (`usageCapture.ts`) drops whatever isn't here,
- * README's privacy section lists these fields (`usageFieldsMarkdown`, which a test holds it to), and
+ * PRIVACY.md lists these fields (`usageFieldsMarkdown`, which a test holds it to), and
  * TypeScript refuses a capture of an event, a property or a named value it doesn't hold (a version is
  * any text to the types, and the capture's filter refuses one that doesn't match `VERSION_PATTERN`),
  * so every new field shows in review.
@@ -38,12 +38,12 @@ export type PropertyRule = EnumRule | BooleanRule | VersionRule
 
 export interface PropertySpec {
   readonly rule: PropertyRule
-  /** What it says, for README's privacy section. */
+  /** What it says, for PRIVACY.md. */
   readonly description: string
 }
 
 export interface EventSpec {
-  /** When it's sent, for README's privacy section. */
+  /** When it's sent, for PRIVACY.md. */
   readonly description: string
   readonly properties: Readonly<Record<string, PropertySpec>>
 }
@@ -385,8 +385,8 @@ function propertyRows(properties: Readonly<Record<string, PropertySpec>>): strin
 }
 
 /**
- * The contract as README's privacy section lists it: the fields every event carries, then each
- * event with its own. A test checks README holds exactly this between its markers.
+ * The contract as PRIVACY.md lists it: the fields every event carries, then each
+ * event with its own. A test checks PRIVACY.md holds exactly this between its markers.
  */
 export function usageFieldsMarkdown(): string {
   const header = ['| Field | What it says | Values |', '| --- | --- | --- |']

@@ -352,7 +352,7 @@ export interface RoutePage {
 /**
  * The page `url` is: the server build's routes start at `/`; the WebUI build's page stays where
  * qBittorrent serves it, routing after its `#`, so its own path (without `index.html`, with or without
- * its last `/`) is the path it's served under. README advises against serving qBittorrent under a path,
+ * its last `/`) is the path it's served under. docs/install/alternative-webui.md advises against serving qBittorrent under a path,
  * but a proxy may still, and that path is a word of the person's choosing.
  */
 export function pageOf(url: string, webui: boolean, services: readonly string[] = []): RoutePage {

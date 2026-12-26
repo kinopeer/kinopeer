@@ -115,9 +115,9 @@ describe('usageFieldsMarkdown', () => {
     expect(usageFieldsMarkdown()).toMatch(/^Every event carries the install ID \(where none could be kept, a random ID for the visit or the server's run, kept nowhere\), the time it happened, PostHog's `\$process_person_profile: false`/)
   })
 
-  it("is what README's privacy section lists between its markers", () => {
-    const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8')
-    const listed = /<!-- usage-fields:start[^>]*-->\n([\s\S]*?)\n<!-- usage-fields:end -->/.exec(readme)
+  it("is what PRIVACY.md lists between its markers", () => {
+    const policy = readFileSync(join(import.meta.dirname, '../../PRIVACY.md'), 'utf8')
+    const listed = /<!-- usage-fields:start[^>]*-->\n([\s\S]*?)\n<!-- usage-fields:end -->/.exec(policy)
     expect(listed?.[1]).toBe(usageFieldsMarkdown())
   })
 })

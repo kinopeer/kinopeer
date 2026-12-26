@@ -7,7 +7,7 @@ import { Button } from '../components/Button'
 import { Dialog } from '../components/Dialog'
 import { qbtFailedText } from '../lib/unreachable'
 
-/** Where qBittorrent serves its interface, and served Kinopeer's page (README: at the root of a name). */
+/** Where qBittorrent serves its interface, and served Kinopeer's page (docs/install/alternative-webui.md: at the root of a name). */
 export const QBITTORRENT_ROOT = '/'
 
 export interface QbittorrentInterfaceDialogProps {

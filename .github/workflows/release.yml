@@ -187,7 +187,7 @@ jobs:
             echo "**Digest:** \`$IMAGE@$DIGEST\`"
           } >> release-body.md
           # docker-compose.yml goes with the release, so an install gets the file its image was released with
-          # (README → Install with Docker Compose), not main's, which may be ahead of it. The WebUI's zip
+          # (docs/install/docker-compose.md), not main's, which may be ahead of it. The WebUI's zip
           # keeps one name in every release, so releases/latest/download/kinopeer-webui.zip is the newest.
           gh release create "$GITHUB_REF_NAME" --title "Kinopeer $VERSION" --notes-file release-body.md --verify-tag docker-compose.yml kinopeer-webui.zip
 

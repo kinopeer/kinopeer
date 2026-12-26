@@ -1,5 +1,6 @@
-# Kinopeer with qBittorrent, Prowlarr and FlareSolverr. How to install, update and set it up: the README's
-# "Install with Docker Compose". Settings go in a .env file next to this one; none is needed.
+# Kinopeer with qBittorrent, Prowlarr and FlareSolverr. How to install, update and set it up is in its guide:
+# https://github.com/kinopeer/kinopeer/blob/main/docs/install/docker-compose.md
+# Settings go in a .env file next to this one; none is needed.
 # Each release attaches the file that goes with its image.
 name: kinopeer
 
@@ -18,13 +19,13 @@ services:
       # Empty: the first visitor sets Kinopeer's password.
       KINOPEER_PASSWORD: ${KINOPEER_PASSWORD:-}
       # Host names to answer at besides the ones it answers at by default, such as a reverse proxy's
-      # (the README's settings).
+      # (the guide's settings).
       KINOPEER_ALLOWED_HOSTS: ${KINOPEER_ALLOWED_HOSTS:-}
-      # on or off, for good: error reports and usage statistics (the README's settings). Empty: each
+      # on or off, for good: error reports and usage statistics (the guide's settings). Empty: each
       # is on until turned off in Kinopeer's settings.
       KINOPEER_ERROR_REPORTS: ${KINOPEER_ERROR_REPORTS:-}
       KINOPEER_USAGE_STATISTICS: ${KINOPEER_USAGE_STATISTICS:-}
-      # on or off, for good: the daily check for a new version (the README's settings). Empty: on until
+      # on or off, for good: the daily check for a new version (the guide's settings). Empty: on until
       # turned off in Kinopeer's settings.
       KINOPEER_UPDATE_CHECK: ${KINOPEER_UPDATE_CHECK:-}
       # How Kinopeer was installed, for its usage statistics.
@@ -98,9 +99,9 @@ services:
       - "6881:6881"
       - "6881:6881/udp"
       # qBittorrent's own web UI isn't needed with Kinopeer. To open it at port 8080, uncomment this and
-      # sign in as admin with the temporary password from its log (the README's "To have qBittorrent ask
+      # sign in as admin with the temporary password from its log (the guide's "To have qBittorrent ask
       # Kinopeer for a password too"). Keep the two numbers equal: qBittorrent refuses an address with a
-      # port that isn't its own. Another port than 8080 takes one more line, also in the README.
+      # port that isn't its own. Another port than 8080 takes one more line, also in the guide.
       # - "8080:8080"
     volumes:
       - qbittorrent-config:/config
@@ -133,7 +134,7 @@ services:
       - kinopeer
 
   # Once, it adds FlareSolverr to Prowlarr as an indexer proxy with the flaresolverr tag, so an indexer
-  # behind Cloudflare's challenge needs only that tag (the README's "Indexers behind Cloudflare"), then
+  # behind Cloudflare's challenge needs only that tag (the guide's "Indexers behind Cloudflare"), then
   # exits. A marker in Prowlarr's folder keeps it to once: a proxy deleted in Prowlarr stays deleted,
   # and a FlareSolverr proxy already there, or another proxy with its name, is left as it is.
   prowlarr-setup:
