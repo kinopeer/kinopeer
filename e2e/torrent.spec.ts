@@ -67,6 +67,11 @@ test('deleting the files that aren’t ticked, on a 320px phone, light, Russian'
   await expect(page.getByRole('alertdialog')).toHaveScreenshot('delete-unselected-320-light-ru.png')
   await page.getByRole('button', { name: 'Отмена' }).click()
   await expect(page.getByRole('alertdialog')).toBeHidden()
+  // Under its banner, which says the deletion may still run elsewhere, the button doesn't leave it for the screen's bottom.
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.getByRole('button', { name: 'Файлы' }).evaluate((toggle) => toggle.scrollIntoView())
+  await expect(page.getByRole('checkbox', { name: /S01E01/ })).toBeInViewport()
+  await expect(page.getByRole('button', { name: /^Удалить 7 файлов/ })).not.toBeInViewport()
   await showWholePage(page)
   await expect(page.getByRole('region', { name: /Файлы/ })).toHaveScreenshot('delete-unselected-interrupted-320-light-ru.png')
 

@@ -275,6 +275,11 @@
   background: var(--border);
 }
 
+/* With a deletion cut off or running elsewhere, the button stays under the banner that says so. */
+.tf-notice + .tf-delete {
+  position: static;
+}
+
 /* The section's own line closes the list. */
 .tf-body > .ft-list > :last-child {
   border-bottom: none;
