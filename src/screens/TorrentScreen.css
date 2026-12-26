@@ -228,7 +228,7 @@
 .tf-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
 }
 
 .tf-count {
@@ -243,6 +243,14 @@
 
 .tf-skel {
   height: 44px;
+}
+
+/* Under the list, clear of the section's own line. */
+.tf-unselected {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
 }
 
 /* The section's own line closes the list. */
