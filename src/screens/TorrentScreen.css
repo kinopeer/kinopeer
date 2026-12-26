@@ -1,9 +1,13 @@
 .torrent {
+  /* The page's background and side padding, which the drawer has its own of. */
+  --torrent-bg: var(--bg);
+  --torrent-pad: var(--space-5);
   position: relative;
   width: 100%;
   max-width: var(--column);
   margin: 0 auto;
-  overflow-x: hidden;
+  /* Not `hidden`, which would make this a scroller, and Files' Delete stick to it, not to the screen. */
+  overflow-x: clip;
 }
 
 .torrent-back {
@@ -52,7 +56,7 @@
 .torrent-body {
   position: relative;
   margin-top: -118px;
-  padding: 0 var(--space-5) var(--space-8);
+  padding: 0 var(--torrent-pad) var(--space-8);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -245,12 +249,35 @@
   height: 44px;
 }
 
-/* Under the list, clear of the section's own line. */
-.tf-unselected {
+/* A banner under the list, clear of the section's own line or of the button's. */
+.tf-notice {
+  padding-bottom: var(--space-4);
+}
+
+/* Delete, under the list: in view from the moment a file is unticked, over the rows still to come,
+   and in its own place at the list's end. It covers the page's side padding too, since the rows'
+   boxes reach into it. */
+.tf-delete {
+  position: sticky;
+  bottom: var(--nav-bottom);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-bottom: var(--space-4);
+  /* Up by the body's gap, so the line closes the list; out by the page's side padding. */
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--torrent-pad)) 0;
+  padding: 0 var(--torrent-pad) var(--space-4);
+  background: var(--torrent-bg);
+}
+
+.tf-delete::before {
+  content: '';
+  height: 1px;
+  background: var(--border);
+}
+
+/* With a deletion cut off or running elsewhere, the button stays under the banner that says so. */
+.tf-notice + .tf-delete {
+  position: static;
 }
 
 /* The section's own line closes the list. */
@@ -375,6 +402,8 @@
 }
 
 .torrent.is-drawer {
+  --torrent-bg: var(--raised);
+  --torrent-pad: var(--space-6);
   /* Close and More stay put over the scrolling content, placed against the dialog. */
   position: static;
   flex: 1;
@@ -411,7 +440,6 @@
 
 .is-drawer .torrent-body {
   margin-top: -78px;
-  padding: 0 var(--space-6) var(--space-8);
 }
 
 .is-drawer .torrent-poster {

@@ -86,7 +86,7 @@ function PrioritySelect({ label, value, busy, disabled, onChange }: PrioritySele
  * changes never race for a file.
  *
  * Under the list, the files that aren't ticked and are on disk can be deleted (`useDeleteUnselected`),
- * whenever they were unticked. From then until the recheck is asked for nothing in the list can be
+ * whenever they were unticked, by a button that stays in view while the list scrolls (`.tf-delete`). From then until the recheck is asked for nothing in the list can be
  * changed, since qBittorrent still counts them as downloaded: one ticked again would stay broken. A
  * deletion cut off before it was through can be begun again there, or ended (`useCancelDeletion`), which
  * is the only way out when no file is left to delete. One cut off after that, with the files gone and no
@@ -221,9 +221,9 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
             fileDetails={fileDetails}
             folderDetails={folderDetails}
           />
-          {(cutOff || notRechecked || deletable.length > 0) && (
-            <div className="tf-unselected">
-              {cutOff && !deletion.busy && (
+          {((cutOff && !deletion.busy) || notRechecked) && (
+            <div className="tf-notice">
+              {cutOff ? (
                 <Banner
                   icon="alert"
                   actionLabel={t('torrent.unselected.cancelDeletion')}
@@ -233,8 +233,7 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
                 >
                   {deletable.length > 0 ? t('torrent.unselected.interrupted') : t('torrent.unselected.interruptedNone')}
                 </Banner>
-              )}
-              {notRechecked && (
+              ) : (
                 <Banner
                   icon="alert"
                   actionLabel={t('torrent.recheck')}
@@ -245,21 +244,23 @@ export function TorrentFiles({ torrent, status, disabled: off, interrupted }: To
                   {t('torrent.unselected.notRechecked')}
                 </Banner>
               )}
-              {deletable.length > 0 && (
-                <Button
-                  variant="danger-ghost"
-                  icon="trash"
-                  block
-                  loading={deletion.busy}
-                  disabled={disabled || cancellation.busy || files.some((file) => priorities.busy(file.index))}
-                  onClick={() => deletion.open(deletable)}
-                >
-                  {t('torrent.unselected.delete', {
-                    count: deletable.length,
-                    size: format.size(deletable.reduce((sum, file) => sum + bytesOnDisk(file), 0)),
-                  })}
-                </Button>
-              )}
+            </div>
+          )}
+          {deletable.length > 0 && (
+            <div className="tf-delete">
+              <Button
+                variant="danger-ghost"
+                icon="trash"
+                block
+                loading={deletion.busy}
+                disabled={disabled || cancellation.busy || files.some((file) => priorities.busy(file.index))}
+                onClick={() => deletion.open(deletable)}
+              >
+                {t('torrent.unselected.delete', {
+                  count: deletable.length,
+                  size: format.size(deletable.reduce((sum, file) => sum + bytesOnDisk(file), 0)),
+                })}
+              </Button>
             </div>
           )}
         </>
