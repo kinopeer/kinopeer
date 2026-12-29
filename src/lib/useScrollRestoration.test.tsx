@@ -376,13 +376,13 @@ function RowScreen({ useRow = useRowScrollRestoration }: { useRow?: typeof useRo
   )
 }
 
-/** The page with a row, a new one for each path, as a title's page is. */
-function Pages() {
+/** The page with a row, a new one for each `screenOf` of its path: by default for each path, as titles' pages are. */
+function Pages({ screenOf = (pathname) => pathname }: { screenOf?: (pathname: string) => string }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   return (
     <>
-      <RowScreen key={pathname} />
+      <RowScreen key={screenOf(pathname)} />
       <button type="button" onClick={() => void navigate(1)}>
         Forward
       </button>
@@ -466,6 +466,24 @@ describe('useRowScrollRestoration', () => {
     expect(first().scrollLeft).toBe(400)
     await user.click(screen.getByRole('button', { name: 'Forward' }))
     expect(first().scrollLeft).toBe(150)
+  })
+
+  it('gives a row that stays on the page as only its path changes its own place on Back', async () => {
+    const user = userEvent.setup()
+    // A title and its releases on desktop, one page, the second's address typed after the WebUI build's `#`.
+    const entries = ['/title/1', '/title/1/releases'].map((pathname) => ({ pathname, key: 'default' }))
+    render(
+      <MemoryRouter initialEntries={entries} initialIndex={0} {...ROUTER_OPTIONS}>
+        <Pages screenOf={() => 'title'} />
+      </MemoryRouter>,
+    )
+    const row = first()
+    row.scrollLeft = 400
+    await user.click(screen.getByRole('button', { name: 'Forward' }))
+    row.scrollLeft = 150
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(first()).toBe(row)
+    expect(row.scrollLeft).toBe(400)
   })
 
   it.each([
