@@ -142,6 +142,25 @@ describe('the details drawer on desktop', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('leaves its picture to slide out as it closes, focus back on the row', async () => {
+    // jsdom has no popovers and no animations: the picture stays until one that never ends here does.
+    HTMLElement.prototype.showPopover = vi.fn<() => void>()
+    HTMLElement.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+    try {
+      renderApp(['/'])
+      const link = await screen.findByRole('link', { name: /^Dune: Part Two/ })
+      await userEvent.click(link)
+      await userEvent.click(within(await screen.findByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Close' }))
+      expect(document.querySelector('.ks-drawer.is-leaving')).toHaveTextContent('Dune: Part Two')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(link).toHaveFocus()
+    } finally {
+      document.querySelector('.ks-drawer.is-leaving')?.remove()
+      Reflect.deleteProperty(HTMLElement.prototype, 'showPopover')
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+    }
+  })
+
   it('opened from elsewhere, closes to Downloads', async () => {
     renderApp(['/title/movie/693134', '/torrent/dune'])
     await userEvent.click(await screen.findByRole('button', { name: 'Close' }))

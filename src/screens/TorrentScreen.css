@@ -398,7 +398,7 @@
   overflow: hidden;
 }
 
-.ks-drawer[open] {
+.ks-drawer:is([open], .is-leaving) {
   display: flex;
   flex-direction: column;
   animation: ks-slide var(--d-slow) var(--ease);
@@ -412,6 +412,29 @@
 @keyframes ks-slide {
   from {
     transform: translateX(48px);
+    opacity: 0;
+  }
+}
+
+/* The drawer's picture once it closed (drawerSlideOut.ts), from where the drawer was. */
+.ks-drawer.is-leaving {
+  animation: ks-slide-out var(--d-slow) var(--ease) forwards;
+}
+
+.ks-drawer.is-leaving::backdrop {
+  opacity: var(--backdrop-was);
+  animation: ks-fade-out var(--d-base) var(--ease) forwards;
+}
+
+@keyframes ks-slide-out {
+  to {
+    transform: translateX(48px);
+    opacity: 0;
+  }
+}
+
+@keyframes ks-fade-out {
+  to {
     opacity: 0;
   }
 }

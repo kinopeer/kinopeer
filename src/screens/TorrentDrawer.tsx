@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useParams, type Location } from 'react-router'
 import { useToastLayer } from '../components/Toast'
+import { slideOut } from './drawerSlideOut'
 import { TorrentDetails, type TorrentDetailsProps } from './TorrentDetails'
 
 export interface TorrentDrawerProps extends Pick<TorrentDetailsProps, 'onDeleted' | 'behind'> {
@@ -18,6 +19,13 @@ export function TorrentDrawer({ hash, onClose, onSessionLost, onDeleted, behind 
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
+  // A layout effect's cleanup, which runs while the dialog is still on the page.
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    return () => {
+      if (dialog) slideOut(dialog)
+    }
+  }, [])
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
