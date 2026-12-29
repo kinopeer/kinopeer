@@ -1,5 +1,6 @@
 import { clearGuesses, getMatches, saveMatches, type Matches, type StoredMatch, type StoredTitle } from '../api/matches'
 import { pruneWebuiMatches } from '../api/matches/webui'
+import { failedNow, tooSoon, type FailedLoad } from '../logic/failedLoads'
 import { CHECK_INTERVAL_MS, MISSING_GRACE_MS } from '../logic/titleMatches'
 
 /**
@@ -10,13 +11,11 @@ import { CHECK_INTERVAL_MS, MISSING_GRACE_MS } from '../logic/titleMatches'
 let matches: Matches | undefined
 // The load in flight, which a caller can wait for.
 let loading: Promise<void> | undefined
-let failedAt: number | undefined
+let failed: FailedLoad | undefined
 // Bumped by resetServerMatches, so a load from before it is ignored.
 let generation = 0
 const listeners = new Set<() => void>()
 
-// When the server didn't answer, the next screen that needs the matches asks again after this.
-const RETRY_MS = 60_000
 // Guesses are saved in batches: the first visit to a long list guesses many at once.
 export const SAVE_DELAY_MS = 1_000
 const SAVE_BATCH = 500
@@ -49,13 +48,13 @@ function load(): Promise<void> {
     (loaded) => {
       if (started !== generation) return
       matches = loaded
-      failedAt = undefined
+      failed = undefined
     },
     () => {
       if (started !== generation) return
       // Matching still works without the server, guessing in this browser only.
       matches ??= {}
-      failedAt = Date.now()
+      failed = failedNow()
     },
   ).finally(() => {
     if (started !== generation) return
@@ -66,12 +65,12 @@ function load(): Promise<void> {
 }
 
 /**
- * Loads the matches unless they're loaded, or asks again once a load that failed is RETRY_MS old.
+ * Loads the matches unless they're loaded, or asks again once `tooSoon` lets a load that failed go again.
  * Settles with the load it starts or joins: while one is in flight, the matches count as not
  * loaded, or a failed load stands, so a call then always joins it.
  */
 export function loadServerMatches(): Promise<void> {
-  if (matches === undefined || (failedAt !== undefined && Date.now() - failedAt > RETRY_MS)) return load()
+  if (matches === undefined || (failed !== undefined && !tooSoon(failed))) return load()
   return Promise.resolve()
 }
 
@@ -82,7 +81,7 @@ async function save(): Promise<void> {
   for (let start = 0; start < entries.length; start += SAVE_BATCH) {
     try {
       matches = await saveMatches(Object.fromEntries(entries.slice(start, start + SAVE_BATCH)))
-      failedAt = undefined
+      failed = undefined
       emit()
     } catch {
       // They stay in this browser's cache; the next page load tries again.
@@ -114,7 +113,7 @@ export function rememberMatches(changes: Matches): void {
 export async function chooseMatch(hash: string, title: Pick<StoredTitle, 'type' | 'id'>): Promise<void> {
   delete pending[hash]
   matches = await saveMatches({ [hash]: { type: title.type, id: title.id, source: 'user' } })
-  failedAt = undefined
+  failed = undefined
   emit()
 }
 
@@ -152,7 +151,7 @@ export async function forgetServerGuesses(): Promise<void> {
  * the matches are loaded from qBittorrent. When qBittorrent doesn't answer, the next check tries again.
  */
 export function checkMissingMatches(torrents: Readonly<Record<string, unknown>>, now = Date.now()): void {
-  if (matches === undefined || failedAt !== undefined) return
+  if (matches === undefined || failed !== undefined) return
   if (now - checkedAt < CHECK_INTERVAL_MS) return
   checkedAt = now
   const started = generation
@@ -171,7 +170,7 @@ export function resetServerMatches(): void {
   generation += 1
   matches = undefined
   loading = undefined
-  failedAt = undefined
+  failed = undefined
   pending = {}
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = undefined

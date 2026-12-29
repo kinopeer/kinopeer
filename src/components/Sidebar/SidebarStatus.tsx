@@ -8,8 +8,8 @@ import { Icon } from '../Icon'
 import { IconButton } from '../IconButton'
 
 export interface SidebarStatusProps {
-  /** qBittorrent's version, e.g. "5.0.1". */
-  version: string
+  /** qBittorrent's version, e.g. "5.0.1"; undefined until it's known, and then only its name shows. */
+  version?: string
   /** qBittorrent stopped answering. */
   offline: boolean
   /** Who stopped answering: Kinopeer's server or qBittorrent (the default). */
@@ -59,7 +59,7 @@ export function SidebarStatus({
   const format = useFormatters()
   const speed = (value: number | undefined) => (value === undefined || offline ? '—' : format.speed(value))
   const space = freeSpace === undefined ? '—' : format.size(freeSpace)
-  const status = offline ? t('noAnswer.qbittorrent', { context: unreachableText(unreachable) }) : t('sidebar.connected', { version })
+  const status = offline ? t('noAnswer.qbittorrent', { context: unreachableText(unreachable) }) : version ? t('sidebar.connected', { version }) : t('common.qbittorrent')
   const stacked = (label: string, text: string, icon: ReactNode) => {
     const [value, unit] = splitUnit(text)
     return (

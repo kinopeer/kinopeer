@@ -10,6 +10,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Changed
 
+- Kinopeer opens on its screen at once, with the list loading in it, instead of on "Connecting to qBittorrent…", in a browser where it was connected and set up the last time. The list comes sooner too, the most where the server answers slowly ([#906](https://github.com/kinopeer/kinopeer/issues/906)).
 - A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).
 - Each way to install Kinopeer has a guide of its own in [docs/install/](docs/install/README.md), and the README keeps the shortest steps. The privacy policy now holds the list of every field usage statistics may send and what Kinopeer's TMDB proxy keeps, both in the README before. In `docker-compose.yml` only comments changed, so there's no need to download it again.
 

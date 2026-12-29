@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
+import { RETRY_MS } from '../logic/failedLoads'
 import { torrent } from '../test/fixtures'
 import {
-  ONE_OFF_RETRY_MS,
   currentOneOffTorrents,
   loadOneOffTorrents,
   resetOneOffTorrents,
@@ -57,7 +57,7 @@ describe('loadOneOffTorrents', () => {
     await vi.runAllTimersAsync()
     expect(currentOneOffTorrents()).toBeUndefined()
 
-    vi.setSystemTime(Date.now() + ONE_OFF_RETRY_MS)
+    vi.setSystemTime(Date.now() + RETRY_MS)
     loadOneOffTorrents()
     expect(getTorrents).toHaveBeenCalledTimes(1)
 

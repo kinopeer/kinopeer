@@ -16,10 +16,10 @@ const BUDGETS = readBudgets(JSON.parse(readFileSync(new URL('../../checks.json',
  * Opens `path` afresh with the clock paused, runs it `run` ms and returns the list of every request the
  * page sends, which keeps growing while the test checks the screen, so the counts are read after it.
  */
-async function open(page: Page, path: string, run: number, traced = false): Promise<Sent[]> {
+async function open(page: Page, path: string, run: number, connectedBefore = false): Promise<Sent[]> {
   const { inFlight, sending } = record(page)
   await holdForCounting(page)
-  await prepareApp(page, { torrents: TORRENTS, traced })
+  await prepareApp(page, { torrents: TORRENTS, connectedBefore })
   await page.goto(path)
   await runClock(page, inFlight, run)
   return sending()
@@ -56,9 +56,11 @@ for (const { size, use } of SIZES) {
   test.describe(size, () => {
     test.use(use)
     for (const { screen, path, heading, desktop, loaded } of SCREENS) {
-      test(screen, async ({ page, baseURL }, testInfo) => {
+      // A visit after one that ended connected opens the screens beside the checks (#906), in another
+      // order, with the same requests.
+      for (const [visit, connectedBefore] of [['', false], [', on a later visit', true]] as const) test(`${screen}${visit}`, async ({ page, baseURL }, testInfo) => {
         expect(RUN_MS, `src/torrents/pollIntervals.ts can't be read:\n${[RUN_MS].flat().join('\n')}`).not.toBeInstanceOf(Array)
-        const sent = await open(page, path, RUN_MS as number)
+        const sent = await open(page, path, RUN_MS as number, connectedBefore)
         // The screen itself opened: its own heading, not a crash or another screen; and where that
         // heading stays above a "not answering" or empty state, what only its loaded content has.
         // Elsewhere the heading comes with what the screen loads, or the screen asks the same
@@ -67,7 +69,8 @@ for (const { size, use } of SIZES) {
         await expect(page.getByRole('heading', { level, name, exact: true })).toBeVisible()
         if (loaded) await expect(page.getByRole(loaded.role, { name: loaded.name }).first()).toBeVisible()
         const app: App = { origin: new URL(baseURL!).origin, files: builtPaths() }
-        await testInfo.attach('requests', {
+        // The budgets' actual values are the first visit's; a later one is held to the same.
+        if (!connectedBefore) await testInfo.attach('requests', {
           contentType: 'application/json',
           body: JSON.stringify({ size, screen, counts: countsOf(grouped(sent, app)) }),
         })

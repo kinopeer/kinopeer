@@ -110,6 +110,17 @@ describe('useQbitSession', () => {
     await waitFor(() => expect(result.current.session).toStrictEqual({ status: 'unreachable', who: 'qbittorrent', failure: 'refused' }))
   })
 
+  it('keeps the answer to an address saved while the page’s first check was on its way, whenever that check answers (#906)', async () => {
+    let first: (error: unknown) => void = () => {}
+    getAppVersion.mockReturnValueOnce(new Promise((_resolve, reject) => (first = reject))).mockResolvedValue('5.2.4')
+    login.mockResolvedValue(SAVED)
+    const { result } = renderHook(() => useQbitSession())
+    await act(() => result.current.signIn('', '', 'http://192.168.1.10:8080'))
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    await act(async () => first(qbittorrentDown()))
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+  })
+
   it('saves the login on the server and connects', async () => {
     getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValue('5.2.4')
     login.mockResolvedValue(SAVED)

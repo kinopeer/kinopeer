@@ -454,7 +454,9 @@ opens none of, aren't requests and aren't counted.
 
 The screens are those the screenshot tests open by their address: Downloads, a torrent, Search
 without a query (its rows of titles), with one and with one and a year (which searches movies and
-series apart), a movie's page, a series' page, its releases and Settings, each on a phone (the config's 390×844) and on desktop (`DESKTOP`, 1440×900). The
+series apart), a movie's page, a series' page, its releases and Settings, each on a phone (the config's 390×844) and on desktop (`DESKTOP`, 1440×900). Each opens twice, as on a
+browser's first visit and after a visit that ended connected, when the screen's requests go out
+beside the checks (SPEC's decision log, 2026-12-29), against the same budget. The
 screenshot tests also open other states of these: other torrents' pages (`/torrent/a2`, `a4`, `a8`,
 `b1`), a search that finds nothing (`/search?q=zzz`) and onboarding (`/` with qBittorrent or TMDB
 not set up). They're left out: each is a screen counted here in a state the shared fixtures' options
