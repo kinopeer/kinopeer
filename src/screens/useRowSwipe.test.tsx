@@ -4,11 +4,13 @@ import { useRowSwipe } from './useRowSwipe'
 
 const sentBack = vi.fn()
 const pressed = vi.fn()
+const rendered = vi.fn()
 const BACK = { left: 0, behavior: 'smooth' }
 
 /** A list of three rows, each saying whether it's aside, with a link and a shortcut. */
-function List({ enabled = true, rows = ['a', 'b', 'c'] }: { enabled?: boolean; rows?: string[] }) {
-  const aside = useRowSwipe(enabled)
+function List({ rows = ['a', 'b', 'c'] }: { rows?: string[] }) {
+  const aside = useRowSwipe()
+  rendered()
   return (
     <>
       {rows.map((hash) => (
@@ -55,8 +57,11 @@ describe('useRowSwipe', () => {
     expect(aside()).toEqual([])
     scrolls('a', 1)
     expect(aside()).toEqual(['a aside'])
+    // Nothing renders while it only moves.
+    rendered.mockClear()
     scrolls('a', 168)
     scrolls('a', 1)
+    expect(rendered).not.toHaveBeenCalled()
     expect(aside()).toEqual(['a aside'])
     expect(sentBack).not.toHaveBeenCalled()
     scrolls('a', 0)
@@ -69,10 +74,14 @@ describe('useRowSwipe', () => {
     scrolls('b', 1)
     expect(sentBack.mock.calls).toEqual([['a', BACK]])
     expect(aside()).toEqual(['a aside', 'b aside'])
-    scrolls('a', 0)
     scrolls('b', 168)
+    scrolls('a', 0)
     expect(aside()).toEqual(['b aside'])
     expect(sentBack).toHaveBeenCalledTimes(1)
+    // The one open now is the second, and a tap closes it.
+    fireEvent.click(screen.getByRole('button', { name: 'open c' }))
+    expect(sentBack.mock.calls.slice(1)).toEqual([['b', BACK]])
+    expect(pressed).not.toHaveBeenCalled()
   })
 
   it('sends a row still opening after its swipe back again, so the last one swiped stays open', () => {
@@ -199,20 +208,19 @@ describe('useRowSwipe', () => {
     expect(pressed).not.toHaveBeenCalled()
   })
 
-  it('has no row aside while it’s off, and starts over', () => {
-    const { rerender } = render(<List />)
-    scrolls('a', 168)
-    scrolls('b', 168)
-    rerender(<List enabled={false} />)
-    rerender(<List enabled={false} rows={['a', 'c']} />)
-    expect(aside()).toEqual([])
-    rerender(<List enabled={false} />)
-    scrolls('b', 168)
-    expect(aside()).toEqual([])
-    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
-    expect(pressed.mock.calls).toEqual([['open b']])
-    rerender(<List />)
-    expect(aside()).toEqual([])
+  it('leaves nothing listening once the list is gone', () => {
+    const added = vi.spyOn(document, 'addEventListener')
+    const removed = vi.spyOn(document, 'removeEventListener')
+    const ours = (calls: unknown[][]) =>
+      calls
+        .filter(([type]) => ['scroll', 'scrollend', 'pointerdown', 'wheel', 'click'].includes(type as string))
+        // Taken off as the browser matches it: by its type, the function and whether it's of the capture phase.
+        .map(([type, listener, options]) => [type, listener, typeof options === 'object' ? (options as AddEventListenerOptions).capture : options])
+    const { unmount } = render(<List />)
+    const listeners = ours(added.mock.calls)
+    expect(listeners).toHaveLength(5)
+    unmount()
+    expect(ours(removed.mock.calls)).toEqual(listeners)
   })
 
   it('sends a row back at once with reduced motion', () => {

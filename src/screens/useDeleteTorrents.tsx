@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { deleteTorrents, type Torrent } from '../api/qbittorrent'
 import { useToast } from '../components/Toast'
@@ -113,11 +113,12 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
     deleted.current?.(targets.filter((target) => sent.includes(target.hash)))
   }
 
-  const open = (targets: readonly Torrent[], onDone?: () => void) => {
+  // The same function from render to render, so Downloads' memoized rows can take it.
+  const open = useCallback((targets: readonly Torrent[], onDone?: () => void) => {
     done.current = onDone
     setConfirming(targets.map(refTo))
     setFailure(undefined)
-  }
+  }, [])
 
   const element = shown.length > 0 && (
     <DeleteTorrentDialog

@@ -11,13 +11,13 @@ function sendBack(row: HTMLElement) {
  * Which rows of the list are swiped aside, by `data-hash`. The browser scrolls and snaps a row
  * (`.dl-swipe`); this follows its scroll through one listener for the whole list, and closes the
  * open one when another is swiped, the page scrolls or anything is tapped. A tap on the list
- * outside a row's shortcuts then only closes it.
+ * outside a row's shortcuts then only closes it. Where the list has no such rows (the grid, desktop,
+ * while selecting), nothing is ever aside.
  */
-export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
+export function useRowSwipe(): ReadonlySet<string> {
   const [hashes, setHashes] = useState<ReadonlySet<string>>(new Set())
   const dropMoved = useRef<() => void>(undefined)
   useEffect(() => {
-    if (!enabled) return
     // Each row aside, by how far.
     const aside = new Map<HTMLElement, number>()
     // Those sent back since they were last touched. The rest of a swipe may still carry one aside,
@@ -82,10 +82,8 @@ export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
       document.removeEventListener('pointerdown', onTouch, true)
       document.removeEventListener('wheel', onTouch, true)
       document.removeEventListener('click', onClick, true)
-      dropMoved.current = undefined
-      setHashes(new Set())
     }
-  }, [enabled])
+  }, [])
   // A render that moves a row in the list, or takes it out, puts it at its place with no scroll event.
   useLayoutEffect(() => dropMoved.current?.())
   return hashes

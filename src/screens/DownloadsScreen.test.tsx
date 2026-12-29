@@ -219,6 +219,8 @@ describe('DownloadsScreen', () => {
     renderScreen()
     const cards = await screen.findAllByRole('listitem')
     expect(within(cards[2]).getByRole('heading', { name: 'Alien.Romulus.2024.1080p' })).toBeInTheDocument()
+    // The button on a card is desktop's, shown on hover.
+    expect(within(cards[2]).queryByRole('button', { name: /Resume/ })).not.toBeInTheDocument()
   })
 
   it('shows placeholder cards while loading in the grid', () => {
@@ -924,20 +926,26 @@ describe('DownloadsScreen’s swiped row', () => {
     setDesktop = stubDesktop(false)
     renderScreen()
     await screen.findAllByRole('listitem')
-    const measured = () => screen.getAllByRole('listitem').map((row) => row.hasAttribute('data-measured'))
-    for (const again of [false, true]) {
-      if (again) {
-        await leave()
-        await comeBack()
-      }
+    const rows = () => screen.getAllByRole('listitem')
+    const measured = () => rows().map((row) => row.hasAttribute('data-measured'))
+    const watched = () => [...laidOut.keys()].filter((element) => element.matches('.dl-item'))
+    const measuresTheFirst = async () => {
       expect(measured()).toEqual([false, false, false])
-      const [first] = screen.getAllByRole('listitem')
+      const [first] = rows()
       act(() => laidOut.get(first)!())
-      expect(laidOut.has(first)).toBe(false)
+      expect(watched()).not.toContain(first)
       // Not while the browser goes through the sizes that changed: it takes that for a loop.
       expect(measured()).toEqual([false, false, false])
       await waitFor(() => expect(measured()).toEqual([true, false, false]))
     }
+    await measuresTheFirst()
+    // One taken away before its mark comes gets none.
+    act(() => laidOut.get(rows()[1])!())
+    await leave()
+    expect([...laidOut.keys()].filter((element) => element.matches('li'))).toEqual([])
+    await comeBack()
+    await new Promise(requestAnimationFrame)
+    await measuresTheFirst()
   })
 })
 

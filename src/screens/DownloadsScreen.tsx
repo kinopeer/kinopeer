@@ -208,12 +208,9 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   )
 
   const loading = data === null
-  const swiped = useRowSwipe(!isDesktop && !grid && !selecting)
-  const removeRef = useRef(remove.open)
-  useLayoutEffect(() => {
-    removeRef.current = remove.open
-  })
-  const deleteTorrent = useCallback((torrent: Torrent) => removeRef.current([torrent]), [])
+  const swiped = useRowSwipe()
+  const { open: openDelete } = remove
+  const deleteTorrent = useCallback((torrent: Torrent) => openDelete([torrent]), [openDelete])
   // The list comes back where it was left on Back and through the Downloads tab, once it's loaded.
   useScrollRestoration(!loading, '/')
   // Looked up on every render, so the sheet follows live status changes and closes if the torrent goes away.
