@@ -71,7 +71,7 @@ export function useRowSwipe(): ReadonlySet<string> {
     dropMoved.current = () => {
       for (const row of aside.keys()) if (!row.isConnected || row.scrollLeft <= 0) drop(row)
     }
-    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    document.addEventListener('scroll', onScroll, true)
     document.addEventListener('scrollend', onScroll, true)
     document.addEventListener('pointerdown', onTouch, true)
     document.addEventListener('wheel', onTouch, { capture: true, passive: true })

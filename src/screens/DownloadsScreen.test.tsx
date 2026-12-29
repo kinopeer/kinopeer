@@ -923,29 +923,43 @@ describe('DownloadsScreen’s swiped row', () => {
         }
       },
     )
+    // The next frame comes when the test says, so the row is surely gone before it.
+    const frames = new Map<number, () => void>()
+    let id = 0
+    vi.stubGlobal('requestAnimationFrame', (frame: () => void) => {
+      frames.set(++id, frame)
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (canceled: number) => frames.delete(canceled))
+    const nextFrame = () => {
+      const due = [...frames.values()]
+      frames.clear()
+      act(() => due.forEach((frame) => frame()))
+    }
     setDesktop = stubDesktop(false)
     renderScreen()
     await screen.findAllByRole('listitem')
     const rows = () => screen.getAllByRole('listitem')
     const measured = () => rows().map((row) => row.hasAttribute('data-measured'))
     const watched = () => [...laidOut.keys()].filter((element) => element.matches('.dl-item'))
-    const measuresTheFirst = async () => {
+    const measuresTheFirst = () => {
       expect(measured()).toEqual([false, false, false])
       const [first] = rows()
       act(() => laidOut.get(first)!())
       expect(watched()).not.toContain(first)
       // Not while the browser goes through the sizes that changed: it takes that for a loop.
       expect(measured()).toEqual([false, false, false])
-      await waitFor(() => expect(measured()).toEqual([true, false, false]))
+      nextFrame()
+      expect(measured()).toEqual([true, false, false])
     }
-    await measuresTheFirst()
+    measuresTheFirst()
     // One taken away before its mark comes gets none.
     act(() => laidOut.get(rows()[1])!())
     await leave()
     expect([...laidOut.keys()].filter((element) => element.matches('li'))).toEqual([])
     await comeBack()
-    await new Promise(requestAnimationFrame)
-    await measuresTheFirst()
+    nextFrame()
+    measuresTheFirst()
   })
 })
 
