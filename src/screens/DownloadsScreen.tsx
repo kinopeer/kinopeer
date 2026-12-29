@@ -47,6 +47,7 @@ import { useMediaNames } from './useMediaNames'
 import { useMoveTorrent } from './useMoveTorrent'
 import { usePauseResume } from './usePauseResume'
 import { useRecheck } from './useRecheck'
+import { useRowSwipe } from './useRowSwipe'
 import { useSpeedLimits } from './useSpeedLimits'
 import { useChangeTitle } from './useTitleChoice'
 import { useTorrentOverlay } from './useTorrentOverlay'
@@ -61,6 +62,25 @@ export interface DownloadsScreenProps {
 
 const SKELETON_ROWS = 5
 const SKELETON_CARDS = 4
+
+/**
+ * Lets the browser skip the rows out of view (`data-measured` in the stylesheet) once it has laid
+ * them all out, so it knows each one's real height, and the list comes back to its place on Back.
+ * For the phone's rows alone: the list taken from it, as for the grid or while selecting, and given
+ * again has new ones.
+ */
+function skipUnseen(list: HTMLUListElement | null) {
+  if (!list || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(() => {
+    list.dataset.measured = ''
+    observer.disconnect()
+  })
+  observer.observe(list)
+  return () => {
+    observer.disconnect()
+    delete list.dataset.measured
+  }
+}
 
 export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsScreenProps) {
   const { t } = useTranslation()
@@ -194,6 +214,12 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   )
 
   const loading = data === null
+  const swiped = useRowSwipe(!isDesktop && !grid && !selecting)
+  const removeRef = useRef(remove.open)
+  useLayoutEffect(() => {
+    removeRef.current = remove.open
+  })
+  const deleteTorrent = useCallback((torrent: Torrent) => removeRef.current([torrent]), [])
   // The list comes back where it was left on Back and through the Downloads tab, once it's loaded.
   useScrollRestoration(!loading, '/')
   // Looked up on every render, so the sheet follows live status changes and closes if the torrent goes away.
@@ -543,7 +569,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             </div>
           </div>
         ) : (
-          <ul className={grid ? 'ks-poster-grid' : 'downloads-list'}>
+          <ul ref={grid || selecting ? undefined : skipUnseen} className={grid ? 'ks-poster-grid' : 'downloads-list'}>
             {visible.map((torrent) => {
               const Item = grid ? DownloadCard : DownloadItem
               return (
@@ -553,7 +579,9 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
                   match={matches[torrent.hash]}
                   showQueue={sort === 'priority'}
                   onMore={openActions}
-                  onToggleRunning={isDesktop ? toggleRunning : undefined}
+                  onToggleRunning={isDesktop || !grid ? toggleRunning : undefined}
+                  swiped={swiped.has(torrent.hash)}
+                  onDelete={deleteTorrent}
                   busy={pauseResume.busy(torrent.hash)}
                   disabled={offline}
                   selected={selected ? selected.has(torrent.hash) : undefined}

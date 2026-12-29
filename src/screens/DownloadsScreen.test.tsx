@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useLocation } from 'react-router'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
@@ -12,6 +12,8 @@ import { takeTelemetry, telemetryEpoch } from '../api/settings/telemetryState'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { mainData, searchPage, title, torrent as fixtureTorrent } from '../test/fixtures'
+import { stubDesktop } from '../lib/stubDesktop'
+import { held } from '../test/held'
 import { controlledByServiceWorker, findToastOnPage, qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
@@ -797,6 +799,137 @@ describe('DownloadsScreen', () => {
     expect(within(banner).queryByRole('button', { name: 'Open again' })).not.toBeInTheDocument()
     expect(banner).not.toHaveTextContent('open Kinopeer again')
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
+  })
+})
+
+describe('DownloadsScreen’s swiped row', () => {
+  // jsdom has no element.scrollTo, which sends a row back.
+  beforeEach(() => {
+    Element.prototype.scrollTo = vi.fn() as Element['scrollTo']
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollTo')
+  })
+
+  /** The browser scrolled the row's card aside. */
+  function swipe(name: RegExp) {
+    // The scroller has no role: what's in it is its card alone to a screen reader.
+    const row = screen.getByRole('link', { name }).closest('.dl-swipe')!
+    row.scrollLeft = 168
+    fireEvent.scroll(row)
+  }
+  const shortcuts = () => screen.queryAllByRole('listitem').flatMap((row) => within(row).queryAllByRole('button', { name: /^(Pause|Resume|Delete)$/, hidden: true })).map((button) => button.textContent)
+
+  it('has Pause, or Resume for a stopped torrent, and Delete under it, which a screen reader and Tab leave out', async () => {
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    expect(shortcuts()).toEqual([])
+    swipe(/Andor/)
+    expect(shortcuts()).toEqual(['Pause', 'Delete'])
+    swipe(/Alien/)
+    expect(shortcuts()).toEqual(['Pause', 'Delete', 'Resume', 'Delete'])
+    expect(screen.queryByRole('button', { name: /^(Pause|Resume|Delete)$/ })).not.toBeInTheDocument()
+    for (const button of screen.getAllByRole('button', { name: /^(Pause|Resume|Delete)$/, hidden: true })) expect(button).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('pauses its torrent, busy until that settles', async () => {
+    const stopped = held<void>()
+    vi.mocked(api.stopTorrents).mockReturnValue(stopped.promise)
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    swipe(/Andor/)
+    await userEvent.click(screen.getByRole('button', { name: 'Pause', hidden: true }))
+    expect(api.stopTorrents).toHaveBeenCalledWith(['andor'])
+    expect(screen.getByRole('button', { name: 'Pause', hidden: true })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete', hidden: true })).toBeEnabled()
+    await act(async () => stopped.resolve())
+  })
+
+  it('deletes its torrent after the confirmation', async () => {
+    vi.mocked(api.deleteTorrents).mockResolvedValue()
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    swipe(/Andor/)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete', hidden: true }))
+    expect(api.deleteTorrents).not.toHaveBeenCalled()
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Delete torrent?' })).getByRole('button', { name: 'Delete' }))
+    expect(api.deleteTorrents).toHaveBeenCalledWith(['andor'], false)
+  })
+
+  it('has its shortcuts disabled while qBittorrent doesn’t answer', async () => {
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    swipe(/Andor/)
+    expect(screen.getByRole('button', { name: 'Delete', hidden: true })).toBeEnabled()
+    getMainData.mockRejectedValueOnce(qbittorrentDown())
+    window.dispatchEvent(new Event('online'))
+    await screen.findByRole('status', { name: saying('qBittorrent isn’t answering') })
+    expect(screen.getByRole('button', { name: 'Pause', hidden: true })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete', hidden: true })).toBeDisabled()
+  })
+
+  /** What takes the phone's rows away and brings new ones, each at its place. */
+  const AWAY: { name: string; leave: () => unknown; comeBack: () => unknown }[] = [
+    {
+      name: 'selecting',
+      leave: () => userEvent.click(screen.getByRole('button', { name: 'Select' })),
+      comeBack: () => userEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+    },
+    {
+      name: 'the poster grid',
+      leave: () => userEvent.click(screen.getByRole('radio', { name: 'Grid' })),
+      comeBack: () => userEvent.click(screen.getByRole('radio', { name: 'List' })),
+    },
+    { name: 'the desktop layout', leave: () => act(() => setDesktop(true)), comeBack: () => act(() => setDesktop(false)) },
+  ]
+  let setDesktop: (desktop: boolean) => void
+
+  it.each(AWAY)('has none in $name, nor after it', async ({ leave, comeBack }) => {
+    setDesktop = stubDesktop(false)
+    updateSettings({ downloadsDesktopView: 'list' })
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    swipe(/Andor/)
+    await leave()
+    expect(document.querySelector('.dl-swipe')).not.toBeInTheDocument()
+    await comeBack()
+    expect(document.querySelector('.dl-swipe')).toBeInTheDocument()
+    expect(shortcuts()).toEqual([])
+  })
+
+  it.each(AWAY)('has the browser skip its rows out of view once it has laid them out, anew after $name', async ({ leave, comeBack }) => {
+    const observing = new Map<Element, () => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        list?: Element
+        callback: () => void
+        constructor(callback: () => void) {
+          this.callback = callback
+        }
+        observe(element: Element) {
+          this.list = element
+          observing.set(element, this.callback)
+        }
+        disconnect() {
+          observing.delete(this.list!)
+        }
+      },
+    )
+    setDesktop = stubDesktop(false)
+    renderScreen()
+    await screen.findAllByRole('listitem')
+    const list = () => document.querySelector<HTMLElement>('.downloads-list')!
+    for (const again of [false, true]) {
+      if (again) {
+        await leave()
+        await comeBack()
+      }
+      expect(list()).not.toHaveAttribute('data-measured')
+      act(() => observing.get(list())!())
+      expect(list()).toHaveAttribute('data-measured')
+      expect(observing.has(list())).toBe(false)
+    }
   })
 })
 

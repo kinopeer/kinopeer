@@ -77,14 +77,8 @@ function shrink(box: HTMLElement, viewport: EventTarget) {
 }
 
 /** The end of an element's own transition, by default on the limit a sheet's height follows the keyboard with. */
-function ended(element: Element, propertyName = 'max-height', type = 'transitionend') {
-  element.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { propertyName }))
-}
-
-/** The page's running transitions, which jsdom has none of; the list returned is what's running. */
-function stubTransitions(...running: { transitionProperty: string; target: Element }[]) {
-  document.getAnimations = () => running.map(({ transitionProperty, target }) => ({ transitionProperty, effect: { target } }) as unknown as Animation)
-  return running
+function ended(element: Element, propertyName = 'max-height') {
+  element.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName }))
 }
 
 beforeEach(() => {
@@ -98,8 +92,6 @@ afterEach(() => {
   frames = []
   document.body.replaceChildren()
   document.body.removeAttribute('style')
-  // The stub's own, over the prototype's.
-  Reflect.deleteProperty(document, 'getAnimations')
 })
 
 describe('holdPage', () => {
@@ -341,13 +333,12 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(270)
   })
 
-  it('shows the field above a footer pinned where the box’s part out of sight begins, as its scroll padding says', () => {
+  it('shows the field above a footer pinned at the screen’s bottom, the box going on below the screen', () => {
     stubScreen()
     hold()
     const { box, field } = fieldInBody(window.innerHeight - 68)
     // A phone sheet goes on 200px below the screen, its footer pinned over the screen's last 50px.
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
-    box.style.scrollPaddingBottom = '200px'
     const footer = document.createElement('div')
     footer.style.position = 'sticky'
     vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 50, 400, 50))
@@ -357,27 +348,13 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(30)
   })
 
-  it('shows the field above the keyboard on a zoomed page, where its box stays behind it', () => {
+  // A pixel short of where what's visible ends, as a fractional visual viewport can leave it.
+  it('counts a footer that ends within a pixel of what’s visible, as a fractional visual viewport leaves it', () => {
     stubScreen()
-    const viewport = stubViewport({ height: window.innerHeight, scale: 1.5 })
-    hold()
-    const { box, field } = fieldInBody(250)
-    field.focus()
-    nextFrame()
-    expect(box.scrollTop).toBe(0)
-    viewport.height = 280
-    viewport.dispatchEvent(new Event('resize'))
-    // 298px, where the field ends, against the 280px the keyboard leaves; the box ends at 300px.
-    expect(box.scrollTop).toBe(18)
-  })
-
-  // A pixel short of there, as fractional heights can leave it.
-  it('counts a footer that ends within a pixel of where the part out of sight begins', () => {
-    stubScreen()
+    stubViewport({ height: window.innerHeight })
     hold()
     const { box, field } = fieldInBody(window.innerHeight - 69)
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
-    box.style.scrollPaddingBottom = '200px'
     const footer = document.createElement('div')
     footer.style.position = 'sticky'
     vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 51, 400, 50))
@@ -468,70 +445,6 @@ describe('holdPage', () => {
     release()
     ended(box)
     expect(box.scrollTop).toBe(0)
-  })
-
-  for (const [how, type] of [['ends', 'transitionend'], ['is cut short, as by a drag', 'transitioncancel']]) {
-    it(`waits for a box on its way after the keyboard, and scrolls the field in once that ${how}`, () => {
-      const viewport = stubViewport({ height: window.innerHeight })
-      stubScreen()
-      const release = hold()
-      const { box, field } = fieldInBody(200)
-      field.focus()
-      nextFrame()
-      const running = stubTransitions({ transitionProperty: 'max-height', target: box })
-      shrink(box, viewport)
-      revealField()
-      expect(box.scrollTop).toBe(0)
-
-      running.length = 0
-      ended(box, 'max-height', type)
-      expect(box.scrollTop).toBe(68)
-
-      box.scrollTop = 0
-      release()
-      ended(box, 'max-height', type)
-      expect(box.scrollTop).toBe(0)
-    })
-  }
-
-  it('goes on waiting when the keyboard changes its height on the way, which cancels one glide for another', () => {
-    const viewport = stubViewport({ height: window.innerHeight })
-    stubScreen()
-    hold()
-    const { box, field } = fieldInBody(200)
-    field.focus()
-    nextFrame()
-    const running = stubTransitions({ transitionProperty: 'max-height', target: box })
-    shrink(box, viewport)
-    ended(box, 'max-height', 'transitioncancel')
-    expect(box.scrollTop).toBe(0)
-
-    running.length = 0
-    ended(box)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  it('waits for no other transition, nor for another box’s', () => {
-    const viewport = stubViewport({ height: window.innerHeight })
-    stubScreen()
-    hold()
-    const { box, field } = fieldInBody(200)
-    field.focus()
-    nextFrame()
-    stubTransitions({ transitionProperty: 'transform', target: box }, { transitionProperty: 'max-height', target: document.createElement('div') })
-    shrink(box, viewport)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  // No hold hears the transition's end there.
-  it('doesn’t wait for a box on its way under a mouse', () => {
-    stubScreen({ coarse: false })
-    hold()
-    const { box, field } = fieldInBody(300)
-    field.focus()
-    stubTransitions({ transitionProperty: 'max-height', target: box })
-    revealField()
-    expect(box.scrollTop).toBe(48)
   })
 
   it('scrolls the field being typed in into view when its modal says its room changed, under a mouse too', () => {

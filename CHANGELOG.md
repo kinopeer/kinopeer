@@ -8,6 +8,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 - Delete from disk the files you no longer need: untick them on the torrent page, and Delete under the list, which stays in view while a long list scrolls, frees their space, after saying which files and how much. The other files stay on the disk, and qBittorrent then rechecks the torrent by itself. If qBittorrent marks incomplete files with `.!qB` or keeps them in a folder of their own, it may rename or move the neighboring files until it has downloaded a small part of them again, and Kinopeer says so before you delete. Kinopeer leaves a file alone when it can't be sure which one on the disk is the torrent's, or when another torrent uses it. This doesn't work yet with qBittorrent on Windows. ([#875](https://github.com/kinopeer/kinopeer/issues/875))
 - The installed app's icon menu opens Search and Settings: a right click on its icon in the Dock or the taskbar, or a long press on Android. An iPhone has no such menu for web apps ([#911](https://github.com/kinopeer/kinopeer/issues/911)).
+- On a phone, swipe a download in the list to the left for Pause (or Resume) and Delete. Delete still asks first, and the More menu has everything it had ([#904](https://github.com/kinopeer/kinopeer/issues/904)).
 
 ### Changed
 
@@ -26,7 +27,6 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - Back to Search shows its rows at once, each where it was swiped to, whether by the swipe from the screen's edge, the browser's Back or the Search tab. Before, placeholders flashed in their place and every row started over. A title's recommendations come back where they were swiped to as well ([#897](https://github.com/kinopeer/kinopeer/issues/897)).
 - The add sheet says when qBittorrent couldn't read a release's torrent file, and to try another release. Before, it said qBittorrent couldn't be reached, though it had answered ([#876](https://github.com/kinopeer/kinopeer/issues/876)).
 - On an iPhone, tapping Save, Move, Download or another button in a sheet with the on-screen keyboard open works on the first tap. Before, that tap could only close the keyboard ([#878](https://github.com/kinopeer/kinopeer/issues/878)).
-- On a phone, a sheet glides up over the on-screen keyboard and back down from where it is. Before, it first leapt the other way by about a quarter of the screen ([#884](https://github.com/kinopeer/kinopeer/issues/884)). A tall sheet no longer jumps up on its way to a field low in it ([#919](https://github.com/kinopeer/kinopeer/issues/919)).
 
 ## 1.6.0 - 2026-12-25
 

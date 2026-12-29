@@ -196,10 +196,11 @@ export function useSheetDrag(
   const begin = (dialog: HTMLDialogElement, { pull = false, ...start }: Pick<Drag, 'id' | 'swipe' | 'handle' | 'downY' | 'time'> & { pull?: boolean }): Drag => {
     // First, so the sheet neither grows nor shrinks under the finger, and is measured as it rests.
     finishGlide(dialog)
-    // Read before the slide is finished below (computed styles are live).
+    // Read before the slide is finished below (computed styles are live), the sheet measured where it
+    // is then, as its box is.
     const { transform, opacity } = getComputedStyle(dialog)
     const offset = offsetOf(transform)
-    const height = sheetHeight(dialog, space?.current ?? null)
+    const height = sheetHeight(dialog, space?.current ?? null, offset)
     // The opening slide (a CSS animation) animates transform too and would hide the drag until it
     // ends, so the drag takes over from where it has got to. A spring back (a CSS transition) gives
     // way to the inline transform by itself.
@@ -239,7 +240,7 @@ export function useSheetDrag(
     current.y = y
     current.time = time
     // Up past where it rests, it gives a little, as against a spring.
-    // Not while the keyboard is open, when the sheet is cut off a gap above it, with nothing more to show.
+    // Not while the keyboard is open, when nothing of the sheet goes on below the screen to show.
     const moved = current.y - current.startY
     const offset = moved >= 0 ? (current.pull ? 0 : moved) : current.gives ? -stretch(-moved) : 0
     current.dialog.style.transform = `translateY(${offset}px)`
@@ -260,7 +261,7 @@ export function useSheetDrag(
       distance: current.y - current.startY,
       speed: speedOf(current.samples),
       idle: time - current.time,
-      height: sheetHeight(dialog, space?.current ?? null),
+      height: sheetHeight(dialog, space?.current ?? null, current.y - current.startY),
     }
     // A press that never moved is a tap, even on a sheet caught partway down its spring back.
     // A pull up only springs back, however it ends.
@@ -466,7 +467,7 @@ export function swipes(target: Element, dialog: HTMLElement, dx: number, dy: num
  */
 export function pulls(target: Element, dialog: HTMLElement, dx: number, dy: number): boolean {
   if (-dy <= Math.abs(dx)) return false
-  // The sheet is cut off a gap above the keyboard while that's open, so a pull would widen the gap.
+  // Nothing of it goes on below the screen while the keyboard is open, so a pull would show the gap.
   if (keyboardOpen(dialog)) return false
   if (target.closest(FIELDS)) return false
   for (let node: Element | null = target; node && node !== dialog; node = node.parentElement) {
@@ -481,13 +482,14 @@ function keyboardOpen(element: Element): boolean {
 }
 
 /**
- * The sheet's own height in view: without the room above it, nor its part out of sight at the bottom,
- * which the stylesheet keeps what's scrolled to above (`--sheet-hidden` in Sheet.css).
+ * The sheet's own height in view: without the room above it, nor its part below the screen's bottom
+ * (`--sheet-below` in Sheet.css).
  */
-function sheetHeight(dialog: HTMLElement, space: HTMLElement | null): number {
+function sheetHeight(dialog: HTMLElement, space: HTMLElement | null, moved: number): number {
   const room = space ? Math.max(0, space.offsetHeight - dialog.scrollTop) : 0
-  const hidden = parseFloat(getComputedStyle(dialog).scrollPaddingBottom) || 0
-  return dialog.offsetHeight - room - hidden
+  // Its box moves with the drag's own transform, `moved` down from where it rests.
+  const below = Math.max(0, dialog.getBoundingClientRect().bottom - moved - window.innerHeight)
+  return dialog.offsetHeight - room - below
 }
 
 /**

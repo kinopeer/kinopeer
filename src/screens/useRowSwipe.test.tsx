@@ -1,0 +1,183 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useRowSwipe } from './useRowSwipe'
+
+const sentBack = vi.fn()
+const pressed = vi.fn()
+const BACK = { left: 0, behavior: 'smooth' }
+
+/** A list of three rows, each saying whether it's aside, with a link and a shortcut. */
+function List({ enabled = true, rows = ['a', 'b', 'c'] }: { enabled?: boolean; rows?: string[] }) {
+  const aside = useRowSwipe(enabled)
+  return (
+    <>
+      {rows.map((hash) => (
+        <div key={hash} className="dl-swipe" data-hash={hash} data-testid={hash}>
+          <button type="button" onClick={() => pressed(`open ${hash}`)}>{`open ${hash}`}</button>
+          <div className="dl-swipe-actions">
+            <button type="button" onClick={() => pressed(`delete ${hash}`)}>{`delete ${hash}`}</button>
+          </div>
+          {aside.has(hash) && <p>{`${hash} aside`}</p>}
+        </div>
+      ))}
+      <button type="button" onClick={() => pressed('elsewhere')}>
+        elsewhere
+      </button>
+      <div data-testid="other" />
+    </>
+  )
+}
+
+/** The browser scrolled the element to `left`. */
+function scrolls(id: string, left: number) {
+  const element = screen.getByTestId(id)
+  element.scrollLeft = left
+  fireEvent.scroll(element)
+}
+
+const aside = () => screen.queryAllByText(/ aside$/).map((row) => row.textContent)
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  // jsdom has no element.scrollTo. The browser's takes a while, so nothing moves here until `scrolls`.
+  Element.prototype.scrollTo = function (this: Element, options: ScrollToOptions) {
+    sentBack((this as HTMLElement).dataset.hash, options)
+  } as Element['scrollTo']
+})
+
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'scrollTo')
+})
+
+describe('useRowSwipe', () => {
+  it('says which row is aside, from its first move until it’s back', () => {
+    render(<List />)
+    expect(aside()).toEqual([])
+    scrolls('a', 1)
+    expect(aside()).toEqual(['a aside'])
+    scrolls('a', 168)
+    scrolls('a', 1)
+    expect(aside()).toEqual(['a aside'])
+    expect(sentBack).not.toHaveBeenCalled()
+    scrolls('a', 0)
+    expect(aside()).toEqual([])
+  })
+
+  it('sends the open row back as another starts to move', () => {
+    render(<List />)
+    scrolls('a', 168)
+    scrolls('b', 1)
+    expect(sentBack.mock.calls).toEqual([['a', BACK]])
+    expect(aside()).toEqual(['a aside', 'b aside'])
+    scrolls('a', 0)
+    scrolls('b', 168)
+    expect(aside()).toEqual(['b aside'])
+    expect(sentBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends a row still opening after its swipe back again, so the last one swiped stays open', () => {
+    render(<List />)
+    scrolls('a', 60)
+    scrolls('b', 1)
+    expect(sentBack).toHaveBeenCalledTimes(1)
+    // On its way back it's left alone, further aside it isn't.
+    scrolls('a', 40)
+    expect(sentBack).toHaveBeenCalledTimes(1)
+    scrolls('a', 90)
+    // Sent back at once, with reduced motion, it's carried to the same place again.
+    scrolls('a', 90)
+    expect(sentBack.mock.calls.slice(1)).toEqual([['a', BACK], ['a', BACK]])
+    scrolls('b', 100)
+    expect(sentBack).toHaveBeenCalledTimes(3)
+    // It was back already, and the rest of its swipe carries it aside once more.
+    scrolls('a', 0)
+    scrolls('a', 30)
+    expect(sentBack.mock.calls.slice(3)).toEqual([['a', BACK]])
+  })
+
+  it('sends a row that stopped short of its place back again, and leaves the open one where it stopped', () => {
+    render(<List />)
+    scrolls('a', 60)
+    scrolls('b', 1)
+    scrolls('a', 2)
+    expect(sentBack).toHaveBeenCalledTimes(1)
+    fireEvent(screen.getByTestId('a'), new Event('scrollend'))
+    expect(sentBack.mock.calls.slice(1)).toEqual([['a', BACK]])
+    scrolls('b', 168)
+    fireEvent(screen.getByTestId('b'), new Event('scrollend'))
+    expect(sentBack).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['a finger', fireEvent.pointerDown],
+    ['a trackpad', fireEvent.wheel],
+  ])('keeps open a row swiped again on its way back, by %s', (_by, touch) => {
+    render(<List />)
+    scrolls('a', 168)
+    scrolls('b', 20)
+    sentBack.mockClear()
+    touch(screen.getByRole('button', { name: 'open a' }))
+    scrolls('a', 120)
+    expect(sentBack.mock.calls).toEqual([['b', BACK]])
+    scrolls('a', 168)
+    expect(sentBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the open row back as the page scrolls, not as something else on it does', () => {
+    render(<List />)
+    scrolls('a', 168)
+    scrolls('other', 20)
+    expect(sentBack).not.toHaveBeenCalled()
+    fireEvent.scroll(document)
+    expect(sentBack.mock.calls).toEqual([['a', BACK]])
+  })
+
+  it('only sends the open row back on a tap on the list', () => {
+    render(<List />)
+    scrolls('a', 168)
+    // False is a click the browser does nothing with, such as follow the row's link.
+    expect(fireEvent.click(screen.getByRole('button', { name: 'open b' }))).toBe(false)
+    expect(sentBack.mock.calls).toEqual([['a', BACK]])
+    expect(pressed).not.toHaveBeenCalled()
+    scrolls('a', 0)
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed.mock.calls).toEqual([['open b']])
+  })
+
+  it.each(['delete a', 'elsewhere'])('sends the open row back on a tap on %s, which does its work', (name) => {
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(sentBack.mock.calls).toEqual([['a', BACK]])
+    expect(pressed.mock.calls).toEqual([[name]])
+  })
+
+  it('leaves the taps alone once the open row’s torrent is gone', () => {
+    const { rerender } = render(<List />)
+    scrolls('a', 168)
+    rerender(<List rows={['b', 'c']} />)
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed.mock.calls).toEqual([['open b']])
+  })
+
+  it('has no row aside while it’s off, and starts over', () => {
+    const { rerender } = render(<List />)
+    scrolls('a', 168)
+    rerender(<List enabled={false} />)
+    expect(aside()).toEqual([])
+    scrolls('b', 168)
+    expect(aside()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed.mock.calls).toEqual([['open b']])
+    rerender(<List />)
+    expect(aside()).toEqual([])
+  })
+
+  it('sends a row back at once with reduced motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.scroll(document)
+    expect(sentBack.mock.calls).toEqual([['a', { left: 0, behavior: 'auto' }]])
+  })
+})

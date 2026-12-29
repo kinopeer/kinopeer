@@ -39,77 +39,6 @@ async function openKeyboard(sheet: Locator, { height, top = 0 }: { height: numbe
   }, area)
 }
 
-/** The keyboard gone again, as trackKeyboardInset has it: its area is unset. */
-async function closeKeyboard(page: Page) {
-  await page.evaluate(() => {
-    for (const property of ['--keyboard-inset', '--visible-top', '--visible-height', '--keyboard-open']) document.documentElement.style.removeProperty(property)
-  })
-}
-
-/**
- * The keyboard over a page with a touch screen as the app itself hears of it: the visual viewport
- * shrinks to `height`, or is back with `null`, once the field has lost focus. So `trackKeyboardInset` and `holdPage` both answer.
- */
-async function resizeViewport(page: Page, height: number | null) {
-  await page.evaluate((height) => {
-    const viewport = window.visualViewport!
-    if (height === null) {
-      ;(document.activeElement as HTMLElement).blur()
-      Reflect.deleteProperty(viewport, 'height')
-    } else Object.defineProperty(viewport, 'height', { value: height, configurable: true })
-    viewport.dispatchEvent(new Event('resize'))
-  }, height)
-}
-
-/** Each part goes one way only, from where it was still at the first step, and through halfway. */
-function expectGlide(places: Awaited<ReturnType<typeof placesAlong>>) {
-  for (const part of ['title', 'end', 'edge'] as const) {
-    const along = places.map((each) => Math.round(each[part]))
-    const up = along.at(-1)! < along[0]
-    expect(along, `the ${part}, step by step`).toEqual([...along].sort((a, b) => (up ? b - a : a - b)))
-    expect(along[1], `the ${part} at the first step`).toBe(along[0])
-    // Neither there nor through halfway.
-    expect(new Set([along[0], along[4], along.at(-1)]).size).toBe(3)
-  }
-}
-
-/**
- * Where the sheet's title row starts, its last control or row ends and the sheet itself does, cut off
- * over the keyboard or on below the screen, before `act` opens or closes the keyboard, along the sheet's move after it, step by step, and once it's still. The move is slowed down
- * to a minute and set to each step, so a loaded machine sees the same ones.
- */
-async function placesAlong(sheet: Locator, act: () => Promise<void>) {
-  const place = () =>
-    sheet.evaluate((dialog) => ({
-      title: dialog.querySelector('.ks-sheet-handle')!.getBoundingClientRect().top,
-      end: [...dialog.querySelectorAll('.ks-sheet-foot > *, .ks-sheet-content > *')].at(-1)!.getBoundingClientRect().bottom,
-      edge: dialog.getBoundingClientRect().bottom - Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(dialog).clipPath)?.[1] ?? 0),
-    }))
-  const places = [await place()]
-  const last = (duration: string) =>
-    sheet.evaluate((dialog, duration) => {
-      for (const element of [dialog, ...dialog.querySelectorAll<HTMLElement>('*')]) {
-        // Not an element with none: its property is `all`, so any duration would have it glide too.
-        if (getComputedStyle(element).transitionDuration !== '0s') element.style.transitionDuration = duration
-      }
-    }, duration)
-  await last('60s')
-  await act()
-  for (const step of [0, 0.02, 0.1, 0.3, 0.6, 1]) {
-    await sheet.evaluate(async (dialog, step) => {
-      for (const animation of dialog.getAnimations({ subtree: true })) {
-        animation.pause()
-        animation.currentTime = step * Number(animation.effect!.getComputedTiming().duration)
-        if (step === 1) animation.finish()
-      }
-      await new Promise(requestAnimationFrame)
-    }, step)
-    places.push(await place())
-  }
-  await last('')
-  return places
-}
-
 /**
  * Does `act` and holds the dialog's slide forward (`forward`) or off the screen (`off`) that it starts
  * at its first frame, with every animation and transition on the dialog and on the sheet in it: the
@@ -281,64 +210,6 @@ test.describe('downloads, phone, with motion', () => {
       const [input, button] = [(await field.boundingBox())!, (await sheet.getByRole('button', { name: 'Сохранить' }).boundingBox())!]
       expect(input.y + input.height).toBeLessThanOrEqual(button.y)
       expect(button.y + button.height).toBeLessThanOrEqual(315)
-    })
-  })
-
-  // The part of a sheet below the screen and its room for the home indicator went at once as the keyboard
-  // opened and came back at once as it closed, while the sheet glided: it leapt by both first (#884).
-  test.describe('on a phone with a home indicator', () => {
-    // Tall enough for a sheet shorter than the height a tall one opens at, and a list's that keeps that height.
-    test.use({ viewport: { width: 390, height: 932 } })
-
-    for (const { name, item, title } of [
-      { name: 'a short sheet', item: 'Лимиты скорости', title: 'Лимиты скорости' },
-      { name: 'a list’s sheet', item: 'Исправить сопоставление', title: 'Сопоставление' },
-    ]) {
-      test(`${name} glides after the keyboard from where it is, as it opens and as it closes`, async ({ page }) => {
-        const devTools = await page.context().newCDPSession(page)
-        await devTools.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } })
-        await openDownloads(page, { downloadsView: 'grid' })
-        await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
-        await page.getByRole('button', { name: item, exact: true }).click()
-        const sheet = page.getByRole('dialog', { name: title })
-        await atRest(sheet)
-        await settle(page)
-        // Little in it: a list's sheet keeps its height on its own then.
-        await sheet.locator('.ks-sheet-content').evaluate((content) => Object.assign(content.style, { height: '80px', overflow: 'hidden' }))
-        await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations().length)).toBe(0)
-        const opening = await placesAlong(sheet, () => openKeyboard(sheet, { height: 590 }))
-        expectGlide(opening)
-        // The keyboard hides the home indicator's room: 8px from it to the sheet, and 8px under the button.
-        const { edge, end } = opening.at(-1)!
-        expect({ edge, end }).toEqual({ edge: 582, end: 574 })
-        expectGlide(await placesAlong(sheet, () => closeKeyboard(page)))
-      })
-    }
-  })
-
-  // The field was measured before the sheet had followed the keyboard up, so the sheet scrolled to it by
-  // the keyboard's height at once, and stayed raised (#919).
-  test.describe('with a touch screen, a tall sheet', () => {
-    test.use({ hasTouch: true })
-
-    test('a tall sheet glides after the keyboard to a field low in it, and back to where it was', async ({ page }) => {
-      await openApp(page, '/settings')
-      await page.getByRole('button', { name: /^Скорость и очередь/ }).click()
-      const sheet = page.getByRole('dialog', { name: 'Скорость и очередь' })
-      await atRest(sheet)
-      await settle(page)
-      const field = sheet.getByRole('group', { name: 'Альтернативные', exact: true }).getByRole('textbox', { name: 'Загрузка, МБ/с' })
-      await field.tap()
-      const scrolled = () => sheet.evaluate((dialog) => dialog.scrollTop)
-      const opening = await placesAlong(sheet, () => resizeViewport(page, 508))
-      expectGlide(opening)
-      // In view over the button with no scroll.
-      expect(await scrolled()).toBe(0)
-      const [input, foot] = [(await field.boundingBox())!, (await sheet.locator('.ks-sheet-foot').boundingBox())!]
-      expect(input.y + input.height).toBeLessThanOrEqual(foot.y)
-      const closing = await placesAlong(sheet, () => resizeViewport(page, null))
-      expectGlide(closing)
-      expect(closing.at(-1)!.title).toBe(opening[0].title)
     })
   })
 
@@ -1056,6 +927,60 @@ test.describe('downloads, phone with a touch screen', () => {
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(end)
+  })
+
+  /** Swipes a row's card to the left, as a finger does: the browser scrolls it and snaps it open. */
+  async function swipe(page: Page, row: Locator) {
+    const box = (await row.boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.synthesizeScrollGesture', { x: 300, y: box.y + box.height / 2, xDistance: -140, speed: 1600, gestureSourceType: 'touch' })
+  }
+  const rowOf = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title })
+  const pause = (row: Locator) => row.getByRole('button', { name: 'Пауза', includeHidden: true })
+
+  test('a row swiped left uncovers its shortcuts, one row at a time, however soon the next one is swiped', async ({ page }) => {
+    await openDownloads(page)
+    const [first, second] = [rowOf(page, 'Дюна: Часть вторая'), rowOf(page, 'Сёгун')]
+    await swipe(page, first)
+    await swipe(page, second)
+    await expect(pause(first)).toHaveCount(0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('row-swiped-dark-ru.png')
+
+    // What the finger lands on is the shortcut, not the row it's in.
+    await second.getByRole('button', { name: 'Удалить', includeHidden: true }).click()
+    await expect(page.getByRole('alertdialog', { name: 'Удалить торрент?' })).toBeVisible()
+    await expect(pause(second)).toHaveCount(0)
+  })
+
+  test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
+    await openDownloads(page)
+    const row = rowOf(page, 'Дюна: Часть вторая')
+    const box = (await row.boundingBox())!
+    const y = box.y + box.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y }] })
+    for (const x of [280, 260, 240]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+    // Where the finger is there's still the card, though Pause is under it already.
+    await expect(pause(row)).toHaveCount(1)
+    expect((await pause(row).boundingBox())!.x).toBeLessThan(240)
+    expect(await page.evaluate((y) => document.elementFromPoint(240, y)!.closest('.ks-dl, .dl-swipe-actions')!.className, y)).toBe('ks-dl')
+  })
+
+  test('Back from a torrent deep in a long list comes back to it, whatever the heights of the rows over it', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    const torrents = Array.from({ length: 10 }, (_, copy) => TORRENTS.map((torrent) => ({ ...torrent, hash: `${torrent.hash}x${copy}` }))).flat()
+    await openDownloads(page, { torrents })
+    // A screen at a time, as a finger does, so each row on the way is laid out.
+    for (let y = 0; y < 9000; y += 400) await page.evaluate((y) => (window.scrollTo(0, y), new Promise(requestAnimationFrame)), y)
+    const row = page.getByRole('listitem').nth(50)
+    await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const before = (await row.boundingBox())!.y
+    await row.getByRole('link').click()
+    await expect(page).toHaveURL(/\/torrent\//)
+    await page.goBack()
+    await expect(row).toBeVisible()
+    expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThan(1)
   })
 
   test('the sort sheet closes when dragged down by its top, and the list behind it stays put', async ({ page }) => {
