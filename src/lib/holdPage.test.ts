@@ -349,6 +349,20 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(30)
   })
 
+  it('shows the field above the keyboard while its box still ends behind it, on its way up after it', () => {
+    stubScreen()
+    const viewport = stubViewport({ height: window.innerHeight })
+    hold()
+    const { box, field } = fieldInBody(250)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(0)
+    viewport.height = 280
+    viewport.dispatchEvent(new Event('resize'))
+    // 298px, where the field ends, against the 280px the keyboard leaves; the box ends at 300px.
+    expect(box.scrollTop).toBe(18)
+  })
+
   // A pixel short of there, as fractional heights can leave it.
   it('counts a footer that ends within a pixel of where the part out of sight begins', () => {
     stubScreen()
