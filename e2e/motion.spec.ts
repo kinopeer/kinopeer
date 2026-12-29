@@ -360,13 +360,19 @@ test.describe('a torrent’s drawer that closed', () => {
   /** The held slide over. */
   const letGo = (page: Page) => page.locator(PICTURE).evaluate((picture) => picture.getAnimations().forEach((animation) => animation.finish()))
 
-  /** The drawer over Downloads or the title's page, and the link that opened it. */
-  async function openDrawer(page: Page, from: 'Downloads' | 'a title') {
-    await openApp(page, from === 'Downloads' ? '/' : '/title/movie/693134', { downloadsView: 'list' })
+  /** Opens the drawer over Downloads or the title's page, and gives it with the link that opened it. */
+  async function clickOpen(page: Page, from: 'Downloads' | 'a title') {
     const link = from === 'Downloads' ? page.getByRole('link', { name: new RegExp(`^${TITLE}`) }) : page.getByRole('region', { name: /^В загрузках/ }).getByRole('link').first()
     await link.click()
     const drawer = page.getByRole('dialog', { name: TITLE })
     await expect(drawer.getByRole('heading', { level: 2, name: TITLE })).toBeVisible()
+    return { drawer, link }
+  }
+
+  /** The drawer come to rest, its picture to be held once it closes. */
+  async function openDrawer(page: Page, from: 'Downloads' | 'a title') {
+    await openApp(page, from === 'Downloads' ? '/' : '/title/movie/693134', { downloadsView: 'list' })
+    const { drawer, link } = await clickOpen(page, from)
     await settle(page)
     await expect.poll(() => drawer.evaluate((node) => node.getAnimations().length)).toBe(0)
     await holdPicture(page)
@@ -391,6 +397,7 @@ test.describe('a torrent’s drawer that closed', () => {
     for (const [way, close] of Object.entries(WAYS))
       test(`slides out over ${from} on ${way}, the page behind it usable at once`, async ({ page }) => {
         const { drawer, link } = await openDrawer(page, from)
+        const box = await drawer.boundingBox()
         await close(page, drawer)
         const picture = page.locator(PICTURE)
         await expect(picture.getByText(TITLE).first()).toBeVisible()
@@ -398,6 +405,7 @@ test.describe('a torrent’s drawer that closed', () => {
         if (way !== 'deleting the torrent') await expect(link).toBeFocused()
         // From where the drawer was, to where it slid in from, and gone.
         expect(await at(page, 0)).toEqual({ x: 0, opacity: 1, backdrop: 1 })
+        expect(await picture.boundingBox()).toEqual(box)
         const midway = await at(page, 60)
         expect(midway.x).toBeGreaterThan(0)
         expect(midway.x).toBeLessThan(48)
@@ -409,6 +417,40 @@ test.describe('a torrent’s drawer that closed', () => {
         await letGo(page)
         await expect(picture).toHaveCount(0)
       })
+
+  test('slides out from where it had got to when it’s closed as it slides in', async ({ page }) => {
+    await openApp(page, '/', { downloadsView: 'list' })
+    // The drawer held partway in, as soon as it opens.
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        for (const animation of document.querySelector('.ks-drawer[open]')?.getAnimations({ subtree: true }) ?? []) {
+          animation.pause()
+          animation.currentTime = 60
+        }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
+    })
+    const { drawer } = await clickOpen(page, 'Downloads')
+    await holdPicture(page)
+    const was = await drawer.evaluate((node) => {
+      const { transform, opacity } = getComputedStyle(node)
+      return { x: new DOMMatrixReadOnly(transform).m41, opacity: Number(opacity), backdrop: Number(getComputedStyle(node, '::backdrop').opacity) }
+    })
+    for (const part of [was.x / 48, was.opacity, was.backdrop]) {
+      expect(part).toBeGreaterThan(0)
+      expect(part).toBeLessThan(1)
+    }
+    const box = await drawer.boundingBox()
+    await page.keyboard.press('Escape')
+    await expect(page.locator(PICTURE)).toHaveCount(1)
+    const starts = await at(page, 0)
+    expect(starts.x).toBeCloseTo(was.x, 1)
+    expect(starts.opacity).toBeCloseTo(was.opacity, 2)
+    expect(starts.backdrop).toBeCloseTo(was.backdrop, 2)
+    const left = await page.locator(PICTURE).boundingBox()
+    for (const side of ['x', 'y', 'width', 'height'] as const) expect(left![side]).toBeCloseTo(box![side], 1)
+    await letGo(page)
+    await expect(page.locator(PICTURE)).toHaveCount(0)
+  })
 
   test('lets another torrent open while it slides out', async ({ page }) => {
     await openDrawer(page, 'Downloads')
