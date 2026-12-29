@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Link, type To } from 'react-router'
+import { Link, type To, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as authApi from './api/auth'
 import { SignInRequiredError } from './api/fetchKinopeer'
@@ -609,6 +609,78 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Dune: Part Two', level: 1 })).toBeInTheDocument()
     const opens = vi.mocked(captureUsage).mock.calls.filter(([event]) => event === 'title_opened')
     expect(opens).toEqual([['title_opened', { type: 'movie', from: 'direct' }]])
+  })
+
+  it('brings back each visit’s own filter and place, with no selection, on Back straight from one Downloads to another on a phone', async () => {
+    /** The browser's own buttons, and Downloads in the torrent's place, as deleting it on its screen leaves it. */
+    function History() {
+      const navigate = useNavigate()
+      return (
+        <>
+          <button onClick={() => void navigate(-1)}>History back</button>
+          <button onClick={() => void navigate(1)}>History forward</button>
+          <button onClick={() => void navigate('/', { replace: true })}>Deleted</button>
+        </>
+      )
+    }
+    getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p', state: 'downloading' }), torrent('andor', { name: 'Andor.S02', state: 'uploading' })]))
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const scrolledTo = (y: number) => Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+    onTestFinished(() => void scrolledTo(0))
+    renderWithRouter(
+      <>
+        <App />
+        <History />
+      </>,
+      ['/'],
+    )
+    const seeding = () => screen.getByRole('button', { name: /^Seeding/ })
+    await userEvent.click(await screen.findByRole('button', { name: /^Seeding/ }))
+    await userEvent.click(screen.getByRole('link', { name: /Andor/ }))
+    await userEvent.click(screen.getByText('Deleted'))
+    expect(await screen.findByRole('link', { name: /Dune/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    scrolledTo(900)
+
+    await userEvent.click(screen.getByText('History back'))
+    expect(seeding()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('link', { name: /Dune/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    scrolledTo(0)
+
+    await userEvent.click(screen.getByText('History forward'))
+    expect(seeding()).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('link', { name: /Dune/ })).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 900)
+  })
+
+  it('keeps Downloads open on a phone as a sheet opens over it and its own tab is pressed', async () => {
+    getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' }), torrent('andor', { name: 'Andor.S02' })]))
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Filter by name' }))
+    const field = screen.getByRole('searchbox', { name: 'Filter by name' })
+    await userEvent.type(field, 'dune')
+    await userEvent.click(screen.getByRole('button', { name: /^Sort: / }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Sort & filter' })).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Downloads' }))
+    // The same field, not one of a screen opened anew.
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toBe(field)
+    expect(field).toHaveValue('dune')
+    expect(screen.queryByRole('link', { name: /Andor/ })).not.toBeInTheDocument()
+  })
+
+  it('says an added release once on a phone, and stays as it’s then filtered', async () => {
+    getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' }), torrent('andor', { name: 'Andor.S02' })]))
+    renderApp({ pathname: '/', state: { added: 'Dune' } })
+    expect(await screen.findAllByRole('status', { name: saying('“Dune” added to downloads') })).toHaveLength(1)
+    expect(getMainData).toHaveBeenCalledOnce()
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by name' }))
+    const field = screen.getByRole('searchbox', { name: 'Filter by name' })
+    await userEvent.type(field, 'dune')
+    expect(field).toBeInTheDocument()
+    expect(field).toHaveFocus()
+    expect(screen.queryByRole('link', { name: /Andor/ })).not.toBeInTheDocument()
   })
 
   it('opens a torrent’s screen from Downloads at the top on a phone', async () => {
