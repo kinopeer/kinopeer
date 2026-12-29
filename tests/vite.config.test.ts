@@ -312,7 +312,7 @@ describe('vite.config.ts', () => {
   it.each([
     { mode: 'production', urls: ['/search', '/settings'] },
     { mode: 'webui', urls: ['/#/search', '/#/settings'] },
-  ])('opens Search and Settings from the installed app’s icon menu, each with an icon the service worker leaves out ($mode)', async ({ mode, urls }) => {
+  ])('names Search and Settings as the installed app’s shortcuts, each with an icon the service worker leaves out ($mode)', async ({ mode, urls }) => {
     const outDir = join(dir, 'dist')
     await build({ ...options, mode, build: { outDir } })
     const { shortcuts } = JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8')) as { shortcuts: unknown }

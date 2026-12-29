@@ -67,7 +67,7 @@ Over HTTPS, Share → Add to Home Screen previews Kinopeer's icon rather than a 
 
 **When:** the manifest in `vite.config*.ts`, `public/icons/**` or the routes in `src/App.tsx` or `src/lib/appRouter.ts`.
 
-Install Kinopeer from Chrome (Install page as app) and from Safari (File → Add to Dock), and right-click its Dock icon in each: Search and Settings are there with their icons, and each opens its screen, with the app running and quit (#911).
+Install Kinopeer from Chrome (Install page as app) and from Safari (File → Add to Dock), and, with the app running, right-click its Dock icon in each: Search and Settings are there by name, and each opens its screen (#911). macOS draws no icons in that menu ([web.dev's guide](https://web.dev/articles/app-shortcuts)), so their absence is expected.
 
 ### qBittorrent's Alternative WebUI (#564)
 
