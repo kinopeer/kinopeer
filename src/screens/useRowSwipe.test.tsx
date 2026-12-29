@@ -205,13 +205,14 @@ describe('useRowSwipe', () => {
   }
 
   it.each([
-    ['others change places around it', ['c', 'b', 'a']],
-    ['it moves itself', ['a', 'c', 'b']],
-  ])('keeps the open row open, as far, as %s', (_what, rows) => {
+    ['others change places around it', ['c', 'b', 'a'], 168],
+    ['it moves itself', ['a', 'c', 'b'], 168],
+    ['others change places in the middle of its swipe', ['c', 'b', 'a'], 60],
+  ])('keeps the open row open, as far, as %s', (_what, rows, left) => {
     const { rerender } = render(<List />)
-    scrolls('b', 168)
+    scrolls('b', left)
     putAnew('b', () => rerender(<List rows={rows} />))
-    expect(screen.getByTestId('b').scrollLeft).toBe(168)
+    expect(screen.getByTestId('b').scrollLeft).toBe(left)
     expect(aside()).toEqual(['b aside'])
     fireEvent.click(screen.getByRole('button', { name: 'open c' }))
     expect(pressed).not.toHaveBeenCalled()
