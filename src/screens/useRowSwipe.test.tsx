@@ -136,6 +136,15 @@ describe('useRowSwipe', () => {
     expect(sentBack.mock.calls.slice(1)).toEqual([['a', BACK], ['b', BACK]])
   })
 
+  it('leaves a row on its way back to it as the open one is touched', () => {
+    render(<List />)
+    scrolls('a', 168)
+    scrolls('b', 168)
+    scrolls('a', 90)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'open b' }))
+    expect(sentBack.mock.calls).toEqual([['a', BACK]])
+  })
+
   it('has a closed row touched before it moved be the open one again', () => {
     render(<List />)
     scrolls('a', 168)
@@ -225,6 +234,15 @@ describe('useRowSwipe', () => {
     pressed.mockClear()
     expect(fireEvent.click(screen.getByRole('button', { name: 'open c' }))).toBe(true)
     expect(pressed.mock.calls).toEqual([['open c']])
+  })
+
+  it('takes a click with no touch of its own after a finger dragged the open row closed', () => {
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'open a' }))
+    scrolls('a', 0)
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed.mock.calls).toEqual([['open b']])
   })
 
   it('has a click with no touch before it, as from a keyboard, only close the open row', () => {
