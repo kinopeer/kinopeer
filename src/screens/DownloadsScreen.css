@@ -309,6 +309,59 @@
   }
 }
 
+/* A download's row on a phone. */
+.dl-item {
+  margin: 0 calc(-1 * var(--space-4)); /* across the screen's side padding, so a card leaves over the screen's edge */
+}
+
+/* A card that scrolls aside, by the browser's own scroll, over the shortcuts under its end. */
+.dl-swipe {
+  --dl-swipe-room: 168px; /* two shortcuts and the gaps before them; longer labels take more, and the row opens as far */
+  display: flex;
+  overscroll-behavior-x: none;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 var(--space-4);
+  isolation: isolate; /* the card's z-index is only over its shortcuts */
+}
+
+.dl-swipe > .ks-dl {
+  flex: none;
+  width: calc(100% - 2 * var(--space-4));
+  margin: 0 var(--space-4);
+  scroll-snap-align: start;
+  z-index: 1; /* not a negative one on the shortcuts: Safari then cuts the card's end off once it's aside */
+}
+
+/* The room to scroll into. */
+.dl-swipe::after {
+  content: '';
+  flex: 0 0 var(--dl-swipe-room);
+  margin: 0 var(--space-4) 0 calc(-1 * var(--space-4)); /* from the card's end */
+  scroll-snap-align: end;
+}
+
+/* Under the card, at its end. */
+.dl-swipe-actions {
+  position: sticky;
+  right: var(--space-4);
+  flex: 0 0 var(--dl-swipe-room);
+  margin-right: calc(-1 * var(--dl-swipe-room)); /* over the room to scroll into */
+  display: flex;
+  gap: var(--space-2);
+  padding-left: var(--space-2);
+}
+
+.dl-swipe-actions > .ks-btn {
+  flex: 1;
+  height: auto;
+  padding: 0 var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
+  border-radius: var(--r-lg);
+  font: var(--t-cap);
+  font-weight: 600;
+}
+
 /* Download row */
 .ks-dl {
   display: flex;

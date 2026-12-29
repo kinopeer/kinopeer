@@ -48,6 +48,7 @@ import { useMediaNames } from './useMediaNames'
 import { useMoveTorrent } from './useMoveTorrent'
 import { usePauseResume } from './usePauseResume'
 import { useRecheck } from './useRecheck'
+import { useRowSwipe } from './useRowSwipe'
 import { useSpeedLimits } from './useSpeedLimits'
 import { useChangeTitle } from './useTitleChoice'
 import { useTorrentOverlay } from './useTorrentOverlay'
@@ -207,6 +208,9 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   )
 
   const loading = data === null
+  const { swiped, list } = useRowSwipe()
+  const { open: openDelete } = remove
+  const deleteTorrent = useCallback((torrent: Torrent) => openDelete([torrent]), [openDelete])
   // The list comes back where it was left on Back and through the Downloads tab, once it's loaded.
   useScrollRestoration(!loading, '/')
   // Looked up on every render, so the sheet follows live status changes and closes if the torrent goes away.
@@ -561,7 +565,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             </div>
           </div>
         ) : (
-          <ul className={grid ? 'ks-poster-grid' : 'downloads-list'}>
+          <ul ref={grid ? undefined : list} className={grid ? 'ks-poster-grid' : 'downloads-list'}>
             {visible.map((torrent) => {
               const Item = grid ? DownloadCard : DownloadItem
               return (
@@ -571,7 +575,9 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
                   match={matches[torrent.hash]}
                   showQueue={sort === 'priority'}
                   onMore={openActions}
-                  onToggleRunning={isDesktop ? toggleRunning : undefined}
+                  onToggleRunning={isDesktop || !grid ? toggleRunning : undefined}
+                  swiped={swiped.has(torrent.hash)}
+                  onDelete={deleteTorrent}
                   busy={pauseResume.busy(torrent.hash)}
                   disabled={offline}
                   selected={selected ? selected.has(torrent.hash) : undefined}

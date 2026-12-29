@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { Torrent } from '../api/qbittorrent'
 import { posterUrl } from '../api/tmdb'
+import { Button } from '../components/Button'
 import { Checkbox } from '../components/Checkbox'
 import { IconButton } from '../components/IconButton'
 import { Poster } from '../components/Poster'
@@ -11,7 +12,7 @@ import { StatusChip } from '../components/StatusChip'
 import { cx } from '../lib/cx'
 import { useFormatters } from '../lib/format'
 import { ownLimits } from '../torrents/speedLimits'
-import { downloadStatus, transferSpeed } from '../torrents/status'
+import { downloadStatus, isRunning, transferSpeed } from '../torrents/status'
 import type { TitleMatch } from '../torrents/titleLookup'
 import { SpeedLimitMark } from './SpeedLimitMark'
 
@@ -37,10 +38,13 @@ export interface DownloadItemProps {
   /** Set in selection mode: the row toggles a checkbox instead of opening the torrent, and has no More button. */
   selected?: boolean
   onToggle?: (torrent: Torrent) => void
+  /** The phone's list row is swiped aside, over its shortcuts. */
+  swiped?: boolean
+  onDelete?: (torrent: Torrent) => void
 }
 
 /** A download in the phone's list: poster, title and release, progress, status, speed and size. */
-export const DownloadItem = memo(function DownloadItem({ torrent, match, showQueue = true, onMore, selected, onToggle }: DownloadItemProps) {
+export const DownloadItem = memo(function DownloadItem({ torrent, match, showQueue = true, onMore, onToggleRunning, busy, disabled, selected, onToggle, swiped, onDelete }: DownloadItemProps) {
   const { t } = useTranslation()
   const format = useFormatters()
   const status = downloadStatus(torrent)
@@ -108,15 +112,19 @@ export const DownloadItem = memo(function DownloadItem({ torrent, match, showQue
     </>
   )
 
+  const running = isRunning(status)
+  if (selecting) {
+    return (
+      <li className={cx('ks-dl', 'is-selecting', selected && 'is-sel')}>
+        <Checkbox checked={selected} label={title} className="dl-select dl-row-check" onChange={() => onToggle?.(torrent)} />
+        <div className="ks-dl-main">{content}</div>
+      </li>
+    )
+  }
   return (
-    <li className={cx('ks-dl', selecting && 'is-selecting', selected && 'is-sel')}>
-      {selecting ? (
-        <>
-          <Checkbox checked={selected} label={title} className="dl-select dl-row-check" onChange={() => onToggle?.(torrent)} />
-          <div className="ks-dl-main">{content}</div>
-        </>
-      ) : (
-        <>
+    <li className="dl-item">
+      <div className="dl-swipe ks-hscroll" data-hash={torrent.hash}>
+        <div className="ks-dl">
           <Link to={`/torrent/${torrent.hash}`} className="ks-dl-main">
             {content}
           </Link>
@@ -126,8 +134,18 @@ export const DownloadItem = memo(function DownloadItem({ torrent, match, showQue
             className="dl-more"
             onClick={(event) => onMore(torrent, event.currentTarget)}
           />
-        </>
-      )}
+        </div>
+        {swiped && (
+          <div className="dl-swipe-actions" aria-hidden="true">
+            <Button variant="secondary" icon={running ? 'pause' : 'play'} tabIndex={-1} disabled={disabled || busy} onClick={() => onToggleRunning?.(torrent)}>
+              {t(running ? 'torrent.pause' : 'torrent.resume')}
+            </Button>
+            <Button variant="danger" icon="trash" tabIndex={-1} disabled={disabled} onClick={() => onDelete?.(torrent)}>
+              {t('torrent.delete')}
+            </Button>
+          </div>
+        )}
+      </div>
     </li>
   )
 })

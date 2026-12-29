@@ -1058,6 +1058,144 @@ test.describe('downloads, phone with a touch screen', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(end)
   })
 
+  /**
+   * A finger on a row's card moves it to the left, by the browser's own scroll, which snaps it open
+   * once the finger's up. Not `synthesizeScrollGesture`: in the Playwright image it scrolls nothing.
+   */
+  async function drag(page: Page, row: Locator, to: number, from = 300) {
+    const box = (await row.boundingBox())!
+    const y = box.y + box.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] })
+    await touch('touchStart', from)
+    for (let x = from; x !== to; ) await touch('touchMove', (x += Math.sign(to - x) * 20))
+    return { y, up: () => touch('touchEnd') }
+  }
+  async function swipe(page: Page, row: Locator) {
+    await (await drag(page, row, 160)).up()
+  }
+  const rowOf = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title })
+  const pause = (row: Locator) => row.getByRole('button', { name: 'Пауза', includeHidden: true })
+
+  test('a row swiped left uncovers its shortcuts, one row at a time, however soon the next one is swiped', async ({ page }) => {
+    await openDownloads(page)
+    // The one in the shot is stopped, for the longer of the two labels.
+    const [first, second] = [rowOf(page, 'Разделение'), rowOf(page, 'Оппенгеймер')]
+    await page.evaluate(() => window.scrollTo(0, 500))
+    await swipe(page, first)
+    // Stopped before it lifts, so it's the snap that takes the row the rest of the way, not the fling.
+    const finger = await drag(page, second, 160)
+    await page.waitForTimeout(300)
+    await finger.up()
+    await expect(pause(first)).toHaveCount(0)
+    await settle(page)
+    await expect(page).toHaveScreenshot('row-swiped-dark-ru.png')
+
+    // What the finger lands on is the shortcut, not the row it's in.
+    await second.getByRole('button', { name: 'Удалить', includeHidden: true }).click()
+    await expect(page.getByRole('alertdialog', { name: 'Удалить торрент?' })).toBeVisible()
+    await expect(second.locator('.dl-swipe-actions')).toHaveCount(0)
+  })
+
+  for (const lang of ['ru', 'en'] as const) {
+    test(`the shortcuts’ labels keep clear of their buttons’ edges, and the buttons of the card, ${lang}`, async ({ page }) => {
+      await openDownloads(page, { lang })
+      for (const release of ['Dune.Part.Two.2024', 'Oppenheimer.2023']) {
+        const row = rowOf(page, release)
+        await row.scrollIntoViewIfNeeded()
+        await swipe(page, row)
+        const scroller = row.locator('.dl-swipe')
+        await expect.poll(() => scroller.evaluate((element) => element.scrollWidth - element.clientWidth - element.scrollLeft)).toBeLessThan(1)
+        const { card, buttons, end, least } = await scroller.evaluate((element) => {
+          const sides = (box: DOMRect) => ({ left: box.left, right: box.right })
+          const label = document.createRange()
+          return {
+            end: element.getBoundingClientRect().right,
+            least: parseFloat(getComputedStyle(element).getPropertyValue('--space-2')),
+            card: sides(element.querySelector('.ks-dl')!.getBoundingClientRect()),
+            buttons: [...element.querySelectorAll('.dl-swipe-actions button')].map((button) => {
+              label.selectNode(button.lastChild!)
+              return { text: button.textContent, button: sides(button.getBoundingClientRect()), label: sides(label.getBoundingClientRect()) }
+            }),
+          }
+        })
+        expect(buttons).toHaveLength(2)
+        for (const { text, button, label } of buttons) {
+          expect(label.left - button.left, `before ${text}`).toBeGreaterThanOrEqual(least)
+          expect(button.right - label.right, `after ${text}`).toBeGreaterThanOrEqual(least)
+        }
+        // The room the row scrolls into holds both: the open card is clear of the first one.
+        expect(Math.round(buttons[0]!.button.left - card.right), `between the card and ${buttons[0]!.text}`).toBe(least)
+        expect(Math.round(end - buttons[1]!.button.right), `after the last one, ${release}`).toBe(2 * least)
+      }
+    })
+  }
+
+  // React puts the rows between two that change places into the list anew, and the browser starts
+  // the scroll of each over (#904).
+  for (const [what, order] of [
+    ['others change places around it', ['a6', 'a2', 'a3', 'a4', 'a5', 'a1', 'a7', 'a8', 'a9']],
+    ['it moves down the list', ['a1', 'a2', 'a4', 'a5', 'a3', 'a6', 'a7', 'a8', 'a9']],
+  ] as const) {
+    test(`a row stays open as the poll has ${what}`, async ({ page }) => {
+      await openDownloads(page)
+      const row = rowOf(page, 'Всё везде и сразу')
+      await swipe(page, row)
+      const left = () => row.locator('.dl-swipe').evaluate((element) => element.scrollLeft)
+      await expect.poll(left).toBe(168)
+      const torrents = Object.fromEntries(order.map((hash, at) => [hash, { priority: at + 1 }]))
+      await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents } }))
+      await expect.poll(() => page.locator('.dl-swipe').evaluateAll((rows) => rows.map((each) => (each as HTMLElement).dataset.hash))).toEqual(order)
+      expect(await left()).toBe(168)
+      await expect(pause(row)).toHaveCount(1)
+      // Open for the taps too: one on another row only closes it.
+      await rowOf(page, 'Сёгун').getByRole('link').click()
+      await expect(pause(row)).toHaveCount(0)
+      expect(new URL(page.url()).pathname).toBe('/')
+    })
+  }
+
+  // The browser scrolls the page itself then, to keep the view in place.
+  for (const [what, to] of [
+    ['', undefined],
+    [', dragged a little to the right before', 340],
+    [', dragged a little to the left before', 260],
+  ] as const) {
+    test(`a row stays open as a row above the view goes${what}, until another is touched`, async ({ page }) => {
+      await openDownloads(page)
+      await page.evaluate(() => window.scrollTo(0, 500))
+      const row = rowOf(page, 'Разделение')
+      await swipe(page, row)
+      const left = () => row.locator('.dl-swipe').evaluate((element) => element.scrollLeft)
+      await expect.poll(left).toBe(168)
+      if (to) {
+        // Held before it lifts: two moves in no time at all, which no finger makes, close it in Chromium.
+        const finger = await drag(page, row, to)
+        await page.waitForTimeout(100)
+        await finger.up()
+        await expect.poll(left).toBe(168)
+      }
+      await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents: { a1: { priority: 99 } } } }))
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(500)
+      // Longer than a row takes to slide back.
+      await page.waitForTimeout(500)
+      expect(await left()).toBe(168)
+      await drag(page, rowOf(page, 'Оппенгеймер'), 280)
+      await expect(pause(row)).toHaveCount(0)
+    })
+  }
+
+  test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
+    await openDownloads(page)
+    const row = rowOf(page, 'Дюна: Часть вторая')
+    const { y } = await drag(page, row, 240)
+    // Where the finger is there's still the card, though Pause is under it already.
+    await expect(pause(row)).toHaveCount(1)
+    expect((await pause(row).boundingBox())!.x).toBeLessThan(240)
+    expect(await page.evaluate((y) => document.elementFromPoint(240, y)!.closest('.ks-dl, .dl-swipe-actions')!.className, y)).toBe('ks-dl')
+  })
+
   test('the sort sheet closes when dragged down by its top, and the list behind it stays put', async ({ page }) => {
     await openDownloads(page)
     await page.getByRole('button', { name: 'Сортировка: Приоритет' }).click()
