@@ -82,6 +82,19 @@ function renderApp(entries: string[]) {
   )
 }
 
+/** The drawer's content alone, told to close after a delete and still here: Back closes a drawer later. */
+function renderDetails() {
+  const onDeleted = vi.fn()
+  renderWithRouter(
+    <MainDataProvider onUnauthorized={vi.fn()}>
+      <TorrentRequestsProvider>
+        <TorrentDetails hash="dune" onClose={vi.fn()} onDeleted={onDeleted} titleId="title" />
+      </TorrentRequestsProvider>
+    </MainDataProvider>,
+  )
+  return onDeleted
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
   clearTitleMatchCache()
@@ -197,15 +210,7 @@ describe('the details drawer on desktop', () => {
     const actual = await vi.importActual<typeof serverMatches>('../torrents/serverMatches')
     vi.mocked(serverMatches.forgetMatches).mockImplementation(actual.forgetMatches)
     deleteTorrents.mockImplementation(async () => void getMainData.mockResolvedValue(mainData([])))
-    // Told to close, and still here: Back closes a drawer later.
-    const onDeleted = vi.fn()
-    renderWithRouter(
-      <MainDataProvider onUnauthorized={vi.fn()}>
-        <TorrentRequestsProvider>
-          <TorrentDetails hash="dune" onClose={vi.fn()} onDeleted={onDeleted} titleId="title" />
-        </TorrentRequestsProvider>
-      </MainDataProvider>,
-    )
+    const onDeleted = renderDetails()
     await screen.findByRole('heading', { name: 'Dune: Part Two' })
     await userEvent.click(screen.getByRole('button', { name: /^Files/ }))
     await screen.findAllByRole('combobox', { name: /Dune/ })
@@ -236,6 +241,21 @@ describe('the details drawer on desktop', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps a title that came while its torrent was being deleted', async () => {
+    const deletion = held()
+    const movie = held<Awaited<ReturnType<typeof tmdb.getMovie>>>()
+    deleteTorrents.mockReturnValue(deletion.promise)
+    vi.mocked(tmdb.getMovie).mockReturnValue(movie.promise)
+    renderDetails()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await act(async () => movie.resolve({ id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27' } as Awaited<ReturnType<typeof tmdb.getMovie>>))
+    await screen.findByRole('heading', { name: 'Dune: Part Two' })
+    getMainData.mockResolvedValue(mainData([]))
+    await act(async () => deletion.resolve())
+    expect(screen.getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
   })
 
   it('shows the torrent again, with its title, when its delete fails', async () => {

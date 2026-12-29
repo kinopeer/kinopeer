@@ -21,10 +21,8 @@ export function TorrentDrawer({ hash, onClose, onSessionLost, onDeleted, behind 
 
   // A layout effect's cleanup, which runs while the dialog is still on the page.
   useLayoutEffect(() => {
-    const dialog = ref.current
-    return () => {
-      if (dialog) slideOut(dialog)
-    }
+    const dialog = ref.current!
+    return () => slideOut(dialog)
   }, [])
   useEffect(() => {
     const dialog = ref.current

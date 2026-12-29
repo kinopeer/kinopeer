@@ -68,7 +68,13 @@ describe('slideOut', () => {
     const dialog = drawer()
     dialog.style.transform = 'translateX(20px)'
     dialog.style.opacity = '0.6'
+    // jsdom has no backdrops: this one is as far in as the drawer.
+    const styles = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      pseudo === '::backdrop' ? ({ opacity: '0.4' } as CSSStyleDeclaration) : styles(element),
+    )
     await close(dialog)
+    expect(picture()!.style.getPropertyValue('--backdrop-was')).toBe('0.4')
     expect(picture()!.style.transform).toBe('translateX(20px)')
     expect(picture()!.style.opacity).toBe('0.6')
   })
@@ -87,6 +93,13 @@ describe('slideOut', () => {
     mixed.selectedIndex = 0
     await close(dialog)
     expect([...picture()!.querySelectorAll('select')].map((select) => select.value)).toEqual(['High', 'Mixed'])
+  })
+
+  it('slides out without the torrent’s content too, as when it crashed', async () => {
+    await close(drawer('<p>Something went wrong</p>'))
+    expect(picture()).toHaveTextContent('Something went wrong')
+    slides[0].end()
+    await vi.waitFor(() => expect(picture()).toBeNull())
   })
 
   // React runs an effect's cleanup once more in development, with the drawer staying.
