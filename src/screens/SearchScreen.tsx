@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import {
-  TmdbKeyError,
   TITLE_FRESH_MS,
+  TmdbKeyError,
   TmdbKeyReadError,
   browseRowsKey,
   discoverTitles,
@@ -58,8 +58,8 @@ interface BrowseRow extends Omit<BrowseRowQuery, 'params'> {
 
 /**
  * Loads every row. An empty one is left out, a failed one comes back with its error and the titles the
- * page's last answer had for it (the screen shows the error when no row of the type picked is left). A key error from any row is
- * thrown, so a wrong key shows the key screen.
+ * page's last answer had for it (the screen shows the error when no row of the type picked is left). A
+ * key error from any row is thrown, so a wrong key shows the key screen.
  */
 async function loadBrowseRows(language: string, signal: AbortSignal): Promise<BrowseRow[]> {
   const queries = browseRowQueries(new Date())

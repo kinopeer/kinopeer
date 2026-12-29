@@ -128,8 +128,8 @@ export function useScrollRestoration(ready: boolean, tab: string): void {
     [tab],
   )
 
-  // The entry's position is saved as the page is hidden or goes away too. Otherwise a reload of an entry the tab's link opened would go back to where
-  // the tab was left before it, rather than where the user was.
+  // The entry's position is saved as the page is hidden or goes away too. Otherwise a reload of an entry
+  // the tab's link opened would go back to where the tab was left before it, rather than where the user was.
   useEffect(
     () =>
       onPageHidden(() => {
