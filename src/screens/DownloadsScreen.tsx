@@ -43,6 +43,7 @@ import { TorrentActionsSheet } from './TorrentActionsSheet'
 import { UnreachableState } from './UnreachableState'
 import { useAltSpeedSwitch } from './useAltSpeedSwitch'
 import { useDeleteTorrents } from './useDeleteTorrents'
+import { useDownloadsFilters } from './useDownloadsFilters'
 import { useMediaNames } from './useMediaNames'
 import { useMoveTorrent } from './useMoveTorrent'
 import { usePauseResume } from './usePauseResume'
@@ -98,18 +99,18 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   const pickSort = (next: DownloadSort) => setOrder(usualOrder(next, DOWNLOADS_USUALLY_DESCENDING))
   const [sortOpen, setSortOpen] = useState(false)
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null)
-  const [filter, showStatus] = useState<StatusFilter>('all')
-  const [type, showType] = useState<TypeFilter>('all')
+  const [{ status: filter, type, query }, changeFilters] = useDownloadsFilters()
   const setFilter = (next: StatusFilter) => {
-    showStatus(next)
+    changeFilters({ status: next })
     if (next !== filter) captureUsage('downloads_filtered', { status: next })
   }
   const setType = (next: TypeFilter) => {
-    showType(next)
+    changeFilters({ type: next })
     if (next !== type) captureUsage('downloads_filtered', { type: next })
   }
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const setQuery = (next: string) => changeFilters({ query: next })
+  // Open from the start over a name filter that came back, so what narrows the list is seen.
+  const [searchOpen, setSearchOpen] = useState(query !== '')
   const actions = useTorrentOverlay(data?.torrents)
   // The More button that opened the actions: on desktop they are a menu next to it.
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null)

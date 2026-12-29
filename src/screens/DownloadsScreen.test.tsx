@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { useLocation } from 'react-router'
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
 import type { MainData, Torrent } from '../api/qbittorrent'
@@ -985,6 +985,108 @@ namesTheFailedLink('Downloads’ offline banner, when the poll stops answering',
     return screen.findByRole('status', { name: saying(/actions paused/) })
   },
   says: { kinopeer: 'Kinopeer isn’t answering', service: 'qBittorrent isn’t answering' },
+})
+
+describe('DownloadsScreen left for a torrent', () => {
+  /** The browser's own buttons. */
+  function History() {
+    const navigate = useNavigate()
+    return (
+      <>
+        <button onClick={() => void navigate(-1)}>Back</button>
+        <button onClick={() => void navigate(1)}>Forward</button>
+      </>
+    )
+  }
+
+  /** Downloads as a phone has it, which another screen takes the place of, opened from `entries`' last. */
+  async function renderPhone(entries = ['/']) {
+    renderWithRouter(
+      <>
+        <Routes>
+          <Route index element={<DownloadsScreen onSessionLost={vi.fn()} />} />
+          <Route
+            path="torrent/:hash"
+            element={
+              <Link to="/" state={TAB_RETURN}>
+                Downloads tab
+              </Link>
+            }
+          />
+        </Routes>
+        <History />
+      </>,
+      entries,
+    )
+    await screen.findAllByRole('listitem')
+  }
+
+  const status = (name: RegExp) => within(screen.getByRole('group', { name: 'Filter by status' })).getByRole('button', { name })
+  const names = () => screen.getAllByRole('listitem').map((item) => within(item).getByRole('heading').textContent)
+  const openTorrent = () => userEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('link'))
+
+  it('brings back the status on Back, over the list it left, and counts no pick', async () => {
+    await renderPhone()
+    await userEvent.click(status(/^Seeding/))
+    await openTorrent()
+    vi.mocked(usage.captureUsage).mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    await screen.findAllByRole('listitem')
+    expect(names()).toEqual(['Andor.S02.1080p'])
+    expect(status(/^Seeding/)).toHaveAttribute('aria-pressed', 'true')
+    expect(usage.captureUsage).not.toHaveBeenCalled()
+  })
+
+  it('brings back the type and the name on Back, with the name’s field open', async () => {
+    await renderPhone()
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: Priority' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Sort & filter' }))
+    await userEvent.click(within(sheet.getByRole('radiogroup', { name: 'Type' })).getByRole('radio', { name: 'Series' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by name' }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter by name' }), 'r')
+    // The letter is in every name, so the type alone narrows the list.
+    expect(names()).toEqual(['Andor.S02.1080p'])
+    await openTorrent()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    await screen.findAllByRole('listitem')
+    expect(names()).toEqual(['Andor.S02.1080p'])
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('r')
+  })
+
+  it('starts with no filter from the tab, and Back still brings each visit’s own', async () => {
+    await renderPhone()
+    await userEvent.click(status(/^Seeding/))
+    await openTorrent()
+    await userEvent.click(screen.getByRole('link', { name: 'Downloads tab' }))
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3)
+    expect(status(/^All/)).toHaveAttribute('aria-pressed', 'true')
+
+    await openTorrent()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findAllByRole('listitem')
+    expect(names()).toEqual(['Andor.S02.1080p'])
+  })
+
+  it('brings back the filter on Forward, without the selection', async () => {
+    await renderPhone(['/torrent/dune', '/'])
+    await userEvent.click(status(/^Seeding/))
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Andor.S02.1080p' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Forward' }))
+
+    await screen.findAllByRole('listitem')
+    expect(names()).toEqual(['Andor.S02.1080p'])
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
 })
 
 describe('DownloadsScreen in usage statistics', () => {
