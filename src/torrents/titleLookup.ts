@@ -3,8 +3,11 @@ import type { Torrent } from '../api/qbittorrent'
 import type { MediaType, Title } from '../api/tmdb'
 import { parseName, tmdbTag, type ParsedName } from './parseName'
 
-/** What a download row needs from TMDB. */
-export type TitleMatch = Pick<Title, 'type' | 'id' | 'title' | 'year' | 'posterPath'>
+/**
+ * What a download row needs from TMDB, and the original name, which the title's page opened from it
+ * starts with (#900); a match cached before that has none.
+ */
+export type TitleMatch = Pick<Title, 'type' | 'id' | 'title' | 'year' | 'posterPath'> & Partial<Pick<Title, 'originalTitle'>>
 
 /** Whether two titles are the same TMDB title. */
 export const sameTitle = (a: Pick<Title, 'type' | 'id'> | null | undefined, b: Pick<Title, 'type' | 'id'> | null | undefined) =>
@@ -130,7 +133,7 @@ export function pickBest(titles: Title[], parsed: ParsedName, hint?: MediaType):
   return first(candidates.filter((title) => title.type === 'tv')) ?? null
 }
 
-/** Only what a row shows, so the cache keeps no more. */
+/** Only what a row and the start of the title's page show, so the cache keeps no more. */
 export function slim(title: TitleMatch): TitleMatch {
-  return { type: title.type, id: title.id, title: title.title, year: title.year, posterPath: title.posterPath }
+  return { type: title.type, id: title.id, title: title.title, originalTitle: title.originalTitle, year: title.year, posterPath: title.posterPath }
 }
