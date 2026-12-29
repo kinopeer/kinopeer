@@ -6,6 +6,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent; /* the pressed state below is the app's own */
 }
 
 /* On a touch screen the page behind an open modal (a sheet, a dialog) stays put: a modal <dialog>
@@ -43,13 +44,42 @@ textarea {
 
 button {
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 a {
   color: inherit;
   text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
+}
+
+/* What fades out as the finger lifts. A component with transitions of its own names box-shadow among them. */
+a,
+button,
+select {
+  transition: box-shadow var(--d-fast) var(--ease);
+}
+
+/* Everything that can be tapped lights up under the finger, here and nowhere else: a new link, button or row has it
+   with nothing of its own (.claude/rules/design.md). At once as the finger lands, so a quick tap shows it too, and not
+   while the finger scrolls ([data-canceled]: src/lib/canceledPress.ts). Important, since it goes over a component's
+   own hover and selected shadow. Left out are the primary button, whose pressed color is its own, and what lights
+   something else: */
+:is(a, button, select, .ks-row-btn):active:not(:disabled, [data-canceled], .ks-btn-primary, .ks-pcard-main, .ks-dl-main, .dl-row-main, .dl-select, .title-in-dl),
+/* the button around a badge lights the badge, whose fill would hide its own, */
+.title-in-dl:active:not([data-canceled]) > *,
+/* the link or the checkbox of a whole row lights the row, */
+:is(.ks-dl, .dl-row):has(:is(.ks-dl-main, .dl-row-main, .dl-select):active:not([data-canceled])) {
+  box-shadow: inset 0 0 0 100px var(--press) !important;
+  transition-duration: 0s;
+}
+
+/* and a poster card's lights its poster, over the picture (PosterCard.css). */
+:is(a.ks-pcard-main:active:not([data-canceled]), .dl-card:has(.dl-select:active:not([data-canceled]))) .ks-poster::after {
+  background: var(--press);
+  transition-duration: 0s;
+}
+
+:is(.ks-btn, .ks-icon-btn, .ks-chip):active:not(:disabled, [data-canceled]) {
+  transform: scale(0.98);
 }
 
 p,
