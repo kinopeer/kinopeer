@@ -1,0 +1,110 @@
+/* Pinned over the page, out of its flow: the poster goes on under it. As tall as the releases' bar
+   (--page-bar, layout.css), whose Back is in the same place. */
+.page-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--page-bar);
+  margin-bottom: calc(-1 * var(--page-bar)); /* out of the flow */
+  padding: calc(var(--safe-top) + var(--space-1)) var(--space-2) 0;
+  /* The page takes the taps between the buttons, until the background is there to. */
+  pointer-events: none;
+}
+
+.page-bar > button {
+  pointer-events: auto;
+}
+
+/* On a page that is only a message, which starts under the bar by its own padding. */
+.title-message > .page-bar,
+.torrent-message > .page-bar {
+  margin: calc(-1 * var(--page-bar) - var(--space-4)) 0 var(--space-4); /* back over the page's padding, whose part under the bar stays */
+}
+
+.page-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  visibility: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  pointer-events: auto;
+}
+
+.page-bar-name {
+  flex: 1;
+  opacity: 0;
+}
+
+/* Where the browser can (Safari from 26), the page's h1 drives the bar: the background and the
+   buttons' own look come along its first line's way under the bar, the name once all of it is under.
+   Elsewhere the buttons stay on their glass, with no background and no name. */
+@supports (animation-timeline: view()) {
+  main:has(> .page-bar) {
+    timeline-scope: --page-name;
+  }
+
+  main:has(> .page-bar) h1 {
+    view-timeline: --page-name;
+    view-timeline-inset: var(--page-bar) 0px;
+  }
+
+  .page-bar::before {
+    animation: page-bar-in linear both;
+    animation-timeline: --page-name;
+    animation-range: exit 0% exit var(--space-4);
+  }
+
+  /* The glass goes once the background is whole, so what's behind it by then is known. */
+  .page-bar > button,
+  .page-bar .ks-icon-btn-dot {
+    animation: page-bar-button linear both;
+    animation-timeline: --page-name;
+    animation-range: exit var(--space-4) exit var(--space-6);
+  }
+
+  .page-bar .ks-icon-btn-dot {
+    animation-name: page-bar-dot;
+  }
+
+  .page-bar-name {
+    animation: page-bar-in linear both;
+    animation-timeline: --page-name;
+    animation-range: exit 100% exit calc(100% + var(--space-4));
+  }
+}
+
+@keyframes page-bar-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+/* As a plain button, the releases' Back. The icon changes its color at once, while the glass over the
+   background is a middle grey that both colors read on: fading, or on glass still over the poster, it
+   would be lost on the way (e2e/headers.spec.ts). */
+@keyframes page-bar-button {
+  1% {
+    color: var(--text);
+  }
+
+  to {
+    background: transparent;
+    color: var(--text);
+  }
+}
+
+@keyframes page-bar-dot {
+  to {
+    background: var(--accent);
+  }
+}

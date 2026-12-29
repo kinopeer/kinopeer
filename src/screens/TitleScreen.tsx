@@ -8,7 +8,7 @@ import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
-import { IconButton } from '../components/IconButton'
+import { PageBar } from '../components/PageBar'
 import { Poster } from '../components/Poster'
 import { isDeepLink, replacedState } from '../lib/deepLink'
 import { useFormatters, type Formatters } from '../lib/format'
@@ -132,26 +132,19 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     navigate(`/title/${type}/${id}/releases`, { replace: true, state: replacedState(location) })
   }
 
-  const backButton = desktop ? (
-    <Button variant="ghost" size="sm" icon="chevron-left" className="title-dback" onClick={goBack}>
-      {t('common.back')}
-    </Button>
-  ) : (
-    <IconButton
-      icon="chevron-left"
-      variant="glass"
-      label={t('common.back')}
-      iconSize={24}
-      className="title-back"
-      onClick={goBack}
-    />
-  )
-
   const details = request.data
   // Until TMDB answers, what the link that opened the page knew of the title (#900); nothing for an
   // address opened by itself, nor, unless TMDB fails, at the releases' address, where the page goes
   // down to them once they're there: a start would be shown only to be taken away.
   const title = details ? toTitle(details, details.type) : openedAtReleases && !request.error ? undefined : state?.start
+  const backButton = desktop ? (
+    <Button variant="ghost" size="sm" icon="chevron-left" className="title-dback" onClick={goBack}>
+      {t('common.back')}
+    </Button>
+  ) : (
+    <PageBar name={title?.title} onBack={goBack} />
+  )
+
   const notFound = !valid || (request.error instanceof TmdbError && request.error.status === 404)
   // With a start, the page stays and says under it why the rest didn't come.
   const failed = request.error !== undefined && <TmdbFailedState error={request.error} onRetry={request.retry} />

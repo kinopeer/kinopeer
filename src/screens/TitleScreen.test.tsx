@@ -212,6 +212,7 @@ describe('TitleScreen', () => {
     it('shows what the card knew, then the rest with TMDB’s answer, in the same page', async () => {
       const answer = heldMovie()
       const { container } = renderAt(from(DUNE_CARD))
+      const back = screen.getByRole('button', { name: 'Back' })
       const name = screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })
       expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true')
       expect(screen.getByRole('status', { name: saying('Loading title') })).toBeInTheDocument()
@@ -225,7 +226,7 @@ describe('TitleScreen', () => {
       expect(screen.queryByText('Adventure')).not.toBeInTheDocument()
       expect(container.querySelector('.title-skel-genres')).not.toBeNull()
       // The original name is the same, so it isn't said twice.
-      expect(screen.getAllByText('Dune: Part Two')).toHaveLength(1)
+      expect(screen.getAllByText('Dune: Part Two', { ignore: '[aria-hidden]' })).toHaveLength(1)
       expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
       expect(tmdb.getRecommendations).not.toHaveBeenCalled()
 
@@ -238,6 +239,7 @@ describe('TitleScreen', () => {
       expect(container.querySelector('.ks-skel')).toBeNull()
       // The same elements, so nothing the person already sees is drawn anew.
       expect(screen.getByRole('heading', { level: 1 })).toBe(name)
+      expect(screen.getByRole('button', { name: 'Back' })).toBe(back)
       expect(container.querySelector('.title-poster img')).toBe(poster)
     })
 
@@ -310,8 +312,10 @@ describe('TitleScreen', () => {
       getTv.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       torrents(download('s1', 'Shogun.S01.1080p.DSNP.WEB-DL'))
       const { container } = renderAt(from(SHOGUN_ROW, 'w185'))
+      const back = screen.getByRole('button', { name: 'Back' })
       const retry = await screen.findByRole('button', { name: 'Try again' })
       expect(screen.getByRole('heading', { name: 'Kinopeer isn’t answering' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Back' })).toBe(back)
       const name = screen.getByRole('heading', { level: 1, name: 'Сёгун' })
       expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'false')
       expect(screen.queryByRole('status', { name: saying('Loading title') })).not.toBeInTheDocument()
