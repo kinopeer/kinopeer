@@ -330,6 +330,15 @@ describe('TitleScreen', () => {
       expect(container.querySelector('.title-genres')).toBeNull()
     })
 
+    it('names TMDB on the start it keeps when TMDB fails and Kinopeer answers', async () => {
+      getMovie.mockRejectedValue(new tmdb.TmdbError('TMDB responded 502', 502))
+      renderAt(from(DUNE_CARD))
+      expect(await screen.findByRole('heading', { name: 'Couldn’t load from TMDB' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Kinopeer isn’t answering' })).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    })
+
     it('says a title TMDB no longer has isn’t found, with nothing of the start', async () => {
       getMovie.mockRejectedValue(new tmdb.TmdbError('TMDB responded 404', 404))
       renderAt(from(DUNE_CARD))
