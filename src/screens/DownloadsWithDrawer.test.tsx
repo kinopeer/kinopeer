@@ -151,6 +151,8 @@ describe('the details drawer on desktop', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Back from the title' }))
     await screen.findByRole('dialog', { name: 'Dune: Part Two' })
     expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('dune')
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('dune')
   })
 
   it('leaves the list as it’s filtered now under it on Forward, and once its torrent is deleted', async () => {

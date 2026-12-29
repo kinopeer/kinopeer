@@ -654,6 +654,35 @@ describe('App', () => {
     expect(scrollTo).toHaveBeenLastCalledWith(0, 900)
   })
 
+  it('keeps Downloads open on a phone as a sheet opens over it and its own tab is pressed', async () => {
+    getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' }), torrent('andor', { name: 'Andor.S02' })]))
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Filter by name' }))
+    const field = screen.getByRole('searchbox', { name: 'Filter by name' })
+    await userEvent.type(field, 'dune')
+    await userEvent.click(screen.getByRole('button', { name: /^Sort: / }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Sort & filter' })).getByRole('button', { name: 'Close' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Downloads' }))
+    // The same field, not one of a screen opened anew.
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toBe(field)
+    expect(field).toHaveValue('dune')
+    expect(screen.queryByRole('link', { name: /Andor/ })).not.toBeInTheDocument()
+  })
+
+  it('says an added release once on a phone, and stays as it’s then filtered', async () => {
+    getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' }), torrent('andor', { name: 'Andor.S02' })]))
+    renderApp({ pathname: '/', state: { added: 'Dune' } })
+    expect(await screen.findAllByRole('status', { name: saying('“Dune” added to downloads') })).toHaveLength(1)
+    expect(getMainData).toHaveBeenCalledOnce()
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by name' }))
+    const field = screen.getByRole('searchbox', { name: 'Filter by name' })
+    await userEvent.type(field, 'dune')
+    expect(field).toBeInTheDocument()
+    expect(field).toHaveFocus()
+    expect(screen.queryByRole('link', { name: /Andor/ })).not.toBeInTheDocument()
+  })
+
   it('opens a torrent’s screen from Downloads at the top on a phone', async () => {
     getMainData.mockResolvedValue({
       rid: 1,

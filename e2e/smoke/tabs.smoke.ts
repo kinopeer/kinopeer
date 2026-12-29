@@ -96,6 +96,9 @@ test('each tab comes back where it was left, and the active tab goes to the top'
   await page.goBack()
   await expect(list.getByRole('listitem')).toHaveCount(filtered)
   await expect.poll(() => scrollY(page)).toBe(filteredY)
+  // A reload starts with the whole list.
+  await page.reload()
+  await expect(list.getByRole('listitem')).toHaveCount(MANY.length)
 
   // The Search tab comes back with its query, so there's something to come back to.
   await tabs.getByRole('link', { name: 'Поиск' }).click()
