@@ -494,6 +494,23 @@ describe('holdPage', () => {
     })
   }
 
+  it('goes on waiting when the keyboard changes its height on the way, which cancels one glide for another', () => {
+    const viewport = stubViewport({ height: window.innerHeight })
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(200)
+    field.focus()
+    nextFrame()
+    const running = stubTransitions({ transitionProperty: 'max-height', target: box })
+    shrink(box, viewport)
+    ended(box, 'max-height', 'transitioncancel')
+    expect(box.scrollTop).toBe(0)
+
+    running.length = 0
+    ended(box)
+    expect(box.scrollTop).toBe(68)
+  })
+
   it('waits for no other transition, nor for another box’s', () => {
     const viewport = stubViewport({ height: window.innerHeight })
     stubScreen()
