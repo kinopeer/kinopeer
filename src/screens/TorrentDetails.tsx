@@ -83,8 +83,8 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const torrents = useMemo(() => (live ? [live] : []), [live])
   const found = useTitleMatches(torrents)[hash]
   // From when this screen sends its torrent's delete until it's left, or the delete fails: the torrent
-  // and its title as last shown, and nothing here to press. qBittorrent's answer takes away all three,
-  // and Back leaves the screen later still.
+  // and its title as last shown, and nothing that changes it to press. qBittorrent's answer takes
+  // away all three, and Back leaves the screen later still.
   const [removing, setRemoving] = useState<{ torrent: Torrent; match: typeof found }>()
   if (removing && live && (removing.torrent !== live || removing.match !== found)) setRemoving({ torrent: live, match: found })
   const { torrent, match } = live || !removing ? { torrent: live, match: found } : removing
