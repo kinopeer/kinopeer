@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 import { DESKTOP, openApp, settle } from './app.ts'
-import { DUNE } from './fixtures.ts'
+import { DUNE, NOW } from './fixtures.ts'
 
 // Playwright hides scrollbars, where a test below needs them to take up room.
 test.use({ launchOptions: { args: ['--disable-lcd-text'], ignoreDefaultArgs: ['--hide-scrollbars'] } })
@@ -326,5 +326,193 @@ test.describe('a sheet’s new height', () => {
     const { from, frames, to } = await resize(sheet, 260)
     expect(Math.abs(to.top - from.top)).toBeGreaterThan(50)
     expect(frames).toEqual([to])
+  })
+})
+
+/**
+ * A torrent's drawer slides out once it closed (`drawerSlideOut.ts`): what stays is a picture of it.
+ * Its animations are held as they start, so what's checked midway doesn't race the clock. jsdom has
+ * no top layer, no animations and no `inert`: what the picture is made of is in `drawerSlideOut.test.ts`.
+ */
+test.describe('a torrent’s drawer that closed', () => {
+  test.use({ ...DESKTOP, reducedMotion: 'no-preference' })
+
+  const PICTURE = '.ks-drawer.is-leaving'
+  const TITLE = 'Дюна: Часть вторая'
+
+  /** Holds the picture's animations as it comes. */
+  async function holdPicture(page: Page) {
+    await page.evaluate((selector) => {
+      new MutationObserver(() => {
+        for (const picture of document.querySelectorAll(selector)) for (const animation of picture.getAnimations({ subtree: true })) animation.pause()
+      }).observe(document.body, { childList: true })
+    }, PICTURE)
+  }
+
+  /** What the held picture looks like `ms` into its slide. */
+  const at = (page: Page, ms: number) =>
+    page.locator(PICTURE).evaluate((picture, ms) => {
+      for (const animation of picture.getAnimations({ subtree: true })) animation.currentTime = ms
+      const { transform, opacity } = getComputedStyle(picture)
+      return { x: new DOMMatrixReadOnly(transform).m41, opacity: Number(opacity), backdrop: Number(getComputedStyle(picture, '::backdrop').opacity) }
+    }, ms)
+
+  /** The held slide over. */
+  const letGo = (page: Page) => page.locator(PICTURE).evaluate((picture) => picture.getAnimations().forEach((animation) => animation.finish()))
+
+  /** Opens the drawer over Downloads or the title's page, and gives it with the link that opened it. */
+  async function clickOpen(page: Page, from: 'Downloads' | 'a title') {
+    const link = from === 'Downloads' ? page.getByRole('link', { name: new RegExp(`^${TITLE}`) }) : page.getByRole('region', { name: /^В загрузках/ }).getByRole('link').first()
+    await link.click()
+    const drawer = page.getByRole('dialog', { name: TITLE })
+    await expect(drawer.getByRole('heading', { level: 2, name: TITLE })).toBeVisible()
+    return { drawer, link }
+  }
+
+  /** The drawer come to rest, its picture to be held once it closes. */
+  async function openDrawer(page: Page, from: 'Downloads' | 'a title') {
+    await openApp(page, from === 'Downloads' ? '/' : '/title/movie/693134', { downloadsView: 'list' })
+    const { drawer, link } = await clickOpen(page, from)
+    await settle(page)
+    await expect.poll(() => drawer.evaluate((node) => node.getAnimations().length)).toBe(0)
+    await holdPicture(page)
+    return { drawer, link }
+  }
+
+  const WAYS: Record<string, (page: Page, drawer: Locator) => Promise<unknown>> = {
+    Escape: (page) => page.keyboard.press('Escape'),
+    Close: (_, drawer) => drawer.getByRole('button', { name: 'Закрыть' }).click(),
+    'a click outside': (page) => page.mouse.click(400, 850),
+    Back: (page) => page.goBack(),
+    'deleting the torrent': async (page, drawer) => {
+      await drawer.getByRole('button', { name: 'Удалить' }).click()
+      // The clock stands still here, and a poll sent as late as qBittorrent took the delete would have
+      // the final word: a second later, the torrent is gone from the page as it is for a user.
+      await page.clock.setFixedTime(NOW + 1000)
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' }).click()
+    },
+  }
+
+  for (const from of ['Downloads', 'a title'] as const)
+    for (const [way, close] of Object.entries(WAYS))
+      test(`slides out over ${from} on ${way}, the page behind it usable at once`, async ({ page }) => {
+        const { drawer, link } = await openDrawer(page, from)
+        const box = await drawer.boundingBox()
+        await close(page, drawer)
+        const picture = page.locator(PICTURE)
+        await expect(picture.getByText(TITLE).first()).toBeVisible()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        if (way !== 'deleting the torrent') await expect(link).toBeFocused()
+        // From where the drawer was, to where it slid in from, and gone.
+        expect(await at(page, 0)).toEqual({ x: 0, opacity: 1, backdrop: 1 })
+        expect(await picture.boundingBox()).toEqual(box)
+        const midway = await at(page, 60)
+        expect(midway.x).toBeGreaterThan(0)
+        expect(midway.x).toBeLessThan(48)
+        expect(midway.opacity).toBeLessThan(1)
+        expect(midway.opacity).toBeGreaterThan(0)
+        expect(midway.backdrop).toBeLessThan(1)
+        // Neither it nor its backdrop is in the way: what's under each takes the pointer.
+        expect(await page.evaluate((selector) => [[1300, 400], [400, 400]].map(([x, y]) => document.elementFromPoint(x, y)?.closest(selector) ?? null), PICTURE)).toEqual([null, null])
+        await letGo(page)
+        await expect(picture).toHaveCount(0)
+      })
+
+  // The browser lets a page hold back one Escape after a click: the next one closes the drawer itself.
+  for (const from of ['Downloads', 'a title'] as const)
+    test(`slides out over ${from} on Escape pressed again, once it left a confirmation`, async ({ page }) => {
+      const { drawer, link } = await openDrawer(page, from)
+      const box = await drawer.boundingBox()
+      await drawer.getByRole('button', { name: 'Удалить' }).click()
+      await expect(page.getByRole('alertdialog')).toBeVisible()
+      // Nothing between the two: a script run by the test counts as a click would.
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      const picture = page.locator(PICTURE)
+      await expect(picture).toHaveCount(1)
+      await expect(picture.getByText(TITLE).first()).toBeVisible()
+      await expect(picture.getByRole('alertdialog')).toHaveCount(0)
+      expect(await at(page, 0)).toEqual({ x: 0, opacity: 1, backdrop: 1 })
+      expect(await picture.boundingBox()).toEqual(box)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(link).toBeFocused()
+      await expect(page).toHaveURL(from === 'Downloads' ? /\/$/ : /\/title\/movie\/693134$/)
+      await letGo(page)
+      await expect(picture).toHaveCount(0)
+    })
+
+  test('slides out from where it had got to when it’s closed as it slides in', async ({ page }) => {
+    await openApp(page, '/', { downloadsView: 'list' })
+    // The drawer held partway in, as soon as it opens.
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        for (const animation of document.querySelector('.ks-drawer[open]')?.getAnimations({ subtree: true }) ?? []) {
+          animation.pause()
+          animation.currentTime = 60
+        }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
+    })
+    const { drawer } = await clickOpen(page, 'Downloads')
+    await holdPicture(page)
+    const was = await drawer.evaluate((node) => {
+      const { transform, opacity } = getComputedStyle(node)
+      return { x: new DOMMatrixReadOnly(transform).m41, opacity: Number(opacity), backdrop: Number(getComputedStyle(node, '::backdrop').opacity) }
+    })
+    for (const part of [was.x / 48, was.opacity, was.backdrop]) {
+      expect(part).toBeGreaterThan(0)
+      expect(part).toBeLessThan(1)
+    }
+    const box = await drawer.boundingBox()
+    await page.keyboard.press('Escape')
+    await expect(page.locator(PICTURE)).toHaveCount(1)
+    const starts = await at(page, 0)
+    expect(starts.x).toBeCloseTo(was.x, 1)
+    expect(starts.opacity).toBeCloseTo(was.opacity, 2)
+    expect(starts.backdrop).toBeCloseTo(was.backdrop, 2)
+    const left = await page.locator(PICTURE).boundingBox()
+    for (const side of ['x', 'y', 'width', 'height'] as const) expect(left![side]).toBeCloseTo(box![side], 1)
+    await letGo(page)
+    await expect(page.locator(PICTURE)).toHaveCount(0)
+  })
+
+  test('lets another torrent open while it slides out', async ({ page }) => {
+    await openDrawer(page, 'Downloads')
+    await page.keyboard.press('Escape')
+    await expect(page.locator(PICTURE)).toHaveCount(1)
+    await page.getByRole('link', { name: /^Сёгун/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Сёгун' })).toBeVisible()
+    await expect(page.locator(PICTURE)).toHaveCount(1)
+    await letGo(page)
+    await expect(page.locator(PICTURE)).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Сёгун' })).toBeVisible()
+  })
+
+  test('leaves nothing over the torrent’s own screen when the window gets narrow', async ({ page }) => {
+    await openDrawer(page, 'Downloads')
+    await page.setViewportSize({ width: 1000, height: 900 })
+    await expect(page.getByRole('heading', { level: 1, name: TITLE })).toBeVisible()
+    await expect(page.locator(PICTURE)).toHaveCount(0)
+  })
+
+  test('is gone at once with reduced motion', async ({ page }) => {
+    await openDrawer(page, 'Downloads')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.keyboard.press('Escape')
+    // Held, or it would be gone before it could be read.
+    expect(await page.locator(PICTURE).evaluate((picture) => picture.getAnimations().map((animation) => animation.effect?.getTiming().duration))).toEqual([1])
+    await letGo(page)
+    await expect(page.locator(PICTURE)).toHaveCount(0)
+  })
+
+  test('leaves as scrolled as it was', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 500 })
+    const { drawer } = await openDrawer(page, 'Downloads')
+    const scrolled = await drawer.locator('.torrent').evaluate((content) => {
+      content.scrollTop = 60
+      return content.scrollTop
+    })
+    expect(scrolled).toBeGreaterThan(0)
+    await page.keyboard.press('Escape')
+    expect(await page.locator(`${PICTURE} .torrent`).evaluate((content) => content.scrollTop)).toBe(scrolled)
   })
 })

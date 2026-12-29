@@ -11,6 +11,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Changed
 
+- Desktop: a torrent's details slide out as they close, as they slide in, and the page behind can be used at once ([#910](https://github.com/kinopeer/kinopeer/issues/910)).
 - Back to Downloads, as from a torrent on a phone, brings back the status, type and name it was filtered by, with the list where it was. Opened from the tab bar or the sidebar, Downloads still starts with the whole list ([#898](https://github.com/kinopeer/kinopeer/issues/898)).
 - Everything that can be tapped lights up under the finger, as buttons did: downloads, posters, the tab bar, rows in sheets and in Settings, menus, tabs, switches and links. The light goes as the finger lifts or starts to scroll ([#899](https://github.com/kinopeer/kinopeer/issues/899)).
 - A title's page opened from Search, from a row of posters or from a torrent's menu shows the poster, the name, the year and what else was known of the title at once, instead of an empty page while TMDB answers. If TMDB fails, they stay, with the title's downloads, and Try again is under them ([#900](https://github.com/kinopeer/kinopeer/issues/900)).
