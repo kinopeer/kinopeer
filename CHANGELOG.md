@@ -22,7 +22,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - With the on-screen keyboard open, the field being typed in stays in view as the sheet rises over the keyboard and as an error appears under it, on the smallest phones too, where the sheet's title scrolls away to make room ([#869](https://github.com/kinopeer/kinopeer/issues/869)).
 - The add sheet says when qBittorrent couldn't read a release's torrent file, and to try another release. Before, it said qBittorrent couldn't be reached, though it had answered ([#876](https://github.com/kinopeer/kinopeer/issues/876)).
 - On an iPhone, tapping Save, Move, Download or another button in a sheet with the on-screen keyboard open works on the first tap. Before, that tap could only close the keyboard ([#878](https://github.com/kinopeer/kinopeer/issues/878)).
-- On a phone, a sheet glides up over the on-screen keyboard and back down from where it is. Before, it first leapt the other way by about a quarter of the screen ([#884](https://github.com/kinopeer/kinopeer/issues/884)). A tall sheet no longer jumps up on its way to a field low in it, nor stays raised once the keyboard closes ([#919](https://github.com/kinopeer/kinopeer/issues/919)).
+- On a phone, a sheet glides up over the on-screen keyboard and back down from where it is. Before, it first leapt the other way by about a quarter of the screen ([#884](https://github.com/kinopeer/kinopeer/issues/884)). A tall sheet no longer jumps up on its way to a field low in it ([#919](https://github.com/kinopeer/kinopeer/issues/919)).
 
 ## 1.6.0 - 2026-12-25
 
