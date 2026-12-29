@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { slideOut } from './drawerSlideOut'
+import { closeSlidingOut, slideOut } from './drawerSlideOut'
 
 /** The slide of a picture just shown, which the test ends. */
 let slides: { end: () => void; cancel: () => void }[]
@@ -100,6 +100,17 @@ describe('slideOut', () => {
     expect(picture()).toHaveTextContent('Something went wrong')
     slides[0].end()
     await vi.waitFor(() => expect(picture()).toBeNull())
+  })
+
+  it('takes the place of a drawer closed ahead of its component at once, and only once', async () => {
+    const dialog = drawer()
+    // jsdom closes no dialogs.
+    dialog.close = vi.fn<() => void>(() => dialog.removeAttribute('open'))
+    closeSlidingOut(dialog)
+    expect(dialog.close).toHaveBeenCalledOnce()
+    expect(picture()).toHaveTextContent('Dune: Part Two')
+    await close(dialog)
+    expect(document.querySelectorAll('.is-leaving')).toHaveLength(1)
   })
 
   // React runs an effect's cleanup once more in development, with the drawer staying.

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useParams, type Location } from 'react-router'
 import { useToastLayer } from '../components/Toast'
-import { slideOut } from './drawerSlideOut'
+import { closeSlidingOut, slideOut } from './drawerSlideOut'
 import { TorrentDetails, type TorrentDetailsProps } from './TorrentDetails'
 
 export interface TorrentDrawerProps extends Pick<TorrentDetailsProps, 'onDeleted' | 'behind'> {
@@ -54,7 +54,9 @@ export function TorrentDrawer({ hash, onClose, onSessionLost, onDeleted, behind 
         // React passes cancel up its own tree, so Escape in a dialog opened from inside this one
         // (the drawer's delete confirmation) would close this one too.
         if (event.target !== event.currentTarget) return
-        event.preventDefault()
+        // Closed here rather than held back until the route goes: after an Escape that closed something
+        // in the drawer, with no click since, the browser closes it whatever the page says.
+        closeSlidingOut(event.currentTarget)
         onClose()
       }}
       onClick={(event) => {

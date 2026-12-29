@@ -6,11 +6,30 @@
  *
  * Called as the drawer's component goes, before React takes the dialog out of the page. The picture
  * is shown once it's out, before the next frame; a dialog that stays (React runs its effects twice in
- * development) shows none.
+ * development) shows none, nor does one `closeSlidingOut` closed.
  */
 export function slideOut(dialog: HTMLDialogElement): void {
+  const show = takePicture(dialog)
+  queueMicrotask(() => {
+    if (!dialog.isConnected) show?.()
+  })
+}
+
+/**
+ * Closes the drawer ahead of its component, its picture in its place at once: for a close the browser
+ * makes itself, which leaves a closed dialog, nothing to take a picture of.
+ */
+export function closeSlidingOut(dialog: HTMLDialogElement): void {
+  takePicture(dialog)?.()
+  // jsdom has no close either.
+  if (typeof dialog.close === 'function') dialog.close()
+  else dialog.removeAttribute('open')
+}
+
+/** A picture of the open drawer as it is now, and what shows it. */
+function takePicture(dialog: HTMLDialogElement): (() => void) | undefined {
   // jsdom has no popovers, nor do old browsers: there the drawer goes at once.
-  if (!dialog.open || typeof dialog.showPopover !== 'function') return
+  if (!dialog.open || typeof dialog.showPopover !== 'function') return undefined
   const picture = document.createElement('div')
   picture.className = `${dialog.className} is-leaving`
   picture.inert = true
@@ -28,12 +47,11 @@ export function slideOut(dialog: HTMLDialogElement): void {
   picture.style.setProperty('--backdrop-was', getComputedStyle(dialog, '::backdrop').opacity)
   const scrolled = dialog.querySelector('.torrent')?.scrollTop ?? 0
 
-  queueMicrotask(() => {
-    if (dialog.isConnected) return
+  return () => {
     document.body.append(picture)
     picture.showPopover()
     const content = picture.querySelector('.torrent')
     if (content) content.scrollTop = scrolled
     void Promise.allSettled(picture.getAnimations().map((animation) => animation.finished)).then(() => picture.remove())
-  })
+  }
 }

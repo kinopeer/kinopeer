@@ -418,6 +418,29 @@ test.describe('a torrent’s drawer that closed', () => {
         await expect(picture).toHaveCount(0)
       })
 
+  // The browser lets a page hold back one Escape after a click: the next one closes the drawer itself.
+  for (const from of ['Downloads', 'a title'] as const)
+    test(`slides out over ${from} on Escape pressed again, once it left a confirmation`, async ({ page }) => {
+      const { drawer, link } = await openDrawer(page, from)
+      const box = await drawer.boundingBox()
+      await drawer.getByRole('button', { name: 'Удалить' }).click()
+      await expect(page.getByRole('alertdialog')).toBeVisible()
+      // Nothing between the two: a script run by the test counts as a click would.
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      const picture = page.locator(PICTURE)
+      await expect(picture).toHaveCount(1)
+      await expect(picture.getByText(TITLE).first()).toBeVisible()
+      await expect(picture.getByRole('alertdialog')).toHaveCount(0)
+      expect(await at(page, 0)).toEqual({ x: 0, opacity: 1, backdrop: 1 })
+      expect(await picture.boundingBox()).toEqual(box)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(link).toBeFocused()
+      await expect(page).toHaveURL(from === 'Downloads' ? /\/$/ : /\/title\/movie\/693134$/)
+      await letGo(page)
+      await expect(picture).toHaveCount(0)
+    })
+
   test('slides out from where it had got to when it’s closed as it slides in', async ({ page }) => {
     await openApp(page, '/', { downloadsView: 'list' })
     // The drawer held partway in, as soon as it opens.
