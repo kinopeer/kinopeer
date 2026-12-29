@@ -71,8 +71,9 @@
   }
 }
 
-.ks-btn-primary:active:not(:disabled, [data-canceled]) {
+:root:not([data-press]) .ks-btn-primary:active:not(:disabled) {
   background: var(--accent-pressed);
+  transition-duration: 0s;
 }
 
 .ks-btn:disabled {

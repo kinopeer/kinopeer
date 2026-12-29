@@ -1,56 +1,45 @@
 import { fireEvent } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { trackCanceledPress } from './canceledPress'
 
+const press = () => document.documentElement.dataset.press
 let stop: () => void
-const marked = () => [...document.querySelectorAll('[data-canceled]')].map((element) => element.id)
-const inside = (id: string) => document.querySelector(`#${id} span`)!
 
 beforeEach(() => {
-  document.body.innerHTML = ['a', 'button', 'select', 'label'].map((tag) => `<${tag} id="${tag}"><span></span></${tag}>`).join('') + '<p id="p"><span></span></p>'
-  // A select takes no span from the parser.
-  document.querySelector('select')!.append(document.createElement('span'))
   stop = trackCanceledPress()
 })
 
-afterEach(() => {
-  stop()
-  document.body.innerHTML = ''
-})
+afterEach(() => stop())
 
 describe('trackCanceledPress', () => {
-  it.each(['a', 'button', 'select', 'label'])('marks the %s whose press the browser takes for a scroll, until the next press', (id) => {
-    fireEvent.pointerDown(inside(id))
-    expect(marked()).toEqual([])
+  it('marks the page from the moment the browser takes a press for a scroll until the next press', () => {
+    fireEvent.pointerDown(document.body, { isPrimary: true })
+    expect(press()).toBeUndefined()
 
-    fireEvent.pointerCancel(inside(id))
-    expect(marked()).toEqual([id])
+    fireEvent.pointerCancel(document.body)
+    expect(press()).toBe('canceled')
 
-    fireEvent.pointerDown(inside('p'))
-    expect(marked()).toEqual([])
+    fireEvent.pointerDown(document.body, { isPrimary: true })
+    expect(press()).toBeUndefined()
   })
 
-  it('marks nothing for a scroll that starts beside what can be tapped, without an error', () => {
-    const onError = vi.fn((event: Event) => event.preventDefault())
-    window.addEventListener('error', onError)
-    fireEvent.pointerDown(inside('p'))
-    fireEvent.pointerCancel(inside('p'))
-    window.removeEventListener('error', onError)
-    expect(marked()).toEqual([])
-    expect(onError).not.toHaveBeenCalled()
+  it('keeps the mark as a second finger comes down in the scroll', () => {
+    fireEvent.pointerCancel(document.body)
+    fireEvent.pointerDown(document.body, { isPrimary: false })
+    expect(press()).toBe('canceled')
   })
 
   it('leaves a press that ends as a tap unmarked', () => {
-    fireEvent.pointerDown(inside('a'))
-    fireEvent.pointerUp(inside('a'))
-    expect(marked()).toEqual([])
+    fireEvent.pointerDown(document.body, { isPrimary: true })
+    fireEvent.pointerUp(document.body, { isPrimary: true })
+    expect(press()).toBeUndefined()
   })
 
   it('stops listening and clears the mark', () => {
-    fireEvent.pointerCancel(inside('a'))
+    fireEvent.pointerCancel(document.body)
     stop()
-    expect(marked()).toEqual([])
-    fireEvent.pointerCancel(inside('a'))
-    expect(marked()).toEqual([])
+    expect(press()).toBeUndefined()
+    fireEvent.pointerCancel(document.body)
+    expect(press()).toBeUndefined()
   })
 })

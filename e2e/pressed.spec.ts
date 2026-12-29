@@ -6,8 +6,8 @@ import { expect, test } from './test.ts'
  * Everything that can be tapped lights up under the finger (#899, .claude/rules/design.md), seen in
  * the pixels, since a component's own fill or picture can hide the light, which a computed style
  * doesn't say. The light comes from one rule, so the tests press one element of each kind a screen
- * has, a kind being its tag and classes. A `<select>` isn't pressed: Chromium opens its list at once.
- * Nor can Chromium show Safari keeping `:active` along a scroll, which the mark of a canceled press
+ * has, a kind being its tag and classes. A `<select>` isn't among them: Chromium opens its list at
+ * once, so the one that lights something else is pressed through DevTools. Nor can Chromium show Safari keeping `:active` along a scroll, which the mark of a canceled press
  * is for (src/lib/canceledPress.ts): here the event comes from the test.
  */
 
@@ -123,3 +123,22 @@ for (const { press, shows = press, pseudo, options } of LOOKS) {
     expect(await look()).toEqual(hovered)
   })
 }
+
+test('a file’s priority lights its chip, not the taller list in it', async ({ page }) => {
+  await openApp(page, '/torrent/a2')
+  await page.getByRole('button', { name: 'Файлы' }).click()
+  const list = page.locator('.tf-priority select').first()
+  await expect(list).toBeVisible()
+  const devtools = await page.context().newCDPSession(page)
+  await devtools.send('DOM.enable')
+  await devtools.send('CSS.enable')
+  const { root } = await devtools.send('DOM.getDocument')
+  // DevTools forces the state on the elements named: `:active` holds for the chip around the list too.
+  for (const selector of ['.tf-priority', '.tf-priority select']) {
+    const { nodeId } = await devtools.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+    await devtools.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] })
+  }
+  const shadow = (selector: string) => page.locator(selector).first().evaluate((node) => getComputedStyle(node).boxShadow)
+  expect(await shadow('.tf-priority')).toContain('100px')
+  expect(await shadow('.tf-priority select')).toBe('none')
+})
