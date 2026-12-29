@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { noteConnected, retryAsConnected } from './connected'
 
-/** Lets what waits for a settled promise run. */
-const settled = () => new Promise((resolve) => setTimeout(resolve))
+beforeEach(() => void vi.useFakeTimers())
+
+afterEach(() => void vi.useRealTimers())
 
 describe('retryAsConnected', () => {
   it('sends a load that failed again as the session connects, and no load that answered', async () => {
@@ -11,11 +12,11 @@ describe('retryAsConnected', () => {
     retryAsConnected({ onItsWay: () => undefined, failed: () => failed, again })
     expect(again).not.toHaveBeenCalled()
     noteConnected()
-    await settled()
+    await vi.runAllTimersAsync()
     expect(again).toHaveBeenCalledOnce()
     failed = false
     noteConnected()
-    await settled()
+    await vi.runAllTimersAsync()
     expect(again).toHaveBeenCalledOnce()
   })
 
@@ -26,11 +27,11 @@ describe('retryAsConnected', () => {
     const loading = new Promise<void>((resolve) => (settle = resolve))
     retryAsConnected({ onItsWay: () => loading, failed: () => failed, again })
     noteConnected()
-    await settled()
+    await vi.runAllTimersAsync()
     expect(again).not.toHaveBeenCalled()
     failed = true
     settle()
-    await settled()
+    await vi.runAllTimersAsync()
     expect(again).toHaveBeenCalledOnce()
   })
 })

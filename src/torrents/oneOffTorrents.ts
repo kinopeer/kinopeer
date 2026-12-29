@@ -52,11 +52,12 @@ export function loadOneOffTorrents(): void {
 
 retryAsConnected({
   onItsWay: () => loading,
-  // Only while a screen follows the list: the poll has it for the others.
-  failed: () => failedAt !== undefined && listeners.size > 0,
+  failed: () => failedAt !== undefined,
   again: () => {
+    // Whoever wants the list next needn't wait out the minute, a screen that opens after the login included.
     failedAt = undefined
-    loadOneOffTorrents()
+    // Asked for now only where a screen follows it: the poll has it for the others.
+    if (listeners.size > 0) loadOneOffTorrents()
   },
 })
 

@@ -1080,6 +1080,7 @@ describe('App', () => {
 
     it('says who isn’t answering in place of the skeleton once a poll has waited its ten seconds, the checks still on their way', async () => {
       vi.useFakeTimers()
+      onTestFinished(() => void vi.useRealTimers())
       const silent = <T,>(signal?: AbortSignal) => new Promise<T>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
       getAppVersion.mockReturnValue(silent())
       vi.mocked(serverSettings.getServerSettings).mockReturnValue(silent())
@@ -1090,7 +1091,6 @@ describe('App', () => {
       await act(() => vi.advanceTimersByTimeAsync(200))
       expect(screen.getByRole('heading', { name: /isn’t answering$/ })).toBeInTheDocument()
       expect(screen.queryByText('Loading downloads')).not.toBeInTheDocument()
-      vi.useRealTimers()
     })
 
     it.each<[string, (sent: { resolve: () => void; reject: (error: unknown) => void }) => void, number]>([
@@ -1144,6 +1144,34 @@ describe('App', () => {
       await act(async () => {})
       expect(getAppVersion).toHaveBeenCalledTimes(1)
       expect(serverSettings.getServerSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the update dot once the settings asked again as the session connects say so, their first load failed', async () => {
+      const version = pending<string>()
+      getAppVersion.mockReturnValue(version.promise)
+      vi.mocked(serverSettings.getServerSettings)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValue({ ...SET, updates: { check: { on: true, source: null }, install: 'docker', available: '9.0.0' } })
+      renderApp()
+      await act(async () => {})
+      expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+      await act(async () => version.resolve('5.2.4'))
+      expect(await screen.findByRole('link', { name: 'Settings, a new version is available' })).toBeInTheDocument()
+    })
+
+    it('says in Settings that qBittorrent is connected once the check asked again under it connects', async () => {
+      stubDesktop()
+      const stalled = pending<string>()
+      const again = pending<string>()
+      getAppVersion.mockReturnValueOnce(stalled.promise).mockReturnValueOnce(again.promise)
+      renderApp('/settings')
+      await waitFor(() => expect(getMainData).toHaveBeenCalled())
+      await act(async () => stalled.reject(new TypeError('Failed to fetch')))
+      const card = within(screen.getByRole('region', { name: 'Connections' })).getByText('qBittorrent').closest('li')!
+      expect(within(card).getByRole('status', { name: saying('Kinopeer isn’t answering') })).toBeInTheDocument()
+      await act(async () => again.resolve('5.2.4'))
+      expect(within(card).getByRole('status', { name: saying('Connected') })).toBeInTheDocument()
+      expect(getAppVersion).toHaveBeenCalledTimes(2)
     })
 
     it('names qBittorrent in the desktop’s sidebar without a version until the check says it', async () => {

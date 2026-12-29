@@ -83,6 +83,18 @@ describe('loadOneOffTorrents', () => {
     leave()
   })
 
+  it('ends a failure’s minute as the session connects though no screen follows the list then, so the next one asks at once (#906)', async () => {
+    getTorrents.mockRejectedValueOnce(new Error('refused')).mockResolvedValue([A])
+    loadOneOffTorrents()
+    await vi.runAllTimersAsync()
+    noteConnected()
+    await vi.runAllTimersAsync()
+    expect(getTorrents).toHaveBeenCalledTimes(1)
+    loadOneOffTorrents()
+    await vi.runAllTimersAsync()
+    expect(currentOneOffTorrents()).toEqual([A])
+  })
+
   it('asks for nothing as the session connects for a list never asked for, or one that failed and no screen follows any more (#906)', async () => {
     // Followed, but the poll had the list, so it was never asked for.
     const leave = subscribeOneOffTorrents(() => {})
