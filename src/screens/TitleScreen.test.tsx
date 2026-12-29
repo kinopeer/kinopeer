@@ -221,7 +221,12 @@ describe('TitleScreen', () => {
       // The poster is decorative, so only its frame's class finds it.
       const poster = container.querySelector('.title-poster img')
       expect(poster).toHaveAttribute('src', '/tmdb-img/w342/dune.jpg')
+      expect(container.querySelector('.ks-hero-art')).toHaveAttribute('src', '/tmdb-img/w342/dune.jpg')
       expect(screen.queryByText('Adventure')).not.toBeInTheDocument()
+      expect(container.querySelector('.title-skel-genres')).not.toBeNull()
+      // The original name is the same, so it isn't said twice.
+      expect(screen.getAllByText('Dune: Part Two')).toHaveLength(1)
+      expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
       expect(tmdb.getRecommendations).not.toHaveBeenCalled()
 
       await answer(DUNE)
@@ -263,6 +268,7 @@ describe('TitleScreen', () => {
       expect(screen.queryByText('Rating')).not.toBeInTheDocument()
       expect(container.querySelector('.title-skel-rating')).toBeNull()
       expect(container.querySelector('.title-poster img')).toBeNull()
+      expect(container.querySelector('.ks-hero-art')).toBeNull()
     })
 
     it('keeps no room for the overview of a title TMDB’s list has none for', () => {
@@ -320,6 +326,8 @@ describe('TitleScreen', () => {
       expect(await screen.findByRole('button', { name: 'Find releases' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
       expect(screen.getByRole('heading', { level: 1 })).toBe(name)
+      // It has no genres, so no empty row of them.
+      expect(container.querySelector('.title-genres')).toBeNull()
     })
 
     it('says a title TMDB no longer has isn’t found, with nothing of the start', async () => {

@@ -148,6 +148,8 @@ describe('TitleScreen on desktop', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
     expect(screen.getByText('2024 · Movie')).toBeInTheDocument()
     expect(container.querySelector('.title-dposter img')).toHaveAttribute('src', '/tmdb-img/w500/dune.jpg')
+    expect(container.querySelector('.ks-hero-art')).toHaveAttribute('src', '/tmdb-img/w500/dune.jpg')
+    expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
     expect(container.querySelector<HTMLElement>('.title-dposter')!.style.backgroundImage).toBe('url("/tmdb-img/w342/dune.jpg")')
 
     // The releases' address replaces the page's entry, which keeps the start.
@@ -168,8 +170,10 @@ describe('TitleScreen on desktop', () => {
   // The page goes down to the releases once they're there, so nothing is shown before to be taken away.
   it('starts with the skeleton at the releases’ address, whatever its entry kept, as on a reload (#900)', () => {
     getMovie.mockReturnValue(new Promise(() => {}))
-    renderAt({ pathname: '/title/movie/693134/releases', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
+    const { container } = renderAt({ pathname: '/title/movie/693134/releases', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
     expect(screen.getByRole('status', { name: saying('Loading title') })).toBeInTheDocument()
+    // Desktop's skeleton, not the phone's, which differ only in their layout.
+    expect(container.querySelector('.title-dhead')).not.toBeNull()
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   })
 
