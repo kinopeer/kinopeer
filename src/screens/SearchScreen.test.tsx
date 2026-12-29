@@ -182,6 +182,18 @@ describe('SearchScreen', () => {
     expect(discoverTitles.mock.calls.slice(asked).map(([type]) => type)).toEqual(['tv'])
   })
 
+  it('asks again on Try again for the other type’s failed rows too, so they’re there once it’s picked', async () => {
+    const answer = discoverTitles.getMockImplementation()!
+    discoverTitles.mockRejectedValue(new tmdb.TmdbError('TMDB responded 502', 502))
+    renderScreen('/search?type=tv')
+    await screen.findByRole('heading', { name: 'Couldn’t load from TMDB' })
+    discoverTitles.mockImplementation(answer)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByRole('heading', { name: 'New episodes' })
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
+    expect(await screen.findByRole('heading', { name: 'New on digital' })).toBeInTheDocument()
+  })
+
   it('waits for a row that had failed once the search is cleared, so it doesn’t come in over the others', async () => {
     const answer = discoverTitles.getMockImplementation()!
     discoverTitles.mockImplementation(async (type, params, options) => {
@@ -782,12 +794,15 @@ describe('SearchScreen', () => {
         vi.spyOn(Date, 'now').mockReturnValue(now)
         renderWithTitle('/search')
         await screen.findByRole('heading', { name: 'New on digital' })
+        scrolledTo(1400)
         const asked = await openTitle()
+        scrolledTo(80)
         vi.spyOn(Date, 'now').mockReturnValue(now + tmdb.TITLE_FRESH_MS - 1)
         await userEvent.click(screen.getByRole(way === 'Back' ? 'button' : 'link', { name: way }))
 
         expect(row('New on digital').getByRole('link', { name: /Dune: Part Two/ })).toBeInTheDocument()
         expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(scrollTo).toHaveBeenCalledWith(0, 1400)
         expect(discoverTitles).toHaveBeenCalledTimes(asked)
       })
 
@@ -798,8 +813,17 @@ describe('SearchScreen', () => {
         await screen.findByRole('heading', { name: 'New on digital' })
         await openTitle()
         vi.spyOn(Date, 'now').mockReturnValue(now + tmdb.TITLE_FRESH_MS)
-        discoverTitles.mockResolvedValue(page([ALIEN]))
+        let release = () => {}
+        const held = new Promise<void>((resolve) => (release = resolve))
+        discoverTitles.mockImplementation(async () => {
+          await held
+          return page([ALIEN])
+        })
         await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+        expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
+
+        await act(async () => release())
         expect(await screen.findByRole('heading', { name: 'New on digital' })).toBeInTheDocument()
         expect(row('New on digital').getByRole('link', { name: /Alien: Romulus/ })).toBeInTheDocument()
         expect(row('New on digital').queryByRole('link', { name: /Dune: Part Two/ })).not.toBeInTheDocument()
@@ -813,6 +837,7 @@ describe('SearchScreen', () => {
         })
         renderWithTitle('/search')
         await screen.findByRole('heading', { name: 'New on digital' })
+        scrolledTo(1400)
         const asked = await openTitle()
         let release = () => {}
         const held = new Promise<void>((resolve) => (release = resolve))
@@ -823,11 +848,24 @@ describe('SearchScreen', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Back' }))
         expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
+        expect(scrollTo).not.toHaveBeenCalledWith(0, 1400)
 
         await act(async () => release())
         expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+        expect(scrollTo).toHaveBeenCalledWith(0, 1400)
         expect(screen.getByRole('heading', { name: 'New on digital' })).toBeInTheDocument()
         expect(discoverTitles.mock.calls.slice(asked).map(([type]) => type)).toEqual(['tv'])
+      })
+
+      it('asks for them in the language picked meanwhile', async () => {
+        renderWithTitle('/search')
+        await screen.findByRole('heading', { name: 'New on digital' })
+        await openTitle()
+        await act(async () => void (await i18n.changeLanguage('ru')))
+        discoverTitles.mockResolvedValue(page([ALIEN]))
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+        expect(await screen.findByRole('heading', { name: 'Новинки в цифре' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: /Dune: Part Two/ })).not.toBeInTheDocument()
       })
 
       it('brings each row back to where it was swiped to', async () => {
