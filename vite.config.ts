@@ -13,11 +13,21 @@ import { OFFICIAL_BUILD_META } from './src/logic/telemetryConfig.ts'
 import { relatedFilesFirst } from './scripts/test-order/testOrder.ts'
 
 /**
+ * A screen in the installed app's icon menu (the manifest's `shortcuts`). The WebUI build routes after
+ * `#` (src/lib/appRouter.ts), so its shortcuts name the screen there.
+ */
+const shortcut = (webui: boolean, name: string, screen: string) => ({
+  name,
+  url: webui ? `/#/${screen}` : `/${screen}`,
+  icons: [{ src: `/icons/shortcut-${screen}.png`, sizes: '96x96', type: 'image/png' }],
+})
+
+/**
  * The PWA: web app manifest and a service worker (src/sw.ts) that precaches the app shell. Icons
  * come from scripts/render-icons.mjs. The service worker is off in `vite` dev; try it with
  * `npm run build && npm run preview`.
  */
-const pwa = VitePWA({
+const pwa = (webui: boolean) => VitePWA({
   strategies: 'injectManifest',
   srcDir: 'src',
   filename: 'sw.ts',
@@ -40,10 +50,15 @@ const pwa = VitePWA({
       { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       { src: '/icons/icon-monochrome-512.png', sizes: '512x512', type: 'image/png', purpose: 'monochrome' },
     ],
+    shortcuts: [shortcut(webui, 'Search', 'search'), shortcut(webui, 'Settings', 'settings')],
   },
+  // The browser fetches the shortcuts' icons as it installs the app and no page shows them, so the
+  // worker leaves them out of what it downloads on a first visit. The plugin would add every icon
+  // the manifest names; the patterns below take the app's own already.
+  includeManifestIcons: false,
   // No map of the worker: Sentry's plugin turns hidden maps on where it uploads, which this build of
   // the worker would take, and nothing would keep its map out of the image and the WebUI's zip (#663).
-  injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'], sourcemap: false },
+  injectManifest: { globPatterns: ['**/*.{js,css,html,woff2,svg,png}'], globIgnores: ['icons/shortcut-*'], sourcemap: false },
 })
 
 /**
@@ -327,7 +342,7 @@ export default defineConfig(({ mode, command }) => {
     build: { outDir: target.outDir, rolldownOptions: { output: { chunkFileNames: chunkFileName } } },
     plugins: [
       react(),
-      pwa,
+      pwa(target.webui),
       versionFilePlugin(appVersion),
       inlineTouchIconPlugin(),
       ...(target.webui ? [webuiPolicyPlugin()] : []),
