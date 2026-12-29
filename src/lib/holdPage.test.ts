@@ -76,15 +76,26 @@ function shrink(box: HTMLElement, viewport: EventTarget) {
   viewport.dispatchEvent(new Event('resize'))
 }
 
-/** The end of an element's own transition, by default on the limit a sheet's height follows the keyboard with. */
-function ended(element: Element, propertyName = 'max-height') {
-  element.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName }))
-}
-
-/** The page's running transitions, which jsdom has none of; the list returned is what's running. */
-function stubTransitions(...running: { transitionProperty: string; target: Element }[]) {
-  document.getAnimations = () => running.map(({ transitionProperty, target }) => ({ transitionProperty, effect: { target } }) as unknown as Animation)
-  return running
+/** An element's running transition, by default on the limit a sheet's height follows the keyboard with. */
+function stubTransition(target: Element, transitionProperty = 'max-height') {
+  let resolve = () => {}
+  let reject: (reason: unknown) => void = () => {}
+  const promise = new Promise<void>((...settle) => ([resolve, reject] = settle))
+  const transition = { transitionProperty, playState: 'running', effect: { target }, finished: promise }
+  let listed = [transition]
+  document.getAnimations = () => listed as unknown as Animation[]
+  return {
+    end: () => {
+      transition.playState = 'finished'
+      resolve()
+      return promise
+    },
+    cancel: () => {
+      listed = []
+      reject(new DOMException('', 'AbortError'))
+      return promise.catch(() => {})
+    },
+  }
 }
 
 beforeEach(() => {
@@ -357,6 +368,20 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(30)
   })
 
+  it('shows the field above the keyboard on a zoomed page, where its box stays behind it', () => {
+    stubScreen()
+    const viewport = stubViewport({ height: window.innerHeight, scale: 1.5 })
+    hold()
+    const { box, field } = fieldInBody(250)
+    field.focus()
+    nextFrame()
+    expect(box.scrollTop).toBe(0)
+    viewport.height = 280
+    viewport.dispatchEvent(new Event('resize'))
+    // 298px, where the field ends, against the 280px the keyboard leaves; the box ends at 300px.
+    expect(box.scrollTop).toBe(18)
+  })
+
   // A pixel short of there, as fractional heights can leave it.
   it('counts a footer that ends within a pixel of where the part out of sight begins', () => {
     stubScreen()
@@ -435,65 +460,51 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(0)
   })
 
-  it('scrolls the field into view again once its box has followed the keyboard, and by no other transition', () => {
+  for (const [how, over] of [['ends', 'end'], ['is cut short, as by a drag', 'cancel']] as const) {
+    it(`waits for a box on its way after the keyboard, and scrolls the field in once that ${how}`, async () => {
+      const viewport = stubViewport({ height: window.innerHeight })
+      stubScreen()
+      hold()
+      const { box, field } = fieldInBody(200)
+      field.focus()
+      nextFrame()
+      const glide = stubTransition(box)
+      shrink(box, viewport)
+      expect(box.scrollTop).toBe(0)
+      await glide[over]()
+      expect(box.scrollTop).toBe(68)
+    })
+  }
+
+  it('leaves the field alone when the hold is released before its box is there', async () => {
+    const viewport = stubViewport({ height: window.innerHeight })
     stubScreen()
     const release = hold()
     const { box, field } = fieldInBody(200)
-    const button = document.createElement('button')
-    box.append(button)
     field.focus()
     nextFrame()
-    vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 80))
-    ended(button)
-    ended(box, 'transform')
+    const glide = stubTransition(box)
+    shrink(box, viewport)
+    release()
+    await glide.end()
     expect(box.scrollTop).toBe(0)
-    ended(box)
+  })
+
+  it('waits for no other transition of its box, nor for another box’s', () => {
+    const viewport = stubViewport({ height: window.innerHeight })
+    stubScreen()
+    hold()
+    const { box, field } = fieldInBody(200)
+    field.focus()
+    nextFrame()
+    stubTransition(box, 'transform')
+    shrink(box, viewport)
     expect(box.scrollTop).toBe(68)
 
     box.scrollTop = 0
-    release()
-    ended(box)
-    expect(box.scrollTop).toBe(0)
-  })
-
-  it('waits for a box on its way after the keyboard, and scrolls the field in where it ends up', () => {
-    const viewport = stubViewport({ height: window.innerHeight })
-    stubScreen()
-    hold()
-    const { box, field } = fieldInBody(200)
-    field.focus()
-    nextFrame()
-    const running = stubTransitions({ transitionProperty: 'max-height', target: box })
-    shrink(box, viewport)
-    revealField()
-    expect(box.scrollTop).toBe(0)
-
-    running.length = 0
-    ended(box)
+    stubTransition(document.createElement('div'))
+    viewport.dispatchEvent(new Event('resize'))
     expect(box.scrollTop).toBe(68)
-  })
-
-  it('waits for no other transition, nor for another box’s', () => {
-    const viewport = stubViewport({ height: window.innerHeight })
-    stubScreen()
-    hold()
-    const { box, field } = fieldInBody(200)
-    field.focus()
-    nextFrame()
-    stubTransitions({ transitionProperty: 'transform', target: box }, { transitionProperty: 'max-height', target: document.createElement('div') })
-    shrink(box, viewport)
-    expect(box.scrollTop).toBe(68)
-  })
-
-  // No hold hears the transition's end there.
-  it('doesn’t wait for a box on its way under a mouse', () => {
-    stubScreen({ coarse: false })
-    hold()
-    const { box, field } = fieldInBody(300)
-    field.focus()
-    stubTransitions({ transitionProperty: 'max-height', target: box })
-    revealField()
-    expect(box.scrollTop).toBe(48)
   })
 
   it('scrolls the field being typed in into view when its modal says its room changed, under a mouse too', () => {
