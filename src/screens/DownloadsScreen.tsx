@@ -64,8 +64,8 @@ const SKELETON_ROWS = 5
 const SKELETON_CARDS = 4
 
 /**
- * Scrolls the chips' row to the picked status, in the middle where there's room, as the row comes on the
- * page: a status that came back (#898) may be past the edge, and the list would look incomplete with
+ * Scrolls the chips' row to the picked status, in the middle where there's room, as its counts, which make
+ * the chips wider, come on the page: a status that came back (#898) may be past the edge, and the list would look incomplete with
  * nothing to say why. Only the row moves, which `scrollIntoView` doesn't promise.
  */
 function showPicked(row: HTMLElement | null) {
@@ -310,7 +310,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   const offlineBanner = offline && data !== null && <OfflineBanner unreachable={unreachable} updatedAt={updatedAt} onRetry={refresh} />
 
   const chips = (
-    <div ref={showPicked} className="downloads-chips ks-hscroll" role="group" aria-label={t('downloads.filtersLabel')}>
+    <div ref={loading ? undefined : showPicked} className="downloads-chips ks-hscroll" role="group" aria-label={t('downloads.filtersLabel')}>
       {STATUS_FILTERS.map((key) => (
         <FilterChip
           key={key}

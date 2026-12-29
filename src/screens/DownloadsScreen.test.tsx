@@ -1047,13 +1047,17 @@ describe('DownloadsScreen left for a torrent', () => {
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)
   })
 
-  it('scrolls the row of statuses to the one that came back', async () => {
-    // jsdom has no layout: chips 100px wide side by side, in a row 390px wide that starts 10px in.
+  it('scrolls the row of statuses to the one that came back, once their counts are in', async () => {
+    // jsdom has no layout: chips side by side, 100px wide with a count and 60px before the first poll
+    // answers, in a row 390px wide that starts 10px in.
+    const width = (element: Element | null) => (/\d/.test(element?.textContent ?? '') ? 100 : 60)
     const isRow = (element: Element) => element.getAttribute('role') === 'group'
     vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-      return isRow(this) ? 10 : 10 + 100 * [...(this.parentElement?.children ?? [])].indexOf(this)
+      return isRow(this) ? 10 : 10 + width(this) * [...(this.parentElement?.children ?? [])].indexOf(this)
     })
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return width(this)
+    })
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390)
     await renderPhone()
     await userEvent.click(status(/^Seeding/))
