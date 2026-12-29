@@ -71,14 +71,9 @@
   }
 }
 
-.ks-btn:active:not(:disabled) {
-  box-shadow: inset 0 0 0 100px var(--press);
-  transform: scale(0.98);
-}
-
-.ks-btn-primary:active:not(:disabled) {
+:root:not([data-press]) .ks-btn-primary:active:not(:disabled) {
   background: var(--accent-pressed);
-  box-shadow: none;
+  transition-duration: 0s;
 }
 
 .ks-btn:disabled {

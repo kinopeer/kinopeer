@@ -11,6 +11,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Changed
 
+- Everything that can be tapped lights up under the finger, as buttons did: downloads, posters, the tab bar, rows in sheets and in Settings, menus, tabs, switches and links. The light goes as the finger lifts or starts to scroll ([#899](https://github.com/kinopeer/kinopeer/issues/899)).
 - A title's page opened from Search, from a row of posters or from a torrent's menu shows the poster, the name, the year and what else was known of the title at once, instead of an empty page while TMDB answers. If TMDB fails, they stay, with the title's downloads, and Try again is under them ([#900](https://github.com/kinopeer/kinopeer/issues/900)).
 - On a phone, Back stays at the top of a title's and a torrent's page as you scroll, and so does a torrent's More; once the large name has scrolled away, the bar shows it. Before Safari 26 the buttons stay without the bar ([#903](https://github.com/kinopeer/kinopeer/issues/903)).
 - A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).

@@ -203,6 +203,7 @@
 .rel-name {
   padding: 0;
   border: none;
+  border-radius: var(--r-xs);
   background: none;
   color: var(--text);
   text-align: left;

@@ -220,7 +220,9 @@
   border: 1px solid var(--border);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--d-base) var(--ease);
+  transition:
+    border-color var(--d-base) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 
 .title-dl:hover {

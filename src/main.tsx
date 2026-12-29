@@ -7,6 +7,7 @@ import './styles/base.css'
 import './i18n'
 import App from './App.tsx'
 import { AppRouter } from './lib/appRouter'
+import { trackCanceledPress } from './lib/canceledPress'
 import { trackInputModality } from './lib/inputModality'
 import { trackKeyboardInset } from './lib/keyboardInset'
 import { ROUTER_OPTIONS } from './lib/routerOptions'
@@ -41,6 +42,7 @@ initSettingsSync()
 listenForInstallPrompt()
 startUpdateChecks()
 trackInputModality()
+trackCanceledPress()
 trackKeyboardInset()
 // Captures nothing until the settings say usage statistics may be sent.
 startUsageStatistics({ silent })
