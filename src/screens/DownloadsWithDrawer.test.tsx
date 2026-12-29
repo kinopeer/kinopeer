@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
@@ -64,6 +64,16 @@ const deleteTorrents = vi.mocked(api.deleteTorrents)
 
 const snapshot = (fields: Partial<Torrent> = {}) => mainData([{ ...DUNE_TORRENT, ...fields }])
 
+function TitlePage() {
+  const navigate = useNavigate()
+  return <button onClick={() => void navigate(-1)}>Back from the title</button>
+}
+
+function Forward() {
+  const navigate = useNavigate()
+  return <button onClick={() => void navigate(1)}>Forward</button>
+}
+
 /** The desktop routes as App sets them up, under the shared poll and requests. */
 function renderApp(entries: string[]) {
   return renderWithRouter(
@@ -74,9 +84,10 @@ function renderApp(entries: string[]) {
             <Route index />
             <Route path="torrent/:hash" />
           </Route>
-          <Route path="title/:type/:id" element={<p>Title page</p>} />
+          <Route path="title/:type/:id" element={<TitlePage />} />
         </Routes>
         <Where />
+        <Forward />
       </TorrentRequestsProvider>
     </MainDataProvider>,
     entries,
@@ -156,6 +167,39 @@ describe('the details drawer on desktop', () => {
     expect(await screen.findByText('/')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(link).toHaveFocus()
+  })
+
+  it('keeps the list filtered under it, also on Back from the title it links to', async () => {
+    renderApp(['/'])
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Filter by name' }), 'dune')
+    await userEvent.click(await screen.findByRole('link', { name: /^Dune: Part Two/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    await userEvent.click(within(drawer).getByRole('button', { name: /^More actions: Dune/ }))
+    await userEvent.click(within(drawer).getByRole('menuitem', { name: 'Movie page' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Back from the title' }))
+    await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('dune')
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('dune')
+  })
+
+  it('leaves the list as it’s filtered now under it on Forward, and once its torrent is deleted', async () => {
+    renderApp(['/'])
+    const field = await screen.findByRole('searchbox', { name: 'Filter by name' })
+    await userEvent.type(field, 'dune')
+    await userEvent.click(await screen.findByRole('link', { name: /^Dune: Part Two/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    await userEvent.clear(field)
+    await userEvent.type(field, 'part')
+    await userEvent.click(screen.getByText('Forward'))
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    expect(field).toHaveValue('part')
+
+    await userEvent.click(within(drawer).getByRole('button', { name: /^More actions: Dune/ }))
+    await userEvent.click(within(drawer).getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dune: Part Two' })).not.toBeInTheDocument())
+    expect(field).toHaveValue('part')
   })
 
   it('closes with the Close button and a click on the backdrop', async () => {
