@@ -953,7 +953,10 @@ test.describe('downloads, phone with a touch screen', () => {
     await openDownloads(page)
     const [first, second] = [rowOf(page, 'Дюна: Часть вторая'), rowOf(page, 'Сёгун')]
     await swipe(page, first)
-    await swipe(page, second)
+    // Stopped before it lifts, so it's the snap that takes the row the rest of the way, not the fling.
+    const finger = await drag(page, second, 160)
+    await page.waitForTimeout(300)
+    await finger.up()
     await expect(pause(first)).toHaveCount(0)
     await settle(page)
     await expect(page).toHaveScreenshot('row-swiped-dark-ru.png')
