@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as api from '../api/settings'
 import { noteConnected } from '../logic/connected'
 import type { DownloadDefaults, ServerSettings } from '../api/settings'
@@ -253,6 +253,21 @@ describe('download defaults on the server', () => {
     expect(result.current).toEqual([true, true])
   })
 
+  it('waits for the load a screen starts a minute after a failure (#906)', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const { result } = renderHook(() => useServerSettingsSettled())
+    act(() => loadServerSettings())
+    await act(async () => {})
+    expect(result.current).toBe(true)
+    vi.advanceTimersByTime(61_000)
+    vi.mocked(api.getServerSettings).mockResolvedValue(server(null))
+    act(() => loadServerSettings())
+    expect(result.current).toBe(false)
+    await act(async () => {})
+    expect(result.current).toBe(true)
+  })
+
   it('says the server’s settings have come also when it keeps no default (#906)', async () => {
     vi.mocked(api.getServerSettings).mockResolvedValue(server(null))
     loadServerSettings()
@@ -263,6 +278,21 @@ describe('download defaults on the server', () => {
   })
 
   describe('forgetCategoryDefaults', () => {
+    it('waits too for the load sent anew as the session connects, once the first failed (#906)', async () => {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ movieCategory: 'Films' }))
+      let fail: (error: unknown) => void = () => {}
+      vi.mocked(api.getServerSettings)
+        .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+        .mockResolvedValue(server({ movieCategory: 'Movies' }))
+      loadServerSettings()
+      noteConnected()
+      const forgetting = forgetCategoryDefaults(['Films'])
+      fail(new Error('refused'))
+      await forgetting
+      expect(getSettings().movieCategory).toBe('Movies')
+      expect(api.saveDownloadDefaults).not.toHaveBeenCalled()
+    })
+
     it.each([
       ['keeps the server’s default naming another, though this browser’s names it', 'Films', 'Movies', 'Movies', []],
       ['forgets the server’s default naming it, though this browser has none', undefined, 'Films', undefined, [[{ movieCategory: null }]]],

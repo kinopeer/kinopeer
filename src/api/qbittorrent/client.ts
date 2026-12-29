@@ -194,12 +194,11 @@ async function getFolderPreferences(signal?: AbortSignal): Promise<FolderPrefere
 
 /**
  * The version the last session check brought, however old: it doesn't change under an open page but by
- * an update, which only the folders shown would miss until the next check. Undefined while a check is on
- * its way, which a screen may open beside (#906) and which may be of another address, and after one
- * that failed: nothing waits for it.
+ * an update, which only the folders shown would miss until the next check. Undefined before the first
+ * one, which a screen may open beside (#906) and which may take long: nothing waits for it.
  */
 function knownVersion(): string | undefined {
-  return sharedRequests.peek<string>(APP_VERSION_KEY, Infinity)?.data
+  return sharedRequests.last<string>(APP_VERSION_KEY)
 }
 
 /** Categories by name, the default save path and how qBittorrent uses category folders. */

@@ -785,11 +785,15 @@ describe('getSaveLocations', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/version')
   })
 
-  it('goes by no version from before a check on its way, which may be of another qBittorrent (#906)', async () => {
+  it('keeps the version it knows while the page asks for it again, and after that was given up (#906)', async () => {
     sharedRequests.set(APP_VERSION_KEY, '4.6.7')
-    void sharedRequests.get(APP_VERSION_KEY, () => new Promise<string>(() => {}), { freshFor: 0, renew: true })
+    const leaving = new AbortController()
+    const asked = sharedRequests.get(APP_VERSION_KEY, () => new Promise<string>(() => {}), { freshFor: 0, renew: true, signal: leaving.signal })
     fetchMock.mockImplementation(answer('{"use_subcategories":true}'))
-    expect(await getSaveLocations()).toMatchObject({ subcategories: true })
+    expect(await getSaveLocations()).toMatchObject({ subcategories: false })
+    leaving.abort()
+    await expect(asked).rejects.toBeDefined()
+    expect(await getSaveLocations()).toMatchObject({ subcategories: false })
   })
 
   it('takes the page’s version however old it is, since only an update changes it', async () => {

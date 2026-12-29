@@ -183,20 +183,19 @@ function share(defaults: Partial<DownloadDefaults>): void {
 }
 
 async function load(started: number): Promise<void> {
-  let saved: Partial<DownloadDefaults>
+  let saved: Partial<DownloadDefaults> | undefined
   try {
     saved = (await getSharedServerSettings()).downloads ?? {}
   } catch {
     // No server, or it didn't answer: this browser's defaults apply.
-    if (started === generation) {
-      failedAt = Date.now()
-      notify()
-    }
-    return
-  } finally {
-    if (started === generation) loading = undefined
   }
   if (started !== generation) return
+  loading = undefined
+  if (saved === undefined) {
+    failedAt = Date.now()
+    notify()
+    return
+  }
   loaded = true
   failedAt = undefined
 
@@ -223,6 +222,7 @@ async function load(started: number): Promise<void> {
 export function loadServerSettings(): void {
   if (loaded || loading || (failedAt !== undefined && Date.now() - failedAt < RETRY_MS)) return
   loading = load(generation)
+  notify()
 }
 
 retryAsConnected({
@@ -231,7 +231,6 @@ retryAsConnected({
   again: () => {
     failedAt = undefined
     loadServerSettings()
-    notify()
   },
 })
 
@@ -277,7 +276,8 @@ export async function updateAndShareSettings(changes: Partial<Settings>): Promis
  * waits for them while they're on their way (#906): this browser's may name another category.
  */
 export async function forgetCategoryDefaults(deleted: string[]): Promise<SharedOutcome> {
-  if (loading) await loading
+  // One that failed for want of the session is sent anew as it connects.
+  while (loading) await loading
   const settings = getSettings()
   const changes: Partial<Settings> = {}
   if (settings.movieCategory && deleted.includes(settings.movieCategory)) changes.movieCategory = undefined
@@ -339,12 +339,12 @@ export function useSettings(): [Settings, (changes: Partial<Settings>) => void] 
 }
 
 /**
- * Whether the server's download defaults have come or failed, this browser's applying then: the app
- * may open before either (#906), and what sends something by them waits until then. Beside
- * `useSettings`, which loads them.
+ * Whether the server's download defaults aren't on their way: they have come, or failed and this
+ * browser's apply. The app may open before either (#906), and what sends something by them waits until
+ * then. Beside `useSettings`, which loads them.
  */
 export function useServerSettingsSettled(): boolean {
-  return useSyncExternalStore(subscribe, () => loaded || failedAt !== undefined)
+  return useSyncExternalStore(subscribe, () => loading === undefined)
 }
 
 /**
