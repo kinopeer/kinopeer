@@ -176,6 +176,21 @@ describe('SearchScreen', () => {
     expect(screen.getByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
   })
 
+  it('shows the type picked without waiting for the other’s rows', async () => {
+    discoverTitles.mockImplementation((type) => (type === 'movie' ? new Promise(() => {}) : Promise.resolve(page([ANDOR]))))
+    renderScreen('/search?type=tv')
+    expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+  })
+
+  it('cancels the rows on their way when the screen is left', () => {
+    discoverTitles.mockImplementation(() => new Promise(() => {}))
+    const { unmount } = renderScreen()
+    const signals = discoverTitles.mock.calls.map(([, , options]) => options!.signal!)
+    expect(signals.map((signal) => signal.aborted)).toEqual([false, false, false])
+    unmount()
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, true])
+  })
+
   it('shows the search loading over the rows it had, not that nothing was found', async () => {
     searchTitles.mockImplementation(() => new Promise(() => {}))
     renderScreen()
