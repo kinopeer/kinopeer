@@ -39,6 +39,7 @@ function renderRelated(id = 693134) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  sessionStorage.clear()
   inDownloads = new Map()
   getRecommendations.mockResolvedValue(page())
   getSimilar.mockResolvedValue(page())
@@ -91,6 +92,17 @@ describe('TitleRelated', () => {
     expect(screen.queryByRole('region', { name: 'Recommendations' })).not.toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Recommendations' })).toBeInTheDocument()
     expect(getRecommendations).toHaveBeenCalledTimes(2)
+  })
+
+  it('brings the row back on Back to where it was swiped to', async () => {
+    getRecommendations.mockResolvedValue(page(title(438631, 'Dune')))
+    const first = renderRelated()
+    const list = within(await screen.findByRole('region', { name: 'Recommendations' })).getByRole('list')
+    list.scrollLeft = 320
+    // Each router starts at the same history entry, so the second is the page come back to.
+    first.unmount()
+    renderRelated()
+    expect(within(screen.getByRole('region', { name: 'Recommendations' })).getByRole('list').scrollLeft).toBe(320)
   })
 
   it("shows TMDB's recommendations as links to their titles, without asking for similar ones", async () => {
