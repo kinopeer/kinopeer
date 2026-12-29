@@ -60,11 +60,22 @@ select {
 
 /* Everything that can be tapped lights up under the finger, here and nowhere else: a new link, button or row has it
    with nothing of its own (.claude/rules/design.md). At once as the finger lands, so a quick tap shows it too, and not
-   while the finger scrolls ([data-press]: src/lib/canceledPress.ts). Important, since it goes over a component's own
-   hover and selected shadow. Left out are the primary button, whose pressed color is its own, a row whose control is
-   off, the selected segment, which would vanish into its track, and what lights something else: a list in a chip lights the chip, */
-:root:not([data-press])
-  :is(a, button, select, .ks-chip, .ks-row-btn):active:not(:disabled, :has(:disabled), .ks-btn-primary, .ks-pcard-main, .ks-dl-main, .dl-row-main, .dl-select, .title-in-dl, .ks-seg > .is-on, .ks-chip > select),
+   while the finger scrolls ([data-press]: src/lib/canceledPress.ts). Left out is what's off, a row or a chip by the
+   control in it, not by an option of its list. */
+:root:not([data-press]) :is(a, button, select, .ks-chip, .ks-row-btn):active:not(:disabled, :has(:is(input, select):disabled)) {
+  /* Important, since it goes over a component's own hover and selected shadow. Left out are the primary button, whose
+     pressed color is its own, the selected segment, which would vanish into its track, and what lights something else:
+     a list in a chip lights the chip, */
+  &:not(.ks-btn-primary, .ks-pcard-main, .ks-dl-main, .dl-row-main, .dl-select, .title-in-dl, .ks-seg > .is-on, .ks-chip > select) {
+    box-shadow: inset 0 0 0 100px var(--press) !important;
+    transition-duration: 0s;
+  }
+
+  &:is(.ks-btn, .ks-icon-btn, .ks-chip) {
+    transform: scale(0.98);
+  }
+}
+
 /* the button around a badge lights the badge, whose fill would hide its own, */
 :root:not([data-press]) .title-in-dl:active > *,
 /* the link or the checkbox of a whole row lights the row, */
@@ -77,10 +88,6 @@ select {
 :root:not([data-press]) :is(a.ks-pcard-main:active, .dl-card:has(.dl-select:active)) .ks-poster::after {
   background: color-mix(in srgb, var(--on-media) 16%, transparent);
   transition-duration: 0s;
-}
-
-:root:not([data-press]) :is(.ks-btn, .ks-icon-btn, .ks-chip):active:not(:disabled, :has(:disabled)) {
-  transform: scale(0.98);
 }
 
 p,

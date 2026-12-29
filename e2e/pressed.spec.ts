@@ -1,14 +1,16 @@
 import type { Page } from '@playwright/test'
-import { DESKTOP, openApp, settle, type AppOptions } from './app.ts'
+import { BRIDGE_HEADERS, DESKTOP, openApp, settle, type AppOptions } from './app.ts'
 import { expect, test } from './test.ts'
+import { torrentFiles } from '../src/test/fixtures.ts'
 
 /**
  * Everything that can be tapped lights up under the finger (#899, .claude/rules/design.md), seen in
  * the pixels, since a component's own fill or picture can hide the light, which a computed style
  * doesn't say. The light comes from one rule, so the tests press one element of each kind a screen
  * has, a kind being its tag and classes. A `<select>` isn't among them: Chromium opens its list at
- * once, so the one that lights something else is pressed through DevTools. Nor can Chromium show Safari keeping `:active` along a scroll, which the mark of a canceled press
- * is for (src/lib/canceledPress.ts): here the event comes from the test.
+ * once, so those are pressed through DevTools. Nor can Chromium show Safari keeping `:active` along a
+ * scroll, which the mark of a canceled press is for (src/lib/canceledPress.ts): here the event comes
+ * from the test.
  */
 
 /** From here a press on the page does nothing but show: no click, no text selected, no focus moved. */
@@ -95,18 +97,18 @@ for (const { name, path, options, has, open, scope, desktop } of SCREENS) {
 }
 
 /**
- * Each pressed look, by the element that shows it: a row by its link, a card's picture, a button's
- * own fill with its scale, and the primary button's color.
+ * Each pressed look, by the element that shows it and what of it changes: a row by its link, a card's
+ * picture, a button's own fill with its scale, and the primary button's color with its scale.
  */
-const LOOKS: { press: string; shows?: string; pseudo?: string; options?: AppOptions }[] = [
-  { press: '.ks-chip' },
-  { press: '.ks-btn-primary', options: { installCard: 'prompt' } },
-  { press: '.ks-dl-main', shows: '.ks-dl' },
-  { press: '.dl-card .ks-pcard-main', shows: '.dl-card .ks-poster', pseudo: '::after', options: { downloadsView: 'grid' } },
+const LOOKS: { press: string; shows?: string; pseudo?: string; changes: string[]; options?: AppOptions }[] = [
+  { press: '.ks-chip', changes: ['boxShadow', 'transform'] },
+  { press: '.ks-btn-primary', changes: ['transform', 'backgroundColor'], options: { installCard: 'prompt' } },
+  { press: '.ks-dl-main', shows: '.ks-dl', changes: ['boxShadow'] },
+  { press: '.dl-card .ks-pcard-main', shows: '.dl-card .ks-poster', pseudo: '::after', changes: ['backgroundColor'], options: { downloadsView: 'grid' } },
 ]
 
-for (const { press, shows = press, pseudo, options } of LOOKS) {
-  test(`${press} goes back to rest as the browser takes the press for a scroll, though the finger is still down`, async ({ page }) => {
+for (const { press, shows = press, pseudo, changes, options } of LOOKS) {
+  test(`${press} changes its ${changes.join(' and ')} and goes back to rest as the browser takes the press for a scroll, though the finger is still down`, async ({ page }) => {
     await openApp(page, '/', options)
     await expect(page.locator(press).first()).toBeVisible()
     await onlyPresses(page)
@@ -119,7 +121,8 @@ for (const { press, shows = press, pseudo, options } of LOOKS) {
     await page.mouse.move(clip.x + clip.width / 2, clip.y + clip.height / 2)
     const hovered = await look()
     await page.mouse.down()
-    expect(await look()).not.toEqual(hovered)
+    const pressed = await look()
+    expect(Object.entries(pressed).filter(([name, value]) => value !== hovered[name as keyof typeof hovered]).map(([name]) => name)).toEqual(changes)
     await page.locator(press).first().dispatchEvent('pointercancel')
     expect(await look()).toEqual(hovered)
   })
@@ -137,21 +140,69 @@ test('the selected segment keeps its fill and shadow under a press', async ({ pa
   expect((await page.screenshot({ clip })).equals(rest)).toBe(true)
 })
 
-test('a file’s priority lights its chip, not the taller list in it', async ({ page }) => {
-  await openApp(page, '/torrent/a2')
-  await page.getByRole('button', { name: 'Файлы' }).click()
-  const list = page.locator('.tf-priority select').first()
-  await expect(list).toBeVisible()
+/**
+ * Has DevTools hold `:active` on the first element of each selector, and on nothing around it: for a
+ * `<select>`, and for what's off, which a mouse can't press. Says how each shows it.
+ */
+async function hold(page: Page, ...selectors: string[]) {
   const devtools = await page.context().newCDPSession(page)
   await devtools.send('DOM.enable')
   await devtools.send('CSS.enable')
   const { root } = await devtools.send('DOM.getDocument')
-  // DevTools forces the state on the elements named: `:active` holds for the chip around the list too.
-  for (const selector of ['.tf-priority', '.tf-priority select']) {
+  for (const selector of selectors) {
     const { nodeId } = await devtools.send('DOM.querySelector', { nodeId: root.nodeId, selector })
     await devtools.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] })
   }
-  const shadow = (selector: string) => page.locator(selector).first().evaluate((node) => getComputedStyle(node).boxShadow)
-  expect(await shadow('.tf-priority')).toContain('100px')
-  expect(await shadow('.tf-priority select')).toBe('none')
+  return Promise.all(
+    selectors.map((selector) =>
+      page.locator(selector).first().evaluate((node) => {
+        const { boxShadow, transform } = getComputedStyle(node)
+        return { lit: boxShadow.includes('100px'), scaled: transform !== 'none' }
+      }),
+    ),
+  )
+}
+
+const LIT = { lit: true, scaled: false }
+const LIT_AND_SCALED = { lit: true, scaled: true }
+const AT_REST = { lit: false, scaled: false }
+
+test('a list lights up', async ({ page }) => {
+  await openApp(page, '/settings')
+  await expect(page.locator('#settings-category-movie')).toBeEnabled()
+  expect(await hold(page, '#settings-category-movie')).toEqual([LIT])
+})
+
+// A folder's list has an option that's off, Mixed, while its files differ.
+for (const { name, priorities } of [
+  { name: 'a file’s or a folder’s priority', priorities: [1, 1] },
+  { name: 'the priority of a folder whose files differ', priorities: [1, 6] },
+]) {
+  test(`${name} lights its chip, not the taller list in it`, async ({ page }) => {
+    await openApp(page, '/torrent/a2')
+    await page.route('**/api/v2/torrents/files?*', (route) =>
+      route.fulfill({ headers: BRIDGE_HEADERS, json: torrentFiles().slice(0, 2).map((file, index) => ({ ...file, priority: priorities[index] })) }),
+    )
+    await page.getByRole('button', { name: 'Файлы' }).click()
+    await expect(page.locator('.tf-priority select').first()).toHaveValue(priorities[0] === priorities[1] ? 'normal' : 'mixed')
+    expect(await hold(page, '.tf-priority', '.tf-priority select')).toEqual([LIT_AND_SCALED, AT_REST])
+  })
+}
+
+test('what’s off stays at rest: a button, a row by its radio, a chip by its list', async ({ page }) => {
+  await openApp(page, '/torrent/a2')
+  // A change of the category and one of a priority on their way, so both are off.
+  await page.route(/\/torrents\/(setCategory|filePrio)$/, () => {})
+  await page.getByRole('button', { name: 'Файлы' }).click()
+  await page.locator('.tf-priority select').last().selectOption('high')
+  await expect(page.locator('.tf-priority select:disabled').first()).toBeVisible()
+  expect(await hold(page, '.tf-priority:has(select:disabled)')).toEqual([AT_REST])
+
+  await page.getByRole('button', { name: 'Категория: TV Shows' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Категория' })
+  await sheet.getByText('Movies', { exact: true }).click()
+  await sheet.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(page.locator('.category-option:has(input:disabled)').first()).toBeVisible()
+  await expect(page.locator('button.torrent-download-row:disabled')).toHaveCount(1)
+  expect(await hold(page, '.category-option', 'button.torrent-download-row', '.ks-sheet-foot .ks-btn')).toEqual([AT_REST, AT_REST, AT_REST])
 })
