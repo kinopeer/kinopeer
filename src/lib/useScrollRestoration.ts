@@ -8,7 +8,11 @@ import { isTabReturn, saveTabPlace, tabPlace } from './tabPlaces'
  */
 const STORAGE_PREFIX = 'kinopeer.scroll:'
 
-/** The name a row's position is kept under: its history entry's key, or the path of the page it's on, and the row's own id. */
+/**
+ * The name a row's position is kept under: its page and the row's own id. The page is its path, for the
+ * tab's link, after its history entry's key for the entry's own place: React Router gives every entry it
+ * didn't make the same key (`FIRST_ENTRY`), so the key alone would mix up two titles opened by address.
+ */
 const rowPlace = (page: string, row: string) => `${page}:${row}`
 
 function savedPosition(key: string): number | undefined {
@@ -154,9 +158,10 @@ export function useRowScrollRestoration<T extends HTMLElement>(row: string): Ref
     // Runs before the screen's own effects, which would forget it later.
     forgetEarlierFirstEntry()
     const element = ref.current!
-    const saved = savedPosition(rowPlace(key, row)) ?? (isTabReturn(state) ? savedPosition(rowPlace(pathname, row)) : undefined)
+    const entry = `${key}:${pathname}`
+    const saved = savedPosition(rowPlace(entry, row)) ?? (isTabReturn(state) ? savedPosition(rowPlace(pathname, row)) : undefined)
     if (saved !== undefined) element.scrollLeft = saved
-    const save = () => savePosition(rowPlace(key, row), element.scrollLeft)
+    const save = () => savePosition(rowPlace(entry, row), element.scrollLeft)
     const unfollow = onPageHidden(save)
     return () => {
       unfollow()

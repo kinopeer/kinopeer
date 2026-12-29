@@ -376,6 +376,20 @@ function RowScreen({ useRow = useRowScrollRestoration }: { useRow?: typeof useRo
   )
 }
 
+/** The page with a row, a new one for each path, as a title's page is. */
+function Pages() {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  return (
+    <>
+      <RowScreen key={pathname} />
+      <button type="button" onClick={() => void navigate(1)}>
+        Forward
+      </button>
+    </>
+  )
+}
+
 const rowApp = (entry: string | { pathname: string; key: string } = '/') => (
   <MemoryRouter initialEntries={[entry]} {...ROUTER_OPTIONS}>
     <Routes>
@@ -433,6 +447,25 @@ describe('useRowScrollRestoration', () => {
     await user.click(screen.getByRole('link', { name: 'Open' }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(first().scrollLeft).toBe(520)
+  })
+
+  it('keeps apart the places of two pages whose entries share React Router’s key', async () => {
+    const user = userEvent.setup()
+    // What it calls each entry it didn't make: a document's first, an address typed after the `#`.
+    const entries = ['/title/1', '/title/2'].map((pathname) => ({ pathname, key: 'default' }))
+    render(
+      <MemoryRouter initialEntries={entries} initialIndex={0} {...ROUTER_OPTIONS}>
+        <Pages />
+      </MemoryRouter>,
+    )
+    first().scrollLeft = 400
+    await user.click(screen.getByRole('button', { name: 'Forward' }))
+    expect(first().scrollLeft).toBe(0)
+    first().scrollLeft = 150
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(first().scrollLeft).toBe(400)
+    await user.click(screen.getByRole('button', { name: 'Forward' }))
+    expect(first().scrollLeft).toBe(150)
   })
 
   it.each([
@@ -523,8 +556,8 @@ describe('useRowScrollRestoration on a document’s first entry', () => {
     ['navigate', 0],
     ['reload', 480],
   ] as const)('with a document loaded by %s, a row an earlier one left at 480 is at %i, and other entries keep theirs', async (type, place) => {
-    sessionStorage.setItem('kinopeer.scroll:default:first', '480')
-    sessionStorage.setItem('kinopeer.scroll:other:first', '160')
+    sessionStorage.setItem('kinopeer.scroll:default:/:first', '480')
+    sessionStorage.setItem('kinopeer.scroll:other:/:first', '160')
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming])
     vi.resetModules()
     const { useRowScrollRestoration: useRow } = await import('./useScrollRestoration')
@@ -534,7 +567,7 @@ describe('useRowScrollRestoration on a document’s first entry', () => {
       </MemoryRouter>,
     )
     expect(first().scrollLeft).toBe(place)
-    expect(sessionStorage.getItem('kinopeer.scroll:other:first')).toBe('160')
+    expect(sessionStorage.getItem('kinopeer.scroll:other:/:first')).toBe('160')
   })
 })
 

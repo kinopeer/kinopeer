@@ -194,10 +194,10 @@ async function getRelated(
 /**
  * How long the page takes a title's details, its related titles and Search's rows it has instead of
  * asking TMDB again (`sharedRequests`): an hour, so moving between a title's page and its releases or
- * Search, and back, asks nothing again, while a page left open longer asks anew. Details change on
- * TMDB in hours or days: on Kinopeer's key an hour adds little to the day its TMDB proxy keeps these
- * answers (`tmdb-proxy/worker.ts`), and with one's own key, which nothing upstream caches, it is the
- * only age a title can have.
+ * Search, and back, asks nothing again, while a page left open longer asks anew. TMDB changes them in
+ * hours or days: on Kinopeer's key an hour adds little to the day its TMDB proxy keeps a title's
+ * answers, or the six hours it keeps the rows' (`tmdb-proxy/worker.ts`), and with one's own key, which
+ * nothing upstream caches, it is the only age they can have.
  */
 export const TITLE_FRESH_MS = 60 * 60_000
 
