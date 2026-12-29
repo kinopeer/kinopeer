@@ -16,6 +16,7 @@ import { Input } from '../components/Input'
 import { PosterCard, PosterCardSkeleton } from '../components/PosterCard'
 import { cx } from '../lib/cx'
 import { useDebouncedValue } from '../lib/useDebouncedValue'
+import { useIsDesktop } from '../lib/useIsDesktop'
 import { unreachableText, useMayOpenAgain } from '../lib/unreachable'
 import { useScrollRestoration } from '../lib/useScrollRestoration'
 import { loadPastTheShell } from '../pwa/proxySignIn'
@@ -32,6 +33,7 @@ import { titleState } from './titleStart'
 import { titleSubtitle } from './titleSubtitle'
 import { useBrowseRows } from './useBrowseRows'
 import { useSearchResults } from './useSearchResults'
+import { SEARCH_FIELD_ID, usesCommandKey } from './useSearchShortcut'
 
 type TypeFilter = 'all' | MediaType
 
@@ -55,6 +57,8 @@ export function SearchScreen() {
   const type = parseType(params.get('type'))
   const yearText = params.get('year') ?? ''
   const language = useTmdbLanguage()
+  // The shortcut is the desktop layout's alone (useSearchShortcut, in the sidebar).
+  const isDesktop = useIsDesktop()
 
   const term = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS)
   const year = parseYear(useDebouncedValue(yearText, SEARCH_DEBOUNCE_MS))
@@ -107,6 +111,8 @@ export function SearchScreen() {
         <div className="search-bar">
           <div className="search-field">
             <Input
+              id={SEARCH_FIELD_ID}
+              aria-keyshortcuts={isDesktop ? (usesCommandKey() ? 'Meta+K' : 'Control+K') : undefined}
               icon="search"
               type="search"
               aria-label={t('nav.search')}
@@ -117,7 +123,7 @@ export function SearchScreen() {
               enterKeyHint="search"
               autoComplete="off"
             />
-            {query && (
+            {query ? (
               <IconButton
                 icon="close"
                 label={t('search.clear')}
@@ -125,6 +131,12 @@ export function SearchScreen() {
                 className="search-clear"
                 onClick={() => update({ q: '', year: '' })}
               />
+            ) : (
+              isDesktop && (
+                <kbd className="search-shortcut" aria-hidden="true">
+                  {t(usesCommandKey() ? 'search.shortcutMac' : 'search.shortcut')}
+                </kbd>
+              )
             )}
           </div>
           <div className="search-filters">

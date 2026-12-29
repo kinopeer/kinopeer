@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type M
 import { KinopeerUnreachableError } from '../api/qbittorrent'
 import * as tmdb from '../api/tmdb'
 import i18n from '../i18n'
+import { stubDesktop } from '../lib/stubDesktop'
 import { TAB_RETURN, forgetTabPlaces, tabPlace } from '../lib/tabPlaces'
 import { forgetKeptResults } from '../search/searchResults'
 import { namesTheFailedLink } from '../test/failedLinks'
@@ -55,6 +56,30 @@ beforeEach(() => {
     page(type === 'tv' ? [ANDOR, SHOGUN] : params.sort_by === 'popularity.desc' ? [DUNE] : [ALIEN]),
   )
   searchTitles.mockResolvedValue(page([DUNE, ANDOR]))
+})
+
+describe('the shortcut’s hint in the field (#909)', () => {
+  const field = () => screen.getByRole('searchbox', { name: 'Search' })
+
+  it.each([
+    ['Ctrl K', 'Control+K', 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0'],
+    ['⌘K', 'Meta+K', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140.0.0.0'],
+  ])('says %s on desktop until there’s text, and names the keys to a screen reader', async (hint, keys, userAgent) => {
+    stubDesktop()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    renderScreen()
+    expect(screen.getByText(hint)).toHaveAttribute('aria-hidden', 'true')
+    expect(field()).toHaveAttribute('aria-keyshortcuts', keys)
+    await userEvent.type(field(), 'd')
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+  })
+
+  it('isn’t on a phone, which has no such shortcut', () => {
+    renderScreen()
+    expect(document.querySelector('kbd')).toBeNull()
+    expect(field()).not.toHaveAttribute('aria-keyshortcuts')
+  })
 })
 
 function row(name: string) {
