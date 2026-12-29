@@ -62,9 +62,9 @@ select {
    with nothing of its own (.claude/rules/design.md). At once as the finger lands, so a quick tap shows it too, and not
    while the finger scrolls ([data-press]: src/lib/canceledPress.ts). Important, since it goes over a component's own
    hover and selected shadow. Left out are the primary button, whose pressed color is its own, a row whose control is
-   off, and what lights something else: a list in a chip lights the chip, */
+   off, the selected segment, which would vanish into its track, and what lights something else: a list in a chip lights the chip, */
 :root:not([data-press])
-  :is(a, button, select, .ks-chip, .ks-row-btn):active:not(:disabled, :has(:disabled), .ks-btn-primary, .ks-pcard-main, .ks-dl-main, .dl-row-main, .dl-select, .title-in-dl, .ks-chip > select),
+  :is(a, button, select, .ks-chip, .ks-row-btn):active:not(:disabled, :has(:disabled), .ks-btn-primary, .ks-pcard-main, .ks-dl-main, .dl-row-main, .dl-select, .title-in-dl, .ks-seg > .is-on, .ks-chip > select),
 /* the button around a badge lights the badge, whose fill would hide its own, */
 :root:not([data-press]) .title-in-dl:active > *,
 /* the link or the checkbox of a whole row lights the row, */

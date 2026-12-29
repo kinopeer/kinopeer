@@ -42,7 +42,8 @@ async function pressEach(page: Page, scope = 'body') {
     for (const element of root.querySelectorAll<HTMLElement>('a, button, label.ks-row-btn')) {
       const kind = `${element.tagName.toLowerCase()}.${[...element.classList].join('.')}`
       // A phone sheet's close button is for screen readers alone, a pixel in size.
-      if (kinds.has(kind) || element.matches(':disabled') || element.offsetWidth <= 1) continue
+      // A press on the selected segment does nothing: it has a test of its own below.
+      if (kinds.has(kind) || element.matches(':disabled, .ks-seg > .is-on') || element.offsetWidth <= 1) continue
       kinds.add(kind)
       element.dataset.kind = kind
     }
@@ -123,6 +124,18 @@ for (const { press, shows = press, pseudo, options } of LOOKS) {
     expect(await look()).toEqual(hovered)
   })
 }
+
+test('the selected segment keeps its fill and shadow under a press', async ({ page }) => {
+  await openApp(page, '/')
+  const segment = page.locator('.ks-seg > .is-on')
+  await expect(segment).toBeVisible()
+  await onlyPresses(page)
+  const clip = await inView(page, '.ks-seg > .is-on')
+  const rest = await page.screenshot({ clip })
+  await page.mouse.move(clip.x + clip.width / 2, clip.y + clip.height / 2)
+  await page.mouse.down()
+  expect((await page.screenshot({ clip })).equals(rest)).toBe(true)
+})
 
 test('a file’s priority lights its chip, not the taller list in it', async ({ page }) => {
   await openApp(page, '/torrent/a2')
