@@ -43,6 +43,7 @@ import { TorrentActionsSheet } from './TorrentActionsSheet'
 import { UnreachableState } from './UnreachableState'
 import { useAltSpeedSwitch } from './useAltSpeedSwitch'
 import { useDeleteTorrents } from './useDeleteTorrents'
+import { useDownloadsFilters } from './useDownloadsFilters'
 import { useMediaNames } from './useMediaNames'
 import { useMoveTorrent } from './useMoveTorrent'
 import { usePauseResume } from './usePauseResume'
@@ -62,6 +63,17 @@ export interface DownloadsScreenProps {
 
 const SKELETON_ROWS = 5
 const SKELETON_CARDS = 4
+
+/**
+ * Scrolls the chips' row to the picked status, in the middle where there's room, as the chips' counts,
+ * which make them wider, come on the page: a status that came back (#898) may be past the edge, and the
+ * list would look incomplete with nothing to say why. A row a finger has moved by then stays. Only the row
+ * moves, which `scrollIntoView` doesn't promise.
+ */
+function showPicked(row: HTMLElement | null) {
+  const chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
+  if (row?.scrollLeft === 0 && chip) row.scrollLeft = chip.offsetLeft - row.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2
+}
 
 export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsScreenProps) {
   const { t } = useTranslation()
@@ -99,18 +111,19 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   const pickSort = (next: DownloadSort) => setOrder(usualOrder(next, DOWNLOADS_USUALLY_DESCENDING))
   const [sortOpen, setSortOpen] = useState(false)
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null)
-  const [filter, showStatus] = useState<StatusFilter>('all')
-  const [type, showType] = useState<TypeFilter>('all')
+  const [{ status: filter, type, query }, changeFilters] = useDownloadsFilters()
   const setFilter = (next: StatusFilter) => {
-    showStatus(next)
+    changeFilters({ status: next })
     if (next !== filter) captureUsage('downloads_filtered', { status: next })
   }
   const setType = (next: TypeFilter) => {
-    showType(next)
+    changeFilters({ type: next })
     if (next !== type) captureUsage('downloads_filtered', { type: next })
   }
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const setQuery = (next: string) => changeFilters({ query: next })
+  // Opened by hand on a phone. A name filter that came back shows its field too, so what narrows the list is seen.
+  const [searchOpened, setSearchOpened] = useState(false)
+  const searchOpen = searchOpened || query !== ''
   const actions = useTorrentOverlay(data?.torrents)
   // The More button that opened the actions: on desktop they are a menu next to it.
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null)
@@ -216,7 +229,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   }
 
   const toggleSearch = () => {
-    setSearchOpen((open) => !open)
+    setSearchOpened(!searchOpen)
     setQuery('')
   }
 
@@ -305,7 +318,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   const offlineBanner = offline && data !== null && <OfflineBanner unreachable={unreachable} updatedAt={updatedAt} onRetry={refresh} />
 
   const chips = (
-    <div className="downloads-chips ks-hscroll" role="group" aria-label={t('downloads.filtersLabel')}>
+    <div ref={loading ? undefined : showPicked} className="downloads-chips ks-hscroll" role="group" aria-label={t('downloads.filtersLabel')}>
       {STATUS_FILTERS.map((key) => (
         <FilterChip
           key={key}
@@ -456,8 +469,13 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             aria-label={t('downloads.search')}
             placeholder={t('downloads.search')}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoFocus
+            onChange={(event) => {
+              setQuery(event.target.value)
+              // Cleared, it stays for the next name.
+              setSearchOpened(true)
+            }}
+            // One that came back takes no focus, which would bring up the keyboard over the list.
+            autoFocus={searchOpened}
           />
         )}
 
