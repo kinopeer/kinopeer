@@ -18,6 +18,7 @@ import { stubOnScreen } from './lib/stubOnScreen'
 import { forgetTabPlaces } from './lib/tabPlaces'
 import { markReloadedFor } from './pwa/updates'
 import { LAST_START_KEY } from './session/lastStart'
+import { resetServerMatches } from './torrents/serverMatches'
 import { getSettings, initSettingsSync, resetSettings, SETTINGS_STORAGE_KEY } from './settings/settings'
 import { captureUsage } from './telemetry/usage'
 import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
@@ -872,8 +873,9 @@ describe('App', () => {
 
     beforeEach(() => {
       localStorage.setItem(LAST_START_KEY, '1')
-      // A page whose download defaults haven't been loaded yet.
+      // A page whose download defaults and title matches haven't been loaded yet.
       resetSettings()
+      resetServerMatches()
     })
 
     it.each([['the server build', false], ['the WebUI build', true]])('opens on the tabs and the list’s skeleton in %s, the checks and the poll sent side by side, and stays there as they answer', async (_build, isWebui) => {
@@ -902,6 +904,7 @@ describe('App', () => {
       await act(async () => version.resolve('5.2.4'))
       expect(screen.getByRole('heading', { name: 'Downloads' })).toBe(heading)
       expect(captureUsage).not.toHaveBeenCalled()
+      expect(startWebuiHeartbeat).not.toHaveBeenCalled()
       await act(async () => settings.resolve(SET))
       // The same screen all along: nothing was mounted again, and nothing asked twice.
       expect(screen.getByRole('heading', { name: 'Downloads' })).toBe(heading)
@@ -927,16 +930,19 @@ describe('App', () => {
       expect(kept()).toBe('1')
     })
 
-    it.each<[string, () => void, string]>([
-      ['qBittorrent wants a login', () => getAppVersion.mockRejectedValue(new api.UnauthorizedError()), 'Connect qBittorrent'],
-      ['the server has no address', () => getAppVersion.mockRejectedValue(new api.NoAddressError()), 'Connect qBittorrent'],
-      ['qBittorrent is too old', () => getAppVersion.mockResolvedValue('4.5.5'), 'qBittorrent 4.5.5 is too old'],
-      ['nothing answers', () => getAppVersion.mockRejectedValue(new TypeError('Failed to fetch')), 'Kinopeer isn’t answering'],
+    it.each<[string, (version: { resolve: (value: string) => void; reject: (error: unknown) => void }) => void, string]>([
+      ['qBittorrent wants a login', ({ reject }) => reject(new api.UnauthorizedError()), 'Connect qBittorrent'],
+      ['the server has no address', ({ reject }) => reject(new api.NoAddressError()), 'Connect qBittorrent'],
+      ['qBittorrent is too old', ({ resolve }) => resolve('4.5.5'), 'qBittorrent 4.5.5 is too old'],
+      ['nothing answers', ({ reject }) => reject(new TypeError('Failed to fetch')), 'Kinopeer isn’t answering'],
     ])('gives way to the screen it leads to when %s, and the next visit waits', async (_case, answer, title) => {
-      answer()
+      const version = pending<string>()
+      getAppVersion.mockReturnValue(version.promise)
+      getMainData.mockRejectedValue(new TypeError('Failed to fetch'))
       renderApp()
       expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
-      expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+      await act(async () => answer(version))
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
       expect(kept()).toBeNull()
     })
@@ -984,18 +990,52 @@ describe('App', () => {
       await waitFor(() => expect(getSettings().startPaused).toBe(true))
     })
 
-    it('leaves the screens when the poll is refused before the check answers, and shows what that check says, sending no other', async () => {
-      const version = pending<string>()
-      getAppVersion.mockReturnValue(version.promise)
+    it('checks the session anew when the poll is refused before the first check answers, however long that one takes', async () => {
+      const first = pending<string>()
+      const second = pending<string>()
+      getAppVersion.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
       getMainData.mockRejectedValueOnce(new api.UnauthorizedError())
       renderApp()
       expect(await screen.findByText('Connecting to qBittorrent…')).toBeInTheDocument()
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
-      await act(async () => version.resolve('5.2.4'))
+      await act(async () => second.resolve('5.2.4'))
       // A poll of its own: the one refused has stopped for good.
       expect(await screen.findByText('No downloads yet')).toBeInTheDocument()
       expect(getMainData).toHaveBeenCalledTimes(2)
-      expect(getAppVersion).toHaveBeenCalledTimes(1)
+      await act(async () => first.reject(new api.UnauthorizedError()))
+      expect(screen.getByText('No downloads yet')).toBeInTheDocument()
+      expect(getAppVersion).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the list qBittorrent gave when the first check gets no answer at last, and checks again under it', async () => {
+      const stalled = pending<string>()
+      const again = pending<string>()
+      getAppVersion.mockReturnValueOnce(stalled.promise).mockReturnValueOnce(again.promise)
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderApp()
+      const row = await screen.findByText('Dune.2021.1080p')
+      await act(async () => stalled.reject(new TypeError('Failed to fetch')))
+      expect(screen.getByText('Dune.2021.1080p')).toBe(row)
+      await act(async () => again.resolve('5.2.4'))
+      expect(screen.getByText('Dune.2021.1080p')).toBe(row)
+      expect(getAppVersion).toHaveBeenCalledTimes(2)
+      await waitFor(() => expect(captureUsage).toHaveBeenCalled())
+      expect(kept()).toBe('1')
+    })
+
+    it('asks again, under the same screen, for what failed before the session connected', async () => {
+      const version = pending<string>()
+      getAppVersion.mockReturnValue(version.promise)
+      vi.mocked(serverSettings.getServerSettings).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ ...SET, downloads: { startPaused: true } })
+      vi.mocked(matchesApi.getMatches).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({})
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderApp()
+      const heading = screen.getByRole('heading', { name: 'Downloads' })
+      await waitFor(() => expect(matchesApi.getMatches).toHaveBeenCalledTimes(1))
+      await act(async () => version.resolve('5.2.4'))
+      await waitFor(() => expect(getSettings().startPaused).toBe(true))
+      expect(matchesApi.getMatches).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('heading', { name: 'Downloads' })).toBe(heading)
     })
 
     it('checks the session again when the poll is refused after the check passed, the settings still on their way', async () => {
@@ -1022,6 +1062,45 @@ describe('App', () => {
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     })
 
+    it('says who isn’t answering in place of the skeleton once a poll has waited its ten seconds, the checks still on their way', async () => {
+      vi.useFakeTimers()
+      const silent = <T,>(signal?: AbortSignal) => new Promise<T>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
+      getAppVersion.mockReturnValue(silent())
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(silent())
+      getMainData.mockImplementation((_rid, signal) => silent(signal))
+      renderApp()
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(screen.getByText('Loading downloads')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(screen.getByRole('heading', { name: /isn’t answering$/ })).toBeInTheDocument()
+      expect(screen.queryByText('Loading downloads')).not.toBeInTheDocument()
+      vi.useRealTimers()
+    })
+
+    it.each<[string, (sent: { resolve: () => void; reject: (error: unknown) => void }) => void, number]>([
+      ['is taken', ({ resolve }) => resolve(), 0],
+      ['fails', ({ reject }) => reject(new TypeError('Failed to fetch')), 1],
+    ])('sends a Pause tapped before the check once, and leaves no sheet over the screen a qBittorrent too old gets, when it %s after that', async (_outcome, settle, toasts) => {
+      const version = pending<string>()
+      const pause = pending<void>()
+      getAppVersion.mockReturnValue(version.promise)
+      vi.mocked(api.stopTorrents).mockReturnValue(pause.promise)
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderApp()
+      await userEvent.click(await screen.findByRole('button', { name: /^More actions/ }))
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pause' }))
+      // The menu waits for the answer.
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+      await act(async () => version.resolve('4.5.5'))
+      expect(screen.getByRole('heading', { name: 'qBittorrent 4.5.5 is too old' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await act(async () => settle({ resolve: () => pause.resolve(), reject: pause.reject }))
+      // The outcome is the app's to say, as after any move between screens.
+      expect(screen.queryAllByText('Couldn’t reach Kinopeer. Try again.')).toHaveLength(toasts)
+      expect(api.stopTorrents).toHaveBeenCalledExactlyOnceWith(['dune'])
+    })
+
     it('leaves what the last visit ended on when the page closes before the checks answer', async () => {
       getAppVersion.mockReturnValue(new Promise(() => {}))
       const { unmount } = renderApp()
@@ -1033,8 +1112,11 @@ describe('App', () => {
     it('loads the server’s download defaults as soon as a Retry connects, though they failed with the check', async () => {
       getAppVersion.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       vi.mocked(serverSettings.getServerSettings).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ ...SET, downloads: { startPaused: true } })
+      getMainData.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       renderApp()
-      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+      // The connect screen's, not the list's.
+      await waitFor(() => expect(screen.queryByRole('navigation')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
       expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
       await waitFor(() => expect(getSettings().startPaused).toBe(true))
     })
@@ -1054,7 +1136,7 @@ describe('App', () => {
       getAppVersion.mockReturnValue(version.promise)
       renderApp()
       const status = screen.getByRole('region', { name: 'qBittorrent' })
-      expect(within(status).getAllByText('qBittorrent')[0]).toBeInTheDocument()
+      expect(within(status).getAllByText('qBittorrent')[0]!.textContent).toBe('qBittorrent')
       await act(async () => version.resolve('5.2.4'))
       expect(within(status).getAllByText('qBittorrent 5.2.4')[0]).toBeInTheDocument()
     })

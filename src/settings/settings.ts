@@ -11,7 +11,7 @@ import {
   type RememberedFilters,
   type Sort,
 } from '../releases/filterReleases'
-import { failedNow, tooSoon, type FailedLoad } from '../logic/failedLoads'
+import { onConnected } from '../logic/connected'
 import { DEFAULT_FREE_UP_ORDER, knownFreeUpOrder, type FreeUpSort } from '../torrents/freeUpSpace'
 import { knownOrder, type DownloadSort } from '../torrents/sort'
 
@@ -161,10 +161,11 @@ function serverPart(settings: Partial<Settings>): Partial<DownloadDefaults> {
   return part
 }
 
-// Loading the server's download defaults: once per page, again after a failure once `tooSoon` lets it.
+// Loading the server's download defaults: once per page, again a minute after a failure.
+const RETRY_MS = 60_000
 let loaded = false
 let loading = false
-let failed: FailedLoad | undefined
+let failedAt: number | undefined
 // Bumped by resetSettings, so a load from before it is ignored.
 let generation = 0
 // Changed on this page while the server's defaults were loading, so they don't overwrite them.
@@ -183,14 +184,14 @@ async function load(started: number): Promise<void> {
     saved = (await getSharedServerSettings()).downloads ?? {}
   } catch {
     // No server, or it didn't answer: this browser's defaults apply.
-    if (started === generation) failed = failedNow()
+    if (started === generation) failedAt = Date.now()
     return
   } finally {
     if (started === generation) loading = false
   }
   if (started !== generation) return
   loaded = true
-  failed = undefined
+  failedAt = undefined
 
   const local = getSettings()
   const taken: Partial<Settings> = {}
@@ -212,11 +213,18 @@ async function load(started: number): Promise<void> {
  * changed is sent to it, so what was set before the defaults moved to the server isn't lost.
  */
 export function loadServerSettings(): void {
-  if (loaded || loading || tooSoon(failed)) return
+  if (loaded || loading || (failedAt !== undefined && Date.now() - failedAt < RETRY_MS)) return
   loading = true
   changedWhileLoading.clear()
   void load(generation)
 }
+
+// A load that failed is asked again as the session connects, under the screens that use the defaults.
+onConnected(() => {
+  if (failedAt === undefined) return
+  failedAt = undefined
+  loadServerSettings()
+})
 
 /** Applies `changes` here; answers the download defaults among them, to be kept for every device. */
 function applyChanges(changes: Partial<Settings>): Partial<DownloadDefaults> {
@@ -276,7 +284,7 @@ export function resetSettings(): void {
   generation += 1
   loaded = false
   loading = false
-  failed = undefined
+  failedAt = undefined
   changedWhileLoading.clear()
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY)

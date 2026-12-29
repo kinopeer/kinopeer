@@ -1,5 +1,5 @@
 import { getTorrents, type Torrent } from '../api/qbittorrent'
-import { failedNow, tooSoon, type FailedLoad } from '../logic/failedLoads'
+import { onConnected } from '../logic/connected'
 
 /**
  * qBittorrent's torrents asked once with `torrents/info`, for a screen that wants to know what's in
@@ -10,10 +10,13 @@ import { failedNow, tooSoon, type FailedLoad } from '../logic/failedLoads'
  */
 let torrents: Torrent[] | undefined
 let loading: Promise<void> | undefined
-let failed: FailedLoad | undefined
+let failedAt: number | undefined
 // Bumped by resetOneOffTorrents, so a load from before it is ignored.
 let generation = 0
 const listeners = new Set<() => void>()
+
+/** When qBittorrent didn't answer, the next screen that wants the list asks again after this. */
+export const ONE_OFF_RETRY_MS = 60_000
 
 /** Calls `listener` when the list arrives; returns what stops it. */
 export function subscribeOneOffTorrents(listener: () => void): () => void {
@@ -24,22 +27,22 @@ export function subscribeOneOffTorrents(listener: () => void): () => void {
 /** The list asked for, or undefined until an answer came. */
 export const currentOneOffTorrents = (): Torrent[] | undefined => torrents
 
-/** Asks for the list unless it's here or on its way, or asks again after a failure once `tooSoon` lets it. */
+/** Asks for the list unless it's here or on its way, or asks again once a failure is a minute old. */
 export function loadOneOffTorrents(): void {
   if (torrents || loading) return
-  if (tooSoon(failed)) return
+  if (failedAt !== undefined && Date.now() - failedAt <= ONE_OFF_RETRY_MS) return
   const started = generation
   loading = getTorrents().then(
     (answer) => {
       if (started !== generation) return
       torrents = answer
-      failed = undefined
+      failedAt = undefined
       for (const listener of listeners) listener()
     },
     () => {
       if (started !== generation) return
       // No mark is shown without it; nothing else on the screen waits for it.
-      failed = failedNow()
+      failedAt = Date.now()
     },
   )
   void loading.finally(() => {
@@ -48,9 +51,16 @@ export function loadOneOffTorrents(): void {
 }
 
 /** Forgets the list, for tests. */
+// A load that failed is asked again as the session connects, under the screen that wants it.
+onConnected(() => {
+  if (failedAt === undefined) return
+  failedAt = undefined
+  loadOneOffTorrents()
+})
+
 export function resetOneOffTorrents(): void {
   generation++
   torrents = undefined
   loading = undefined
-  failed = undefined
+  failedAt = undefined
 }

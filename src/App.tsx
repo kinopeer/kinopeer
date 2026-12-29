@@ -66,7 +66,7 @@ function App() {
  */
 function SignedIn() {
   const { t } = useTranslation()
-  const { session, recheck, signIn } = useQbitSession()
+  const { session, recheck, signIn, notePolled } = useQbitSession()
   const setup = useSetupSteps(session.status === 'connected')
   const location = useLocation()
   const navigationType = useNavigationType()
@@ -140,14 +140,13 @@ function SignedIn() {
       ]
       const version = session.status === 'connected' ? session.version : undefined
       const onSessionLost = () => {
-        // Refused before the page's first check has answered: that check, on its way, says what to show.
         setEarly(false)
-        if (session.status === 'connected') void recheck()
+        void recheck()
       }
       return (
-        <MainDataProvider onUnauthorized={onSessionLost}>
+        <MainDataProvider onUnauthorized={onSessionLost} onAnswered={notePolled}>
           <UpdatedToast />
-          {version && <WebuiHeartbeat version={version} />}
+          {screensShowing && version && <WebuiHeartbeat version={version} />}
           <TorrentRequestsProvider>
             <RecheckAfterDeletion />
             <div className="app-shell">

@@ -51,6 +51,12 @@ describe('the auth client', () => {
     await expect(signIn('wrong')).rejects.toMatchObject({ status: 500, code: undefined })
   })
 
+  it.each([['signing in', signIn], ['setting the first password', setUpPassword]])('joins no request from before %s after it (#906)', async (_how, enter) => {
+    void sharedRequests.get('app|version', () => new Promise<string>(() => {}), { freshFor: 0 }).catch(() => {})
+    await enter('correct horse')
+    await expect(sharedRequests.get('app|version', async () => '5.2.4', { freshFor: 0 })).resolves.toBe('5.2.4')
+  })
+
   it('signs out, forgetting the answers the page kept', async () => {
     sharedRequests.set('api|settings', { kept: true })
     connectionChecks.keep('prowlarr', connectionChecks.version('prowlarr'), { data: 'answered' })

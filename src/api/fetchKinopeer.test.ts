@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { opaqueRedirect } from '../test/fixtures'
-import { signInNeed } from './auth/signInNeed'
+import { setSignInNeed, signInNeed } from './auth/signInNeed'
 import { AUTH_HEADER, ProxySignInError, SignInRequiredError, fetchKinopeer, onProxySignIn } from './fetchKinopeer'
 
 let fetchMock: Mock<typeof fetch>
@@ -52,6 +52,17 @@ describe('fetchKinopeer and Kinopeer’s own login', () => {
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401, headers: { [AUTH_HEADER]: need } }))
     await expect(fetchKinopeer('/qbt/api/v2/app/version')).rejects.toEqual(new SignInRequiredError(need))
     expect(signInNeed()).toBe(need)
+  })
+
+  it('leaves a browser that has signed in since in the app when a request from before is held back (#906)', async () => {
+    let answer: (response: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const early = fetchKinopeer('/qbt/api/v2/app/version')
+    setSignInNeed('sign-in')
+    setSignInNeed(null)
+    answer(new Response('{}', { status: 401, headers: { [AUTH_HEADER]: 'sign-in' } }))
+    await expect(early).rejects.toEqual(new SignInRequiredError('sign-in'))
+    expect(signInNeed()).toBeNull()
   })
 
   it('passes on a 401 that isn’t the login’s, as qBittorrent’s', async () => {

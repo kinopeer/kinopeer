@@ -6,7 +6,7 @@ paths:
   - "src/api/{settings,auth}/**"
   - "src/api/{containerHints,sharedAnswers}.ts"
   - "src/session/**"
-  - "src/logic/failedLoads*"
+  - "src/logic/connected*"
   - "src/screens/{ConnectScreen,SignInScreen,SettingsScreen,TmdbKeyScreen,TmdbKeyForm,ProwlarrSetupScreen,ProwlarrKeyForm,QbittorrentLoginForm,ContainerHints,FindAddress,ChangePasswordForm,Preferences,TelemetrySettings,TelemetryNote,TelemetryNotice,ActionRow,useTelemetryNotSaved,AllowedHostsSettings,QbittorrentPasswordForm,QbittorrentPasswordScreen,qbittorrentPassword,IncomingSheet}*"
   - "vite.config.ts"
   - "tests/vite.config.test.ts"
@@ -37,9 +37,11 @@ In the client, `fetchKinopeer` turns such a 401 into `SignInRequiredError` and s
 
 ## A later visit's start
 
-Where the last visit ended connected and set up, `SignedIn` in `App` renders the screens at once (`early`), beside the session's check and `useSetupSteps`, instead of "Connecting…" until both have answered (#906; SPEC → First launch and its decision log, 2026-12-29). `src/session/lastStart.ts` keeps that one flag in localStorage (`kinopeer.connected`), nothing of what the app showed: `App` writes it once the checks have answered (`checking` is over), set when the screens show with no step skipped (`skipped` of `useSetupSteps`), removed otherwise, and removes it when Kinopeer's sign-in shows. `early` is read once, as the page starts, and ends when the checks have answered or the poll is refused (`onSessionLost`), so a later check of the session waits as on a first visit, and a poll refused before the first check answered sends no second check.
+Where the last visit ended connected and set up, `SignedIn` in `App` renders the screens at once (`early`), beside the session's check and `useSetupSteps`, instead of "Connecting…" until both have answered (#906; SPEC → First launch and its decision log, 2026-12-29). `src/session/lastStart.ts` keeps that one flag in localStorage (`kinopeer.connected`), nothing of what the app showed: `App` writes it once the checks have answered (`checking` is over), set when the screens show with no step skipped (`skipped` of `useSetupSteps`), removed otherwise, and removes it when Kinopeer's sign-in shows. `early` is read as `SignedIn` mounts, and ends when the checks have answered or the poll is refused, so a later check of the session waits as on a first visit.
 
-So a screen may render before `session` is `connected`: the sidebar's `version` is optional, and what must wait for the checks (the pageviews and title opens, the WebUI build's heartbeat) reads `screensShowing` or the version. Whatever a screen sends as it opens may go out with no session or without Kinopeer's login, and fail for that alone. A load the page does once and doesn't repeat for a minute after a failure (the download defaults, the title matches, the one-off torrents) keeps its failure as a `FailedLoad` (`src/logic/failedLoads.ts`), which `noteConnected`, called as the session's check connects, takes back; a new such load does the same.
+The screens' poll and the session's check are then two requests about one qBittorrent, and `useQbitSession` weighs them: only the latest check's answer counts; a refused poll (`onSessionLost`) sends a new check, whatever became of the one on its way; and a check that got no answer while the poll got one since it was sent (`notePolled`, from `MainDataProvider`'s `onAnswered`) is asked again under the screens rather than taking them away. What the check says of the session itself (a login wanted, no address, too old) always stands.
+
+So a screen may render before `session` is `connected`: the sidebar's `version` is optional, and what must wait for the checks (the pageviews and title opens, the WebUI build's heartbeat) reads `screensShowing`. Whatever a screen sends as it opens may go out with no session or without Kinopeer's login, and fail for that alone. A load the page does once and leaves alone for a minute after a failure (the download defaults, the title matches, the one-off torrents) therefore asks again through `onConnected` (`src/logic/connected.ts`), which the session's check calls as it connects; a new such load does the same. A 401 of Kinopeer's login to a request sent before the browser signed in on this page doesn't bring the sign-in back (`timesSignedIn`, `fetchKinopeer`), and signing in forgets the shared requests on their way, as signing out does.
 
 ## qBittorrent's own password
 

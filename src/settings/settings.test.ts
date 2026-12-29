@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/settings'
+import { noteConnected } from '../logic/connected'
 import type { DownloadDefaults, ServerSettings } from '../api/settings'
 import i18n from '../i18n'
 import { sharedRequests } from '../logic/sharedRequests'
@@ -329,6 +330,16 @@ describe('download defaults on the server', () => {
     await act(async () => answer(server({ startPaused: false, sequential: true })))
 
     expect(result.current[0]).toMatchObject({ startPaused: true, sequential: true })
+  })
+
+  it('asks again as the session connects after a failure, and not after an answer (#906)', async () => {
+    vi.mocked(api.getServerSettings).mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ downloads: null } as ServerSettings)
+    await act(async () => loadServerSettings())
+    noteConnected()
+    await waitFor(() => expect(api.getServerSettings).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    noteConnected()
+    expect(api.getServerSettings).toHaveBeenCalledTimes(2)
   })
 
   it("works from this browser's settings without a server, and asks again a minute later", async () => {

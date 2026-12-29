@@ -4,7 +4,7 @@ import { NoAddressError, UnauthorizedError, unreachable, type Unreachable } from
 import type { SourceAddress } from '../api/settings'
 import { checkAppVersion } from '../api/sharedAnswers'
 import { saveQbittorrentLogin, type ServerSettings } from '../api/settings'
-import { noteConnected } from '../logic/failedLoads'
+import { noteConnected } from '../logic/connected'
 import { forgetIncomingWait } from '../torrents/useIncoming'
 import { MIN_QBITTORRENT_VERSION, MIN_WEBUI_QBITTORRENT_VERSION, isSupportedVersion } from '../torrents/qbittorrentVersion'
 
@@ -37,7 +37,6 @@ async function probe(atStart = false): Promise<QbitSession> {
   try {
     const version = await checkAppVersion(atStart)
     if (!isSupportedVersion(version, requiredQbittorrentVersion())) return { status: 'unsupported', version }
-    // Before the screens show, so what failed while a login was missing is asked again by them.
     noteConnected()
     return { status: 'connected', version }
   } catch (error) {
@@ -50,25 +49,36 @@ async function probe(atStart = false): Promise<QbitSession> {
 export function useQbitSession() {
   const [session, setSession] = useState<QbitSession>({ status: 'checking' })
 
-  // Settings may be open before the page's first check is answered (#906) and save another address
-  // meanwhile, so an answer counts only while no later check was sent.
+  // The screens may be open before the page's first check is answered (#906), so an answer counts only
+  // while no later check was sent (Settings saved another address, the poll was refused).
   const sent = useRef(0)
-  const settling = useCallback(() => {
+  const polled = useRef(false)
+  /** qBittorrent answered the screens' poll. */
+  const notePolled = useCallback(() => {
+    polled.current = true
+  }, [])
+
+  const check = useCallback(async (atStart = false) => {
     const mine = ++sent.current
-    return (next: QbitSession) => {
-      if (mine === sent.current) setSession(next)
-    }
+    let next: QbitSession
+    do {
+      polled.current = false
+      next = await probe(atStart)
+      atStart = false
+      // A check that got no answer, while the poll got one since it was sent, says nothing of
+      // qBittorrent: asked again under the screens, which go on working.
+    } while (mine === sent.current && next.status === 'unreachable' && polled.current)
+    if (mine === sent.current) setSession(next)
   }, [])
 
   const recheck = useCallback(async () => {
-    const settle = settling()
     setSession({ status: 'checking' })
-    settle(await probe())
-  }, [settling])
+    await check()
+  }, [check])
 
   useEffect(() => {
-    void probe(true).then(settling())
-  }, [settling])
+    void check(true)
+  }, [check])
 
   /**
    * Saves the login on the server, which keeps it, and with `url` qBittorrent's address. Throws its
@@ -80,15 +90,15 @@ export function useQbitSession() {
   const signIn = useCallback(async (username: string, password: string, url?: string, saved?: (settings: ServerSettings) => void): Promise<ServerSettings> => {
     const settings = await saveQbittorrentLogin(username, password, url)
     forgetIncomingWait()
-    const settle = settling()
+    const mine = ++sent.current
     const next = await probe()
     // Before the session changes, so what the caller decides from the settings renders with it; only
     // for a qBittorrent the app goes on with, not one too old or still refusing the login.
     if (next.status === 'connected') saved?.(settings)
-    settle(next)
+    if (mine === sent.current) setSession(next)
     if (next.status !== 'connected' && next.status !== 'unsupported') throw new UnauthorizedError()
     return settings
-  }, [settling])
+  }, [])
 
-  return { session, recheck, signIn }
+  return { session, recheck, signIn, notePolled }
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/matches'
 import type { Matches } from '../api/matches'
 import * as webui from '../api/matches/webui'
+import { noteConnected } from '../logic/connected'
 import { CHECK_INTERVAL_MS, MISSING_GRACE_MS } from '../logic/titleMatches'
 import {
   SAVE_DELAY_MS,
@@ -87,6 +88,15 @@ describe('useServerMatches', () => {
 })
 
 describe('loadServerMatches', () => {
+  it('asks again as the session connects when the server hadn’t answered, and not when it had (#906)', async () => {
+    getMatches.mockRejectedValueOnce(new api.MatchesError(502)).mockResolvedValue({ [A]: USER })
+    await loadServerMatches()
+    noteConnected()
+    await waitFor(() => expect(currentServerMatches()).toEqual({ [A]: USER }))
+    noteConnected()
+    expect(getMatches).toHaveBeenCalledTimes(2)
+  })
+
   it('asks again once more than a minute has passed since the server didn’t answer, not at the minute', async () => {
     // Only the clock is fake, so the minute is exact.
     vi.useRealTimers()

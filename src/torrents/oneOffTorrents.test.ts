@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
-import { RETRY_MS } from '../logic/failedLoads'
+import { noteConnected } from '../logic/connected'
 import { torrent } from '../test/fixtures'
 import {
+  ONE_OFF_RETRY_MS,
   currentOneOffTorrents,
   loadOneOffTorrents,
   resetOneOffTorrents,
@@ -57,7 +58,7 @@ describe('loadOneOffTorrents', () => {
     await vi.runAllTimersAsync()
     expect(currentOneOffTorrents()).toBeUndefined()
 
-    vi.setSystemTime(Date.now() + RETRY_MS)
+    vi.setSystemTime(Date.now() + ONE_OFF_RETRY_MS)
     loadOneOffTorrents()
     expect(getTorrents).toHaveBeenCalledTimes(1)
 
@@ -66,6 +67,22 @@ describe('loadOneOffTorrents', () => {
     await vi.runAllTimersAsync()
     expect(getTorrents).toHaveBeenCalledTimes(2)
     expect(currentOneOffTorrents()).toEqual([A])
+  })
+
+  it('asks again as the session connects after a failure, and not after an answer (#906)', async () => {
+    getTorrents.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([A])
+    loadOneOffTorrents()
+    await vi.runAllTimersAsync()
+    noteConnected()
+    await vi.runAllTimersAsync()
+    expect(currentOneOffTorrents()).toEqual([A])
+    noteConnected()
+    expect(getTorrents).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for nothing as the session connects while no screen wanted the list (#906)', () => {
+    noteConnected()
+    expect(getTorrents).not.toHaveBeenCalled()
   })
 
   it('ignores an answer to a load from before a reset', async () => {
