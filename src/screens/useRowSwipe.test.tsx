@@ -219,6 +219,14 @@ describe('useRowSwipe', () => {
     expect(sentBack.mock.calls).toEqual([['b', BACK]])
   })
 
+  it('leaves a row moving under the finger where it is, ahead of its last scroll event', () => {
+    const { rerender } = render(<List />)
+    scrolls('b', 60)
+    screen.getByTestId('b').scrollLeft = 90
+    rerender(<List rows={['a', 'b', 'c']} />)
+    expect(screen.getByTestId('b').scrollLeft).toBe(90)
+  })
+
   it('has a row on its way back at rest once it’s put into the list anew', () => {
     const { rerender } = render(<List />)
     scrolls('b', 168)
