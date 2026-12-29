@@ -10,7 +10,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Poster } from '../components/Poster'
-import { isDeepLink } from '../lib/deepLink'
+import { isDeepLink, replacedState } from '../lib/deepLink'
 import { useFormatters, type Formatters } from '../lib/format'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import type { TitleDetails as Details } from '../releases/releaseQuery'
@@ -129,7 +129,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     if (!desktop) return navigate(`/title/${type}/${id}/releases`)
     if (searched) return scrollToReleases()
     // The releases are part of the page, so Back still leaves it rather than hiding them.
-    navigate(`/title/${type}/${id}/releases`, { replace: true, state: { ...state, deepLink } satisfies TitleLocationState })
+    navigate(`/title/${type}/${id}/releases`, { replace: true, state: replacedState(location) })
   }
 
   const backButton = desktop ? (
