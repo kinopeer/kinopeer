@@ -16,7 +16,8 @@ export function isDeepLink(location: { key: string; state: unknown }): boolean {
 /**
  * The state for an entry that takes the place of the screen's own: what the entry kept (a title page's
  * start, #900), saying whether the screen was opened from a link. Every navigation that replaces a
- * screen's address with another of its own passes it, so none drops what the entry knew.
+ * title page's or its releases' address with another of theirs passes it, so none drops what the entry
+ * knew. Not for a screen whose state is a one-time message, which it clears (Downloads, Settings).
  */
 export function replacedState(location: { key: string; state: unknown }): DeepLinkState {
   return { ...(location.state as DeepLinkState | null), deepLink: isDeepLink(location) }
