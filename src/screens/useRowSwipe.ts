@@ -60,10 +60,12 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       if (row) closed.delete(row)
     }
     const onClick = (event: MouseEvent) => {
-      if (!open) return
-      close()
       const target = event.target as Element
-      if (target.closest(ROW) && !target.closest('.dl-swipe-actions')) {
+      const row = target.closest(ROW)
+      // A row on its way back still has its card under a finger that meant its shortcuts.
+      if (!open && !(row && row.scrollLeft > 0)) return
+      close()
+      if (row && !target.closest('.dl-swipe-actions')) {
         event.preventDefault()
         event.stopPropagation()
       }

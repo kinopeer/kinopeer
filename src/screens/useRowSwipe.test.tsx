@@ -166,6 +166,19 @@ describe('useRowSwipe', () => {
     expect(sentBack).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a second tap from the closed row’s card until it’s at its place', () => {
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.click(screen.getByRole('button', { name: 'delete a' }))
+    scrolls('a', 40)
+    fireEvent.click(screen.getByRole('button', { name: 'open a' }))
+    expect(pressed.mock.calls).toEqual([['delete a']])
+    expect(sentBack).toHaveBeenCalledTimes(2)
+    scrolls('a', 0)
+    fireEvent.click(screen.getByRole('button', { name: 'open a' }))
+    expect(pressed.mock.calls).toEqual([['delete a'], ['open a']])
+  })
+
   it.each(['delete a', 'elsewhere'])('sends the open row back on a tap on %s, which does its work', (name) => {
     render(<List />)
     scrolls('a', 168)
