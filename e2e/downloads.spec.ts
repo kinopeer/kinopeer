@@ -1120,22 +1120,6 @@ test.describe('downloads, phone with a touch screen', () => {
     expect(await page.evaluate((y) => document.elementFromPoint(240, y)!.closest('.ks-dl, .dl-swipe-actions')!.className, y)).toBe('ks-dl')
   })
 
-  test('Back from a torrent deep in a long list comes back to it, whatever the heights of the rows over it', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 568 })
-    const torrents = Array.from({ length: 10 }, (_, copy) => TORRENTS.map((torrent) => ({ ...torrent, hash: `${torrent.hash}x${copy}` }))).flat()
-    await openDownloads(page, { torrents })
-    // A screen at a time, as a finger does, so each row on the way is laid out.
-    for (let y = 0; y < 9000; y += 400) await page.evaluate((y) => (window.scrollTo(0, y), new Promise(requestAnimationFrame)), y)
-    const row = page.getByRole('listitem').nth(50)
-    await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-    const before = (await row.boundingBox())!.y
-    await row.getByRole('link').click()
-    await expect(page).toHaveURL(/\/torrent\//)
-    await page.goBack()
-    await expect(row).toBeVisible()
-    expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThan(1)
-  })
-
   test('the sort sheet closes when dragged down by its top, and the list behind it stays put', async ({ page }) => {
     await openDownloads(page)
     await page.getByRole('button', { name: 'Сортировка: Приоритет' }).click()

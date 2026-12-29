@@ -13,7 +13,6 @@ import { getSettings, resetSettings, updateSettings } from '../settings/settings
 import { namesTheFailedLink } from '../test/failedLinks'
 import { mainData, searchPage, title, torrent as fixtureTorrent } from '../test/fixtures'
 import { stubDesktop } from '../lib/stubDesktop'
-import { stubOnScreen } from '../lib/stubOnScreen'
 import { held } from '../test/held'
 import { controlledByServiceWorker, findToastOnPage, qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
@@ -903,33 +902,6 @@ describe('DownloadsScreen’s swiped row', () => {
     await comeBack()
     expect(document.querySelector('.dl-swipe')).toBeInTheDocument()
     expect(shortcuts()).toEqual([])
-  })
-
-  it.each(AWAY)('has the browser skip a row from when it’s first out of view, anew after $name', async ({ leave, comeBack }) => {
-    const { show, watched } = stubOnScreen()
-    setDesktop = stubDesktop(false)
-    renderScreen()
-    await screen.findAllByRole('listitem')
-    const rows = () => screen.getAllByRole('listitem')
-    const measured = () => rows().map((row) => row.hasAttribute('data-measured'))
-    const skipsTheLast = () => {
-      expect(measured()).toEqual([false, false, false])
-      const [first, , last] = rows()
-      show(first, 1)
-      show(last, 0)
-      // One in view would be gone for a frame.
-      expect(measured()).toEqual([false, false, true])
-      expect([watched(first), watched(last)]).toEqual([true, false])
-      // Gone out of view and back between two frames.
-      show(first, 0, 1)
-      expect(measured()).toEqual([false, false, true])
-    }
-    skipsTheLast()
-    const [first] = rows()
-    await leave()
-    expect(watched(first)).toBe(false)
-    await comeBack()
-    skipsTheLast()
   })
 })
 

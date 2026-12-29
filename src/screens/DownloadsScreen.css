@@ -309,18 +309,9 @@
   }
 }
 
-/* A download's row on a phone. Each one scrolls sideways (.dl-swipe), which makes it a layer of its
-   own, and hundreds of them slow the list, so the browser skips those out of view, each from the
-   first time it is (data-measured, DownloadItem.tsx): laid out by then, it keeps its height, so the
-   list comes back to its place on Back.
-   Not on .dl-swipe itself: Safari then opens a row at its end as it comes into view. */
+/* A download's row on a phone. */
 .dl-item {
   margin: 0 calc(-1 * var(--space-4)); /* across the screen's side padding, so a card leaves over the screen's edge */
-  contain-intrinsic-height: auto 154px; /* the height it had; a common row's, should the browser not have kept it */
-}
-
-.dl-item[data-measured] {
-  content-visibility: auto;
 }
 
 /* A card that scrolls aside, by the browser's own scroll, over the shortcuts under its end. */

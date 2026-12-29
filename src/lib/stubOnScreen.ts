@@ -27,7 +27,7 @@ export function stubOnScreen(): { show: (element: Element, ...ratios: number[]) 
   vi.stubGlobal('IntersectionObserver', StubObserver)
   const of = (element: Element) => [...observers].filter(([, elements]) => elements.has(element)).map(([observer]) => observer)
   return {
-    show: (element, ...ratios) => act(() => of(element).forEach((observer) => observer.tell(ratios.map((ratio) => ({ isIntersecting: ratio > 0 && ratio >= observer.threshold }))))),
+    show: (element, ...ratios) => act(() => of(element).forEach((observer) => observer.tell(ratios.map((ratio) => ({ isIntersecting: ratio >= observer.threshold }))))),
     watched: (element) => of(element).length > 0,
   }
 }

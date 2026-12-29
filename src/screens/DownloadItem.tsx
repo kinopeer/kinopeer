@@ -43,26 +43,6 @@ export interface DownloadItemProps {
   onDelete?: (torrent: Torrent) => void
 }
 
-/**
- * Lets the browser skip the row while it's out of view (`data-measured` in the stylesheet), from the
- * first time it is. By then the browser has laid it out, so it knows its real height, and the list
- * comes back to its place on Back; and one in view, marked, would be gone for a frame. After
- * selecting, whose rows are lower, it's laid out anew.
- */
-function skipUnseen(row: HTMLLIElement | null) {
-  if (!row || typeof IntersectionObserver === 'undefined') return
-  const observer = new IntersectionObserver((entries) => {
-    if (entries.at(-1)!.isIntersecting) return
-    observer.disconnect()
-    row.dataset.measured = ''
-  })
-  observer.observe(row)
-  return () => {
-    observer.disconnect()
-    delete row.dataset.measured
-  }
-}
-
 /** A download in the phone's list: poster, title and release, progress, status, speed and size. */
 export const DownloadItem = memo(function DownloadItem({ torrent, match, showQueue = true, onMore, onToggleRunning, busy, disabled, selected, onToggle, swiped, onDelete }: DownloadItemProps) {
   const { t } = useTranslation()
@@ -142,7 +122,7 @@ export const DownloadItem = memo(function DownloadItem({ torrent, match, showQue
     )
   }
   return (
-    <li ref={skipUnseen} className="dl-item">
+    <li className="dl-item">
       <div className="dl-swipe ks-hscroll" data-hash={torrent.hash}>
         <div className="ks-dl">
           <Link to={`/torrent/${torrent.hash}`} className="ks-dl-main">
