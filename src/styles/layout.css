@@ -12,6 +12,8 @@
   --drawer: 460px;
   /* Width of the centered column screens use on wide screens. */
   --column: 760px;
+  /* A phone's bar with Back pinned to the top (PageBar, the releases' .rel-bar): 52px under its padding. */
+  --page-bar: calc(var(--safe-top) + var(--space-1) + 52px);
   /* Room the app's navigation takes: the tab bar at the bottom, the sidebar on desktop (below). */
   --nav-left: 0px;
   /* The tab bar's height, which `.ks-tabbar` takes from here: its 8px top padding, a 52px tab and

@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: calc(var(--safe-top) + var(--space-1) + 52px); /* 52px of the bar under its padding */
+  min-height: var(--page-bar);
   padding: calc(var(--safe-top) + var(--space-1)) var(--space-2) 0;
   background: var(--bg);
 }
@@ -55,7 +55,7 @@
 /* The filter chips' row, pinned under the bar, its chips scrolling inside its padding. */
 .rel-chips-bar {
   position: sticky;
-  top: calc(var(--safe-top) + var(--space-1) + 52px); /* under the pinned bar (.rel-bar) */
+  top: var(--page-bar); /* under the pinned bar (.rel-bar) */
   z-index: 5;
   padding: 0 var(--space-2);
   background: var(--bg);

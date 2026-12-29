@@ -321,6 +321,20 @@ describe('TorrentScreen', () => {
     expect(await findToastOnPage('Torrent deleted')).toBeInTheDocument()
   })
 
+  it('keeps Back the same button as the torrent comes, with its name in the bar', async () => {
+    let answer!: (data: ReturnType<typeof snapshot>) => void
+    getMainData.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    renderScreen()
+    const back = screen.getByRole('button', { name: 'Back' })
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+
+    await act(async () => answer(snapshot()))
+    const name = (await screen.findByRole('heading', { level: 1 })).textContent!
+    expect(screen.getByRole('button', { name: 'Back' })).toBe(back)
+    // Hidden from a screen reader, which has the heading: found by that.
+    expect(screen.getByText(name, { selector: '[aria-hidden]' })).toBeInTheDocument()
+  })
+
   it('stays where the user went when a delete settles after they left the page', async () => {
     let answer = () => {}
     deleteTorrents.mockReturnValue(new Promise((resolve) => (answer = resolve)))
