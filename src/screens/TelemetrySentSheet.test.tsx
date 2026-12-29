@@ -71,6 +71,17 @@ describe('TelemetrySentSheet', () => {
     expect(JSON.parse(json.textContent ?? '')).toEqual(shown.event)
   })
 
+  // Without it "Exactly as it goes out" would promise too much: the country joins the events after they go (#931).
+  it('says of the usage statistics that the country is added after, and not of the error report', async () => {
+    vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(true))
+    renderSheet()
+    const added = /The country is added after it’s sent, from the IP address\./
+    expect(within(section('Daily summary')).getByText(added)).toBeInTheDocument()
+    expect(within(section('Usage events')).getByText(added)).toBeInTheDocument()
+    expect(within(section('Error report')).queryByText(added)).not.toBeInTheDocument()
+    await screen.findByText('Sent just now')
+  })
+
   it("says a heartbeat not sent yet is how it would go", async () => {
     vi.mocked(loadShownHeartbeat).mockResolvedValue(heartbeat(false))
     renderSheet()
