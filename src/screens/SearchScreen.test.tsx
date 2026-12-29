@@ -157,6 +157,12 @@ describe('SearchScreen', () => {
     expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
   })
 
+  it('asks for no rows while it searches', async () => {
+    renderScreen('/search?q=dune')
+    await screen.findByText('About 2 results')
+    expect(discoverTitles).not.toHaveBeenCalled()
+  })
+
   it('says nothing of a failed row while another is still loading', async () => {
     let release = () => {}
     discoverTitles.mockImplementation((type) =>
