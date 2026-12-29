@@ -13,12 +13,11 @@
   /* The height a tall sheet opens at, which a thumb reaches (#743). While the keyboard is open, the
      whole of what's above it. */
   --sheet-rest: calc(var(--keyboard-open) * var(--sheet-max) + (1 - var(--keyboard-open)) * 0.6 * var(--visible-height)); /* 60% of what's visible: #743 */
-  --sheet-radius: var(--r-xl) var(--r-xl) calc(var(--keyboard-open) * var(--r-xl)) calc(var(--keyboard-open) * var(--r-xl));
+  --sheet-radius: var(--r-xl) var(--r-xl) 0 0;
   position: fixed;
-  inset: auto 0 calc(var(--keyboard-inset) + var(--keyboard-gap));
+  inset: auto 0 0;
   width: 100%;
   max-width: 640px;
-  max-height: var(--sheet-max);
   margin: 0 auto;
   padding: 0;
   border: none;
@@ -66,18 +65,6 @@
   background: var(--raised);
   /* Above the backdrop, where the sheet's top edge is; clipped once it reaches the top limit. */
   box-shadow: var(--shadow-3);
-  /* The keyboard covers the home indicator's area. */
-  padding-bottom: max(0px, calc(var(--safe-bottom) - var(--keyboard-inset)));
-}
-
-/* The footer, pinned at the bottom, keeps the home indicator's area itself. */
-.ks-sheet-inner:has(> .ks-sheet-foot) {
-  padding-bottom: 0;
-}
-
-/* A list's sheet keeps the height it opens at while its list loads or filters. */
-.ks-sheet-lg > .ks-sheet-inner {
-  min-height: min(var(--sheet-rest), var(--sheet-max));
 }
 
 /* The title row, which stays at the top as the sheet's content scrolls under it. A
@@ -160,7 +147,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-5) calc(var(--space-2) + max(0px, calc(var(--safe-bottom) - var(--keyboard-inset))));
+  padding: var(--space-3) var(--space-5) var(--space-2);
   border-top: 1px solid var(--border);
   background: var(--raised);
   flex: none;
@@ -177,31 +164,39 @@
 
   /* The sheet goes on below the screen's bottom, out of sight, so a pull up past its limit
      (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
-     Not while the keyboard is open, where it sits a gap above it with its bottom corners rounded.
-     Focus and find in page bring what they scroll to above that part; a footer pinned over the end
-     still covers it, as before #759, and holdPage brings a field above it. */
+     That part and the home indicator's area are as tall with the keyboard open, when the dialog is cut
+     off above them a gap over it, its bottom corners rounded: so nothing in the sheet changes with the
+     keyboard, and the sheet only follows the dialog's bottom (#884).
+     Focus and find in page bring what they scroll to above the part out of sight; a footer pinned over
+     the end still covers it, as before #759, and holdPage brings a field above it. */
   .ks-sheet {
-    scroll-padding-bottom: var(--sheet-below);
-    --sheet-below: calc((1 - var(--keyboard-open)) * 0.25 * var(--visible-height)); /* about as far as iOS's bounce goes: #759 */
-    bottom: calc(var(--keyboard-inset) + var(--keyboard-gap) - var(--sheet-below));
-    max-height: calc(var(--sheet-max) + var(--sheet-below));
+    --sheet-below: 25vh; /* about as far as iOS's bounce goes: #759 */
+    /* What's out of sight: the part below, and what the keyboard covers of the home indicator's area. */
+    --sheet-hidden: calc(var(--sheet-below) + min(var(--safe-bottom), var(--keyboard-inset)));
+    scroll-padding-bottom: var(--sheet-hidden);
+    bottom: calc(var(--keyboard-inset) + var(--keyboard-gap) - var(--sheet-hidden));
+    max-height: calc(var(--sheet-max) + var(--sheet-hidden));
+    /* Not at the top, where a browser without popovers shows the toasts above the sheet. */
+    clip-path: inset(-100vh 0 calc(var(--keyboard-open) * var(--sheet-hidden)) round 0 0 calc(var(--keyboard-open) * var(--r-xl)) calc(var(--keyboard-open) * var(--r-xl)));
+  }
+
+  /* A list's sheet keeps the height it opens at while its list loads or filters. */
+  .ks-sheet-lg {
+    height: calc(var(--sheet-max) + var(--sheet-hidden));
   }
 
   .ks-sheet-inner {
-    padding-bottom: calc(max(0px, calc(var(--safe-bottom) - var(--keyboard-inset))) + var(--sheet-below));
+    padding-bottom: calc(var(--safe-bottom) + var(--sheet-below));
   }
 
   .ks-sheet-inner:has(> .ks-sheet-foot) {
     padding-bottom: var(--sheet-below);
   }
 
-  .ks-sheet-lg > .ks-sheet-inner {
-    min-height: calc(min(var(--sheet-rest), var(--sheet-max)) + var(--sheet-below));
-  }
-
-  /* Pinned at the screen's bottom, above the part below it. */
+  /* Pinned at the screen's bottom, above the part below it, with the home indicator's area in it. */
   .ks-sheet-foot {
     bottom: var(--sheet-below);
+    padding-bottom: calc(var(--space-2) + var(--safe-bottom));
   }
 
   /* The part below the screen, over the content scrolled into it: some of it shows once the sheet
@@ -299,10 +294,6 @@
     box-shadow: none;
   }
 
-  .ks-sheet-lg > .ks-sheet-inner {
-    min-height: 0;
-  }
-
   .ks-sheet-handle {
     position: static;
     border-radius: 0;
@@ -340,11 +331,6 @@
   .ks-sheet-lg {
     width: min(680px, calc(100% - 48px));
     height: min(720px, calc(var(--visible-height) - 64px));
-  }
-
-  .ks-sheet-inner,
-  .ks-sheet-inner:has(> .ks-sheet-foot) {
-    padding-bottom: 0;
   }
 
   .ks-sheet-head {

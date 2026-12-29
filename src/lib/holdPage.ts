@@ -212,12 +212,14 @@ function bringIntoView(field: HTMLElement, view: Window) {
  */
 function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: number; bottom: number } {
   const box = scroller.getBoundingClientRect()
-  // A phone sheet's dialog goes on below the screen (`--sheet-below`), which shows nothing there:
-  // the box ends where what's visible does, and the footer is pinned at that end.
+  // A phone sheet's dialog goes on out of sight, below the screen or cut off above the keyboard
+  // (`--sheet-hidden` in Sheet.css), which its scroll padding says: the footer is pinned at the end of
+  // what shows.
+  const end = box.bottom - (Number.parseFloat(view.getComputedStyle(scroller).scrollPaddingBottom) || 0)
+  // Behind the keyboard still while the sheet follows it up.
   const visible = view.visualViewport ? view.visualViewport.offsetTop + view.visualViewport.height : view.innerHeight
   let top = box.top
-  let bottom = Math.min(box.bottom, visible)
-  const end = bottom
+  let bottom = Math.min(end, visible)
   for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       if (sibling === node) continue
@@ -226,7 +228,7 @@ function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: nu
       if (position !== 'sticky' || Number.parseFloat(offset) < 0) continue
       const pinned = sibling.getBoundingClientRect()
       if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
-      // Within a pixel: the visual viewport's height can be fractional.
+      // Within a pixel: the heights can be fractional.
       else if (pinned.bottom >= end - 1) bottom = Math.min(bottom, pinned.top)
     }
   }

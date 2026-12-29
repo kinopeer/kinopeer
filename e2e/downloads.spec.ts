@@ -39,6 +39,49 @@ async function openKeyboard(sheet: Locator, { height, top = 0 }: { height: numbe
   }, area)
 }
 
+/** The keyboard gone again, as trackKeyboardInset has it: its area is unset. */
+async function closeKeyboard(page: Page) {
+  await page.evaluate(() => {
+    for (const property of ['--keyboard-inset', '--visible-top', '--visible-height', '--keyboard-open']) document.documentElement.style.removeProperty(property)
+  })
+}
+
+/**
+ * Where the sheet's title row starts and its last control or row ends before `act` opens or closes the
+ * keyboard, along the sheet's move after it, step by step, and once it's still. The move is slowed down
+ * to a minute and set to each step, so a loaded machine sees the same ones.
+ */
+async function placesAlong(sheet: Locator, act: () => Promise<void>) {
+  const place = () =>
+    sheet.evaluate((dialog) => ({
+      title: dialog.querySelector('.ks-sheet-handle')!.getBoundingClientRect().top,
+      end: [...dialog.querySelectorAll('.ks-sheet-foot > *, .ks-sheet-content > *')].at(-1)!.getBoundingClientRect().bottom,
+    }))
+  const places = [await place()]
+  const last = (duration: string) =>
+    sheet.evaluate((dialog, duration) => {
+      for (const element of [dialog, ...dialog.querySelectorAll<HTMLElement>('*')]) {
+        // Not an element with none: its property is `all`, so any duration would have it glide too.
+        if (getComputedStyle(element).transitionDuration !== '0s') element.style.transitionDuration = duration
+      }
+    }, duration)
+  await last('60s')
+  await act()
+  for (const step of [0, 0.02, 0.1, 0.3, 0.6, 1]) {
+    await sheet.evaluate(async (dialog, step) => {
+      for (const animation of dialog.getAnimations({ subtree: true })) {
+        animation.pause()
+        animation.currentTime = step * Number(animation.effect!.getComputedTiming().duration)
+        if (step === 1) animation.finish()
+      }
+      await new Promise(requestAnimationFrame)
+    }, step)
+    places.push(await place())
+  }
+  await last('')
+  return places
+}
+
 /**
  * Does `act` and holds the dialog's slide forward (`forward`) or off the screen (`off`) that it starts
  * at its first frame, with every animation and transition on the dialog and on the sheet in it: the
@@ -211,6 +254,43 @@ test.describe('downloads, phone, with motion', () => {
       expect(input.y + input.height).toBeLessThanOrEqual(button.y)
       expect(button.y + button.height).toBeLessThanOrEqual(315)
     })
+  })
+
+  // The part of a sheet below the screen and its room for the home indicator went at once as the keyboard
+  // opened and came back at once as it closed, while the sheet glided: it leapt by both first (#884).
+  test.describe('on a phone with a home indicator', () => {
+    // Tall enough for a sheet shorter than the height a tall one opens at, and a list's that keeps that height.
+    test.use({ viewport: { width: 390, height: 932 } })
+
+    for (const { name, item, title } of [
+      { name: 'a short sheet', item: 'Лимиты скорости', title: 'Лимиты скорости' },
+      { name: 'a list’s sheet', item: 'Исправить сопоставление', title: 'Сопоставление' },
+    ]) {
+      test(`${name} glides after the keyboard from where it is, as it opens and as it closes`, async ({ page }) => {
+        const devTools = await page.context().newCDPSession(page)
+        await devTools.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } })
+        await openDownloads(page, { downloadsView: 'grid' })
+        await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+        await page.getByRole('button', { name: item, exact: true }).click()
+        const sheet = page.getByRole('dialog', { name: title })
+        await atRest(sheet)
+        await settle(page)
+        // Little in it: a list's sheet keeps its height on its own then.
+        await sheet.locator('.ks-sheet-content').evaluate((content) => Object.assign(content.style, { height: '80px', overflow: 'hidden' }))
+        await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations().length)).toBe(0)
+        for (const act of [() => openKeyboard(sheet, { height: 590 }), () => closeKeyboard(page)]) {
+          const places = await placesAlong(sheet, act)
+          for (const part of ['title', 'end'] as const) {
+            const along = places.map((each) => Math.round(each[part]))
+            const up = along.at(-1)! < along[0]
+            expect(along, `the ${part}, step by step`).toEqual([...along].sort((a, b) => (up ? b - a : a - b)))
+            // Where it was still at the first step, and neither there nor through halfway.
+            expect(along[1]).toBe(along[0])
+            expect(new Set([along[0], along[4], along.at(-1)]).size).toBe(3)
+          }
+        }
+      })
+    }
   })
 
   // The menu's error is pinned at the screen's bottom, and an item scrolled under it stays hidden as the

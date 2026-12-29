@@ -333,12 +333,13 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(270)
   })
 
-  it('shows the field above a footer pinned at the screen’s bottom, the box going on below the screen', () => {
+  it('shows the field above a footer pinned where the box’s part out of sight begins, as its scroll padding says', () => {
     stubScreen()
     hold()
     const { box, field } = fieldInBody(window.innerHeight - 68)
     // A phone sheet goes on 200px below the screen, its footer pinned over the screen's last 50px.
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
+    box.style.scrollPaddingBottom = '200px'
     const footer = document.createElement('div')
     footer.style.position = 'sticky'
     vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 50, 400, 50))
@@ -348,13 +349,13 @@ describe('holdPage', () => {
     expect(box.scrollTop).toBe(30)
   })
 
-  // A pixel short of where what's visible ends, as a fractional visual viewport can leave it.
-  it('counts a footer that ends within a pixel of what’s visible, as a fractional visual viewport leaves it', () => {
+  // A pixel short of there, as fractional heights can leave it.
+  it('counts a footer that ends within a pixel of where the part out of sight begins', () => {
     stubScreen()
-    stubViewport({ height: window.innerHeight })
     hold()
     const { box, field } = fieldInBody(window.innerHeight - 69)
     vi.mocked(box.getBoundingClientRect).mockReturnValue(new DOMRect(0, 300, 400, window.innerHeight - 100))
+    box.style.scrollPaddingBottom = '200px'
     const footer = document.createElement('div')
     footer.style.position = 'sticky'
     vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight - 51, 400, 50))
