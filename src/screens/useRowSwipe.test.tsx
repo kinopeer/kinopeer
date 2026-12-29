@@ -37,10 +37,11 @@ function scrolls(id: string, left: number) {
   fireEvent.scroll(element)
 }
 
-/** A finger scrolled the page. */
-function pageScrolled() {
-  fireEvent.pointerDown(screen.getByTestId('other'))
-  fireEvent.scroll(document)
+/** A finger tapped the button. Whether the browser goes on to do what a click there does, such as follow a link. */
+function taps(name: string) {
+  const button = screen.getByRole('button', { name })
+  fireEvent.pointerDown(button)
+  return fireEvent.click(button)
 }
 
 const aside = () => screen.queryAllByText(/ aside$/).map((row) => row.textContent)
@@ -138,36 +139,72 @@ describe('useRowSwipe', () => {
     expect(sentBack).toHaveBeenCalledTimes(1)
   })
 
-  it('sends the open row back as the page scrolls, not as something else on it does', () => {
+  it.each([
+    ['a finger on another row', fireEvent.pointerDown, 'open b'],
+    ['a finger off the list', fireEvent.pointerDown, 'elsewhere'],
+    ['a wheel over another row', fireEvent.wheel, 'open b'],
+  ])('sends the open row back at once, and once, by %s', (_by, touch, name) => {
     render(<List />)
     scrolls('a', 168)
-    scrolls('other', 20)
-    expect(sentBack).not.toHaveBeenCalled()
-    pageScrolled()
+    touch(screen.getByRole('button', { name }))
     expect(sentBack.mock.calls).toEqual([['a', BACK]])
-    // Once: sent back at each step of the scroll, it would start over each time.
-    pageScrolled()
+    // Sent back at each of them, it would start over each time.
+    scrolls('a', 90)
+    touch(screen.getByRole('button', { name }))
     expect(sentBack).toHaveBeenCalledTimes(1)
+  })
+
+  // The browser scrolls the page itself as what's above the view changes, to keep the rest in
+  // place, and a finger does from the open row: neither closes it (#904).
+  it.each([
+    ['swiped', () => {}],
+    ['touched again', () => fireEvent.pointerDown(screen.getByRole('button', { name: 'open a' }))],
+    ['turned by a wheel', () => fireEvent.wheel(screen.getByRole('button', { name: 'open a' }))],
+  ])('leaves the open row, %s, as the page or something else on it scrolls', (_state, before) => {
+    render(<List />)
+    scrolls('a', 168)
+    before()
+    fireEvent.scroll(document)
+    scrolls('other', 20)
+    scrolls('a', 168)
+    expect(sentBack).not.toHaveBeenCalled()
+    expect(aside()).toEqual(['a aside'])
   })
 
   it('only sends the open row back on a tap on the list', () => {
     render(<List />)
     scrolls('a', 168)
-    // False is a click the browser does nothing with, such as follow the row's link.
-    expect(fireEvent.click(screen.getByRole('button', { name: 'open b' }))).toBe(false)
+    expect(taps('open b')).toBe(false)
     expect(sentBack.mock.calls).toEqual([['a', BACK]])
     expect(pressed).not.toHaveBeenCalled()
     scrolls('a', 0)
-    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    taps('open b')
     expect(pressed.mock.calls).toEqual([['open b']])
+  })
+
+  it('takes a tap after the touch that closed a row went on to scroll the page', () => {
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'open b' }))
+    scrolls('a', 0)
+    expect(taps('open b')).toBe(true)
+    expect(pressed.mock.calls).toEqual([['open b']])
+  })
+
+  it('has a click with no touch before it, as from a keyboard, only close the open row', () => {
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(sentBack.mock.calls).toEqual([['a', BACK]])
+    expect(pressed).not.toHaveBeenCalled()
   })
 
   it('leaves the taps alone while the closed row is on its way back', () => {
     render(<List />)
     scrolls('a', 168)
-    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    taps('open b')
     scrolls('a', 90)
-    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    taps('open b')
     expect(pressed.mock.calls).toEqual([['open b']])
     expect(sentBack).toHaveBeenCalledTimes(1)
   })
@@ -175,20 +212,20 @@ describe('useRowSwipe', () => {
   it('keeps a second tap from the closed row’s card until it’s at its place', () => {
     render(<List />)
     scrolls('a', 168)
-    fireEvent.click(screen.getByRole('button', { name: 'delete a' }))
+    taps('delete a')
     scrolls('a', 40)
-    fireEvent.click(screen.getByRole('button', { name: 'open a' }))
+    taps('open a')
     expect(pressed.mock.calls).toEqual([['delete a']])
     expect(sentBack).toHaveBeenCalledTimes(2)
     scrolls('a', 0)
-    fireEvent.click(screen.getByRole('button', { name: 'open a' }))
+    taps('open a')
     expect(pressed.mock.calls).toEqual([['delete a'], ['open a']])
   })
 
   it.each(['delete a', 'elsewhere'])('sends the open row back on a tap on %s, which does its work', (name) => {
     render(<List />)
     scrolls('a', 168)
-    fireEvent.click(screen.getByRole('button', { name }))
+    taps(name)
     expect(sentBack.mock.calls).toEqual([['a', BACK]])
     expect(pressed.mock.calls).toEqual([[name]])
   })
@@ -225,21 +262,6 @@ describe('useRowSwipe', () => {
     expect(sentBack.mock.calls).toEqual([['b', BACK]])
   })
 
-  // The browser scrolls the page itself as what's above the view changes, to keep the rest in place.
-  it.each([
-    ['open', () => {}],
-    ['under the finger', () => fireEvent.pointerDown(screen.getByRole('button', { name: 'open b' }))],
-  ])('leaves a row %s as the page scrolls with no touch of its own', (_state, before) => {
-    render(<List />)
-    before()
-    scrolls('b', 60)
-    fireEvent.scroll(document)
-    scrolls('b', 90)
-    expect(sentBack).not.toHaveBeenCalled()
-    pageScrolled()
-    expect(sentBack.mock.calls).toEqual([['b', BACK]])
-  })
-
   it('leaves a row moving under the finger where it is, ahead of its last scroll event', () => {
     const { rerender } = render(<List />)
     scrolls('b', 60)
@@ -251,11 +273,11 @@ describe('useRowSwipe', () => {
   it('has a row on its way back at rest once it’s put into the list anew', () => {
     const { rerender } = render(<List />)
     scrolls('b', 168)
-    pageScrolled()
+    fireEvent.pointerDown(screen.getByTestId('other'))
     putAnew('b', () => rerender(<List rows={['c', 'b', 'a']} />))
     expect(screen.getByTestId('b').scrollLeft).toBe(0)
     expect(aside()).toEqual([])
-    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    taps('open b')
     expect(pressed.mock.calls).toEqual([['open b']])
   })
 
@@ -278,7 +300,7 @@ describe('useRowSwipe', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     render(<List />)
     scrolls('a', 168)
-    pageScrolled()
+    fireEvent.pointerDown(screen.getByTestId('other'))
     expect(sentBack.mock.calls).toEqual([['a', { left: 0, behavior: 'auto' }]])
   })
 })

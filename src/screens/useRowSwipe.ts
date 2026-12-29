@@ -10,9 +10,10 @@ function sendBack(row: HTMLElement) {
 /**
  * Which rows of the list are swiped aside, by `data-hash`. The browser scrolls and snaps a row
  * (`.dl-swipe`); this follows its scroll through one listener for the whole list, and closes the
- * open one when another is swiped, a person scrolls the page or anything is tapped. A tap on the list
- * outside a row's shortcuts then only closes it. `list` is the ref of the list with such rows, so
- * nothing listens where there's none (the grid, desktop).
+ * open one as anything else is touched, or on a tap on it. A tap on the list outside a row's
+ * shortcuts then only closes it. The page's scroll closes nothing: the browser scrolls it too, to
+ * keep the view in place as the list changes above it, and the event doesn't say who did. `list` is
+ * the ref of the list with such rows, so nothing listens where there's none (the grid, desktop).
  */
 export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<HTMLElement> } {
   const [hashes, setHashes] = useState<ReadonlySet<string>>(new Set())
@@ -24,26 +25,22 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
     // from its place at rest too, or leave it a little short of it, so it's sent again.
     const closed = new WeakSet<HTMLElement>()
     let open: HTMLElement | null = null
-    // Whether the page was touched since the open row's swipe. The page scrolls with no touch too, as
-    // the browser keeps the view in place when the list changes above it, and that closes nothing.
-    let touched = false
+    // Whether the last touch closed a row, and so its click does nothing else on the list.
+    let closing = false
     const show = () => setHashes(new Set([...aside.keys()].map((row) => row.dataset.hash!)))
     const drop = (row: HTMLElement) => {
       if (row === open) open = null
       if (aside.delete(row)) show()
     }
-    const close = () => {
+    const close = (touched?: Element | null) => {
       open = null
       for (const row of aside.keys()) {
+        if (row === touched || closed.has(row)) continue
         closed.add(row)
         sendBack(row)
       }
     }
     const onScroll = ({ target }: Event) => {
-      if (target === document) {
-        if (open && touched) close()
-        return
-      }
       if (!(target instanceof HTMLElement) || !target.matches(ROW)) return
       const left = target.scrollLeft
       const before = aside.get(target)
@@ -51,25 +48,24 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       if (closed.has(target)) {
         if (left >= (before ?? 0)) sendBack(target)
       } else if (target !== open) {
-        aside.delete(target)
-        close()
+        close(target)
         open = target
-        touched = false
       }
       aside.set(target, left)
       if (before === undefined) show()
     }
     const onTouch = ({ target }: Event) => {
-      touched = true
       const row = (target as Element).closest<HTMLElement>(ROW)
       if (row) closed.delete(row)
+      closing = !!open && row !== open
+      if (closing) close(row)
     }
     const onClick = (event: MouseEvent) => {
       const target = event.target as Element
       const row = target.closest(ROW)
       // A row on its way back still has its card under a finger that meant its shortcuts.
-      if (!open && !(row && row.scrollLeft > 0)) return
-      close()
+      if (!open && !closing && !(row && row.scrollLeft > 0)) return
+      if (!closing) close()
       if (row && !target.closest('.dl-swipe-actions')) {
         event.preventDefault()
         event.stopPropagation()

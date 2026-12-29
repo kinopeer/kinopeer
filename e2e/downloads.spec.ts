@@ -1062,14 +1062,14 @@ test.describe('downloads, phone with a touch screen', () => {
    * A finger on a row's card moves it to the left, by the browser's own scroll, which snaps it open
    * once the finger's up. Not `synthesizeScrollGesture`: in the Playwright image it scrolls nothing.
    */
-  async function drag(page: Page, row: Locator, to: number) {
+  async function drag(page: Page, row: Locator, to: number, from = 300) {
     const box = (await row.boundingBox())!
     const y = box.y + box.height / 2
     const cdp = await page.context().newCDPSession(page)
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] })
-    await touch('touchStart', 300)
-    for (let x = 280; x >= to; x -= 20) await touch('touchMove', x)
+    await touch('touchStart', from)
+    for (let x = from; x !== to; ) await touch('touchMove', (x += Math.sign(to - x) * 20))
     return { y, up: () => touch('touchEnd') }
   }
   async function swipe(page: Page, row: Locator) {
@@ -1156,22 +1156,35 @@ test.describe('downloads, phone with a touch screen', () => {
     })
   }
 
-  test('a row stays open as the browser scrolls the page for a row gone from above the view', async ({ page }) => {
-    await openDownloads(page)
-    await page.evaluate(() => window.scrollTo(0, 500))
-    const row = rowOf(page, 'Разделение')
-    await swipe(page, row)
-    const left = () => row.locator('.dl-swipe').evaluate((element) => element.scrollLeft)
-    await expect.poll(left).toBe(168)
-    await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents: { a1: { priority: 99 } } } }))
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(500)
-    // Longer than a row takes to slide back.
-    await page.waitForTimeout(500)
-    expect(await left()).toBe(168)
-    await page.mouse.move(195, 500)
-    await page.mouse.wheel(0, 60)
-    await expect(pause(row)).toHaveCount(0)
-  })
+  // The browser scrolls the page itself then, to keep the view in place.
+  for (const [what, to] of [
+    ['', undefined],
+    [', dragged a little to the right before', 340],
+    [', dragged a little to the left before', 260],
+  ] as const) {
+    test(`a row stays open as a row above the view goes${what}, until another is touched`, async ({ page }) => {
+      await openDownloads(page)
+      await page.evaluate(() => window.scrollTo(0, 500))
+      const row = rowOf(page, 'Разделение')
+      await swipe(page, row)
+      const left = () => row.locator('.dl-swipe').evaluate((element) => element.scrollLeft)
+      await expect.poll(left).toBe(168)
+      if (to) {
+        // Held before it lifts: two moves in no time at all, which no finger makes, close it in Chromium.
+        const finger = await drag(page, row, to)
+        await page.waitForTimeout(100)
+        await finger.up()
+        await expect.poll(left).toBe(168)
+      }
+      await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents: { a1: { priority: 99 } } } }))
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(500)
+      // Longer than a row takes to slide back.
+      await page.waitForTimeout(500)
+      expect(await left()).toBe(168)
+      await drag(page, rowOf(page, 'Оппенгеймер'), 280)
+      await expect(pause(row)).toHaveCount(0)
+    })
+  }
 
   test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
     await openDownloads(page)
