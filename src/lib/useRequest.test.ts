@@ -243,14 +243,17 @@ describe('useRequest with freshFor', () => {
     expect(result.current).toMatchObject({ data: 'newer', error: undefined, loading: false })
   })
 
-  it('takes no answer after a failure once it left the key, or one without freshFor (#906)', async () => {
+  it('takes no answer for a key it left after a failure, nor one without freshFor (#906)', async () => {
     const down = () => Promise.reject(new Error('down'))
-    const shared = renderHook(({ key }: { key: string | null }) => useRequest(key, down, { freshFor: 60_000, forgetOnLeave: true }), { initialProps: { key: 'k' as string | null } })
-    const own = renderHook(() => useRequest('k', down))
-    await waitFor(() => expect(shared.result.current.error).toBeInstanceOf(Error))
-    shared.rerender({ key: null })
-    await act(async () => void (await sharedRequests.get('k', () => Promise.resolve('next'), { freshFor: 0, renew: true })))
-    expect(shared.result.current).toMatchObject({ data: undefined, loading: false })
+    const { result, rerender } = renderHook(({ key }) => useRequest(key, () => (key === 'a' ? down() : Promise.resolve(key)), { freshFor: 0 }), {
+      initialProps: { key: 'a' },
+    })
+    const own = renderHook(() => useRequest('a', down))
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error))
+    rerender({ key: 'b' })
+    await waitFor(() => expect(result.current.data).toBe('b'))
+    await act(async () => void (await sharedRequests.get('a', () => Promise.resolve('next'), { freshFor: 0, renew: true })))
+    expect(result.current).toMatchObject({ data: 'b', loading: false })
     expect(own.result.current.error).toBeInstanceOf(Error)
   })
 
