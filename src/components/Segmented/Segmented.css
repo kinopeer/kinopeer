@@ -24,7 +24,8 @@
   gap: var(--space-2);
   transition:
     background-color var(--d-fast) var(--ease),
-    color var(--d-fast) var(--ease);
+    color var(--d-fast) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 
 .ks-seg-icons > button {

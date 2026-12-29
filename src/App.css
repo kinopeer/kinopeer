@@ -94,6 +94,7 @@
 
 /* A link inside a sentence: the TMDB key form's, the telemetry hint's and the onboarding line's. */
 .text-link {
+  border-radius: var(--r-xs);
   color: var(--accent-text);
   font-weight: 500;
   text-decoration: underline;

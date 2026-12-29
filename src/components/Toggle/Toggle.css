@@ -7,7 +7,9 @@
   background: var(--border-strong);
   flex: none;
   padding: 0;
-  transition: background-color var(--d-base) var(--ease);
+  transition:
+    background-color var(--d-base) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 
 /* 44px touch target around the 32px track. */
