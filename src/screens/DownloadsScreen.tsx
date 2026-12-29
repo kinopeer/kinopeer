@@ -64,9 +64,10 @@ const SKELETON_ROWS = 5
 const SKELETON_CARDS = 4
 
 /**
- * Scrolls the chips' row to the picked status, in the middle where there's room, as its counts, which make
- * the chips wider, come on the page: a status that came back (#898) may be past the edge, and the list would look incomplete with
- * nothing to say why. Only the row moves, which `scrollIntoView` doesn't promise.
+ * Scrolls the chips' row to the picked status, in the middle where there's room, as the chips' counts,
+ * which make them wider, come on the page: a status that came back (#898) may be past the edge, and the
+ * list would look incomplete with nothing to say why. Only the row moves, which `scrollIntoView` doesn't
+ * promise.
  */
 function showPicked(row: HTMLElement | null) {
   const chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
