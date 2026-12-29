@@ -17,6 +17,7 @@ import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import * as serverMatches from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { DownloadsWithDrawer } from './DownloadsWithDrawer'
+import { TorrentDetails } from './TorrentDetails'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => {
   const actual = await importOriginal<typeof api>()
@@ -184,6 +185,58 @@ describe('the details drawer on desktop', () => {
       expect(picture()).toHaveTextContent('55%')
       expect(picture()).not.toHaveTextContent('Torrent not found')
     })
+  })
+
+  it('keeps the title of the torrent it deleted until it’s left, and neither looks one up nor saves one for it', async () => {
+    getMainData.mockResolvedValue(snapshot({ tags: '' }))
+    vi.mocked(matchesApi.getMatches).mockResolvedValue({ dune: { type: 'movie', id: 693134, source: 'user' } })
+    vi.mocked(tmdb.searchTitles).mockResolvedValue(searchPage([title('movie', 693134, 'Dune: Part Two', 2024)]))
+    const forgotten = held<matchesApi.Matches>()
+    vi.mocked(matchesApi.saveMatches).mockReturnValue(forgotten.promise)
+    const actual = await vi.importActual<typeof serverMatches>('../torrents/serverMatches')
+    vi.mocked(serverMatches.forgetMatches).mockImplementation(actual.forgetMatches)
+    deleteTorrents.mockImplementation(async () => void getMainData.mockResolvedValue(mainData([])))
+    // Told to close, and still here: Back closes a drawer later.
+    const onDeleted = vi.fn()
+    renderWithRouter(
+      <MainDataProvider onUnauthorized={vi.fn()}>
+        <TorrentRequestsProvider>
+          <TorrentDetails hash="dune" onClose={vi.fn()} onDeleted={onDeleted} titleId="title" />
+        </TorrentRequestsProvider>
+      </MainDataProvider>,
+    )
+    await screen.findByRole('heading', { name: 'Dune: Part Two' })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        forgotten.resolve({})
+        await vi.advanceTimersByTimeAsync(5 * serverMatches.SAVE_DELAY_MS)
+      })
+      expect(serverMatches.currentServerMatches()).toEqual({})
+      expect(screen.getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
+      expect(tmdb.searchTitles).not.toHaveBeenCalled()
+      expect(vi.mocked(matchesApi.saveMatches).mock.calls).toEqual([[{ dune: null }]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the torrent again, with its title, when its delete fails', async () => {
+    deleteTorrents.mockRejectedValue(new Error('refused'))
+    renderApp(['/', '/torrent/dune'])
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
+    const confirmation = screen.getByRole('alertdialog')
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(within(confirmation).getByRole('button', { name: 'Delete' })).toBeEnabled())
+    getMainData.mockResolvedValue(snapshot({ progress: 0.55 }))
+    await waitFor(() => expect(drawer).toHaveTextContent('55%'), { timeout: 4000 })
+    // Let go of: gone by another way now, it isn't shown.
+    getMainData.mockResolvedValue(mainData([]))
+    expect(await within(drawer).findByText('Torrent not found', undefined, { timeout: 4000 })).toBeInTheDocument()
   })
 
   it('says the torrent isn’t found when it went away while its delete failed', async () => {

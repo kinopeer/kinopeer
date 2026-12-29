@@ -80,14 +80,14 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const { data, offline, unreachable, updatedAt, refresh } = useMainData(onSessionLost)
   const move = useMoveTorrent({ torrents: data?.torrents, offline, refresh })
   const live: Torrent | undefined = data?.torrents[hash]
-  // As it was last shown, from when this screen sends its delete: qBittorrent's answer takes it away
-  // before the screen is left, which Back does later still, and "not found" would show in between.
-  const [removing, setRemoving] = useState<Torrent>()
-  if (removing && live && live !== removing) setRemoving(live)
-  const torrent = live ?? removing
+  const torrents = useMemo(() => (live ? [live] : []), [live])
+  const found = useTitleMatches(torrents)[hash]
+  // The torrent with its title as last shown, held from when this screen sends its delete: qBittorrent's
+  // answer takes both away before the screen is left, which Back does later still.
+  const [held, setHeld] = useState<{ torrent: Torrent; match: typeof found }>()
+  if (held && live && (held.torrent !== live || held.match !== found)) setHeld({ torrent: live, match: found })
+  const { torrent, match } = live || !held ? { torrent: live, match: found } : held
 
-  const torrents = useMemo(() => (torrent ? [torrent] : []), [torrent])
-  const match = useTitleMatches(torrents)[hash]
   // Only this screen's torrent, so its title is the one the sheet and a failure's toast name.
   const loaded = data !== null
   const own = useMemo(() => (loaded ? (live ? { [hash]: live } : {}) : undefined), [loaded, live, hash])
@@ -101,7 +101,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const remove = useDeleteTorrents({
     torrents: own,
     titleOf,
-    onDeleting: (deleting) => setRemoving(deleting ? live : undefined),
+    onDeleting: (deleting) => setHeld(deleting && live ? { torrent: live, match: found } : undefined),
     onDeleted: () => (onDeleted ? onDeleted() : void navigate('/', { replace: true })),
   })
 

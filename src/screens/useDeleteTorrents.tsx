@@ -36,7 +36,7 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleting, onDeleted, wi
   torrents: Record<string, Torrent> | undefined
   /** What a torrent is called on the screen. */
   titleOf: (torrent: Torrent) => string
-  /** As this screen sends a delete, and with false once one failed. */
+  /** As this screen sends a delete, and with false once one failed or nothing was sent. */
   onDeleting?: (deleting: boolean) => void
   /** After qBittorrent deleted torrents this screen sent, while the screen is here: those it deleted. */
   onDeleted?: (deleted: readonly Torrent[]) => void
