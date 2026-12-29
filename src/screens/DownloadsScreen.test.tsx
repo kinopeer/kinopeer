@@ -880,6 +880,11 @@ describe('DownloadsScreen’s swiped row', () => {
       leave: () => userEvent.click(screen.getByRole('radio', { name: 'Grid' })),
       comeBack: () => userEvent.click(screen.getByRole('radio', { name: 'List' })),
     },
+    {
+      name: 'a filter',
+      leave: () => userEvent.click(screen.getByRole('button', { name: 'Error 0' })),
+      comeBack: () => userEvent.click(screen.getByRole('button', { name: /^All/ })),
+    },
     { name: 'the desktop layout', leave: () => act(() => setDesktop(true)), comeBack: () => act(() => setDesktop(false)) },
   ]
   let setDesktop: (desktop: boolean) => void
@@ -897,38 +902,39 @@ describe('DownloadsScreen’s swiped row', () => {
     expect(shortcuts()).toEqual([])
   })
 
-  it.each(AWAY)('has the browser skip its rows out of view once it has laid them out, anew after $name', async ({ leave, comeBack }) => {
-    const observing = new Map<Element, () => void>()
+  it.each(AWAY)('has the browser skip a row out of view once it has laid it out, anew after $name', async ({ leave, comeBack }) => {
+    const laidOut = new Map<Element, () => void>()
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        list?: Element
+        element?: Element
         callback: () => void
         constructor(callback: () => void) {
           this.callback = callback
         }
         observe(element: Element) {
-          this.list = element
-          observing.set(element, this.callback)
+          this.element = element
+          laidOut.set(element, this.callback)
         }
         disconnect() {
-          observing.delete(this.list!)
+          laidOut.delete(this.element!)
         }
       },
     )
     setDesktop = stubDesktop(false)
     renderScreen()
     await screen.findAllByRole('listitem')
-    const list = () => document.querySelector<HTMLElement>('.downloads-list')!
+    const measured = () => screen.getAllByRole('listitem').map((row) => row.hasAttribute('data-measured'))
     for (const again of [false, true]) {
       if (again) {
         await leave()
         await comeBack()
       }
-      expect(list()).not.toHaveAttribute('data-measured')
-      act(() => observing.get(list())!())
-      expect(list()).toHaveAttribute('data-measured')
-      expect(observing.has(list())).toBe(false)
+      expect(measured()).toEqual([false, false, false])
+      const [first] = screen.getAllByRole('listitem')
+      act(() => laidOut.get(first)!())
+      expect(measured()).toEqual([true, false, false])
+      expect(laidOut.has(first)).toBe(false)
     }
   })
 })

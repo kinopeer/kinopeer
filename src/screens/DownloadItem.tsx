@@ -43,6 +43,24 @@ export interface DownloadItemProps {
   onDelete?: (torrent: Torrent) => void
 }
 
+/**
+ * Lets the browser skip the row while it's out of view (`data-measured` in the stylesheet) once it
+ * has laid it out, so it knows its real height, and the list comes back to its place on Back. After
+ * selecting, whose rows are lower, it's laid out anew.
+ */
+function skipUnseen(row: HTMLLIElement | null) {
+  if (!row || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(() => {
+    row.dataset.measured = ''
+    observer.disconnect()
+  })
+  observer.observe(row)
+  return () => {
+    observer.disconnect()
+    delete row.dataset.measured
+  }
+}
+
 /** A download in the phone's list: poster, title and release, progress, status, speed and size. */
 export const DownloadItem = memo(function DownloadItem({ torrent, match, showQueue = true, onMore, onToggleRunning, busy, disabled, selected, onToggle, swiped, onDelete }: DownloadItemProps) {
   const { t } = useTranslation()
@@ -122,7 +140,7 @@ export const DownloadItem = memo(function DownloadItem({ torrent, match, showQue
     )
   }
   return (
-    <li className="dl-item">
+    <li ref={skipUnseen} className="dl-item">
       <div className="dl-swipe ks-hscroll" data-hash={torrent.hash}>
         <div className="ks-dl">
           <Link to={`/torrent/${torrent.hash}`} className="ks-dl-main">

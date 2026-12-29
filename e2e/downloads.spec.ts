@@ -953,6 +953,20 @@ test.describe('downloads, phone with a touch screen', () => {
     await expect(pause(second)).toHaveCount(0)
   })
 
+  // Pausing one may move it by itself, in the order of the speed or the status.
+  test('an open row the poll moves is closed at its new place, and the list takes the taps', async ({ page }) => {
+    await openDownloads(page)
+    const row = rowOf(page, 'Дюна: Часть вторая')
+    await swipe(page, row)
+    await expect(pause(row)).toHaveCount(1)
+    const hash = await row.locator('[data-hash]').getAttribute('data-hash')
+    await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents: { [hash!]: { priority: 99 } } } }))
+    await expect(page.getByRole('listitem').first()).not.toContainText('Дюна: Часть вторая')
+    await expect(pause(row)).toHaveCount(0)
+    await rowOf(page, 'Сёгун').getByRole('link').click()
+    await expect(page).toHaveURL(/\/torrent\//)
+  })
+
   test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
     await openDownloads(page)
     const row = rowOf(page, 'Дюна: Часть вторая')

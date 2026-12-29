@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const ROW = '.dl-swipe'
 
@@ -10,11 +10,12 @@ function sendBack(row: HTMLElement) {
 /**
  * Which rows of the list are swiped aside, by `data-hash`. The browser scrolls and snaps a row
  * (`.dl-swipe`); this follows its scroll through one listener for the whole list, and closes the
- * rows when another is swiped, the page scrolls or anything is tapped. A tap on the list outside a
- * row's shortcuts only closes.
+ * open one when another is swiped, the page scrolls or anything is tapped. A tap on the list
+ * outside a row's shortcuts then only closes it.
  */
 export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
   const [hashes, setHashes] = useState<ReadonlySet<string>>(new Set())
+  const dropMoved = useRef<() => void>(undefined)
   useEffect(() => {
     if (!enabled) return
     // Each row aside, by how far.
@@ -24,6 +25,10 @@ export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
     const closed = new WeakSet<HTMLElement>()
     let open: HTMLElement | null = null
     const show = () => setHashes(new Set([...aside.keys()].map((row) => row.dataset.hash!)))
+    const drop = (row: HTMLElement) => {
+      if (row === open) open = null
+      if (aside.delete(row)) show()
+    }
     const close = () => {
       open = null
       for (const row of aside.keys()) {
@@ -32,15 +37,14 @@ export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
       }
     }
     const onScroll = ({ target }: Event) => {
-      if (target === document) return close()
+      if (target === document) {
+        if (open) close()
+        return
+      }
       if (!(target instanceof HTMLElement) || !target.matches(ROW)) return
       const left = target.scrollLeft
       const before = aside.get(target)
-      if (left <= 0) {
-        aside.delete(target)
-        if (before !== undefined) show()
-        return
-      }
+      if (left <= 0) return drop(target)
       if (closed.has(target)) {
         if (left >= (before ?? 0)) sendBack(target)
       } else if (target !== open) {
@@ -56,14 +60,16 @@ export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
       if (row) closed.delete(row)
     }
     const onClick = (event: MouseEvent) => {
-      for (const row of aside.keys()) if (!row.isConnected) aside.delete(row)
-      if (aside.size === 0) return
+      if (!open) return
       close()
       const target = event.target as Element
       if (target.closest(ROW) && !target.closest('.dl-swipe-actions')) {
         event.preventDefault()
         event.stopPropagation()
       }
+    }
+    dropMoved.current = () => {
+      for (const row of aside.keys()) if (!row.isConnected || row.scrollLeft <= 0) drop(row)
     }
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     document.addEventListener('scrollend', onScroll, true)
@@ -76,8 +82,11 @@ export function useRowSwipe(enabled: boolean): ReadonlySet<string> {
       document.removeEventListener('pointerdown', onTouch, true)
       document.removeEventListener('wheel', onTouch, true)
       document.removeEventListener('click', onClick, true)
+      dropMoved.current = undefined
       setHashes(new Set())
     }
   }, [enabled])
+  // A render that moves a row in the list, or takes it out, puts it at its place with no scroll event.
+  useLayoutEffect(() => dropMoved.current?.())
   return hashes
 }

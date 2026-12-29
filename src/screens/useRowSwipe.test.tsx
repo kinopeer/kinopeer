@@ -144,6 +144,16 @@ describe('useRowSwipe', () => {
     expect(pressed.mock.calls).toEqual([['open b']])
   })
 
+  it('leaves the taps alone while the closed row is on its way back', () => {
+    render(<List />)
+    scrolls('a', 168)
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    scrolls('a', 90)
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed.mock.calls).toEqual([['open b']])
+    expect(sentBack).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['delete a', 'elsewhere'])('sends the open row back on a tap on %s, which does its work', (name) => {
     render(<List />)
     scrolls('a', 168)
@@ -152,12 +162,38 @@ describe('useRowSwipe', () => {
     expect(pressed.mock.calls).toEqual([[name]])
   })
 
-  it('leaves the taps alone once the open row’s torrent is gone', () => {
+  it('leaves the taps alone once the open row’s torrent is gone, and has the row closed as it’s back', () => {
     const { rerender } = render(<List />)
     scrolls('a', 168)
     rerender(<List rows={['b', 'c']} />)
     fireEvent.click(screen.getByRole('button', { name: 'open b' }))
     expect(pressed.mock.calls).toEqual([['open b']])
+    rerender(<List />)
+    expect(aside()).toEqual([])
+  })
+
+  it.each([
+    ['open', () => {}],
+    ['on its way back', () => fireEvent.scroll(document)],
+  ])('has a row %s closed as it moves in the list, which puts it at rest with no scroll', (_state, before) => {
+    const { rerender } = render(<List />)
+    scrolls('a', 168)
+    before()
+    // What the browser does with the moved element; jsdom keeps its scrollLeft.
+    screen.getByTestId('a').scrollLeft = 0
+    rerender(<List rows={['b', 'a', 'c']} />)
+    expect(aside()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed.mock.calls).toEqual([['open b']])
+  })
+
+  it('keeps a row open as the others move', () => {
+    const { rerender } = render(<List />)
+    scrolls('a', 168)
+    rerender(<List rows={['a', 'c', 'b']} />)
+    expect(aside()).toEqual(['a aside'])
+    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
+    expect(pressed).not.toHaveBeenCalled()
   })
 
   it('has no row aside while it’s off, and starts over', () => {

@@ -63,25 +63,6 @@ export interface DownloadsScreenProps {
 const SKELETON_ROWS = 5
 const SKELETON_CARDS = 4
 
-/**
- * Lets the browser skip the rows out of view (`data-measured` in the stylesheet) once it has laid
- * them all out, so it knows each one's real height, and the list comes back to its place on Back.
- * For the phone's rows alone: the list taken from it, as for the grid or while selecting, and given
- * again has new ones.
- */
-function skipUnseen(list: HTMLUListElement | null) {
-  if (!list || typeof ResizeObserver === 'undefined') return
-  const observer = new ResizeObserver(() => {
-    list.dataset.measured = ''
-    observer.disconnect()
-  })
-  observer.observe(list)
-  return () => {
-    observer.disconnect()
-    delete list.dataset.measured
-  }
-}
-
 export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsScreenProps) {
   const { t } = useTranslation()
   const format = useFormatters()
@@ -569,7 +550,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             </div>
           </div>
         ) : (
-          <ul ref={grid || selecting ? undefined : skipUnseen} className={grid ? 'ks-poster-grid' : 'downloads-list'}>
+          <ul className={grid ? 'ks-poster-grid' : 'downloads-list'}>
             {visible.map((torrent) => {
               const Item = grid ? DownloadCard : DownloadItem
               return (
