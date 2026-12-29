@@ -13,6 +13,7 @@ import { getSettings, resetSettings, updateSettings } from '../settings/settings
 import { namesTheFailedLink } from '../test/failedLinks'
 import { mainData, searchPage, title, torrent as fixtureTorrent } from '../test/fixtures'
 import { stubDesktop } from '../lib/stubDesktop'
+import { stubOnScreen } from '../lib/stubOnScreen'
 import { held } from '../test/held'
 import { controlledByServiceWorker, findToastOnPage, qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
@@ -904,62 +905,31 @@ describe('DownloadsScreen’s swiped row', () => {
     expect(shortcuts()).toEqual([])
   })
 
-  it.each(AWAY)('has the browser skip a row out of view once it has laid it out, anew after $name', async ({ leave, comeBack }) => {
-    const laidOut = new Map<Element, () => void>()
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        element?: Element
-        callback: () => void
-        constructor(callback: () => void) {
-          this.callback = callback
-        }
-        observe(element: Element) {
-          this.element = element
-          laidOut.set(element, this.callback)
-        }
-        disconnect() {
-          laidOut.delete(this.element!)
-        }
-      },
-    )
-    // The next frame comes when the test says, so the row is surely gone before it.
-    const frames = new Map<number, () => void>()
-    let id = 0
-    vi.stubGlobal('requestAnimationFrame', (frame: () => void) => {
-      frames.set(++id, frame)
-      return id
-    })
-    vi.stubGlobal('cancelAnimationFrame', (canceled: number) => frames.delete(canceled))
-    const nextFrame = () => {
-      const due = [...frames.values()]
-      frames.clear()
-      act(() => due.forEach((frame) => frame()))
-    }
+  it.each(AWAY)('has the browser skip a row from when it’s first out of view, anew after $name', async ({ leave, comeBack }) => {
+    const { show, watched } = stubOnScreen()
     setDesktop = stubDesktop(false)
     renderScreen()
     await screen.findAllByRole('listitem')
     const rows = () => screen.getAllByRole('listitem')
     const measured = () => rows().map((row) => row.hasAttribute('data-measured'))
-    const watched = () => [...laidOut.keys()].filter((element) => element.matches('.dl-item'))
-    const measuresTheFirst = () => {
+    const skipsTheLast = () => {
       expect(measured()).toEqual([false, false, false])
-      const [first] = rows()
-      act(() => laidOut.get(first)!())
-      expect(watched()).not.toContain(first)
-      // Not while the browser goes through the sizes that changed: it takes that for a loop.
-      expect(measured()).toEqual([false, false, false])
-      nextFrame()
-      expect(measured()).toEqual([true, false, false])
+      const [first, , last] = rows()
+      show(first, 1)
+      show(last, 0)
+      // One in view would be gone for a frame.
+      expect(measured()).toEqual([false, false, true])
+      expect([watched(first), watched(last)]).toEqual([true, false])
+      // Gone out of view and back between two frames.
+      show(first, 0, 1)
+      expect(measured()).toEqual([false, false, true])
     }
-    measuresTheFirst()
-    // One taken away before its mark comes gets none.
-    act(() => laidOut.get(rows()[1])!())
+    skipsTheLast()
+    const [first] = rows()
     await leave()
-    expect([...laidOut.keys()].filter((element) => element.matches('li'))).toEqual([])
+    expect(watched(first)).toBe(false)
     await comeBack()
-    nextFrame()
-    measuresTheFirst()
+    skipsTheLast()
   })
 })
 

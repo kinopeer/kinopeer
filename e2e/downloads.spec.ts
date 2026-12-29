@@ -1120,17 +1120,6 @@ test.describe('downloads, phone with a touch screen', () => {
     expect(await page.evaluate((y) => document.elementFromPoint(240, y)!.closest('.ks-dl, .dl-swipe-actions')!.className, y)).toBe('ks-dl')
   })
 
-  // The error reports would send it: "ResizeObserver loop completed with undelivered notifications."
-  test('the list opens without an error of the browser’s', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.addEventListener('error', (event) => document.documentElement.setAttribute('data-error', event.message))
-    })
-    await openDownloads(page)
-    // Every row in view is measured, so what could fail has run.
-    await expect(page.locator('.dl-item:not([data-measured])')).toHaveCount(0)
-    await expect(page.locator('html')).not.toHaveAttribute('data-error')
-  })
-
   test('Back from a torrent deep in a long list comes back to it, whatever the heights of the rows over it', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     const torrents = Array.from({ length: 10 }, (_, copy) => TORRENTS.map((torrent) => ({ ...torrent, hash: `${torrent.hash}x${copy}` }))).flat()

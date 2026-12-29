@@ -44,23 +44,21 @@ export interface DownloadItemProps {
 }
 
 /**
- * Lets the browser skip the row while it's out of view (`data-measured` in the stylesheet) once it
- * has laid it out, so it knows its real height, and the list comes back to its place on Back. After
- * selecting, whose rows are lower, it's laid out anew. The mark waits for the next frame: the browser
- * keeps the height as it goes through the sizes that changed, and a row it starts to skip meanwhile
- * is an error to it ("ResizeObserver loop").
+ * Lets the browser skip the row while it's out of view (`data-measured` in the stylesheet), from the
+ * first time it is. By then the browser has laid it out, so it knows its real height, and the list
+ * comes back to its place on Back; and one in view, marked, would be gone for a frame. After
+ * selecting, whose rows are lower, it's laid out anew.
  */
 function skipUnseen(row: HTMLLIElement | null) {
-  if (!row || typeof ResizeObserver === 'undefined') return
-  let frame = 0
-  const observer = new ResizeObserver(() => {
+  if (!row || typeof IntersectionObserver === 'undefined') return
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.at(-1)!.isIntersecting) return
     observer.disconnect()
-    frame = requestAnimationFrame(() => (row.dataset.measured = ''))
+    row.dataset.measured = ''
   })
   observer.observe(row)
   return () => {
     observer.disconnect()
-    cancelAnimationFrame(frame)
     delete row.dataset.measured
   }
 }
