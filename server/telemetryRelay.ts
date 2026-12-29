@@ -20,7 +20,8 @@ import type { Middleware } from './prowlarr.ts'
  * or a PostHog call's JSON written anew from what was checked, so PostHog reads nothing the relay
  * didn't (no query, whose `data` PostHog would read in place of the body, and no `Content-Encoding`),
  * with `Content-Type` and nothing else: no cookie, no `Authorization`, no `X-Forwarded-For` or other
- * header that carries the client's address.
+ * header that carries the client's address. The worker alone adds to a PostHog call: the country
+ * (`eventProperties`).
  */
 
 /** The projects the relay passes: Kinopeer's own (src/logic/telemetryConfig.ts), apart for tests. */
@@ -55,6 +56,11 @@ const RESPONSE_HEADERS = ['content-type', 'retry-after', 'x-sentry-rate-limits']
 export interface RelayDeps {
   fetch?: typeof fetch
   projects?: RelayProjects
+  /**
+   * Set on every usage event passed to PostHog, in place of the event's own; undefined takes the
+   * event's own away. The worker's (telemetry-relay/worker.ts): Kinopeer's server sets none.
+   */
+  eventProperties?: Record<string, unknown>
   /** Aborts the call to the vendor: the browser's request is gone. */
   signal?: AbortSignal
 }
@@ -100,7 +106,7 @@ export async function relay(request: Request, deps: RelayDeps = {}): Promise<Res
   const target =
     url.pathname === RELAY_PATHS.sentry
       ? sentryTarget(body, projects.sentryDsn)
-      : posthogTarget(url.pathname.slice(RELAY_PATHS.posthog.length), body, projects)
+      : posthogTarget(url.pathname.slice(RELAY_PATHS.posthog.length), body, projects, deps.eventProperties)
   if (typeof target === 'number') return fail(target, TARGET_REFUSALS[target])
   const headers = new Headers()
   const type = target.type ?? request.headers.get('content-type')
@@ -211,16 +217,16 @@ export function sentryTarget(body: Uint8Array, allowedDsn: string): Target | 403
  * no other key anywhere in it (else 403), to the same path on PostHog EU, as that JSON written anew,
  * so PostHog reads what the relay checked (a key given twice reads as its last, as JSON.parse
  * reads it), with no query. Numbers go as JSON.parse reads them, so an integer past 2^53 loses its
- * last digits, and a client sends such ids as strings.
+ * last digits, and a client sends such ids as strings. Each event gets `eventProperties`, when given.
  */
-function posthogTarget(path: string, body: Uint8Array, projects: RelayProjects): Target | 400 | 403 | 404 {
+function posthogTarget(path: string, body: Uint8Array, projects: RelayProjects, eventProperties?: Record<string, unknown>): Target | 400 | 403 | 404 {
   if (!isCapturePath(path)) return 404
   const payload = parseJson(new TextDecoder().decode(body))
   const keys = keysOf(payload)
   if (!projects.posthogKey || !keys?.length || keys.some((key) => key !== projects.posthogKey)) return 403
   let json: string
   try {
-    json = JSON.stringify(payload)
+    json = JSON.stringify(eventProperties ? withProperties(payload, eventProperties) : payload)
   } catch {
     // Nesting JSON.parse read but JSON.stringify can't write again, which PostHog refuses too.
     return 400
@@ -239,6 +245,14 @@ function parseJson(text: string): unknown {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** A payload `keysOf` read (an event, an array of them or a batch) with `added` set on each event's properties. */
+function withProperties(payload: unknown, added: Record<string, unknown>): unknown {
+  if (Array.isArray(payload)) return payload.map((event) => withProperties(event, added))
+  const event = payload as Record<string, unknown>
+  if (Array.isArray(event.batch)) return { ...event, batch: withProperties(event.batch, added) }
+  return { ...event, properties: { ...(isRecord(event.properties) ? event.properties : {}), ...added } }
 }
 
 /**

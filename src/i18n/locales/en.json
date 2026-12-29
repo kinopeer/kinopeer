@@ -956,7 +956,7 @@
   },
   "telemetrySent": {
     "title": "Data sent",
-    "subtitle": "Exactly as it goes out",
+    "subtitle": "Exactly as it goes out. Usage statistics then get the country, from the IP address.",
     "usageOff": "Usage statistics aren’t being sent now, so neither the daily summary nor the usage events go out.",
     "installId": "Install ID",
     "installIdHint": "When it’s kept, every report and event carries it, so installs are counted apart. Nothing about you.",

@@ -17,7 +17,11 @@ function limiter(success = true) {
 function setup(env: Env = { LIMITER: limiter() }) {
   const vendor = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200, headers: { 'X-Sentry-Rate-Limits': '60:error' } }))
   const call = (path: string, init: RequestInit = {}) => handle(new Request(`${RELAY}${path}`, { method: 'POST', ...init }), env, { fetch: vendor, projects: PROJECTS })
-  return { call, vendor }
+  /** A call as Cloudflare hands it over, with the country it knows the caller's address by. */
+  const callFrom = (country: unknown, path: string, body: string) =>
+    handle(Object.assign(new Request(`${RELAY}${path}`, { method: 'POST', body }), { cf: { country } }), env, { fetch: vendor, projects: PROJECTS })
+  const sentBody = () => vendor.mock.calls[0]?.[1]?.body
+  return { call, callFrom, vendor, sentBody }
 }
 
 describe('telemetry relay worker', () => {
@@ -27,6 +31,39 @@ describe('telemetry relay worker', () => {
 
     expect(response.status).toBe(200)
     expect(String(vendor.mock.calls[0]?.[0])).toBe('https://o1.ingest.de.sentry.test/api/42/envelope/')
+  })
+
+  it('gives each usage event of a batch the caller’s country, and has PostHog look for none by Cloudflare’s address', async () => {
+    const { callFrom, sentBody } = setup()
+    const batch = [
+      { event: '$pageview', properties: { $pathname: '/' } },
+      { event: 'heartbeat', properties: { build: 'webui' } },
+    ]
+    await callFrom('RS', `${RELAY_PATHS.posthog}/batch/`, JSON.stringify({ api_key: PROJECTS.posthogKey, batch }))
+
+    expect(JSON.parse(String(sentBody()))).toEqual({
+      api_key: PROJECTS.posthogKey,
+      batch: [
+        { event: '$pageview', properties: { $pathname: '/', $geoip_country_code: 'RS', $geoip_disable: true } },
+        { event: 'heartbeat', properties: { build: 'webui', $geoip_country_code: 'RS', $geoip_disable: true } },
+      ],
+    })
+  })
+
+  // Cloudflare says XX for an address it knows no country of, and T1 for Tor.
+  it.each([['XX'], ['T1'], [null], [undefined]])('sends no country where Cloudflare gives %s, nor one the page claims, and still has PostHog look for none', async (country) => {
+    const { callFrom, sentBody } = setup()
+    const event = { event: 'heartbeat', api_key: PROJECTS.posthogKey, properties: { $geoip_country_code: 'US' } }
+    await callFrom(country, `${RELAY_PATHS.posthog}/i/v0/e/`, JSON.stringify(event))
+
+    expect(JSON.parse(String(sentBody()))).toEqual({ ...event, properties: { $geoip_disable: true } })
+  })
+
+  it('leaves an error report as the page sent it, with no country', async () => {
+    const { callFrom, sentBody } = setup()
+    await callFrom('RS', RELAY_PATHS.sentry, envelope)
+
+    expect(new TextDecoder().decode(sentBody() as Uint8Array)).toBe(envelope)
   })
 
   it('gives a page on a private origin CORS headers that let it read the answer and the waits', async () => {

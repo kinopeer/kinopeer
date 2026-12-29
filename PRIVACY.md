@@ -13,7 +13,7 @@ The person who runs Kinopeer doesn't receive this data and isn't its controller.
 Two kinds of telemetry, each with a switch of its own in Settings → Privacy:
 
 - **Error reports:** errors with their stack traces, the pages and requests just before them (which screen or call, not what was searched or opened), the browser and system they happened in, the path of a request through Kinopeer to qBittorrent, Prowlarr and TMDB, and how long screens and requests take, for a tenth of the screens opened, with how quickly those screens drew and answered taps (Web Vitals), how long the first list of torrents and a release search took, with how many indexers returned results or failed (counts, not names), and the server's memory and start time on its side, each request named only by the route it called, such as `GET /tmdb/movie/:id`. They go to [Sentry](https://sentry.io). Settings → Privacy → See the data sent shows an example, cleaned exactly as a real one is before it goes.
-- **Usage statistics:** a daily heartbeat with the versions of Kinopeer, qBittorrent and Prowlarr and how it's installed and set up (its settings as choices and yes or no, counts as ranges, such as how many of Prowlarr's indexers need FlareSolverr and how many of those don't have its tag, never which), and which features are used, such as which screens are opened. They go to [PostHog](https://posthog.com). Every field they may carry, and the values it may take, is listed at the end of this policy: [Every field usage statistics may send](#every-field-usage-statistics-may-send). Settings → Privacy → See the data sent shows the latest of them exactly as they went out.
+- **Usage statistics:** a daily heartbeat with the versions of Kinopeer, qBittorrent and Prowlarr and how it's installed and set up (its settings as choices and yes or no, counts as ranges, such as how many of Prowlarr's indexers need FlareSolverr and how many of those don't have its tag, never which), and which features are used, such as which screens are opened. They go to [PostHog](https://posthog.com). Every field they may carry, and the values it may take, is listed at the end of this policy: [Every field usage statistics may send](#every-field-usage-statistics-may-send). Settings → Privacy → See the data sent shows the latest of them exactly as they went out, before [the country is added](#from-where-and-through-what).
 
 Each carries a random **install ID**, kept on your Kinopeer server (as qBittorrent's Alternative WebUI, in your qBittorrent), never stored in the browser. Where it can't be kept, error reports go without one, and usage statistics with a random ID for that visit or the server's run, kept nowhere, which ties together only what's sent in it. Settings → Privacy → See the data sent shows the install ID, where one is kept, so you can name it when asking for your data, and Reset install ID there replaces it, so what's sent afterwards can't be tied to what was sent before.
 
@@ -23,8 +23,8 @@ Each carries a random **install ID**, kept on your Kinopeer server (as qBittorre
 
 Telemetry is sent by Kinopeer's server and by the page in your browser, and always goes through Kinopeer's own relay, which passes on no browser's IP address:
 
-- **With Kinopeer's server**, the relay is that server, so Sentry and PostHog are called from your server's public IP address.
-- **As qBittorrent's Alternative WebUI**, the relay is a Cloudflare Worker run by the maintainers. It sees your browser's IP address. The Worker keeps no logs or traces; Cloudflare's metrics for it keep counts, errors and response times for three months, without any request's address or path, and Cloudflare's analytics for its domain keep each request's IP address, country, path (Sentry's or PostHog's, nothing more), answer and `User-Agent` for 31 days. Only the maintainers can read them.
+- **With Kinopeer's server**, the relay is that server, so Sentry and PostHog are called from your server's public IP address. PostHog adds the country of that address to usage statistics.
+- **As qBittorrent's Alternative WebUI**, the relay is a Cloudflare Worker run by the maintainers. It sees your browser's IP address, and adds the country Cloudflare knows it by to usage statistics, never the address itself. The Worker keeps no logs or traces; Cloudflare's metrics for it keep counts, errors and response times for three months, without any request's address or path, and Cloudflare's analytics for its domain keep each request's IP address, country, path (Sentry's or PostHog's, nothing more), answer and `User-Agent` for 31 days. Only the maintainers can read them.
 
 Sentry and PostHog keep no IP address and no location finer than the country.
 
@@ -97,7 +97,7 @@ This policy changes with the telemetry, in this file; its history is on GitHub.
 
 ## Every field usage statistics may send
 
-The list is written from the code that sends them, which drops anything not in it. A field takes one of a few named values, a yes or no, or a version number, never free text.
+The list is written from the code that sends them, which drops anything not in it. A field takes one of a few named values, a yes or no, or a version number, never free text. The country isn't in the list, since it's added after they are sent: [From where, and through what](#from-where-and-through-what).
 
 <details>
 <summary>Show the list</summary>
