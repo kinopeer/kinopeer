@@ -35,7 +35,7 @@ let current: { stop: () => void; pinAhead: () => void } | null = null
  * - a field that opens the keyboard moves far above the page's top for the frame in which it gets
  *   focus, so Safari scrolls nothing to show it (for `NAVIGATION_HOLD_MS` when the keyboard's
  *   arrows moved focus there); then it's brought into view in its own scroller (on a phone the sheet,
- *   past its sticky title row and footer), once the keyboard has opened;
+ *   past its sticky title row and footer), once the keyboard has opened and the sheet is over it;
  * - from the moment a modal with such a field opens, the window sits by the top (`PINNED_AT`) and
  *   the body's negative margin keeps the page where it was: on a page scrolled further, opening the
  *   keyboard takes the window to the top in Safari whatever a sheet's field is, and scrolling back
@@ -71,8 +71,25 @@ export function holdPage(modal?: Element | null, view: Window = window): () => v
  */
 export function revealField(view: Window = window): void {
   const field = view.document.activeElement
+  if (!(field instanceof HTMLElement) || !opensKeyboard(field)) return
   // Out of view, it would be measured 2000px up; the end of the hold reveals it.
-  if (field instanceof HTMLElement && opensKeyboard(field) && field.style.transform !== OUT_OF_VIEW) bringIntoView(field, view)
+  if (field.style.transform === OUT_OF_VIEW) return
+  // On its way, it would be measured where it's leaving; the hold reveals it where it ends up.
+  if (current && followsKeyboard(field, view)) return
+  bringIntoView(field, view)
+}
+
+/** What a sheet's limit in height changes with is only the window, less the keyboard. */
+const FOLLOWS_BY = 'max-height'
+
+/** Whether the field's sheet is still gliding after the keyboard. */
+function followsKeyboard(field: Element, view: Window): boolean {
+  return !!view.document
+    .getAnimations?.()
+    .some(
+      (animation) =>
+        (animation as CSSTransition).transitionProperty === FOLLOWS_BY && !!(animation.effect as KeyframeEffect).target?.contains(field),
+    )
 }
 
 function start(view: Window) {
@@ -122,10 +139,9 @@ function start(view: Window) {
       scale: viewport.scale,
     })
   const reveal = () => revealField(view)
-  // A sheet follows the keyboard for a while, so where its footer ends up is known only then: its limit
-  // in height changes with nothing else but the window.
-  const onTransitionEnd = ({ target, propertyName }: TransitionEvent) => {
-    if (propertyName === 'max-height' && (target as Element).contains(doc.activeElement)) reveal()
+  // A sheet follows the keyboard for a while, so where the field ends up is known only then.
+  const onGlideOver = ({ target, propertyName }: TransitionEvent) => {
+    if (propertyName === FOLLOWS_BY && (target as Element).contains(doc.activeElement)) reveal()
   }
   const pin = () => {
     if (unpin || scrollY <= 0) return
@@ -163,7 +179,9 @@ function start(view: Window) {
   view.addEventListener('scroll', onScroll)
   // The keyboard opening shrinks the sheet, which can hide the field again.
   viewport?.addEventListener('resize', reveal)
-  doc.addEventListener('transitionend', onTransitionEnd)
+  doc.addEventListener('transitionend', onGlideOver)
+  // Cut short, as by a drag, it has no end.
+  doc.addEventListener('transitioncancel', onGlideOver)
   return {
     stop() {
       doc.removeEventListener('touchstart', onTouchStart, { capture: true })
@@ -171,7 +189,8 @@ function start(view: Window) {
       doc.removeEventListener('focus', onFocus, true)
       view.removeEventListener('scroll', onScroll)
       viewport?.removeEventListener('resize', reveal)
-      doc.removeEventListener('transitionend', onTransitionEnd)
+      doc.removeEventListener('transitionend', onGlideOver)
+      doc.removeEventListener('transitioncancel', onGlideOver)
       unpin?.()
     },
     pinAhead() {
@@ -212,12 +231,14 @@ function bringIntoView(field: HTMLElement, view: Window) {
  */
 function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: number; bottom: number } {
   const box = scroller.getBoundingClientRect()
-  // A phone sheet's dialog goes on below the screen (`--sheet-below`), which shows nothing there:
-  // the box ends where what's visible does, and the footer is pinned at that end.
+  // A phone sheet's dialog goes on out of sight, below the screen or cut off above the keyboard
+  // (`--sheet-hidden` in Sheet.css), which its scroll padding says: the footer is pinned at the end of
+  // what shows.
+  const end = box.bottom - (Number.parseFloat(view.getComputedStyle(scroller).scrollPaddingBottom) || 0)
+  // Under a pinch zoom the sheet stays behind the keyboard (`keyboardArea`).
   const visible = view.visualViewport ? view.visualViewport.offsetTop + view.visualViewport.height : view.innerHeight
   let top = box.top
-  let bottom = Math.min(box.bottom, visible)
-  const end = bottom
+  let bottom = Math.min(end, visible)
   for (let node: Element = field; node.parentElement && node !== scroller; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       if (sibling === node) continue
@@ -226,7 +247,7 @@ function shownBy(scroller: Element, field: HTMLElement, view: Window): { top: nu
       if (position !== 'sticky' || Number.parseFloat(offset) < 0) continue
       const pinned = sibling.getBoundingClientRect()
       if (pinned.top <= box.top) top = Math.max(top, pinned.bottom)
-      // Within a pixel: the visual viewport's height can be fractional.
+      // Within a pixel: the heights can be fractional.
       else if (pinned.bottom >= end - 1) bottom = Math.min(bottom, pinned.top)
     }
   }
