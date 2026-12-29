@@ -107,7 +107,7 @@ describe('the link to the title’s page', () => {
     { layout: 'a phone', role: 'link', poster: 'w185' },
     { layout: 'desktop', role: 'menuitem', poster: 'w342' },
   ])('hands over what the row knows of the title, with the poster shown on $layout (#900)', async ({ layout, role, poster }) => {
-    if (layout === 'a phone') vi.unstubAllGlobals()
+    stubDesktop(layout === 'desktop')
     renderWithRouter(
       <Routes>
         <Route
