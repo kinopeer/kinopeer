@@ -9,8 +9,9 @@ import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
 import { mainData, searchPage, torrent as fixtureTorrent } from '../test/fixtures'
-import { qbittorrentDown, renderWithRouter, saying } from '../test/render'
+import { PassedState, passedState, qbittorrentDown, renderWithRouter, saying } from '../test/render'
 import { resetServerMatches } from '../torrents/serverMatches'
+import { type TitleMatch } from '../torrents/titleLookup'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import * as usage from '../telemetry/usage'
@@ -80,6 +81,25 @@ async function tableRows() {
 }
 
 describe('DownloadsScreen on desktop', () => {
+  // The table's posters are smaller than the grid's, and the title's page starts from the one shown (#900).
+  it.each([
+    { view: 'grid', poster: 'w342' },
+    { view: 'list', poster: 'w92' },
+  ] as const)('hands the title’s page the poster of the $view it was opened from', async ({ view, poster }) => {
+    updateSettings({ downloadsDesktopView: view })
+    const dune: TitleMatch = { type: 'movie', id: 693134, title: 'Dune: Part Two', year: 2024, posterPath: '/dune.jpg' }
+    searchTitles.mockImplementation(async (query) => searchPage(query === 'Dune Part Two' ? [dune as tmdb.Title] : []))
+    renderWithRouter(
+      <>
+        <DownloadsScreen onSessionLost={vi.fn()} />
+        <PassedState />
+      </>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions: Dune: Part Two' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Movie page' }))
+    expect(passedState()).toMatchObject({ start: { title: 'Dune: Part Two' }, startPoster: poster })
+  })
+
   it('shows a poster grid by default, and a table when the list is picked, remembered apart from the phone', async () => {
     renderScreen()
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)

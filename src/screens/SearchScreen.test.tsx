@@ -10,7 +10,7 @@ import { forgetKeptResults } from '../search/searchResults'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { searchPage as page, title } from '../test/fixtures'
 import * as proxySignIn from '../pwa/proxySignIn'
-import { controlledByServiceWorker, renderWithRouter, saying } from '../test/render'
+import { PassedState, passedState, controlledByServiceWorker, renderWithRouter, saying } from '../test/render'
 import { captureUsage } from '../telemetry/usage'
 import type { DownloadsMark } from '../torrents/titleDownloads'
 import { SEARCH_DEBOUNCE_MS, SearchScreen } from './SearchScreen'
@@ -127,6 +127,15 @@ describe('SearchScreen', () => {
     expect(screen.queryByRole('heading', { name: 'New episodes' })).not.toBeInTheDocument()
   })
 
+  it('says a row failed when the one before it came back empty and neither shows', async () => {
+    discoverTitles.mockImplementation(async (type) => {
+      if (type === 'tv') throw new tmdb.TmdbError('TMDB responded 502', 502)
+      return page([])
+    })
+    renderScreen()
+    expect(await screen.findByRole('heading', { name: 'Couldn’t load from TMDB' })).toBeInTheDocument()
+  })
+
   it('says so when the type picked has nothing to show, and tries again', async () => {
     const answer = discoverTitles.getMockImplementation()!
     // The movie rows fail: only the picked type's rows decide between the note and the error.
@@ -155,6 +164,117 @@ describe('SearchScreen', () => {
     discoverTitles.mockImplementation(answer)
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['came back empty', () => Promise.resolve(page([])), 'Nothing to suggest right now'],
+    ['failed', () => Promise.reject(new tmdb.TmdbError('TMDB responded 502', 502)), 'Couldn’t load from TMDB'],
+  ])('shows it’s loading on Try again when the type’s row %s, asking again for no row that has titles', async (_, tv, state) => {
+    const answer = discoverTitles.getMockImplementation()!
+    discoverTitles.mockImplementation((type, params, options) => (type === 'tv' ? tv() : answer(type, params, options)))
+    renderScreen('/search?type=tv')
+    await screen.findByRole('heading', { name: state })
+    const asked = discoverTitles.mock.calls.length
+    discoverTitles.mockImplementation(() => new Promise(() => {}))
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: state })).not.toBeInTheDocument()
+    expect(discoverTitles.mock.calls.slice(asked).map(([type]) => type)).toEqual(['tv'])
+  })
+
+  it('asks again on Try again for the other type’s failed rows too, so they’re there once it’s picked', async () => {
+    const answer = discoverTitles.getMockImplementation()!
+    discoverTitles.mockRejectedValue(new tmdb.TmdbError('TMDB responded 502', 502))
+    renderScreen('/search?type=tv')
+    await screen.findByRole('heading', { name: 'Couldn’t load from TMDB' })
+    discoverTitles.mockImplementation(answer)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByRole('heading', { name: 'New episodes' })
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
+    expect(await screen.findByRole('heading', { name: 'New on digital' })).toBeInTheDocument()
+  })
+
+  it('waits for a row that had failed once the search is cleared, so it doesn’t come in over the others', async () => {
+    const answer = discoverTitles.getMockImplementation()!
+    discoverTitles.mockImplementation(async (type, params, options) => {
+      if (type === 'tv') throw new tmdb.TmdbError('TMDB responded 502', 502)
+      return answer(type, params, options)
+    })
+    renderScreen()
+    await screen.findByRole('heading', { name: 'New on digital' })
+    const field = screen.getByRole('searchbox')
+    await userEvent.type(field, 'dune')
+    await screen.findByText('About 2 results')
+    discoverTitles.mockImplementation(() => new Promise(() => {}))
+    await userEvent.clear(field)
+    expect(await screen.findByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
+  })
+
+  it('shows the key screen when a row of the other type says the key is wrong', async () => {
+    const answer = discoverTitles.getMockImplementation()!
+    discoverTitles.mockImplementation(async (type, params, options) => {
+      if (type === 'tv') throw new tmdb.TmdbKeyError(401)
+      return answer(type, params, options)
+    })
+    renderScreen('/search?type=movie')
+    expect(await screen.findByRole('button', { name: /Enter key/ })).toBeInTheDocument()
+  })
+
+  it('asks for no rows while it searches', async () => {
+    renderScreen('/search?q=dune')
+    await screen.findByText('About 2 results')
+    expect(discoverTitles).not.toHaveBeenCalled()
+  })
+
+  it('says nothing of a failed row while another is still loading', async () => {
+    let release = () => {}
+    discoverTitles.mockImplementation((type) =>
+      type === 'movie' ? Promise.reject(new tmdb.TmdbError('TMDB responded 502', 502)) : new Promise((resolve) => (release = () => resolve(page([ANDOR])))),
+    )
+    renderScreen()
+    await act(async () => {})
+    expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+
+    await act(async () => release())
+    expect(screen.getByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+  })
+
+  it('shows the type picked without waiting for the other’s rows', async () => {
+    discoverTitles.mockImplementation((type) => (type === 'movie' ? new Promise(() => {}) : Promise.resolve(page([ANDOR]))))
+    renderScreen('/search?type=tv')
+    expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+  })
+
+  it('cancels the rows on their way when the screen is left', () => {
+    discoverTitles.mockImplementation(() => new Promise(() => {}))
+    const { unmount } = renderScreen()
+    const signals = discoverTitles.mock.calls.map(([, , options]) => options!.signal!)
+    expect(signals.map((signal) => signal.aborted)).toEqual([false, false, false])
+    unmount()
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, true])
+  })
+
+  it('shows the search loading over the rows it had, not that nothing was found', async () => {
+    searchTitles.mockImplementation(() => new Promise(() => {}))
+    renderScreen()
+    await screen.findByRole('heading', { name: 'New on digital' })
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'dune')
+    await vi.waitFor(() => expect(searchTitles).toHaveBeenCalled())
+    expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
+  })
+
+  it('hands a result’s title over to the page it opens (#900)', async () => {
+    renderWithRouter(
+      <Routes>
+        <Route path="/search" element={<SearchScreen />} />
+        <Route path="/title/:type/:id" element={<PassedState />} />
+      </Routes>,
+      ['/search?q=dune'],
+    )
+    await userEvent.click(await screen.findByRole('link', { name: /Dune: Part Two/ }))
+    expect(passedState()).toEqual({ start: DUNE, startPoster: 'w342' })
   })
 
   it('searches after typing stops', async () => {
@@ -561,17 +681,20 @@ describe('SearchScreen', () => {
             Search tab
           </Link>
           <Link to="/search?q=dune">Same search</Link>
+          <Link to="/search" state={TAB_RETURN}>
+            Search tab, no query
+          </Link>
         </>
       )
     }
 
-    function renderWithTitle() {
+    function renderWithTitle(path = '/search?q=dune') {
       renderWithRouter(
         <Routes>
           <Route path="search" element={<SearchScreen />} />
           <Route path="title/:type/:id" element={<TitlePage />} />
         </Routes>,
-        ['/search?q=dune'],
+        [path],
       )
     }
 
@@ -669,6 +792,104 @@ describe('SearchScreen', () => {
       await act(async () => answer())
       expect(screen.getByText('About 2 results')).toBeInTheDocument()
       expect(scrollTo).toHaveBeenCalledWith(0, 720)
+    })
+
+    describe('to the rows before a search', () => {
+      /** Opens a title from the rows, and gives how many times TMDB was asked by then. */
+      async function openTitle() {
+        await userEvent.click(row('New on digital').getByRole('link', { name: /Dune: Part Two/ }))
+        return discoverTitles.mock.calls.length
+      }
+
+      it.each(['Back', 'Search tab, no query'])('shows them at once through %s, asking TMDB nothing while they’re fresh', async (way) => {
+        const now = Date.now()
+        vi.spyOn(Date, 'now').mockReturnValue(now)
+        renderWithTitle('/search')
+        await screen.findByRole('heading', { name: 'New on digital' })
+        scrolledTo(1400)
+        const asked = await openTitle()
+        scrolledTo(80)
+        vi.spyOn(Date, 'now').mockReturnValue(now + tmdb.TITLE_FRESH_MS - 1)
+        await userEvent.click(screen.getByRole(way === 'Back' ? 'button' : 'link', { name: way }))
+
+        expect(row('New on digital').getByRole('link', { name: /Dune: Part Two/ })).toBeInTheDocument()
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(scrollTo).toHaveBeenCalledWith(0, 1400)
+        expect(discoverTitles).toHaveBeenCalledTimes(asked)
+      })
+
+      it('loads them again once they’re an hour old', async () => {
+        const now = Date.now()
+        vi.spyOn(Date, 'now').mockReturnValue(now)
+        renderWithTitle('/search')
+        await screen.findByRole('heading', { name: 'New on digital' })
+        await openTitle()
+        vi.spyOn(Date, 'now').mockReturnValue(now + tmdb.TITLE_FRESH_MS)
+        let release = () => {}
+        const held = new Promise<void>((resolve) => (release = resolve))
+        discoverTitles.mockImplementation(async () => {
+          await held
+          return page([ALIEN])
+        })
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+        expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
+
+        await act(async () => release())
+        expect(await screen.findByRole('heading', { name: 'New on digital' })).toBeInTheDocument()
+        expect(row('New on digital').getByRole('link', { name: /Alien: Romulus/ })).toBeInTheDocument()
+        expect(row('New on digital').queryByRole('link', { name: /Dune: Part Two/ })).not.toBeInTheDocument()
+      })
+
+      it('waits for a row that had failed, asked for again alone, so it doesn’t come in over the others', async () => {
+        const answer = discoverTitles.getMockImplementation()!
+        discoverTitles.mockImplementation(async (type, params, options) => {
+          if (type === 'tv') throw new tmdb.TmdbError('TMDB responded 502', 502)
+          return answer(type, params, options)
+        })
+        renderWithTitle('/search')
+        await screen.findByRole('heading', { name: 'New on digital' })
+        scrolledTo(1400)
+        const asked = await openTitle()
+        let release = () => {}
+        const held = new Promise<void>((resolve) => (release = resolve))
+        discoverTitles.mockImplementation(async (type, params, options) => {
+          await held
+          return answer(type, params, options)
+        })
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+        expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
+        expect(scrollTo).not.toHaveBeenCalledWith(0, 1400)
+
+        await act(async () => release())
+        expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+        expect(scrollTo).toHaveBeenCalledWith(0, 1400)
+        expect(screen.getByRole('heading', { name: 'New on digital' })).toBeInTheDocument()
+        expect(discoverTitles.mock.calls.slice(asked).map(([type]) => type)).toEqual(['tv'])
+      })
+
+      it('asks for them in the language picked meanwhile', async () => {
+        renderWithTitle('/search')
+        await screen.findByRole('heading', { name: 'New on digital' })
+        await openTitle()
+        await act(async () => void (await i18n.changeLanguage('ru')))
+        discoverTitles.mockResolvedValue(page([ALIEN]))
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+        expect(await screen.findByRole('heading', { name: 'Новинки в цифре' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: /Dune: Part Two/ })).not.toBeInTheDocument()
+      })
+
+      it('brings each row back to where it was swiped to', async () => {
+        renderWithTitle('/search')
+        await screen.findByRole('heading', { name: 'New on digital' })
+        row('New on digital').getByRole('list').scrollLeft = 480
+        row('Best of the year').getByRole('list').scrollLeft = 160
+        await openTitle()
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+        const places = ['New on digital', 'New episodes', 'Best of the year'].map((name) => row(name).getByRole('list').scrollLeft)
+        expect(places).toEqual([480, 0, 160])
+      })
     })
   })
 

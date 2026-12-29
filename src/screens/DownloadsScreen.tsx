@@ -605,6 +605,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             match={matches[actionsTorrent.hash]}
             offline={offline}
             anchor={actionsAnchor}
+            poster={view === 'list' ? 'w92' : undefined}
             onClose={() => actions.close()}
             onDelete={() => fromMenu((done) => remove.open([actionsTorrent], done))}
             onMove={() => fromMenu((done) => move.open(actionsTorrent.hash, done))}

@@ -1,9 +1,11 @@
 import { act, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as tmdb from '../api/tmdb'
 import type { Title } from '../api/tmdb'
 import type { DownloadsMark } from '../torrents/titleDownloads'
-import { renderWithRouter } from '../test/render'
+import { PassedState, passedState, renderWithRouter } from '../test/render'
 import { RELATED_TIMEOUT_MS, TitleRelated } from './TitleRelated'
 
 // The torrents of the titles in downloads, as useTitlesInDownloads gives them (its own test covers how).
@@ -37,12 +39,26 @@ function renderRelated(id = 693134) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  sessionStorage.clear()
   inDownloads = new Map()
   getRecommendations.mockResolvedValue(page())
   getSimilar.mockResolvedValue(page())
 })
 
 describe('TitleRelated', () => {
+  it('hands a card’s title over to the page it opens (#900)', async () => {
+    const dune = title(438631, 'Dune', { year: 2021 })
+    getRecommendations.mockResolvedValue(page(dune))
+    renderWithRouter(
+      <Routes>
+        <Route path="/" element={<TitleRelated type="movie" id={693134} language="en-US" />} />
+        <Route path="/title/:type/:id" element={<PassedState />} />
+      </Routes>,
+    )
+    await userEvent.click(await screen.findByRole('link', { name: /Dune/ }))
+    expect(passedState()).toEqual({ start: dune, startPoster: 'w342' })
+  })
+
   it('shows the row it had at once when the page comes back to the title, asking TMDB nothing (#384)', async () => {
     getRecommendations.mockResolvedValue(page())
     getSimilar.mockResolvedValue(page(title(438631, 'Dune')))
@@ -76,6 +92,17 @@ describe('TitleRelated', () => {
     expect(screen.queryByRole('region', { name: 'Recommendations' })).not.toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Recommendations' })).toBeInTheDocument()
     expect(getRecommendations).toHaveBeenCalledTimes(2)
+  })
+
+  it('brings the row back on Back to where it was swiped to', async () => {
+    getRecommendations.mockResolvedValue(page(title(438631, 'Dune')))
+    const first = renderRelated()
+    const list = within(await screen.findByRole('region', { name: 'Recommendations' })).getByRole('list')
+    list.scrollLeft = 320
+    // Each router starts at the same history entry, so the second is the page come back to.
+    first.unmount()
+    renderRelated()
+    expect(within(screen.getByRole('region', { name: 'Recommendations' })).getByRole('list').scrollLeft).toBe(320)
   })
 
   it("shows TMDB's recommendations as links to their titles, without asking for similar ones", async () => {

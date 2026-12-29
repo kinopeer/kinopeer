@@ -68,6 +68,38 @@
   flex: none;
 }
 
+/* The room of what the link that opened the page didn't know, until TMDB answers (#900). */
+.title-skel-rating {
+  width: 88px; /* the star, the number and TMDB */
+  height: 20px; /* the rating's line, --t-label */
+}
+
+.title-skel-genres {
+  width: 200px; /* about two genres */
+  height: 23px; /* a line of badges */
+}
+
+.title-skel-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.title-skel-overview > .ks-skel {
+  height: 14px; /* with the gap, a line of --t-body */
+}
+
+.title-skel-overview > :last-child {
+  width: 60%;
+}
+
+.title-desktop .title-skel-overview {
+  width: 100%;
+  max-width: 680px; /* the overview's */
+  gap: var(--space-3); /* a line of --t-body-lg */
+}
+
 .title-head-text {
   position: relative;
   flex: 1;

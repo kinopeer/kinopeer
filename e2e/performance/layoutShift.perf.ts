@@ -182,11 +182,12 @@ interface Case {
   /** The torrents qBittorrent has, instead of the performance tests' own. */
   torrents?: Torrent[]
   /**
-   * The screen opened again in the same visit, from its tab, once every answer the page keeps has gone
-   * stale: what it does before that, ending on another screen with nothing of its own on its way. The
-   * reading starts with the tab's click, and `answers` is what the screen asks for then.
+   * The screen opened from another in the same visit, two minutes on, when the settings' answers the page
+   * keeps have gone stale: what it does before that, ending on a screen with nothing of its own on its
+   * way, and the click that opens this one. The reading starts with that click, and `answers` is what
+   * the screen asks for then.
    */
-  reopened?: { before: Shown; tab: string }
+  reopened?: { before: Shown; open: Shown }
   /** What else the mocked services answer: an indexer that failed. */
   app?: Omit<AppOptions, 'torrents'>
   answers: Record<string, Answer>
@@ -240,6 +241,45 @@ const titlePage = (layout: Layout, name: string, type: string, id: number, compl
   complete,
   answers: titleAnswers(layout, type, id, related),
 })
+/**
+ * The title page opened from a link in the app, which hands it what it knows of the title (#900): the
+ * name, the year and the poster are there from the first paint, and what the link doesn't know has
+ * its room. On desktop the page's own, larger poster comes over the link's.
+ */
+const titleFromLink = (layout: Layout, name: string, path: string, shown: 'w342' | 'w185', reopened: NonNullable<Case['reopened']>): Case => {
+  const poster = `/tmdb-img/${POSTER[layout]}/movie-693134.svg`
+  return {
+    screen: 'title',
+    name,
+    path,
+    torrents: TORRENTS.slice(0, 2),
+    app: { usageOff: true },
+    reopened,
+    complete: all(heading('Дюна: Часть вторая'), text('2 ч 46 мин'), heading('Рекомендации', 2), posters(2)),
+    answers: {
+      details: { matches: get('/tmdb/movie/693134') },
+      recommendations: { matches: get('/tmdb/movie/693134/recommendations'), after: ['details'] },
+      // Asked for only when the link showed another size.
+      ...(shown !== POSTER[layout] && { poster: { matches: get(poster) } }),
+      relatedPosters: { matches: (url, method) => under('/tmdb-img/')(url, method) && url.pathname !== poster, after: ['recommendations'], later: true },
+    },
+  }
+}
+/** From its card in Search, which knows all of it but the genres and the runtime. */
+const titleFromCard = (layout: Layout) =>
+  titleFromLink(layout, 'opened from its card in Search', '/search?q=дюна', 'w342', {
+    before: all(link('Дюна: Часть вторая'), posters(1)),
+    open: (page) => page.getByRole('main').getByRole('link', { name: 'Дюна: Часть вторая' }).click(),
+  })
+/** From its torrent's menu in Downloads, which knows no rating and no overview. */
+const titleFromDownloads = (layout: Layout) =>
+  titleFromLink(layout, 'opened from its torrent’s menu', '/', layout === 'desktop' ? 'w342' : 'w185', {
+    before: async (page) => {
+      await all(link('Дюна: Часть вторая'), posters(2))(page)
+      await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+    },
+    open: (page) => page.getByRole(layout === 'desktop' ? 'menuitem' : 'link', { name: 'Страница фильма' }).click(),
+  })
 /** What to watch next on a series' page: TMDB has no recommendations for it, so similar titles, asked once the recommendations come back empty. */
 const SERIES_RELATED: Record<string, Answer> = {
   recommendations: { matches: get('/tmdb/tv/126308/recommendations'), after: ['details'] },
@@ -404,6 +444,8 @@ const PHONE: Case[] = [
   titlePage('phone', 'in downloads, with recommendations', 'movie', 693134, all(heading('Дюна: Часть вторая'), heading('В загрузках', 2), heading('Рекомендации', 2), posters(2)), {
     recommendations: { matches: get('/tmdb/movie/693134/recommendations'), after: ['details'] },
   }),
+  titleFromCard('phone'),
+  titleFromDownloads('phone'),
   /** A series in downloads, which TMDB has no recommendations for: similar titles instead, asked once the recommendations come back empty. */
   titlePage('phone', 'in downloads, with similar titles', 'tv', 126308, all(heading('Сёгун'), heading('В загрузках', 2), heading('Похожее', 2), posters(2)), SERIES_RELATED),
   /** Releases found, every indexer answered: the filters' row is there, a skeleton, before them (#393). */
@@ -462,7 +504,7 @@ function settingsAgain(): Case {
     reopened: {
       // Downloads first, whose poll says that no peer connects, and Search last, which on a phone polls nothing.
       before: all(link('Дюна: Часть вторая'), tab('Настройки'), cards, tab('Поиск'), heading('Лучшее за год', 2), posters(1)),
-      tab: 'Настройки',
+      open: tab('Настройки'),
     },
     complete: all(cards, noneChecking),
     answers: {
@@ -629,6 +671,8 @@ const DESKTOP_CASES: Case[] = [
   titlePage('desktop', 'in downloads, with recommendations', 'movie', 693134, all(heading('Дюна: Часть вторая'), heading('В загрузках', 2), heading('Рекомендации', 2), posters(2)), {
     recommendations: { matches: get('/tmdb/movie/693134/recommendations'), after: ['details'] },
   }),
+  titleFromCard('desktop'),
+  titleFromDownloads('desktop'),
   titlePage('desktop', 'in downloads, with similar titles', 'tv', 126308, all(heading('Сёгун'), heading('В загрузках', 2), heading('Похожее', 2), posters(2)), SERIES_RELATED),
   /**
    * The title page with its releases under the hero, searched since the page opened at their
@@ -692,7 +736,7 @@ for (const size of Object.keys(VIEWPORTS) as Size[]) {
             free.add('/qbt/api/v2/sync/maindata')
           }
           const { land } = await holdAnswers(page, answers, order, free)
-          await (reopened ? tab(reopened.tab)(page) : open())
+          await (reopened ? reopened.open(page) : open())
           const { landed, unnamed } = await land()
           expect(unnamed, 'The page asked for what no answer of the case is: name it in the chain, from the screen\'s code').toEqual([])
           await complete(page)
