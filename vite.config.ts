@@ -52,9 +52,9 @@ const pwa = (webui: boolean) => VitePWA({
     ],
     shortcuts: [shortcut(webui, 'Search', 'search'), shortcut(webui, 'Settings', 'settings')],
   },
-  // The browser fetches the shortcuts' icons as it installs the app and no page shows them, so the
-  // worker leaves them out of what it downloads on a first visit. The plugin would add every icon
-  // the manifest names; the patterns below take the app's own already.
+  // The shortcuts' icons are for the system's menu and no page shows them, so the worker leaves them
+  // out of what it downloads on a first visit. The plugin would add every icon the manifest names;
+  // the patterns below take the app's own already.
   includeManifestIcons: false,
   // No map of the worker: Sentry's plugin turns hidden maps on where it uploads, which this build of
   // the worker would take, and nothing would keep its map out of the image and the WebUI's zip (#663).
