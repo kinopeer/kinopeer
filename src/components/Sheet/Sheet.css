@@ -34,6 +34,7 @@
     transform var(--sheet-move, var(--d-base)) var(--sheet-move-ease, var(--ease)),
     opacity var(--d-base) var(--ease),
     bottom var(--d-slow) var(--ease),
+    clip-path var(--d-slow) var(--ease),
     max-height var(--d-slow) var(--ease),
     height var(--d-slow) var(--ease);
 }
@@ -166,7 +167,8 @@
      (`stretch`) and the browser's bounce at its end show more of the sheet, not the page (#759).
      That part and the home indicator's area are as tall with the keyboard open, when the dialog is cut
      off above them a gap over it, its bottom corners rounded: so nothing in the sheet changes with the
-     keyboard, and the sheet only follows the dialog's bottom (#884).
+     keyboard, and the sheet only follows the dialog's bottom (#884). The cut comes in along the way, so
+     that part fills what the keyboard, still coming up, leaves between it and the sheet.
      Focus and find in page bring what they scroll to above the part out of sight; a footer pinned over
      the end still covers it, as before #759, and holdPage brings a field above it. */
   .ks-sheet {

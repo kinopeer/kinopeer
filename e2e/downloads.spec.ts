@@ -47,8 +47,8 @@ async function closeKeyboard(page: Page) {
 }
 
 /**
- * Where the sheet's title row starts and its last control or row ends before `act` opens or closes the
- * keyboard, along the sheet's move after it, step by step, and once it's still. The move is slowed down
+ * Where the sheet's title row starts, its last control or row ends and the sheet itself does, cut off
+ * over the keyboard or on below the screen, before `act` opens or closes the keyboard, along the sheet's move after it, step by step, and once it's still. The move is slowed down
  * to a minute and set to each step, so a loaded machine sees the same ones.
  */
 async function placesAlong(sheet: Locator, act: () => Promise<void>) {
@@ -56,6 +56,7 @@ async function placesAlong(sheet: Locator, act: () => Promise<void>) {
     sheet.evaluate((dialog) => ({
       title: dialog.querySelector('.ks-sheet-handle')!.getBoundingClientRect().top,
       end: [...dialog.querySelectorAll('.ks-sheet-foot > *, .ks-sheet-content > *')].at(-1)!.getBoundingClientRect().bottom,
+      edge: dialog.getBoundingClientRect().bottom - Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(dialog).clipPath)![1]),
     }))
   const places = [await place()]
   const last = (duration: string) =>
@@ -280,12 +281,12 @@ test.describe('downloads, phone, with motion', () => {
         await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations().length)).toBe(0)
         for (const act of [() => openKeyboard(sheet, { height: 590 }), () => closeKeyboard(page)]) {
           const places = await placesAlong(sheet, act)
-          for (const part of ['title', 'end'] as const) {
+          for (const part of ['title', 'end', 'edge'] as const) {
             const along = places.map((each) => Math.round(each[part]))
             const up = along.at(-1)! < along[0]
             expect(along, `the ${part}, step by step`).toEqual([...along].sort((a, b) => (up ? b - a : a - b)))
             // Where it was still at the first step, and neither there nor through halfway.
-            expect(along[1]).toBe(along[0])
+            expect(along[1], `the ${part} at the first step`).toBe(along[0])
             expect(new Set([along[0], along[4], along.at(-1)]).size).toBe(3)
           }
         }
