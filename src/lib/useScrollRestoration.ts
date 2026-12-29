@@ -149,14 +149,12 @@ export function useScrollRestoration(ready: boolean, tab: string): void {
 export function useRowScrollRestoration<T extends HTMLElement>(row: string): RefObject<T | null> {
   const { key, pathname, state } = useLocation()
   const ref = useRef<T>(null)
-  const mountedKey = useRef(key)
 
   useLayoutEffect(() => {
     // Runs before the screen's own effects, which would forget it later.
     forgetEarlierFirstEntry()
     const element = ref.current!
-    const tabReturn = key === mountedKey.current && isTabReturn(state)
-    const saved = savedPosition(rowPlace(key, row)) ?? (tabReturn ? savedPosition(rowPlace(pathname, row)) : undefined)
+    const saved = savedPosition(rowPlace(key, row)) ?? (isTabReturn(state) ? savedPosition(rowPlace(pathname, row)) : undefined)
     if (saved !== undefined) element.scrollLeft = saved
     const save = () => savePosition(rowPlace(key, row), element.scrollLeft)
     const unfollow = onPageHidden(save)

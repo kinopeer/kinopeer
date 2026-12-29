@@ -1,15 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import {
-  TITLE_FRESH_MS,
   TmdbKeyError,
   TmdbKeyReadError,
-  browseRowsKey,
-  discoverTitles,
   posterUrl,
   searchTitles,
   type MediaType,
-  type Title,
 } from '../api/tmdb'
 import { unreachable } from '../api/qbittorrent'
 import { Banner } from '../components/Banner'
@@ -20,13 +16,9 @@ import { Input } from '../components/Input'
 import { PosterCard, PosterCardSkeleton } from '../components/PosterCard'
 import { cx } from '../lib/cx'
 import { useDebouncedValue } from '../lib/useDebouncedValue'
-import { useLastAnswer } from '../lib/useLastAnswer'
 import { unreachableText, useMayOpenAgain } from '../lib/unreachable'
-import { useRequest } from '../lib/useRequest'
 import { useScrollRestoration } from '../lib/useScrollRestoration'
-import { sharedRequests } from '../logic/sharedRequests'
 import { loadPastTheShell } from '../pwa/proxySignIn'
-import { browseRowQueries, type BrowseRowQuery } from '../search/browseRows'
 import { isYearOutOfRange, parseYear } from '../search/year'
 import { useSearchSubmits } from '../telemetry/useSearchSubmits'
 import { useTmdbLanguage } from '../settings/settings'
@@ -37,6 +29,7 @@ import { PosterRow } from './PosterRow'
 import { TmdbFailedState } from './TmdbFailedState'
 import './SearchScreen.css'
 import { titleSubtitle } from './titleSubtitle'
+import { useBrowseRows } from './useBrowseRows'
 import { useSearchResults } from './useSearchResults'
 
 type TypeFilter = 'all' | MediaType
@@ -49,39 +42,6 @@ const TYPE_FILTERS = [
 
 /** Wait this long after the last keystroke before searching. */
 export const SEARCH_DEBOUNCE_MS = 350
-
-interface BrowseRow extends Omit<BrowseRowQuery, 'params'> {
-  titles: Title[]
-  /** Why its query failed: it has the titles it had before, if any, and the error shows only when no row is left. */
-  error?: unknown
-}
-
-/**
- * Loads every row. An empty one is left out, a failed one comes back with its error and the titles the
- * page's last answer had for it (the screen shows the error when no row of the type picked is left). A
- * key error from any row is thrown, so a wrong key shows the key screen.
- */
-async function loadBrowseRows(language: string, signal: AbortSignal): Promise<BrowseRow[]> {
-  const queries = browseRowQueries(new Date())
-  const results = await Promise.allSettled(
-    queries.map(({ type, params }) => discoverTitles(type, params, { language, signal })),
-  )
-  const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []))
-  const keyError = failures.find((reason) => reason instanceof TmdbKeyError)
-  if (keyError) throw keyError
-  const last = sharedRequests.last<BrowseRow[]>(browseRowsKey(language))
-  return queries
-    .map(({ key, type }, index): BrowseRow => {
-      const result = results[index]
-      return result.status === 'fulfilled'
-        ? { key, type, titles: result.value.titles }
-        : { key, type, titles: last?.find((row) => row.key === key)?.titles ?? [], error: result.reason }
-    })
-    .filter((row) => row.error !== undefined || row.titles.length > 0)
-}
-
-/** Rows with a failed one among them aren't kept as fresh, so the next visit asks again. */
-const allLoaded = (rows: BrowseRow[]) => rows.every((row) => row.error === undefined)
 
 function parseType(value: string | null): TypeFilter {
   return value === 'movie' || value === 'tv' ? value : 'all'
@@ -105,14 +65,7 @@ export function SearchScreen() {
   )
   // Counted in usage statistics as the search goes: by the query, the year and the type, not the language.
   useSearchSubmits(searching && term ? `${term}|${year}|${type}` : null, type, year !== undefined)
-  // Shared on the page, so Back shows the rows it had at once and the scroll comes back over them (#897).
-  const browseKey = browseRowsKey(language)
-  const browse = useRequest(searching ? null : browseKey, (signal) => loadBrowseRows(language, signal), {
-    freshFor: TITLE_FRESH_MS,
-    whole: allLoaded,
-  })
-  // While they're asked for again, the last ones the page had, however old.
-  const lastRows = useLastAnswer<BrowseRow[]>(browseKey)
+  const browse = useBrowseRows(type, language, !searching)
   // Which of the titles shown are in downloads, from what's known without a poll or a lookup.
   const inDownloads = useTitlesInDownloads()
 
@@ -127,12 +80,7 @@ export function SearchScreen() {
   }
 
   const results = search.results?.titles ?? []
-  const typeRows = (searching ? [] : (browse.data ?? lastRows ?? [])).filter((row) => type === 'all' || row.type === type)
-  // A failed row that had no titles before has nothing to show, not even its heading.
-  const rows = typeRows.filter((row) => row.titles.length > 0)
   const request = searching ? search : browse
-  const requestLoading = request.loading && rows.length === 0
-  // Nothing left because the type's rows failed, not because TMDB had nothing: their error, not "nothing to suggest".
   // A wrong key found by a next page shows the key screen too: Try again under the results would only fail again.
   // So does a key the WebUI build couldn't read from qBittorrent, which names qBittorrent and brings back its login.
   const moreKeyError =
@@ -143,12 +91,9 @@ export function SearchScreen() {
   const moreWho = unreachable(search.moreError)
   const moreKinopeer = unreachableText(moreWho)
   const moreOpenAgain = useMayOpenAgain(moreWho)
-  const error =
-    request.error ??
-    moreKeyError ??
-    (rows.length === 0 && !requestLoading ? typeRows.find((row) => row.error !== undefined)?.error : undefined)
+  const error = request.error ?? moreKeyError
   // Between a keystroke and the debounced request there's nothing to show for the new query yet.
-  const loading = requestLoading || (searching && (term !== query.trim() || year !== parseYear(yearText)))
+  const loading = request.loading || (searching && (term !== query.trim() || year !== parseYear(yearText)))
   // Back from a title or the Search tab: after a reload the browse rows load again (so do search results that
   // weren't kept), so the browser can't bring the scroll back itself.
   useScrollRestoration(!loading, '/search')
@@ -284,7 +229,7 @@ export function SearchScreen() {
               {year === undefined ? t('search.noResultsBody') : t('search.noResultsYearBody', { year })}
             </EmptyState>
           )
-        ) : rows.length === 0 ? (
+        ) : browse.rows.length === 0 ? (
           <EmptyState
             icon="search"
             tone="muted"
@@ -295,7 +240,7 @@ export function SearchScreen() {
             {t('search.browseEmptyBody')}
           </EmptyState>
         ) : (
-          rows.map((row) => (
+          browse.rows.map((row) => (
             <PosterRow
               key={row.key}
               id={`search-row-${row.key}`}

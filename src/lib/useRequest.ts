@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { sharedRequests, type KeepOptions } from '../logic/sharedRequests'
+import { sharedRequests } from '../logic/sharedRequests'
 
 export interface RequestState<T> {
   data?: T
@@ -9,7 +9,7 @@ export interface RequestState<T> {
   retry: () => void
 }
 
-export interface RequestOptions<T> extends KeepOptions<T> {
+export interface RequestOptions {
   /**
    * Shares the request under its key with every caller on the page that shares it (`sharedRequests`):
    * one request on its way serves them all, and its answer serves those that come later for this many
@@ -21,8 +21,8 @@ export interface RequestOptions<T> extends KeepOptions<T> {
   /**
    * What the key settled to goes when the key changes, so a key it comes back to (from `null`, a
    * state left and entered again) shows only an answer kept for it or nothing, never its own answer or
-   * failure from before. Without it the key's first run's answer or failure shows while it loads again;
-   * a retry's doesn't, since the retries count from 0 again with the key.
+   * failure from before. Without it the key's first run's answer or failure shows while it loads again
+   * (Search's browse rows); a retry's doesn't, since the retries count from 0 again with the key.
    */
   forgetOnLeave?: boolean
 }
@@ -40,10 +40,9 @@ interface Settled<T> {
  * so an aborted one is cancelled rather than only ignored (a shared one once no other caller waits
  * for it), and may change between renders.
  */
-export function useRequest<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, options: RequestOptions<T> = {}): RequestState<T> {
-  const { freshFor, forgetOnLeave = false, whole } = options
+export function useRequest<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, options: RequestOptions = {}): RequestState<T> {
+  const { freshFor, forgetOnLeave = false } = options
   const loadRef = useRef(load)
-  const wholeRef = useRef(whole)
   // Retries count per key, from 0 again when the key changes, so a key's first run takes a shared
   // answer and a retry renews it.
   const [retries, setRetries] = useState({ key, count: 0 })
@@ -57,7 +56,6 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
 
   useEffect(() => {
     loadRef.current = load
-    wholeRef.current = whole
   })
 
   useEffect(() => {
@@ -76,7 +74,7 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
     const run =
       freshFor === undefined
         ? loadRef.current(controller.signal)
-        : sharedRequests.get(key, (signal) => loadRef.current(signal), { freshFor, signal: controller.signal, renew: attempt > 0, whole: wholeRef.current })
+        : sharedRequests.get(key, (signal) => loadRef.current(signal), { freshFor, signal: controller.signal, renew: attempt > 0 })
     run.then(
       // A load can resolve after its abort (it ignored the signal, or settled some parts first).
       (data) => {

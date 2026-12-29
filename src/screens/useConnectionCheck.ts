@@ -16,7 +16,7 @@ export function useConnectionCheck<T>(
   checked: Checked,
   key: string | null,
   load: (signal: AbortSignal) => Promise<T>,
-  options?: RequestOptions<T> & { subject?: string },
+  options?: RequestOptions & { subject?: string },
 ): ConnectionCheck<T> {
   const subject = options?.subject
   // A bot turned off and set up again has the key it had, but not the token its last check was of.

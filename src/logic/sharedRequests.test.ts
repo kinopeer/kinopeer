@@ -81,37 +81,6 @@ describe('createSharedRequests', () => {
     expect(shared.peek('k', 60)).toEqual({ data: 'up' })
   })
 
-  it('serves an answer that isn’t whole to those waiting for it and as the last one, and asks again for the next', async () => {
-    const { shared } = setup()
-    const whole = (rows: string[]) => rows.length === 2
-    const { load, resolve } = deferred<string[]>()
-    const first = shared.get('k', load, { freshFor: 60, whole })
-    const second = shared.get('k', load, { freshFor: 60, whole })
-    resolve(['a'])
-    await expect(first).resolves.toEqual(['a'])
-    await expect(second).resolves.toEqual(['a'])
-    expect(shared.peek('k', 60)).toBeUndefined()
-    expect(shared.last('k')).toEqual(['a'])
-
-    await expect(shared.get('k', () => Promise.resolve(['a', 'b']), { freshFor: 60, whole })).resolves.toEqual(['a', 'b'])
-    expect(shared.peek('k', 60)).toEqual({ data: ['a', 'b'] })
-  })
-
-  it('leaves a newer request on its way when the one it replaced comes back not whole', async () => {
-    const { shared } = setup()
-    const old = deferred<string>()
-    const waiting = shared.get('k', old.load, { freshFor: 60, whole: () => false })
-    const renewed = deferred<string>()
-    const fresh = shared.get('k', renewed.load, { freshFor: 60, renew: true })
-    old.resolve('part')
-    await expect(waiting).resolves.toBe('part')
-    // Joins the renewed request rather than starting another.
-    const joined = shared.get('k', vi.fn(), { freshFor: 60 })
-    renewed.resolve('new')
-    await expect(fresh).resolves.toBe('new')
-    await expect(joined).resolves.toBe('new')
-  })
-
   it('gives the last answer however old, while a newer request is on its way, after it failed and after it was given up', async () => {
     const { shared, later } = setup()
     expect(shared.last('k')).toBeUndefined()
