@@ -32,7 +32,7 @@ export function requiredQbittorrentVersion(): string {
   return __WEBUI__ ? MIN_WEBUI_QBITTORRENT_VERSION : MIN_QBITTORRENT_VERSION
 }
 
-/** `atStart`: the page's first check, which joins the same request a screen open before it has sent. */
+/** `atStart`: the page's first check, asked again or not, which joins the same request a screen open before it has sent. */
 async function probe(atStart = false): Promise<QbitSession> {
   try {
     const version = await checkAppVersion(atStart)
@@ -64,7 +64,6 @@ export function useQbitSession() {
     do {
       polled.current = false
       next = await probe(atStart)
-      atStart = false
       // A check that got no answer, while the poll got one since it was sent, says nothing of
       // qBittorrent: asked again under the screens, which go on working.
     } while (mine === sent.current && next.status === 'unreachable' && polled.current)

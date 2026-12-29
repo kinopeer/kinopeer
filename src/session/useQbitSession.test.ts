@@ -123,6 +123,26 @@ describe('useQbitSession', () => {
     expect(getAppVersion).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the last check’s answer when the first check and an address saved after it answer later (#906)', async () => {
+    const answers: ((version: string) => void)[] = []
+    const onItsWay = () => new Promise<string>((resolve) => answers.push(resolve))
+    getAppVersion.mockImplementationOnce(onItsWay).mockImplementationOnce(onItsWay).mockResolvedValue('5.2.4')
+    login.mockResolvedValue(SAVED)
+    const { result } = renderHook(() => useQbitSession())
+    let saving: Promise<unknown> | undefined
+    await act(async () => void (saving = result.current.signIn('', '', 'http://192.168.1.10:8080')))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(() => result.current.recheck())
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    await act(async () => answers[0]!('5.2.0'))
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    await act(async () => {
+      answers[1]!('5.2.1')
+      await saving
+    })
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+  })
+
   it('says nothing answers when a check gets no answer, though the poll had one before that check was sent (#906)', async () => {
     getAppVersion.mockResolvedValueOnce('5.2.4').mockRejectedValueOnce(qbittorrentDown()).mockResolvedValue('5.2.4')
     const { result } = renderHook(() => useQbitSession())

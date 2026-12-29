@@ -14,6 +14,6 @@ export function getSharedServerSettings(signal?: AbortSignal): Promise<ServerSet
  * callers. Never takes a kept answer; with `join`, the page's first check, one on its way will do: a
  * Settings open before the check asks for it too (#906).
  */
-export function checkAppVersion(join = false): Promise<string> {
+export function checkAppVersion(join: boolean): Promise<string> {
   return sharedRequests.get(APP_VERSION_KEY, getAppVersion, { freshFor: 0, renew: !join })
 }
