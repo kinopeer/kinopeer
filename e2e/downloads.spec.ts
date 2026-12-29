@@ -1156,6 +1156,23 @@ test.describe('downloads, phone with a touch screen', () => {
     })
   }
 
+  test('a row stays open as the browser scrolls the page for a row gone from above the view', async ({ page }) => {
+    await openDownloads(page)
+    await page.evaluate(() => window.scrollTo(0, 500))
+    const row = rowOf(page, 'Разделение')
+    await swipe(page, row)
+    const left = () => row.locator('.dl-swipe').evaluate((element) => element.scrollLeft)
+    await expect.poll(left).toBe(168)
+    await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents: { a1: { priority: 99 } } } }))
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(500)
+    // Longer than a row takes to slide back.
+    await page.waitForTimeout(500)
+    expect(await left()).toBe(168)
+    await page.mouse.move(195, 500)
+    await page.mouse.wheel(0, 60)
+    await expect(pause(row)).toHaveCount(0)
+  })
+
   test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
     await openDownloads(page)
     const row = rowOf(page, 'Дюна: Часть вторая')

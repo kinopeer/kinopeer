@@ -10,7 +10,7 @@ function sendBack(row: HTMLElement) {
 /**
  * Which rows of the list are swiped aside, by `data-hash`. The browser scrolls and snaps a row
  * (`.dl-swipe`); this follows its scroll through one listener for the whole list, and closes the
- * open one when another is swiped, the page scrolls or anything is tapped. A tap on the list
+ * open one when another is swiped, a person scrolls the page or anything is tapped. A tap on the list
  * outside a row's shortcuts then only closes it. `list` is the ref of the list with such rows, so
  * nothing listens where there's none (the grid, desktop).
  */
@@ -24,6 +24,9 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
     // from its place at rest too, or leave it a little short of it, so it's sent again.
     const closed = new WeakSet<HTMLElement>()
     let open: HTMLElement | null = null
+    // Whether the page was touched since the open row's swipe. The page scrolls with no touch too, as
+    // the browser keeps the view in place when the list changes above it, and that closes nothing.
+    let touched = false
     const show = () => setHashes(new Set([...aside.keys()].map((row) => row.dataset.hash!)))
     const drop = (row: HTMLElement) => {
       if (row === open) open = null
@@ -38,7 +41,7 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
     }
     const onScroll = ({ target }: Event) => {
       if (target === document) {
-        if (open) close()
+        if (open && touched) close()
         return
       }
       if (!(target instanceof HTMLElement) || !target.matches(ROW)) return
@@ -51,11 +54,13 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
         aside.delete(target)
         close()
         open = target
+        touched = false
       }
       aside.set(target, left)
       if (before === undefined) show()
     }
     const onTouch = ({ target }: Event) => {
+      touched = true
       const row = (target as Element).closest<HTMLElement>(ROW)
       if (row) closed.delete(row)
     }

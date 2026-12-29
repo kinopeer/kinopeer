@@ -37,6 +37,12 @@ function scrolls(id: string, left: number) {
   fireEvent.scroll(element)
 }
 
+/** A finger scrolled the page. */
+function pageScrolled() {
+  fireEvent.pointerDown(screen.getByTestId('other'))
+  fireEvent.scroll(document)
+}
+
 const aside = () => screen.queryAllByText(/ aside$/).map((row) => row.textContent)
 
 beforeEach(() => {
@@ -137,10 +143,10 @@ describe('useRowSwipe', () => {
     scrolls('a', 168)
     scrolls('other', 20)
     expect(sentBack).not.toHaveBeenCalled()
-    fireEvent.scroll(document)
+    pageScrolled()
     expect(sentBack.mock.calls).toEqual([['a', BACK]])
     // Once: sent back at each step of the scroll, it would start over each time.
-    fireEvent.scroll(document)
+    pageScrolled()
     expect(sentBack).toHaveBeenCalledTimes(1)
   })
 
@@ -219,6 +225,21 @@ describe('useRowSwipe', () => {
     expect(sentBack.mock.calls).toEqual([['b', BACK]])
   })
 
+  // The browser scrolls the page itself as what's above the view changes, to keep the rest in place.
+  it.each([
+    ['open', () => {}],
+    ['under the finger', () => fireEvent.pointerDown(screen.getByRole('button', { name: 'open b' }))],
+  ])('leaves a row %s as the page scrolls with no touch of its own', (_state, before) => {
+    render(<List />)
+    before()
+    scrolls('b', 60)
+    fireEvent.scroll(document)
+    scrolls('b', 90)
+    expect(sentBack).not.toHaveBeenCalled()
+    pageScrolled()
+    expect(sentBack.mock.calls).toEqual([['b', BACK]])
+  })
+
   it('leaves a row moving under the finger where it is, ahead of its last scroll event', () => {
     const { rerender } = render(<List />)
     scrolls('b', 60)
@@ -230,7 +251,7 @@ describe('useRowSwipe', () => {
   it('has a row on its way back at rest once it’s put into the list anew', () => {
     const { rerender } = render(<List />)
     scrolls('b', 168)
-    fireEvent.scroll(document)
+    pageScrolled()
     putAnew('b', () => rerender(<List rows={['c', 'b', 'a']} />))
     expect(screen.getByTestId('b').scrollLeft).toBe(0)
     expect(aside()).toEqual([])
@@ -257,7 +278,7 @@ describe('useRowSwipe', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     render(<List />)
     scrolls('a', 168)
-    fireEvent.scroll(document)
+    pageScrolled()
     expect(sentBack.mock.calls).toEqual([['a', { left: 0, behavior: 'auto' }]])
   })
 })
