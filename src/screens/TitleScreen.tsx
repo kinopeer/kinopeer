@@ -1,11 +1,8 @@
 import type { TFunction } from 'i18next'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate, useParams } from 'react-router'
-import {
-  TmdbError,
-  posterUrl,
-} from '../api/tmdb'
+import { TmdbError, posterUrl, toTitle } from '../api/tmdb'
 import { Badge } from '../components/Badge'
 import { Banner } from '../components/Banner'
 import { Button } from '../components/Button'
@@ -13,6 +10,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Poster } from '../components/Poster'
+import { isDeepLink, replacedState } from '../lib/deepLink'
 import { useFormatters, type Formatters } from '../lib/format'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import type { TitleDetails as Details } from '../releases/releaseQuery'
@@ -28,9 +26,8 @@ import { TitleOverview } from './TitleOverview'
 import { TitleRelated } from './TitleRelated'
 import { TitleReleases } from './TitleReleases'
 import { useTitleDetails } from './useTitleDetails'
+import { startLine, startPosterUrl, type TitleLocationState } from './titleStart'
 import './TitleScreen.css'
-import { isDeepLink, type DeepLinkState } from '../lib/deepLink'
-
 
 function year(date: string | null | undefined): string | undefined {
   return date ? date.slice(0, 4) : undefined
@@ -69,8 +66,6 @@ export interface TitleScreenProps {
   onSessionLost: () => void
 }
 
-export type TitleLocationState = DeepLinkState
-
 /**
  * The title's routes. On a phone its releases are a screen of their own; on desktop they're on the
  * title page, under the hero, and the releases path opens it with them searched.
@@ -106,6 +101,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
 
   // Opened from inside the app: go back. Opened from a shared link: there's nothing to go back to.
   const deepLink = isDeepLink(location)
+  const state = location.state as TitleLocationState | null
   const goBack = () => (deepLink ? navigate('/search') : navigate(-1))
 
   const scrollTo = (section: HTMLElement | null, behavior: ScrollBehavior = 'smooth') =>
@@ -116,15 +112,16 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   const scrollToReleases = (behavior?: ScrollBehavior) => scrollTo(releasesRef.current, behavior)
   const hasDetails = request.data !== undefined
   // The page opened at the releases' address (a link, a reload, Back to it), so it starts at them.
-  const openedAtReleases = useRef(searched)
+  const [openedAtReleases] = useState(searched)
+  const jumpToReleases = useRef(openedAtReleases)
   // The releases appear once searched: show them. From the button, the page scrolls down to them.
   // Opened at their address, it jumps there before it's painted: the user hasn't seen the hero, so
   // there's nothing to scroll from, and a smooth scroll while the page is still loading is fragile
   // (layout shifts from fonts and images, and the browser's own scrolling on load, cut it short).
   useLayoutEffect(() => {
     if (!searched || !hasDetails) return
-    const instant = openedAtReleases.current
-    openedAtReleases.current = false
+    const instant = jumpToReleases.current
+    jumpToReleases.current = false
     scrollToReleases(instant ? 'auto' : 'smooth')
   }, [searched, hasDetails])
 
@@ -132,7 +129,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     if (!desktop) return navigate(`/title/${type}/${id}/releases`)
     if (searched) return scrollToReleases()
     // The releases are part of the page, so Back still leaves it rather than hiding them.
-    navigate(`/title/${type}/${id}/releases`, { replace: true, state: { deepLink } satisfies TitleLocationState })
+    navigate(`/title/${type}/${id}/releases`, { replace: true, state: replacedState(location) })
   }
 
   const backButton = desktop ? (
@@ -150,8 +147,15 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     />
   )
 
+  const details = request.data
+  // Until TMDB answers, what the link that opened the page knew of the title (#900); nothing for an
+  // address opened by itself, nor, unless TMDB fails, at the releases' address, where the page goes
+  // down to them once they're there: a start would be shown only to be taken away.
+  const title = details ? toTitle(details, details.type) : openedAtReleases && !request.error ? undefined : state?.start
   const notFound = !valid || (request.error instanceof TmdbError && request.error.status === 404)
-  if (notFound || request.error) {
+  // With a start, the page stays and says under it why the rest didn't come.
+  const failed = request.error !== undefined && <TmdbFailedState error={request.error} onRetry={request.retry} />
+  if (notFound || (failed && !title)) {
     return (
       <main className="title title-message">
         {backButton}
@@ -166,14 +170,13 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
             {t('title.notFoundBody')}
           </EmptyState>
         ) : (
-          <TmdbFailedState error={request.error} onRetry={request.retry} />
+          failed
         )}
       </main>
     )
   }
 
-  const details = request.data
-  if (!details && desktop) {
+  if (!title && desktop) {
     return (
       <main className="title title-desktop" aria-busy="true">
         <div className="title-dhero">
@@ -192,7 +195,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     )
   }
 
-  if (!details) {
+  if (!title) {
     return (
       <main className="title" aria-busy="true">
         {backButton}
@@ -211,9 +214,21 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     )
   }
 
-  const name = details.type === 'movie' ? details.title : details.name
-  const originalName = details.type === 'movie' ? details.original_title : details.original_name
-  const poster = posterUrl(details.poster_path, desktop ? 'w500' : 'w342')
+  const originalName = title.originalTitle
+  const originalLine = originalName && originalName !== title.title && (
+    <p className={desktop ? 't-label c2' : 't-cap c2'} lang={details?.original_language}>
+      {originalName}
+    </p>
+  )
+  const line = details ? metaLine(t, format, details) : startLine(t, title)
+  const posterSize = desktop ? 'w500' : 'w342'
+  const poster = posterUrl(title.posterPath, posterSize)
+  // The poster the link showed, already loaded, is under the page's own until that one is in.
+  const startPoster = poster && startPosterUrl(state, posterSize)
+  const under = startPoster
+    ? // Placed as the header's art is (`.title-hero-art`, `.title-dhero-art`); the poster's frame has the image's own shape.
+      { backgroundImage: `url("${startPoster}")`, backgroundSize: 'cover', backgroundPosition: desktop ? '50% 0' : '50% 50%' }
+    : undefined
   // Says at the top that the title is in Downloads and takes the page down to its block, at the
   // page's end. It sits above the name out of the flow, so it pushes nothing as the torrents come
   // (#394).
@@ -225,110 +240,143 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
       </Badge>
     </button>
   )
-  // Its section is there from the start, empty while the row above loads, so the badge always has
+  // Its section is there from the start, empty while the page and the row above load, so the badge always has
   // the place to take the page to.
   const titleDownloads = (settled: boolean) => <TitleDownloads torrents={downloads} sectionRef={downloadsRef} waiting={!settled} />
-  const rating = details.vote_count > 0 && (
-    <p className="t-label title-rating">
-      <Icon name="star" size={16} filled className="title-star" />
-      <span className="sr-only">{t('title.rating')}</span>
-      <span className="ks-num">{details.vote_average.toLocaleString(i18n.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span>
-      <span className="t-cap c2">{t('common.tmdb')}</span>
-    </p>
+  const related = details ? (
+    <TitleRelated type={details.type} id={details.id} language={language} after={titleDownloads} />
+  ) : (
+    <>
+      {failed}
+      {titleDownloads(!!failed)}
+    </>
   )
-  const genres = details.genres.length > 0 && (
-    <ul className="title-genres">
-      {details.genres.map((genre) => (
-        <li key={genre.id}>
-          <Badge>{genre.name}</Badge>
-        </li>
+  // What the link didn't know keeps its room, a skeleton, until TMDB answers.
+  const waiting = !details && !failed
+  const rating =
+    title.rating === undefined ? (
+      waiting && <div className="ks-skel title-skel-rating" aria-hidden="true" />
+    ) : (
+      title.rating > 0 && (
+        <p className="t-label title-rating">
+          <Icon name="star" size={16} filled className="title-star" />
+          <span className="sr-only">{t('title.rating')}</span>
+          <span className="ks-num">{title.rating.toLocaleString(i18n.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span>
+          <span className="t-cap c2">{t('common.tmdb')}</span>
+        </p>
+      )
+    )
+  const genres = !details ? (
+    waiting && <div className="ks-skel title-skel-genres" aria-hidden="true" />
+  ) : (
+    details.genres.length > 0 && (
+      <ul className="title-genres">
+        {details.genres.map((genre) => (
+          <li key={genre.id}>
+            <Badge>{genre.name}</Badge>
+          </li>
+        ))}
+      </ul>
+    )
+  )
+  const overviewSkeleton = waiting && title.overview === undefined && (
+    <div className="title-skel-overview" aria-hidden="true">
+      {[1, 2, 3, 4].map((row) => (
+        <div key={row} className="ks-skel" />
       ))}
-    </ul>
+    </div>
+  )
+  // Last in the page, so nothing before it is made anew as it goes: a press on Back meanwhile isn't lost.
+  const loading = waiting && (
+    <span className="sr-only" role="status">
+      {t('title.loading')}
+    </span>
   )
 
   if (desktop) {
     return (
-      <main className="title title-desktop">
+      <main className="title title-desktop" aria-busy={waiting}>
         <div className="title-dhero">
           <div className="ks-hero title-dhero-backdrop" aria-hidden="true">
-            {poster && <img src={poster} alt="" className="ks-hero-art title-dhero-art" />}
+            {poster && <img src={poster} alt="" className="ks-hero-art title-dhero-art" style={under} />}
             <div className="title-hero-fade" />
           </div>
           {backButton}
           <div className="title-dhead">
-            <Poster src={poster} className="title-dposter" />
+            <Poster src={poster} className="title-dposter" style={under} />
             <div className="title-dtext">
               {inDownloads}
-              <h1 className="t-display title-dname">{name}</h1>
+              <h1 className="t-display title-dname">{title.title}</h1>
               <div className="title-dmeta">
-                {originalName && originalName !== name && (
-                  <p className="t-label c2" lang={details.original_language}>
-                    {originalName}
-                  </p>
-                )}
-                <p className="t-label c2 ks-num">{metaLine(t, format, details)}</p>
+                {originalLine}
+                <p className="t-label c2 ks-num">{line}</p>
                 {rating}
                 {genres}
               </div>
-              {details.overview && <TitleOverview key={`${details.type}:${details.id}`} text={details.overview} />}
-              <div className="title-dactions">
-                <Button size="lg" icon={searched ? 'arrow-down' : 'search'} onClick={findReleases}>
-                  {t('title.findReleases')}
-                </Button>
-                {details.type === 'tv' && <p className="t-cap c2 title-dhint">{t('title.seriesHint')}</p>}
-              </div>
+              {title.overview && <TitleOverview key={`${type}:${id}`} text={title.overview} />}
+              {overviewSkeleton}
+              {!failed && (
+                <div className="title-dactions">
+                  {/* Pressed before the details are in, it waits for them: the search needs the original name. */}
+                  <Button size="lg" icon={searched ? 'arrow-down' : 'search'} loading={searched && !details} onClick={findReleases}>
+                    {t('title.findReleases')}
+                  </Button>
+                  {type === 'tv' && <p className="t-cap c2 title-dhint">{t('title.seriesHint')}</p>}
+                </div>
+              )}
             </div>
           </div>
         </div>
-        {searched && <TitleReleases details={details} sectionRef={releasesRef} />}
+        {details && searched && <TitleReleases details={details} sectionRef={releasesRef} />}
         {/* "In downloads" last, under the row once it has settled, so neither pushes the other (#394). */}
-        <TitleRelated type={details.type} id={details.id} language={language} after={titleDownloads} />
+        {related}
+        {loading}
       </main>
     )
   }
 
   return (
-    <main className="title">
+    <main className="title" aria-busy={waiting}>
       {backButton}
       <div className="ks-hero title-hero" aria-hidden="true">
-        {poster && <img src={poster} alt="" className="ks-hero-art title-hero-art" />}
+        {poster && <img src={poster} alt="" className="ks-hero-art title-hero-art" style={under} />}
         <div className="title-hero-fade" />
       </div>
       <div className="title-body">
         <div className="title-head">
-          <Poster src={poster} className="title-poster" />
+          <Poster src={poster} className="title-poster" style={under} />
           <div className="title-head-text">
             {inDownloads}
-            <h1 className="t-h2 title-name">{name}</h1>
-            {originalName && originalName !== name && (
-              <p className="t-cap c2" lang={details.original_language}>
-                {originalName}
-              </p>
-            )}
-            <p className="t-cap c2 ks-num">{metaLine(t, format, details)}</p>
+            <h1 className="t-h2 title-name">{title.title}</h1>
+            {originalLine}
+            <p className="t-cap c2 ks-num">{line}</p>
             {rating}
           </div>
         </div>
 
         {genres}
 
-        {details.overview && (
+        {(title.overview || overviewSkeleton) && (
           <section className="title-overview" aria-labelledby="title-overview">
             <h2 id="title-overview" className="t-h3">
               {t('title.overview')}
             </h2>
-            <p className="t-body c2">{details.overview}</p>
+            {overviewSkeleton || <p className="t-body c2">{title.overview}</p>}
           </section>
         )}
-        {details.type === 'tv' && <Banner tone="info">{t('title.seriesHint')}</Banner>}
+        {type === 'tv' && !overviewSkeleton && !failed && <Banner tone="info">{t('title.seriesHint')}</Banner>}
         {/* "In downloads" last, under the row once it has settled, so neither pushes the other (#394). */}
-        <TitleRelated type={details.type} id={details.id} language={language} after={titleDownloads} />
+        {related}
       </div>
-      <div className="title-actions">
-        <Button size="lg" icon="search" block onClick={findReleases}>
-          {t('title.findReleases')}
-        </Button>
-      </div>
+      {/* The releases need the details too. */}
+      {!failed && (
+        <div className="title-actions">
+          <Button size="lg" icon="search" block onClick={findReleases}>
+            {t('title.findReleases')}
+          </Button>
+        </div>
+      )}
+      {loading}
     </main>
   )
 }

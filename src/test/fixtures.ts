@@ -258,10 +258,12 @@ const posterPath = (title: FixtureTitle) => `/${title.type}-${title.id}.svg`
 
 /** A search or list result as TMDB's API returns it, in the requested language. */
 export function result(title: FixtureTitle, language: string): MovieResult | TvResult {
-  const name = language.startsWith('ru') ? title.ru : title.en
+  const lang = language.startsWith('ru') ? 'ru' : 'en'
+  const name = title[lang]
   const base = {
     id: title.id,
-    overview: `${name}.`,
+    // The same text as in the details, as TMDB has it.
+    overview: title.id === LONG_OVERVIEW_ID ? LONG_OVERVIEW[lang] : OVERVIEW[lang],
     poster_path: posterPath(title),
     backdrop_path: null,
     vote_average: title.rating,
@@ -310,8 +312,7 @@ export function details(type: string, id: number, language: string): MovieDetail
   const title = TITLES.find((item) => item.type === type && item.id === id)
   if (!title) return undefined
   const lang = language.startsWith('ru') ? 'ru' : 'en'
-  const overview = id === LONG_OVERVIEW_ID ? LONG_OVERVIEW[lang] : OVERVIEW[lang]
-  const common = { genres: GENRES[lang], overview, tagline: '', status: 'Released' }
+  const common = { genres: GENRES[lang], tagline: '', status: 'Released' }
   const item = result(title, language)
   return title.type === 'movie'
     ? { ...(item as MovieResult), ...common, runtime: 166, imdb_id: null }

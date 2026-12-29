@@ -10,7 +10,7 @@ import { forgetKeptResults } from '../search/searchResults'
 import { namesTheFailedLink } from '../test/failedLinks'
 import { searchPage as page, title } from '../test/fixtures'
 import * as proxySignIn from '../pwa/proxySignIn'
-import { controlledByServiceWorker, renderWithRouter, saying } from '../test/render'
+import { PassedState, passedState, controlledByServiceWorker, renderWithRouter, saying } from '../test/render'
 import { captureUsage } from '../telemetry/usage'
 import type { DownloadsMark } from '../torrents/titleDownloads'
 import { SEARCH_DEBOUNCE_MS, SearchScreen } from './SearchScreen'
@@ -155,6 +155,18 @@ describe('SearchScreen', () => {
     discoverTitles.mockImplementation(answer)
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()
+  })
+
+  it('hands a result’s title over to the page it opens (#900)', async () => {
+    renderWithRouter(
+      <Routes>
+        <Route path="/search" element={<SearchScreen />} />
+        <Route path="/title/:type/:id" element={<PassedState />} />
+      </Routes>,
+      ['/search?q=dune'],
+    )
+    await userEvent.click(await screen.findByRole('link', { name: /Dune: Part Two/ }))
+    expect(passedState()).toEqual({ start: DUNE, startPoster: 'w342' })
   })
 
   it('searches after typing stops', async () => {
