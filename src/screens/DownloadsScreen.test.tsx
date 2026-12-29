@@ -995,7 +995,6 @@ describe('DownloadsScreen left for a torrent', () => {
       <>
         <button onClick={() => void navigate(-1)}>Back</button>
         <button onClick={() => void navigate(1)}>Forward</button>
-        <button onClick={() => void navigate('/', { replace: true })}>Deleted</button>
       </>
     )
   }
@@ -1063,16 +1062,18 @@ describe('DownloadsScreen left for a torrent', () => {
     expect(field).toBeInTheDocument()
   })
 
-  it('brings back each visit’s own on Back straight from one to another', async () => {
-    // A torrent deleted on its screen leaves Downloads in the torrent's place, right after the Downloads it was opened from.
+  it('closes a name’s field that came back, and its filter with it', async () => {
     await renderPhone()
-    await userEvent.click(status(/^Seeding/))
+    const search = () => screen.getByRole('button', { name: 'Filter by name' })
+    await userEvent.click(search())
+    const field = screen.getByRole('searchbox', { name: 'Filter by name' })
+    expect(field).toHaveFocus()
+    await userEvent.type(field, 'andor')
     await openTorrent()
-    await userEvent.click(screen.getByRole('button', { name: 'Deleted' }))
-    expect(await screen.findAllByRole('listitem')).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
-    expect(names()).toEqual(['Andor.S02.1080p'])
-    await userEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    expect(await screen.findAllByRole('listitem')).toHaveLength(1)
+    await userEvent.click(search())
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
   })
 
