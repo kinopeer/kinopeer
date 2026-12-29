@@ -124,6 +124,29 @@ describe('useRowSwipe', () => {
     expect(sentBack).toHaveBeenCalledTimes(2)
   })
 
+  // A browser without `scrollend` says nothing of a row that stopped short.
+  it('sends a row left short of its place back again as the next one closes', () => {
+    render(<List />)
+    scrolls('a', 60)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'open b' }))
+    scrolls('a', 2)
+    scrolls('b', 168)
+    expect(sentBack).toHaveBeenCalledTimes(1)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'elsewhere' }))
+    expect(sentBack.mock.calls.slice(1)).toEqual([['a', BACK], ['b', BACK]])
+  })
+
+  it('has a closed row touched before it moved be the open one again', () => {
+    render(<List />)
+    scrolls('a', 168)
+    taps('delete a')
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'open a' }))
+    pressed.mockClear()
+    expect(taps('open b')).toBe(false)
+    expect(sentBack.mock.calls).toEqual([['a', BACK], ['a', BACK]])
+    expect(pressed).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['a finger', fireEvent.pointerDown],
     ['a trackpad', fireEvent.wheel],
@@ -189,6 +212,19 @@ describe('useRowSwipe', () => {
     scrolls('a', 0)
     expect(taps('open b')).toBe(true)
     expect(pressed.mock.calls).toEqual([['open b']])
+  })
+
+  it.each([
+    ['tapped the list', () => taps('open b')],
+    ['tapped off the list', () => taps('elsewhere')],
+  ])('takes a click with no touch of its own, as from a keyboard, after the touch that closed a row %s', (_what, touch) => {
+    render(<List />)
+    scrolls('a', 168)
+    touch()
+    scrolls('a', 0)
+    pressed.mockClear()
+    expect(fireEvent.click(screen.getByRole('button', { name: 'open c' }))).toBe(true)
+    expect(pressed.mock.calls).toEqual([['open c']])
   })
 
   it('has a click with no touch before it, as from a keyboard, only close the open row', () => {

@@ -22,10 +22,11 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
     // Each row aside, by how far.
     const aside = new Map<HTMLElement, number>()
     // Those sent back since they were last touched. The rest of a swipe may still carry one aside,
-    // from its place at rest too, or leave it a little short of it, so it's sent again.
+    // from its place at rest too, or leave it a little short of it, so it's sent again. A row aside
+    // is either one of these or the open one.
     const closed = new WeakSet<HTMLElement>()
     let open: HTMLElement | null = null
-    // Whether the last touch closed a row, and so its click does nothing else on the list.
+    // Whether the last touch closed a row, and so its click, the next one, does nothing else on the list.
     let closing = false
     const show = () => setHashes(new Set([...aside.keys()].map((row) => row.dataset.hash!)))
     const drop = (row: HTMLElement) => {
@@ -33,9 +34,10 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       if (aside.delete(row)) show()
     }
     const close = (touched?: Element | null) => {
+      if (!open) return
       open = null
       for (const row of aside.keys()) {
-        if (row === touched || closed.has(row)) continue
+        if (row === touched) continue
         closed.add(row)
         sendBack(row)
       }
@@ -47,8 +49,8 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       if (left <= 0) return drop(target)
       if (closed.has(target)) {
         if (left >= (before ?? 0)) sendBack(target)
-      } else {
-        close(target)
+      } else if (target !== open) {
+        close()
         open = target
       }
       aside.set(target, left)
@@ -56,15 +58,18 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
     }
     const onTouch = ({ target }: Event) => {
       const row = (target as Element).closest<HTMLElement>(ROW)
-      if (row) closed.delete(row)
       closing = !!open && row !== open
       if (closing) close(row)
+      if (!row) return
+      closed.delete(row)
+      // One on its way back still has its card under a finger that meant its shortcuts.
+      if (aside.has(row)) open = row
     }
     const onClick = (event: MouseEvent) => {
       const target = event.target as Element
       const row = target.closest(ROW)
-      // A row on its way back still has its card under a finger that meant its shortcuts.
-      if (!open && !closing && !(row && row.scrollLeft > 0)) return
+      if (!open && !closing) return
+      closing = false
       close()
       if (row && !target.closest('.dl-swipe-actions')) {
         event.preventDefault()
