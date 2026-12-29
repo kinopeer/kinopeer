@@ -127,6 +127,15 @@ describe('SearchScreen', () => {
     expect(screen.queryByRole('heading', { name: 'New episodes' })).not.toBeInTheDocument()
   })
 
+  it('says a row failed when the one before it came back empty and neither shows', async () => {
+    discoverTitles.mockImplementation(async (type) => {
+      if (type === 'tv') throw new tmdb.TmdbError('TMDB responded 502', 502)
+      return page([])
+    })
+    renderScreen()
+    expect(await screen.findByRole('heading', { name: 'Couldn’t load from TMDB' })).toBeInTheDocument()
+  })
+
   it('says so when the type picked has nothing to show, and tries again', async () => {
     const answer = discoverTitles.getMockImplementation()!
     // The movie rows fail: only the picked type's rows decide between the note and the error.

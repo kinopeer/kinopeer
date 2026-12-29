@@ -522,8 +522,9 @@ describe('useRowScrollRestoration on a document’s first entry', () => {
   it.each([
     ['navigate', 0],
     ['reload', 480],
-  ] as const)('with a document loaded by %s, a row an earlier one left at 480 is at %i', async (type, place) => {
+  ] as const)('with a document loaded by %s, a row an earlier one left at 480 is at %i, and other entries keep theirs', async (type, place) => {
     sessionStorage.setItem('kinopeer.scroll:default:first', '480')
+    sessionStorage.setItem('kinopeer.scroll:other:first', '160')
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming])
     vi.resetModules()
     const { useRowScrollRestoration: useRow } = await import('./useScrollRestoration')
@@ -533,6 +534,7 @@ describe('useRowScrollRestoration on a document’s first entry', () => {
       </MemoryRouter>,
     )
     expect(first().scrollLeft).toBe(place)
+    expect(sessionStorage.getItem('kinopeer.scroll:other:first')).toBe('160')
   })
 })
 
