@@ -1080,7 +1080,9 @@ test.describe('downloads, phone with a touch screen', () => {
 
   test('a row swiped left uncovers its shortcuts, one row at a time, however soon the next one is swiped', async ({ page }) => {
     await openDownloads(page)
-    const [first, second] = [rowOf(page, 'Дюна: Часть вторая'), rowOf(page, 'Сёгун')]
+    // The one in the shot is stopped, for the longer of the two labels.
+    const [first, second] = [rowOf(page, 'Разделение'), rowOf(page, 'Оппенгеймер')]
+    await page.evaluate(() => window.scrollTo(0, 500))
     await swipe(page, first)
     // Stopped before it lifts, so it's the snap that takes the row the rest of the way, not the fling.
     const finger = await drag(page, second, 160)
@@ -1093,8 +1095,42 @@ test.describe('downloads, phone with a touch screen', () => {
     // What the finger lands on is the shortcut, not the row it's in.
     await second.getByRole('button', { name: 'Удалить', includeHidden: true }).click()
     await expect(page.getByRole('alertdialog', { name: 'Удалить торрент?' })).toBeVisible()
-    await expect(pause(second)).toHaveCount(0)
+    await expect(second.locator('.dl-swipe-actions')).toHaveCount(0)
   })
+
+  for (const lang of ['ru', 'en'] as const) {
+    test(`the shortcuts’ labels keep clear of their buttons’ edges, and the buttons of the card, ${lang}`, async ({ page }) => {
+      await openDownloads(page, { lang })
+      for (const release of ['Dune.Part.Two.2024', 'Oppenheimer.2023']) {
+        const row = rowOf(page, release)
+        await row.scrollIntoViewIfNeeded()
+        await swipe(page, row)
+        const scroller = row.locator('.dl-swipe')
+        await expect.poll(() => scroller.evaluate((element) => element.scrollWidth - element.clientWidth - element.scrollLeft)).toBeLessThan(1)
+        const { card, buttons, end, least } = await scroller.evaluate((element) => {
+          const sides = (box: DOMRect) => ({ left: box.left, right: box.right })
+          const label = document.createRange()
+          return {
+            end: element.getBoundingClientRect().right,
+            least: parseFloat(getComputedStyle(element).getPropertyValue('--space-2')),
+            card: sides(element.querySelector('.ks-dl')!.getBoundingClientRect()),
+            buttons: [...element.querySelectorAll('.dl-swipe-actions button')].map((button) => {
+              label.selectNode(button.lastChild!)
+              return { text: button.textContent, button: sides(button.getBoundingClientRect()), label: sides(label.getBoundingClientRect()) }
+            }),
+          }
+        })
+        expect(buttons).toHaveLength(2)
+        for (const { text, button, label } of buttons) {
+          expect(label.left - button.left, `before ${text}`).toBeGreaterThanOrEqual(least)
+          expect(button.right - label.right, `after ${text}`).toBeGreaterThanOrEqual(least)
+        }
+        // The room the row scrolls into holds both: the open card is clear of the first one.
+        expect(Math.round(buttons[0]!.button.left - card.right), `between the card and ${buttons[0]!.text}`).toBe(least)
+        expect(Math.round(end - buttons[1]!.button.right), `after the last one, ${release}`).toBe(2 * least)
+      }
+    })
+  }
 
   // Pausing one may move it by itself, in the order of the speed or the status.
   test('an open row the poll moves is closed at its new place, and the list takes the taps', async ({ page }) => {

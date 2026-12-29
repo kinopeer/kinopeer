@@ -316,7 +316,7 @@
 
 /* A card that scrolls aside, by the browser's own scroll, over the shortcuts under its end. */
 .dl-swipe {
-  --dl-swipe-room: 168px; /* two shortcuts and the gaps before them */
+  --dl-swipe-room: 168px; /* two shortcuts and the gaps before them; longer labels take more, and the row opens as far */
   display: flex;
   overscroll-behavior-x: none;
   scroll-snap-type: x mandatory;
@@ -354,7 +354,7 @@
 .dl-swipe-actions > .ks-btn {
   flex: 1;
   height: auto;
-  padding: 0;
+  padding: 0 var(--space-2);
   flex-direction: column;
   gap: var(--space-1);
   border-radius: var(--r-lg);
