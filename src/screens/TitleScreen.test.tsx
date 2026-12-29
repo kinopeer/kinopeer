@@ -245,7 +245,7 @@ describe('TitleScreen', () => {
       expect(container.querySelector('.title-skel-rating')).not.toBeNull()
       expect(container.querySelector('.title-skel-overview')).not.toBeNull()
       // Under the overview, whose height isn't known yet, so it would be pushed.
-      expect(screen.queryByText(/Releases are searched by series name/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
       expect(container.querySelector('.title-poster img')).toHaveAttribute('src', '/tmdb-img/w342/shogun.jpg')
       expect(container.querySelector<HTMLElement>('.title-poster')!.style.backgroundImage).toBe('url("/tmdb-img/w185/shogun.jpg")')
     })
@@ -312,7 +312,7 @@ describe('TitleScreen', () => {
       expect(container.querySelector('.ks-skel')).toBeNull()
       expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Find releases' })).not.toBeInTheDocument()
-      expect(screen.queryByText(/Releases are searched by series name/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
       expect(await screen.findByRole('region', { name: 'In downloads' })).toBeInTheDocument()
 
       getTv.mockResolvedValue(SHOGUN)
