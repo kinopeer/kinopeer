@@ -1047,9 +1047,9 @@ describe('DownloadsScreen left for a torrent', () => {
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)
   })
 
-  it('scrolls the row of statuses to the one that came back, once their counts are in', async () => {
-    // jsdom has no layout: chips side by side, 100px wide with a count and 60px before the first poll
-    // answers, in a row 390px wide that starts 10px in.
+  /** Lays out what jsdom doesn't: chips side by side, 100px wide with a count and 60px before the first
+   * poll answers, in a row 390px wide that starts 10px in. */
+  function layOutStatuses() {
     const width = (element: Element | null) => (/\d/.test(element?.textContent ?? '') ? 100 : 60)
     const isRow = (element: Element) => element.getAttribute('role') === 'group'
     vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
@@ -1059,13 +1059,36 @@ describe('DownloadsScreen left for a torrent', () => {
       return width(this)
     })
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390)
+  }
+  const statuses = () => screen.getByRole('group', { name: 'Filter by status' })
+
+  it('scrolls the row of statuses to the one that came back, once their counts are in', async () => {
+    layOutStatuses()
     await renderPhone()
     await userEvent.click(status(/^Seeding/))
     await openTorrent()
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     await screen.findAllByRole('listitem')
     // The third chip, its middle in the row's.
-    expect(screen.getByRole('group', { name: 'Filter by status' }).scrollLeft).toBe(200 + 50 - 195)
+    expect(statuses().scrollLeft).toBe(200 + 50 - 195)
+    // Once: it stays where a finger takes it, the start too, whatever is picked then.
+    statuses().scrollLeft = 0
+    await userEvent.click(status(/^Error/))
+    expect(statuses().scrollLeft).toBe(0)
+  })
+
+  it('leaves the row of statuses where a finger took it before their counts came', async () => {
+    layOutStatuses()
+    await renderPhone()
+    await userEvent.click(status(/^Seeding/))
+    await openTorrent()
+    let answer = () => {}
+    getMainData.mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(SNAPSHOT))))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    statuses().scrollLeft = 120
+    answer()
+    await screen.findAllByRole('listitem')
+    expect(statuses().scrollLeft).toBe(120)
   })
 
   it('brings back the type and the name on Back, with the name’s field open', async () => {
