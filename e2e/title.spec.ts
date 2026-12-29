@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { BRIDGE_HEADERS, DESKTOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { LONG_OVERVIEW_ID } from './fixtures.ts'
 
 async function openTitle(page: Page, path: string, name: string, options: AppOptions = {}) {
@@ -12,6 +12,47 @@ async function openTitle(page: Page, path: string, name: string, options: AppOpt
   await expect(page.getByRole('region', { name: /^(Рекомендации|Похожее)$/ })).toBeVisible()
   await showWholePage(page)
 }
+
+/**
+ * The movie's page opened from its torrent's menu in Downloads, which knows no rating and no overview,
+ * while `answer` settles what the page asks TMDB, or leaves it unanswered (#900).
+ */
+async function openFromTorrent(page: Page, answer: (route: Route) => unknown) {
+  await openApp(page, '/')
+  await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
+  await page.route((url) => url.pathname === '/tmdb/movie/693134', answer)
+  // A menu's item on desktop, a link in the sheet on a phone.
+  await page.getByRole('menuitem', { name: 'Страница фильма' }).or(page.getByRole('link', { name: 'Страница фильма' })).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Дюна: Часть вторая' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^В загрузках/ })).toBeVisible()
+  // Off the item just pressed, so nothing under it shows its hover state.
+  await page.mouse.move(0, 0)
+}
+
+const unanswered = () => {}
+const tmdbFails = (route: Route) => route.fulfill({ status: 502, headers: BRIDGE_HEADERS, contentType: 'application/json', body: '{}' })
+
+/** What the link knew, with skeletons for the rest. */
+async function shootStart(page: Page, name: string) {
+  await openFromTorrent(page, unanswered)
+  // Skeletons are decorative: only their class finds them.
+  await expect(page.locator('.title-skel-overview')).toBeVisible()
+  await settle(page)
+  await expect(page).toHaveScreenshot(name)
+}
+
+/** What the link knew, why the rest isn't there, and the title's downloads. */
+async function shootStartFailed(page: Page, name: string) {
+  await openFromTorrent(page, tmdbFails)
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^В загрузках/ })).toBeVisible()
+  await showWholePage(page)
+  await expect(page).toHaveScreenshot(name)
+}
+
+test('opened from a torrent, while TMDB answers, dark, Russian', async ({ page }) => shootStart(page, 'start-dark-ru.png'))
+
+test('opened from a torrent, TMDB failing, dark, Russian', async ({ page }) => shootStartFailed(page, 'start-failed-dark-ru.png'))
 
 test('movie, dark, Russian', async ({ page }) => {
   await openTitle(page, '/title/movie/693134', 'Дюна: Часть вторая')
@@ -49,6 +90,10 @@ test('the pinned Find releases bar meets the tab bar while the page scrolls unde
 
 test.describe('desktop', () => {
   test.use(DESKTOP)
+
+  test('opened from a torrent, while TMDB answers, dark, Russian', async ({ page }) => shootStart(page, 'desktop-start-dark-ru.png'))
+
+  test('opened from a torrent, TMDB failing, dark, Russian', async ({ page }) => shootStartFailed(page, 'desktop-start-failed-dark-ru.png'))
 
   test('movie, dark, Russian', async ({ page }) => {
     await openTitle(page, '/title/movie/693134', 'Дюна: Часть вторая')

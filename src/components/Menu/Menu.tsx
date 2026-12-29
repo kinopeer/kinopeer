@@ -148,12 +148,14 @@ export function MenuItemRadio({ checked, label, hint, className, ...rest }: Menu
 
 export interface MenuLinkProps extends ItemContent {
   to: string
+  /** The link's navigation state. */
+  state?: unknown
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void
 }
 
-export function MenuLink({ to, icon, onClick, children }: MenuLinkProps) {
+export function MenuLink({ to, state, icon, onClick, children }: MenuLinkProps) {
   return (
-    <Link to={to} role="menuitem" tabIndex={-1} className="ks-menu-item" onClick={onClick}>
+    <Link to={to} state={state} role="menuitem" tabIndex={-1} className="ks-menu-item" onClick={onClick}>
       {icon && <Icon name={icon} size={18} />}
       {children}
     </Link>
