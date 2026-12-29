@@ -795,6 +795,7 @@ test.describe('downloads, narrow desktop', () => {
     await openDownloads(page, { downloadsView: 'list' })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
     await page.getByRole('menuitem', { name: 'Лимиты скорости' }).click()
+    await expect(page.getByRole('dialog', { name: 'Лимиты скорости' })).toBeVisible()
     await openKeyboard(page.getByRole('dialog', { name: 'Лимиты скорости' }), { height: 420 })
     await settle(page)
     await expect(page).toHaveScreenshot('desktop-speed-limits-keyboard-dark-ru.png')
