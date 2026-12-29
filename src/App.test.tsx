@@ -1052,16 +1052,30 @@ describe('App', () => {
       expect(getAppVersion).toHaveBeenCalledTimes(2)
     })
 
-    it('waits as before when the session is checked again later in the visit', async () => {
+    it('waits as on a first visit when a failed start is tried again', async () => {
       const again = pending<string>()
-      getAppVersion.mockResolvedValueOnce('5.2.4').mockReturnValueOnce(again.promise)
-      const poll = pending<api.MainData>()
-      getMainData.mockReturnValueOnce(poll.promise)
+      getAppVersion.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockReturnValueOnce(again.promise)
+      getMainData.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       renderApp()
-      await waitFor(() => expect(captureUsage).toHaveBeenCalled())
-      await act(async () => poll.reject(new api.UnauthorizedError()))
+      // The connect screen's, not the list's.
+      await waitFor(() => expect(screen.queryByRole('navigation')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
       expect(screen.getByText('Connecting to qBittorrent…')).toBeInTheDocument()
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+      await act(async () => again.resolve('5.2.4'))
+      expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeInTheDocument()
+    })
+
+    it('counts a title it opens on only once the checks have passed', async () => {
+      const version = pending<string>()
+      getAppVersion.mockReturnValue(version.promise)
+      vi.mocked(tmdb.getMovie).mockResolvedValue({ ...duneDetails, genres: null } as unknown as tmdb.MovieDetails)
+      renderApp('/title/movie/693134')
+      expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+      await act(async () => {})
+      expect(captureUsage).not.toHaveBeenCalled()
+      await act(async () => version.resolve('5.2.4'))
+      await waitFor(() => expect(captureUsage).toHaveBeenCalledWith('title_opened', expect.anything()))
     })
 
     it('says who isn’t answering in place of the skeleton once a poll has waited its ten seconds, the checks still on their way', async () => {
