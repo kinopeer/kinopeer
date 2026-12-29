@@ -93,7 +93,6 @@ describe('useRequest', () => {
     await act(async () => loads[0].resolve('rows'))
     rerender({ key: null })
     rerender({ key: 'a' })
-    // Search's browse rows stay put while they load again as its field is cleared.
     expect(result.current).toMatchObject({ data: 'rows', loading: false })
     expect(loads).toHaveLength(2)
     await act(async () => loads[1].resolve('new rows'))
