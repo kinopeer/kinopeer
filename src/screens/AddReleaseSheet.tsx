@@ -20,7 +20,7 @@ import { useRequest } from '../lib/useRequest'
 import { MediaNamesError, addRelease } from '../releases/addRelease'
 import type { ReleaseInfo } from '../releases/parseRelease'
 import { qualityBadges, sourceName } from '../releases/qualityBadges'
-import { useSettings } from '../settings/settings'
+import { useServerSettingsSettled, useSettings } from '../settings/settings'
 import { addFolder } from '../torrents/folders'
 import { titleNames } from '../torrents/seriesNames'
 import { parseMagnet } from '../torrents/magnet'
@@ -167,6 +167,11 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   )
   const namable = namesPlan?.named === true
   const mediaNames = namable && (chosenNames ?? settings.mediaNames)
+
+  // What Download sends by default comes from qBittorrent's categories and the server's settings (the
+  // defaults, the channel to notify through), so it waits until each has come or failed: the sheet may
+  // open before either (#906).
+  const defaultsSettled = useServerSettingsSettled()
 
   // The last locations loaded, kept while they load again after a category is created, so the
   // categories and the folder don't go meanwhile.
@@ -325,7 +330,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
               icon="download"
               block
               loading={adding}
-              disabled={!offered || adding || (fileCount > 0 && selectedCount === 0)}
+              disabled={!offered || locations === undefined || !defaultsSettled || adding || (fileCount > 0 && selectedCount === 0)}
               onClick={() => void add()}
             >
               {t('add.download', { size: format.size(selectedSize) })}

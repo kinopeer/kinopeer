@@ -19,7 +19,7 @@ export interface ProwlarrKeyFormProps {
   canForget?: boolean
   /** Ask for Prowlarr's address beside the key, which the server saves with it: where it has none, or one saved from the app. */
   askAddress?: boolean
-  /** What the address field starts with: the address saved from the app. */
+  /** What the address field shows until it's typed in: the address saved from the app. */
   initialAddress?: string
   /** Prowlarr's address was saved from the app, not set on the server, which is what a wrong one is said to be. */
   addressFromApp?: boolean
@@ -107,7 +107,9 @@ export function ProwlarrKeyForm({
   // saving and forgetting at once would race for what the server keeps.
   const sending = saving.pending(KEY)
   const busy = sending?.kind ?? null
-  const [address, setAddress] = useState(sending?.url ?? initialAddress)
+  // Until it's typed in, the field follows the saved address, which may come with the form open (#906).
+  const [typedAddress, setAddress] = useState(sending?.url)
+  const address = typedAddress ?? initialAddress
   const [apiKey, setApiKey] = useState('')
 
   const run = async (kind: Sent['kind'], request: () => Promise<ServerSettings>, done?: (settings: ServerSettings) => void) => {

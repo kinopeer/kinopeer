@@ -8,6 +8,7 @@ import type { SignInNeed } from './types'
  */
 let need: SignInNeed | null = null
 const listeners = new Set<() => void>()
+let signedIn = 0
 
 /** What the app needs before Kinopeer's server answers it, or null when nothing. */
 export function signInNeed(): SignInNeed | null {
@@ -17,7 +18,13 @@ export function signInNeed(): SignInNeed | null {
 export function setSignInNeed(next: SignInNeed | null): void {
   if (next === need) return
   need = next
+  if (next === null) signedIn += 1
   for (const listener of listeners) listener()
+}
+
+/** How many times the browser has signed in on this page, so a request can tell whether it was sent before the last. */
+export function timesSignedIn(): number {
+  return signedIn
 }
 
 /** Calls `listener` when the need changes; returns a function that stops it. */

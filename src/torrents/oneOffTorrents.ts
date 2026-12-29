@@ -1,4 +1,5 @@
 import { getTorrents, type Torrent } from '../api/qbittorrent'
+import { retryAsConnected } from '../logic/connected'
 
 /**
  * qBittorrent's torrents asked once with `torrents/info`, for a screen that wants to know what's in
@@ -49,9 +50,21 @@ export function loadOneOffTorrents(): void {
   })
 }
 
-/** Forgets the list, for tests. */
+retryAsConnected({
+  onItsWay: () => loading,
+  failed: () => failedAt !== undefined,
+  again: () => {
+    // Whoever wants the list next needn't wait out the minute, a screen that opens after the login included.
+    failedAt = undefined
+    // Asked for now only where a screen follows it: the poll has it for the others.
+    if (listeners.size > 0) loadOneOffTorrents()
+  },
+})
+
+/** Forgets the list and who follows it, for tests. */
 export function resetOneOffTorrents(): void {
   generation++
+  listeners.clear()
   torrents = undefined
   loading = undefined
   failedAt = undefined

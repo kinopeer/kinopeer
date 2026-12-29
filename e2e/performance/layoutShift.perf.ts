@@ -92,8 +92,8 @@ const all =
   }
 
 /**
- * Every screen's first answers (src/App.tsx): qBittorrent's version, the session check, before which
- * the app shows "Connecting" and no screen; the server's settings, which say whether onboarding asks
+ * Every screen's first answers on a first visit (src/App.tsx; a later one: `onLaterVisit`):
+ * qBittorrent's version, the session check, before which the app shows "Connecting" and no screen; the server's settings, which say whether onboarding asks
  * for a TMDB key or Prowlarr (`useSetupSteps`), after which the screen paints. The download defaults `useSettings`
  * loads once per page take that answer, which the page shares (`sharedRequests`, #382).
  */
@@ -696,7 +696,21 @@ const DESKTOP_CASES: Case[] = [
  */
 const NARROW: Case[] = DESKTOP_CASES.filter(({ screen }) => screen === 'releases')
 
-const CASES: Record<Size, Case[]> = { phone: PHONE, desktop: DESKTOP_CASES.map(onDesktop), 'desktop-rail': NARROW.map(onDesktop), 'desktop-1280': NARROW.map(onDesktop) }
+/**
+ * A screen on a visit after one that ended connected (#906): it opens beside the checks, so whatever
+ * waited only for them is asked for as the page loads, and the checks' answers land among the rest,
+ * under the screen instead of before it. Settings' categories wait for its check of qBittorrent, which
+ * takes the session's answer.
+ */
+const onLaterVisit = (one: Case): Case => {
+  const unchecked = (name: string, after?: string[]) => (name === 'categories' ? ['version'] : after?.filter((before) => !(before in SESSION)))
+  const answers = Object.entries(one.answers).map(([name, answer]) => [name, { ...answer, after: unchecked(name, answer.after) }])
+  return { ...one, name: `${one.name}, on a later visit`, app: { ...one.app, connectedBefore: true }, answers: Object.fromEntries(answers) }
+}
+/** The cases, and the first of each screen on a later visit: the screens' states differ in what loads after the checks, which a visit doesn't change. */
+const withLaterVisits = (cases: Case[]): Case[] => [...cases, ...SCREENS.flatMap(({ screen }) => cases.find((one) => one.screen === screen) ?? []).map(onLaterVisit)]
+
+const CASES: Record<Size, Case[]> = { phone: withLaterVisits(PHONE), desktop: withLaterVisits(DESKTOP_CASES.map(onDesktop)), 'desktop-rail': NARROW.map(onDesktop), 'desktop-1280': NARROW.map(onDesktop) }
 
 test('every screen the list names has a case on a phone and on desktop, every screen read a budget at its size, and every budget a screen read there', () => {
   expect(BUDGETS, `budgets.layoutShift in checks.json can't be read:\n${[BUDGETS].flat().join('\n')}`).not.toBeInstanceOf(Array)
