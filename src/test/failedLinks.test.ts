@@ -90,6 +90,7 @@ const NOT_PLACES: Record<string, string> = {
   'src/api/tmdb/transport.ts': 'a client: what it throws is a row of WAYS',
   'src/lib/unreachable.ts': 'the reading itself (`unreachableText`, `qbtFailedText`), checked through each place that says it',
   'src/releases/addRelease.ts': 'throws what qBittorrent refused; the add sheet says it',
+  'src/screens/useBrowseRows.ts': 'reads a wrong key among Search’s rows for SearchScreen, whose check runs through it',
   'src/screens/useReleases.ts': 'reads who failed the search for ReleasesBlock, whose check runs through it',
   'src/session/useQbitSession.ts': 'reads who failed the session check for the connect screens, whose checks give them its reading',
   'src/torrents/useMainData.ts': 'reads who failed the poll for its places, whose checks run through it or give them its reading',

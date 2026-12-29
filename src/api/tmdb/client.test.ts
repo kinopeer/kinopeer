@@ -4,6 +4,7 @@ import {
   TmdbError,
   TmdbKeyError,
   backdropUrl,
+  browseRowKey,
   discoverTitles,
   getMovie,
   getRecommendations,
@@ -265,6 +266,10 @@ describe('helpers', () => {
     expect(tmdbLanguage('ru')).toBe('ru-RU')
     expect(tmdbLanguage('en')).toBe('en-US')
   })
+})
+
+it('tells the rows before a search of each language apart', () => {
+  expect(browseRowKey('newEpisodes', 'en-US')).not.toBe(browseRowKey('newEpisodes', 'ru-RU'))
 })
 
 describe('the keys a title’s answers are shared under', () => {
