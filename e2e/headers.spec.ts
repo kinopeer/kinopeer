@@ -188,6 +188,20 @@ test.describe('the bar on a phone', () => {
     expect(await gap()).toBeLessThan(40)
   })
 
+  // The page clips nothing at its sides, so its bar can stick (TitleScreen.css): what doesn't fit would
+  // scroll it sideways. A release with a gap in its seasons lists each of them in its badge.
+  test('a release of many seasons in the In downloads block keeps to the page, on a 320px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    const name = 'Shogun.S01-S08.S10-S18.1080p.WEB-DL-GRPA'
+    await openApp(page, '/title/tv/126308', { torrents: TORRENTS.map((torrent) => (torrent.hash === 'a2' ? { ...torrent, name } : torrent)) })
+    const block = page.getByRole('region', { name: /^В загрузках/ })
+    await expect(block.getByText(/^S01, S02, .*S18$/)).toBeVisible()
+    // To the block alone, so nothing scrolls sideways to a badge that's out of the page.
+    await block.evaluate((section) => section.scrollIntoView({ inline: 'start' }))
+    await expect(block.getByText('1080p', { exact: true })).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+  })
+
   // The torrent's, whose poster passes right behind Back, and which has More too. Wherever the page is
   // stopped: on the glass, as the background comes and as the glass goes.
   for (const theme of ['dark', 'light'] as const) {

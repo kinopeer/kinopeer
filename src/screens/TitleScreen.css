@@ -242,8 +242,9 @@
   min-width: 0;
 }
 
+/* A release with a gap in its seasons lists each of them, in a badge longer than the row. */
 .title-dl-release .ks-badge {
-  flex: none;
+  max-width: 50%;
 }
 
 .title-dl-progress {
