@@ -147,6 +147,10 @@ function apply(changes: Partial<Settings>): void {
   } catch {
     // Not persisted; the change still applies until the page reloads.
   }
+  notify()
+}
+
+function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
@@ -184,7 +188,10 @@ async function load(started: number): Promise<void> {
     saved = (await getSharedServerSettings()).downloads ?? {}
   } catch {
     // No server, or it didn't answer: this browser's defaults apply.
-    if (started === generation) failedAt = Date.now()
+    if (started === generation) {
+      failedAt = Date.now()
+      notify()
+    }
     return
   } finally {
     if (started === generation) loading = undefined
@@ -203,6 +210,7 @@ async function load(started: number): Promise<void> {
     else if (local[key] !== DEFAULT_SETTINGS[key]) Object.assign(missing, { [key]: local[key] })
   }
   if (Object.keys(taken).length > 0) apply(taken)
+  else notify()
   // In the WebUI build, not said when qBittorrent has no room for them: they still apply here, and
   // the next change the user makes says so.
   share(serverPart(missing))
@@ -223,6 +231,7 @@ retryAsConnected({
   again: () => {
     failedAt = undefined
     loadServerSettings()
+    notify()
   },
 })
 
@@ -264,9 +273,11 @@ export async function updateAndShareSettings(changes: Partial<Settings>): Promis
 /**
  * Sets the categories' download defaults that name one of `deleted` back to Automatic, kept for
  * every device as a change in Settings is: once qBittorrent no longer has a category, a default
- * naming it would come back if one of that name were created again.
+ * naming it would come back if one of that name were created again. By the server's defaults, so it
+ * waits for them while they're on their way (#906): this browser's may name another category.
  */
 export async function forgetCategoryDefaults(deleted: string[]): Promise<SharedOutcome> {
+  if (loading) await loading
   const settings = getSettings()
   const changes: Partial<Settings> = {}
   if (settings.movieCategory && deleted.includes(settings.movieCategory)) changes.movieCategory = undefined
@@ -310,7 +321,7 @@ export function initSettingsSync(): () => void {
     }
     if (stored === lastStored) return
     current = read()
-    listeners.forEach((listener) => listener())
+    notify()
   }
   window.addEventListener('storage', onStorage)
   return () => window.removeEventListener('storage', onStorage)
@@ -325,6 +336,15 @@ export function useSettings(): [Settings, (changes: Partial<Settings>) => void] 
   useEffect(loadServerSettings, [])
   const settings = useSyncExternalStore(subscribe, getSettings)
   return [settings, useCallback((changes: Partial<Settings>) => updateSettings(changes), [])]
+}
+
+/**
+ * Whether the server's download defaults have come or failed, this browser's applying then: the app
+ * may open before either (#906), and what sends something by them waits until then. Beside
+ * `useSettings`, which loads them.
+ */
+export function useServerSettingsSettled(): boolean {
+  return useSyncExternalStore(subscribe, () => loaded || failedAt !== undefined)
 }
 
 /**

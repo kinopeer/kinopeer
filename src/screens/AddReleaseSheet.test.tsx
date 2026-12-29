@@ -386,13 +386,23 @@ describe('AddReleaseSheet', () => {
     await screen.findByRole('button', { name: /Files: all \(3\)/ })
     const download = screen.getByRole('button', { name: /^Download ·/ })
     expect(download).toBeDisabled()
-    const come = [() => folders.resolve(locations), () => settings.resolve({} as ServerSettings)]
+    const come = [() => folders.resolve(locations), () => settings.resolve({ downloads: { startPaused: true, notify: true }, notifications: true } as ServerSettings)]
     if (last === 'categories') come.reverse()
     await act(async () => come[0]())
     expect(download).toBeDisabled()
     await act(async () => come[1]())
     await userEvent.click(download)
-    expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ category: 'TV' }), expect.anything())
+    // The WebUI build has no server to notify.
+    const tags = isWebui ? ['tmdb:tv:1396'] : ['tmdb:tv:1396', 'kinopeer:notify']
+    expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ category: 'TV', paused: true, tags }), expect.anything())
+  })
+
+  it('goes on waiting for the server’s defaults when a save’s answer comes before them (#906)', async () => {
+    void sharedRequests.get(SERVER_SETTINGS_KEY, () => new Promise(() => {}), { freshFor: 0 })
+    renderSheet()
+    await screen.findByText('TV → /data/tv')
+    act(() => serverHasChannel(true))
+    expect(screen.getByRole('button', { name: /^Download ·/ })).toBeDisabled()
   })
 
   it('offers Download by this browser’s defaults once the settings have failed (#906)', async () => {

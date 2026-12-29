@@ -15,6 +15,7 @@ import {
   resetSettings,
   updateAndShareSettings,
   updateSettings,
+  useServerSettingsSettled,
   useSettings,
   useTmdbLanguage,
 } from './settings'
@@ -239,7 +240,47 @@ describe('download defaults on the server', () => {
     expect(api.saveDownloadDefaults).toHaveBeenCalledTimes(3)
   })
 
+  it('says when the server’s settings have come or failed, and waits again while a failed load is sent anew (#906)', async () => {
+    let answer: (settings: ServerSettings) => void = () => {}
+    vi.mocked(api.getServerSettings).mockRejectedValueOnce(new Error('down')).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { result } = renderHook(() => [useServerSettingsSettled(), useSettings()[0].startPaused])
+    expect(result.current).toEqual([false, false])
+    await act(async () => {})
+    expect(result.current).toEqual([true, false])
+    await act(async () => noteConnected())
+    expect(result.current).toEqual([false, false])
+    await act(async () => answer(server({ startPaused: true })))
+    expect(result.current).toEqual([true, true])
+  })
+
+  it('says the server’s settings have come also when it keeps no default (#906)', async () => {
+    vi.mocked(api.getServerSettings).mockResolvedValue(server(null))
+    loadServerSettings()
+    const { result } = renderHook(() => useServerSettingsSettled())
+    expect(result.current).toBe(false)
+    await act(async () => {})
+    expect(result.current).toBe(true)
+  })
+
   describe('forgetCategoryDefaults', () => {
+    it.each([
+      ['keeps the server’s default naming another, though this browser’s names it', 'Films', 'Movies', 'Movies', []],
+      ['forgets the server’s default naming it, though this browser has none', undefined, 'Films', undefined, [[{ movieCategory: null }]]],
+    ])('waits for the server’s defaults on their way, and %s (#906)', async (_case, here, kept, left, sent) => {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ movieCategory: here }))
+      let answer: (settings: ServerSettings) => void = () => {}
+      vi.mocked(api.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      vi.mocked(api.saveDownloadDefaults).mockResolvedValue(server(null))
+      loadServerSettings()
+      const forgetting = forgetCategoryDefaults(['Films'])
+      await Promise.resolve()
+      expect(api.saveDownloadDefaults).not.toHaveBeenCalled()
+      answer(server({ movieCategory: kept }))
+      await forgetting
+      expect(getSettings().movieCategory).toBe(left)
+      expect(vi.mocked(api.saveDownloadDefaults).mock.calls).toEqual(sent)
+    })
+
     it('puts back to Automatic each type’s default that names a deleted category, kept for every device', async () => {
       vi.mocked(api.saveDownloadDefaults).mockResolvedValue(server(null))
       updateSettings({ movieCategory: 'Movies/HD', tvCategory: 'Series' })
