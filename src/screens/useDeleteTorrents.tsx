@@ -31,11 +31,13 @@ export interface DeleteTorrents {
  * after has the final word, and the screen hears of it while it's here. A failure stays in the
  * confirmation that shows the torrents, else it's a toast, which the next try takes back.
  */
-export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: filesAlways }: {
+export function useDeleteTorrents({ torrents, titleOf, onDeleting, onDeleted, withFiles: filesAlways }: {
   /** The screen's torrents: the confirmation is for some of them, and closes when they're gone. */
   torrents: Record<string, Torrent> | undefined
   /** What a torrent is called on the screen. */
   titleOf: (torrent: Torrent) => string
+  /** As this screen sends a delete, and with false once one failed or nothing was sent. */
+  onDeleting?: (deleting: boolean) => void
   /** After qBittorrent deleted torrents this screen sent, while the screen is here: those it deleted. */
   onDeleted?: (deleted: readonly Torrent[]) => void
   /** Their files are always deleted too, so the confirmation says so rather than asking. */
@@ -89,6 +91,7 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
   const remove = async (targets: readonly Torrent[], withFiles: boolean) => {
     toast.dismiss(TOAST_KEYS.delete)
     setFailure(undefined)
+    onDeleting?.(true)
     let sent: string[] = []
     const settled = await send(
       targets,
@@ -99,6 +102,7 @@ export function useDeleteTorrents({ torrents, titleOf, onDeleted, withFiles: fil
       },
       { expect: gone },
     )
+    if (!settled?.ok) onDeleting?.(false)
     if (!settled) return
     if (!settled.ok) {
       if (!settled.showing) toast.show(qbtFailedText(t, settled.error), { icon: 'alert', key: TOAST_KEYS.delete })

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import { getTorrentTrackers, type Torrent } from '../api/qbittorrent'
@@ -9,6 +9,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
+import { PageBar } from '../components/PageBar'
 import { Poster } from '../components/Poster'
 import { ProgressBar } from '../components/ProgressBar'
 import { SheetPresence } from '../components/Sheet'
@@ -79,13 +80,19 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const location = useLocation()
   const { data, offline, unreachable, updatedAt, refresh } = useMainData(onSessionLost)
   const move = useMoveTorrent({ torrents: data?.torrents, offline, refresh })
-  const torrent: Torrent | undefined = data?.torrents[hash]
+  const live: Torrent | undefined = data?.torrents[hash]
+  const torrents = useMemo(() => (live ? [live] : []), [live])
+  const found = useTitleMatches(torrents)[hash]
+  // From when this screen sends its torrent's delete until it's left, or the delete fails: the torrent
+  // and its title as last shown, and nothing that changes it to press. qBittorrent's answer takes
+  // away all three, and Back leaves the screen later still.
+  const [removing, setRemoving] = useState<{ torrent: Torrent; match: typeof found }>()
+  if (removing && live && (removing.torrent !== live || removing.match !== found)) setRemoving({ torrent: live, match: found })
+  const { torrent, match } = live || !removing ? { torrent: live, match: found } : removing
 
-  const torrents = useMemo(() => (torrent ? [torrent] : []), [torrent])
-  const match = useTitleMatches(torrents)[hash]
   // Only this screen's torrent, so its title is the one the sheet and a failure's toast name.
   const loaded = data !== null
-  const own = useMemo(() => (loaded ? (torrent ? { [hash]: torrent } : {}) : undefined), [loaded, torrent, hash])
+  const own = useMemo(() => (loaded ? (live ? { [hash]: live } : {}) : undefined), [loaded, live, hash])
   const titleOf = (item: Torrent) => match?.title ?? item.name
   const limits = useSpeedLimits({ torrents: own, offline, refresh, titleOf })
   const recheck = useRecheck({ torrents: own, titleOf })
@@ -96,13 +103,14 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const remove = useDeleteTorrents({
     torrents: own,
     titleOf,
+    onDeleting: (sending) => setRemoving(sending && live ? { torrent: live, match: found } : undefined),
     onDeleted: () => (onDeleted ? onDeleted() : void navigate('/', { replace: true })),
   })
 
   const [detailsOpen, setDetailsOpen] = useState(false)
   const pauseResume = usePauseResume()
   // Nothing is sent for a torrent being deleted, from here or elsewhere.
-  const deleting = useTorrentAction(REQUEST_KINDS.delete).busy(hash)
+  const deleting = useTorrentAction(REQUEST_KINDS.delete).busy(hash) || removing !== undefined
   // Closes when another torrent with the same hash replaces this screen's.
   const menu = useTorrentOverlay(own)
   // The More button that opened the actions, which on desktop are a menu next to it.
@@ -127,23 +135,23 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const Heading = drawer ? 'h2' : 'h1'
   // Opened from inside the app: go back. Opened from a shared link: there's nothing to go back to.
   const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/'))
-  const backButton = drawer ? (
-    <IconButton icon="close" variant="glass" label={t('common.close')} className="torrent-close" onClick={onClose} />
-  ) : (
-    <IconButton
-      icon="chevron-left"
-      variant="glass"
-      label={t('common.back')}
-      iconSize={24}
-      className="torrent-back"
-      onClick={goBack}
-    />
-  )
+  // The first in every state, so its button stays the same one.
+  const bar = (more?: ReactNode) =>
+    drawer ? (
+      <>
+        <IconButton icon="close" variant="glass" label={t('common.close')} className="torrent-close" onClick={onClose} />
+        {more}
+      </>
+    ) : (
+      <PageBar name={torrent && titleOf(torrent)} onBack={goBack}>
+        {more}
+      </PageBar>
+    )
 
   if (data === null && offline) {
     return (
       <Root className={cx('torrent torrent-message', drawer && 'is-drawer')}>
-        {backButton}
+        {bar()}
         <UnreachableState unreachable={unreachable} onRetry={refresh} />
       </Root>
     )
@@ -152,9 +160,8 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   if (data === null) {
     return (
       <Root className={cx('torrent', drawer && 'is-drawer')} aria-busy="true">
-        {backButton}
-        {/* Keyed as the loaded page's are, so they stay in place when it comes: matched by position,
-            the loaded page's More button, which this hasn't, would turn this body into its hero. */}
+        {bar()}
+        {/* Keyed as the loaded page's are, so they stay in place when it comes. */}
         <div key="hero" className="torrent-hero" />
         <div key="body" className="torrent-body" role="status">
           <span className="sr-only">{t('torrent.loading')}</span>
@@ -174,7 +181,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   if (!torrent) {
     return (
       <Root className={cx('torrent torrent-message', drawer && 'is-drawer')}>
-        {backButton}
+        {bar()}
         <EmptyState
           icon="download"
           tone="muted"
@@ -251,22 +258,23 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
 
   return (
     <Root className={cx('torrent', drawer && 'is-drawer')}>
-      {backButton}
-      <IconButton
-        icon="more"
-        variant="glass"
-        label={t('downloads.moreActions', { name: title })}
-        iconSize={22}
-        className="torrent-more"
-        dot={match === null ? t('match.unmatched') : undefined}
-        aria-haspopup={drawer ? 'menu' : undefined}
-        aria-expanded={drawer ? menuOpen !== null : undefined}
-        onClick={(event) => {
-          if (menuOpen && drawer) return closeMenu()
-          setMenuAnchor(event.currentTarget)
-          menu.open(hash)
-        }}
-      />
+      {bar(
+        <IconButton
+          icon="more"
+          variant="glass"
+          label={t('downloads.moreActions', { name: title })}
+          iconSize={22}
+          className={drawer ? 'torrent-more' : undefined}
+          dot={match === null ? t('match.unmatched') : undefined}
+          aria-haspopup={drawer ? 'menu' : undefined}
+          aria-expanded={drawer ? menuOpen !== null : undefined}
+          onClick={(event) => {
+            if (menuOpen && drawer) return closeMenu()
+            setMenuAnchor(event.currentTarget)
+            menu.open(hash)
+          }}
+        />,
+      )}
       <div key="hero" className="ks-hero torrent-hero" aria-hidden="true">
         {poster && <img src={poster} alt="" className="ks-hero-art torrent-hero-art" />}
         <div className="torrent-hero-fade" />

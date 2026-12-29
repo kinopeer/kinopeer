@@ -3,19 +3,11 @@
   width: 100%;
   max-width: var(--column);
   margin: 0 auto;
-  overflow-x: hidden;
 }
 
-.title-back {
-  position: absolute;
-  top: calc(var(--safe-top) + var(--space-3));
-  left: var(--space-3);
-  z-index: 5;
-}
-
-/* Below the floating buttons: --space-3 from the top, --touch-min tall, then a gap. */
+/* Under the bar (PageBar), or desktop's Back. */
 .title-message {
-  padding-top: calc(var(--safe-top) + var(--space-3) + var(--touch-min) + var(--space-4));
+  padding-top: calc(var(--page-bar) + var(--space-4));
 }
 
 /* Blurred poster behind the header, fading into the page. */
@@ -196,6 +188,12 @@
   gap: var(--space-3);
 }
 
+/* The badge's scroll stops it under the bar. Its own margin and not the page's scroll-padding, which
+   counts the bar's buttons as out of view too, and scrolls the page to one that's pressed or focused. */
+.page-bar ~ * .title-dls {
+  scroll-margin-top: var(--page-bar);
+}
+
 .title-dls-heading {
   display: flex;
   align-items: baseline;
@@ -246,8 +244,9 @@
   min-width: 0;
 }
 
+/* A release with a gap in its seasons lists each of them, in a badge longer than the row. */
 .title-dl-release .ks-badge {
-  flex: none;
+  max-width: 50%;
 }
 
 .title-dl-progress {
@@ -284,8 +283,6 @@
 /* Desktop: the canvas's wide hero, with the releases under it once searched. */
 .title.title-desktop {
   max-width: none;
-  /* A scroll container here would stop the releases' filter bar from sticking. */
-  overflow: visible;
 }
 
 .title-dhero {
