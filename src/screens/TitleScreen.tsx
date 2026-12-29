@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import { TmdbError, posterUrl, toTitle } from '../api/tmdb'
@@ -112,15 +112,16 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   const scrollToReleases = (behavior?: ScrollBehavior) => scrollTo(releasesRef.current, behavior)
   const hasDetails = request.data !== undefined
   // The page opened at the releases' address (a link, a reload, Back to it), so it starts at them.
-  const openedAtReleases = useRef(searched)
+  const [openedAtReleases] = useState(searched)
+  const jumpToReleases = useRef(openedAtReleases)
   // The releases appear once searched: show them. From the button, the page scrolls down to them.
   // Opened at their address, it jumps there before it's painted: the user hasn't seen the hero, so
   // there's nothing to scroll from, and a smooth scroll while the page is still loading is fragile
   // (layout shifts from fonts and images, and the browser's own scrolling on load, cut it short).
   useLayoutEffect(() => {
     if (!searched || !hasDetails) return
-    const instant = openedAtReleases.current
-    openedAtReleases.current = false
+    const instant = jumpToReleases.current
+    jumpToReleases.current = false
     scrollToReleases(instant ? 'auto' : 'smooth')
   }, [searched, hasDetails])
 
@@ -146,8 +147,15 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     />
   )
 
+  const details = request.data
+  // Until TMDB answers, what the link that opened the page knew of the title (#900); nothing for an
+  // address opened by itself, nor at the releases' address, where the page goes down to them once
+  // they're there: a start would be shown only to be taken away.
+  const title = details ? toTitle(details, details.type) : openedAtReleases ? undefined : state?.start
   const notFound = !valid || (request.error instanceof TmdbError && request.error.status === 404)
-  if (notFound || request.error) {
+  // With a start, the page stays and says under it why the rest didn't come.
+  const failed = request.error !== undefined && <TmdbFailedState error={request.error} onRetry={request.retry} />
+  if (notFound || (failed && !title)) {
     return (
       <main className="title title-message">
         {backButton}
@@ -162,16 +170,12 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
             {t('title.notFoundBody')}
           </EmptyState>
         ) : (
-          <TmdbFailedState error={request.error} onRetry={request.retry} />
+          failed
         )}
       </main>
     )
   }
 
-  const details = request.data
-  // Until TMDB answers, what the link that opened the page knew of the title (#900); nothing for an
-  // address opened by itself.
-  const title = details ? toTitle(details, details.type) : state?.start
   if (!title && desktop) {
     return (
       <main className="title title-desktop" aria-busy="true">
@@ -229,20 +233,29 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   // page's end. It sits above the name out of the flow, so it pushes nothing as the torrents come
   // (#394).
   const mark = downloadsMark(downloads)
-  const inDownloads = details && mark && (
+  const inDownloads = mark && (
     <button type="button" className="title-in-dl" onClick={() => scrollTo(downloadsRef.current)}>
       <Badge kind="coverage" icon="check" opaque>
         {inDownloadsText(t, format, mark)}
       </Badge>
     </button>
   )
-  // Its section is there from the start, empty while the row above loads, so the badge always has
+  // Its section is there from the start, empty while the page and the row above load, so the badge always has
   // the place to take the page to.
   const titleDownloads = (settled: boolean) => <TitleDownloads torrents={downloads} sectionRef={downloadsRef} waiting={!settled} />
+  const related = details ? (
+    <TitleRelated type={details.type} id={details.id} language={language} after={titleDownloads} />
+  ) : (
+    <>
+      {failed}
+      {titleDownloads(!!failed)}
+    </>
+  )
   // What the link didn't know keeps its room, a skeleton, until TMDB answers.
+  const waiting = !details && !failed
   const rating =
     title.rating === undefined ? (
-      <div className="ks-skel title-skel-rating" aria-hidden="true" />
+      waiting && <div className="ks-skel title-skel-rating" aria-hidden="true" />
     ) : (
       title.rating > 0 && (
         <p className="t-label title-rating">
@@ -254,7 +267,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
       )
     )
   const genres = !details ? (
-    <div className="ks-skel title-skel-genres" aria-hidden="true" />
+    waiting && <div className="ks-skel title-skel-genres" aria-hidden="true" />
   ) : (
     details.genres.length > 0 && (
       <ul className="title-genres">
@@ -266,7 +279,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
       </ul>
     )
   )
-  const overviewSkeleton = title.overview === undefined && (
+  const overviewSkeleton = waiting && title.overview === undefined && (
     <div className="title-skel-overview" aria-hidden="true">
       {[1, 2, 3, 4].map((row) => (
         <div key={row} className="ks-skel" />
@@ -274,7 +287,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
     </div>
   )
   // Last in the page, so nothing before it is made anew as it goes: a press on Back meanwhile isn't lost.
-  const loading = !details && (
+  const loading = waiting && (
     <span className="sr-only" role="status">
       {t('title.loading')}
     </span>
@@ -282,7 +295,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
 
   if (desktop) {
     return (
-      <main className="title title-desktop" aria-busy={!details}>
+      <main className="title title-desktop" aria-busy={waiting}>
         <div className="title-dhero">
           <div className="ks-hero title-dhero-backdrop" aria-hidden="true">
             {poster && <img src={poster} alt="" className="ks-hero-art title-dhero-art" style={under} />}
@@ -302,25 +315,28 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
               </div>
               {title.overview && <TitleOverview key={`${type}:${id}`} text={title.overview} />}
               {overviewSkeleton}
-              <div className="title-dactions">
-                <Button size="lg" icon={searched ? 'arrow-down' : 'search'} onClick={findReleases}>
-                  {t('title.findReleases')}
-                </Button>
-                {type === 'tv' && <p className="t-cap c2 title-dhint">{t('title.seriesHint')}</p>}
-              </div>
+              {!failed && (
+                <div className="title-dactions">
+                  {/* Pressed before the details are in, it waits for them: the search needs the original name. */}
+                  <Button size="lg" icon={searched ? 'arrow-down' : 'search'} loading={searched && !details} onClick={findReleases}>
+                    {t('title.findReleases')}
+                  </Button>
+                  {type === 'tv' && <p className="t-cap c2 title-dhint">{t('title.seriesHint')}</p>}
+                </div>
+              )}
             </div>
           </div>
         </div>
         {details && searched && <TitleReleases details={details} sectionRef={releasesRef} />}
         {/* "In downloads" last, under the row once it has settled, so neither pushes the other (#394). */}
-        {details && <TitleRelated type={details.type} id={details.id} language={language} after={titleDownloads} />}
+        {related}
         {loading}
       </main>
     )
   }
 
   return (
-    <main className="title" aria-busy={!details}>
+    <main className="title" aria-busy={waiting}>
       {backButton}
       <div className="ks-hero title-hero" aria-hidden="true">
         {poster && <img src={poster} alt="" className="ks-hero-art title-hero-art" style={under} />}
@@ -340,7 +356,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
 
         {genres}
 
-        {title.overview !== '' && (
+        {(title.overview || overviewSkeleton) && (
           <section className="title-overview" aria-labelledby="title-overview">
             <h2 id="title-overview" className="t-h3">
               {t('title.overview')}
@@ -348,15 +364,18 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
             {overviewSkeleton || <p className="t-body c2">{title.overview}</p>}
           </section>
         )}
-        {type === 'tv' && !overviewSkeleton && <Banner tone="info">{t('title.seriesHint')}</Banner>}
+        {type === 'tv' && !overviewSkeleton && !failed && <Banner tone="info">{t('title.seriesHint')}</Banner>}
         {/* "In downloads" last, under the row once it has settled, so neither pushes the other (#394). */}
-        {details && <TitleRelated type={details.type} id={details.id} language={language} after={titleDownloads} />}
+        {related}
       </div>
-      <div className="title-actions">
-        <Button size="lg" icon="search" block onClick={findReleases}>
-          {t('title.findReleases')}
-        </Button>
-      </div>
+      {/* The releases need the details too. */}
+      {!failed && (
+        <div className="title-actions">
+          <Button size="lg" icon="search" block onClick={findReleases}>
+            {t('title.findReleases')}
+          </Button>
+        </div>
+      )}
       {loading}
     </main>
   )

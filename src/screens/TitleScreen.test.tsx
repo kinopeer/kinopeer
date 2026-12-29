@@ -265,6 +265,31 @@ describe('TitleScreen', () => {
       expect(container.querySelector('.title-poster img')).toBeNull()
     })
 
+    it('keeps no room for the overview of a title TMDB’s list has none for', () => {
+      heldMovie()
+      const { container } = renderAt(from({ ...DUNE_CARD, overview: '' }))
+      expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument()
+      expect(container.querySelector('.title-skel-overview')).toBeNull()
+    })
+
+    // The poll knows the mark, as the card just tapped showed it: it waits for nothing of TMDB's.
+    it('marks a title in Downloads before TMDB answers, and the mark takes the page to its block’s place', async () => {
+      const scrollIntoView = stubScrollIntoView()
+      const answer = heldMovie()
+      torrents(download('dune', 'Dune.Part.Two.2024.2160p.WEB-DL', { tags: 'tmdb:movie:693134' }))
+      renderAt(from(DUNE_CARD))
+      const badge = await screen.findByRole('button', { name: 'In downloads · 41%' })
+      await userEvent.click(badge)
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'smooth' })
+      // Its cards would be pushed by the overview and the row above, so they wait for them.
+      expect(screen.queryByRole('region', { name: 'In downloads' })).not.toBeInTheDocument()
+
+      await answer(DUNE)
+      expect(screen.getByRole('button', { name: 'In downloads · 41%' })).toBe(badge)
+      expect(await screen.findByRole('region', { name: 'In downloads' })).toBeInTheDocument()
+    })
+
     it('opens the releases before TMDB answers', async () => {
       heldMovie()
       renderAt(from(DUNE_CARD))
@@ -272,14 +297,32 @@ describe('TitleScreen', () => {
       expect(screen.getByRole('heading', { name: 'Releases page movie/693134' })).toBeInTheDocument()
     })
 
-    it('says TMDB failed in place of the start, and shows the start again on a retry', async () => {
-      getMovie.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      renderAt(from(DUNE_CARD))
+    it('keeps the start when TMDB fails, with why and Try again in place of the rest, and what’s in Downloads', async () => {
+      getTv.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      torrents(download('s1', 'Shogun.S01.1080p.DSNP.WEB-DL'))
+      const { container } = renderAt(from(SHOGUN_ROW, 'w185'))
       const retry = await screen.findByRole('button', { name: 'Try again' })
-      expect(screen.queryByRole('heading', { level: 1, name: 'Dune: Part Two' })).not.toBeInTheDocument()
-      heldMovie()
+      const name = screen.getByRole('heading', { level: 1, name: 'Сёгун' })
+      expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'false')
+      expect(screen.queryByRole('status', { name: saying('Loading title') })).not.toBeInTheDocument()
+      // Nothing more is on its way, so nothing keeps room for it, and the releases need the details.
+      expect(container.querySelector('.ks-skel')).toBeNull()
+      expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Find releases' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('region', { name: 'In downloads' })).toBeInTheDocument()
+
+      getTv.mockResolvedValue(SHOGUN)
       await userEvent.click(retry)
-      expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Find releases' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1 })).toBe(name)
+    })
+
+    it('says a title TMDB no longer has isn’t found, with nothing of the start', async () => {
+      getMovie.mockRejectedValue(new tmdb.TmdbError('TMDB responded 404', 404))
+      renderAt(from(DUNE_CARD))
+      expect(await screen.findByRole('heading', { name: 'Title not found' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { level: 1, name: 'Dune: Part Two' })).not.toBeInTheDocument()
     })
   })
 

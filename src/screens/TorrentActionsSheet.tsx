@@ -2,7 +2,7 @@ import { useId, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { Torrent } from '../api/qbittorrent'
-import { posterUrl } from '../api/tmdb'
+import { posterUrl, type PosterSize } from '../api/tmdb'
 import { Banner } from '../components/Banner'
 import { Icon } from '../components/Icon'
 import { Menu, MenuDivider, MenuItem, MenuLink } from '../components/Menu'
@@ -26,6 +26,8 @@ import { useTorrentAction, type ActionWatcher } from './useTorrentAction'
 export interface TorrentActionsSheetProps {
   torrent: Torrent
   match?: TitleMatch | null
+  /** The size of the poster shown where the desktop menu opens, which the title's page starts from (`titleState`). */
+  poster?: PosterSize
   /** qBittorrent is unreachable: only opening the details and changing the title work. */
   offline: boolean
   /** Off on the torrent screen itself. */
@@ -53,6 +55,7 @@ export interface TorrentActionsSheetProps {
 export function TorrentActionsSheet({
   torrent,
   match,
+  poster = 'w342',
   offline,
   showDetails = true,
   anchor,
@@ -176,7 +179,7 @@ export function TorrentActionsSheet({
           </MenuLink>
         )}
         {match && (
-          <MenuLink to={`/title/${match.type}/${match.id}`} state={titleState(match, 'w342')} icon={match.type === 'tv' ? 'tv' : 'film'} onClick={openTitle}>
+          <MenuLink to={`/title/${match.type}/${match.id}`} state={titleState(match, poster)} icon={match.type === 'tv' ? 'tv' : 'film'} onClick={openTitle}>
             {match.type === 'tv' ? t('downloads.seriesPage') : t('downloads.moviePage')}
           </MenuLink>
         )}

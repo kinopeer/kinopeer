@@ -155,12 +155,30 @@ describe('TitleScreen on desktop', () => {
     expect(where()).toBe('/title/movie/693134/releases')
     expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
     expect(searchReleases).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Find releases' })).toHaveAttribute('aria-busy', 'true')
 
     await act(async () => answer(DUNE))
+    expect(screen.getByRole('button', { name: 'Find releases' })).not.toHaveAttribute('aria-busy')
     expect(screen.getByRole('region', { name: 'Releases' })).toBeInTheDocument()
     expect(searchReleases).toHaveBeenCalledWith('Dune Part Two 2024', expect.anything())
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(where()).toBe('/search')
+  })
+
+  // The page goes down to the releases once they're there, so nothing is shown before to be taken away.
+  it('starts with the skeleton at the releases’ address, whatever its entry kept, as on a reload (#900)', () => {
+    getMovie.mockReturnValue(new Promise(() => {}))
+    renderAt({ pathname: '/title/movie/693134/releases', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
+    expect(screen.getByRole('status', { name: saying('Loading title') })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  })
+
+  it('keeps the start when TMDB fails, with Try again under it and no Find releases (#900)', async () => {
+    getMovie.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderAt({ pathname: '/title/movie/693134', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Find releases' })).not.toBeInTheDocument()
   })
 
   // The bar's place while the search runs, so the results don't push the table down (#393): whether

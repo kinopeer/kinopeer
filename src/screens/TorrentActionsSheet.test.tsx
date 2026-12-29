@@ -106,8 +106,9 @@ describe('the link to the title’s page', () => {
   it.each([
     { layout: 'a phone', role: 'link', poster: 'w185' },
     { layout: 'desktop', role: 'menuitem', poster: 'w342' },
-  ])('hands over what the row knows of the title, with the poster shown on $layout (#900)', async ({ layout, role, poster }) => {
-    stubDesktop(layout === 'desktop')
+    { layout: 'desktop, from the table', role: 'menuitem', poster: 'w92', shown: 'w92' },
+  ] as const)('hands over what the row knows of the title, with the poster shown on $layout (#900)', async ({ layout, role, poster, ...from }) => {
+    stubDesktop(layout !== 'a phone')
     renderWithRouter(
       <Routes>
         <Route
@@ -120,6 +121,7 @@ describe('the link to the title’s page', () => {
                   match={MATCH}
                   offline={false}
                   anchor={document.body}
+                  poster={'shown' in from ? from.shown : undefined}
                   onClose={vi.fn()}
                   onDelete={vi.fn()}
                   onMove={vi.fn()}
