@@ -1,4 +1,4 @@
-/* What telemetry sends (#652): a section each, the events as PostHog gets them. */
+/* What telemetry sends (#652): a section each, the events as they go out. */
 .telemetry-sent {
   display: flex;
   flex-direction: column;

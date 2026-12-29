@@ -249,10 +249,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** A payload `keysOf` read (an event, an array of them or a batch) with `added` set on each event's properties. */
 function withProperties(payload: unknown, added: Record<string, unknown>): unknown {
-  if (Array.isArray(payload)) return payload.map((event) => withProperties(event, added))
-  const event = payload as Record<string, unknown>
-  if (Array.isArray(event.batch)) return { ...event, batch: withProperties(event.batch, added) }
-  return { ...event, properties: { ...(isRecord(event.properties) ? event.properties : {}), ...added } }
+  const withAdded = (event: Record<string, unknown>) => ({ ...event, properties: { ...(isRecord(event.properties) ? event.properties : {}), ...added } })
+  if (Array.isArray(payload)) return payload.map(withAdded)
+  const body = payload as Record<string, unknown>
+  return Array.isArray(body.batch) ? { ...body, batch: body.batch.map(withAdded) } : withAdded(body)
 }
 
 /**
