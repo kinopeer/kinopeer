@@ -90,10 +90,13 @@ describe('useServerMatches', () => {
 describe('loadServerMatches', () => {
   it('asks again as the session connects when the server hadn’t answered, and not when it had (#906)', async () => {
     getMatches.mockRejectedValueOnce(new api.MatchesError(502)).mockResolvedValue({ [A]: USER })
-    await loadServerMatches()
+    // The session connects while the load is on its way, sent without it.
+    const first = loadServerMatches()
     noteConnected()
+    await first
     await waitFor(() => expect(currentServerMatches()).toEqual({ [A]: USER }))
     noteConnected()
+    await act(async () => {})
     expect(getMatches).toHaveBeenCalledTimes(2)
   })
 

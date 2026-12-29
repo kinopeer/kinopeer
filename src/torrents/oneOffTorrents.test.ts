@@ -71,18 +71,31 @@ describe('loadOneOffTorrents', () => {
 
   it('asks again as the session connects after a failure, and not after an answer (#906)', async () => {
     getTorrents.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([A])
+    const leave = subscribeOneOffTorrents(() => {})
     loadOneOffTorrents()
-    await vi.runAllTimersAsync()
+    // While the load is on its way, sent without the session.
     noteConnected()
     await vi.runAllTimersAsync()
     expect(currentOneOffTorrents()).toEqual([A])
     noteConnected()
+    await vi.runAllTimersAsync()
     expect(getTorrents).toHaveBeenCalledTimes(2)
+    leave()
   })
 
-  it('asks for nothing as the session connects while no screen wanted the list (#906)', () => {
+  it('asks for nothing as the session connects for a list never asked for, or one that failed and no screen follows any more (#906)', async () => {
+    // Followed, but the poll had the list, so it was never asked for.
+    const leave = subscribeOneOffTorrents(() => {})
     noteConnected()
+    await vi.runAllTimersAsync()
+    leave()
     expect(getTorrents).not.toHaveBeenCalled()
+    getTorrents.mockRejectedValueOnce(new Error('offline'))
+    loadOneOffTorrents()
+    await vi.runAllTimersAsync()
+    noteConnected()
+    await vi.runAllTimersAsync()
+    expect(getTorrents).toHaveBeenCalledTimes(1)
   })
 
   it('ignores an answer to a load from before a reset', async () => {

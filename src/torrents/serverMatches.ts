@@ -1,6 +1,6 @@
 import { clearGuesses, getMatches, saveMatches, type Matches, type StoredMatch, type StoredTitle } from '../api/matches'
 import { pruneWebuiMatches } from '../api/matches/webui'
-import { onConnected } from '../logic/connected'
+import { retryAsConnected } from '../logic/connected'
 import { CHECK_INTERVAL_MS, MISSING_GRACE_MS } from '../logic/titleMatches'
 
 /**
@@ -76,10 +76,7 @@ export function loadServerMatches(): Promise<void> {
   return Promise.resolve()
 }
 
-// A load that failed is asked again as the session connects, under the screens that show the matches.
-onConnected(() => {
-  if (failedAt !== undefined) void load()
-})
+retryAsConnected({ onItsWay: () => loading, failed: () => failedAt !== undefined, again: () => void load() })
 
 async function save(): Promise<void> {
   saveTimer = undefined

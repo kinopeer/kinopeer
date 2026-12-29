@@ -95,6 +95,8 @@ const getMainData = vi.mocked(api.getMainData)
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // What the last test's app kept as it unmounted, after the clearing below: that it ended connected (#906).
+  localStorage.clear()
   // Scroll positions kept by history entry, which every test's router calls "default".
   sessionStorage.clear()
   forgetTabPlaces()

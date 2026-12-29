@@ -3,9 +3,25 @@
 // was still missing or the network was just coming up.
 const listeners = new Set<() => void>()
 
-/** Calls `listener` each time a check of the session connects, for as long as the page lives. */
-export function onConnected(listener: () => void): void {
-  listeners.add(listener)
+/** A load the page does once, as `retryAsConnected` sees it. */
+export interface PageLoad {
+  /** The load on its way; settles once it answered or failed, never rejects. */
+  onItsWay: () => Promise<void> | undefined
+  /** The last load failed, and its answer is still wanted. */
+  failed: () => boolean
+  again: () => void
+}
+
+/**
+ * Has a load that failed sent again each time a check of the session connects, for as long as the
+ * page lives; one still on its way then was sent without the session too, so it's waited for.
+ */
+export function retryAsConnected({ onItsWay, failed, again }: PageLoad): void {
+  listeners.add(() => {
+    void Promise.resolve(onItsWay()).then(() => {
+      if (failed()) again()
+    })
+  })
 }
 
 /** A check of the session connected. */

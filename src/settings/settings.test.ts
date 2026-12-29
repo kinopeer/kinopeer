@@ -332,13 +332,18 @@ describe('download defaults on the server', () => {
     expect(result.current[0]).toMatchObject({ startPaused: true, sequential: true })
   })
 
-  it('asks again as the session connects after a failure, and not after an answer (#906)', async () => {
+  it('asks again as the session connects after a failure, not after an answer nor before anyone asked (#906)', async () => {
+    noteConnected()
+    await act(async () => {})
+    expect(api.getServerSettings).not.toHaveBeenCalled()
     vi.mocked(api.getServerSettings).mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ downloads: null } as ServerSettings)
-    await act(async () => loadServerSettings())
+    // The session connects while the load is on its way, sent without it.
+    loadServerSettings()
     noteConnected()
     await waitFor(() => expect(api.getServerSettings).toHaveBeenCalledTimes(2))
     await act(async () => {})
     noteConnected()
+    await act(async () => {})
     expect(api.getServerSettings).toHaveBeenCalledTimes(2)
   })
 

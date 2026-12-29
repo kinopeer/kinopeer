@@ -11,7 +11,7 @@ import {
   type RememberedFilters,
   type Sort,
 } from '../releases/filterReleases'
-import { onConnected } from '../logic/connected'
+import { retryAsConnected } from '../logic/connected'
 import { DEFAULT_FREE_UP_ORDER, knownFreeUpOrder, type FreeUpSort } from '../torrents/freeUpSpace'
 import { knownOrder, type DownloadSort } from '../torrents/sort'
 
@@ -164,7 +164,7 @@ function serverPart(settings: Partial<Settings>): Partial<DownloadDefaults> {
 // Loading the server's download defaults: once per page, again a minute after a failure.
 const RETRY_MS = 60_000
 let loaded = false
-let loading = false
+let loading: Promise<void> | undefined
 let failedAt: number | undefined
 // Bumped by resetSettings, so a load from before it is ignored.
 let generation = 0
@@ -187,7 +187,7 @@ async function load(started: number): Promise<void> {
     if (started === generation) failedAt = Date.now()
     return
   } finally {
-    if (started === generation) loading = false
+    if (started === generation) loading = undefined
   }
   if (started !== generation) return
   loaded = true
@@ -214,16 +214,17 @@ async function load(started: number): Promise<void> {
  */
 export function loadServerSettings(): void {
   if (loaded || loading || (failedAt !== undefined && Date.now() - failedAt < RETRY_MS)) return
-  loading = true
   changedWhileLoading.clear()
-  void load(generation)
+  loading = load(generation)
 }
 
-// A load that failed is asked again as the session connects, under the screens that use the defaults.
-onConnected(() => {
-  if (failedAt === undefined) return
-  failedAt = undefined
-  loadServerSettings()
+retryAsConnected({
+  onItsWay: () => loading,
+  failed: () => failedAt !== undefined,
+  again: () => {
+    failedAt = undefined
+    loadServerSettings()
+  },
 })
 
 /** Applies `changes` here; answers the download defaults among them, to be kept for every device. */
@@ -283,7 +284,7 @@ export function resetSettings(): void {
   lastStored = undefined
   generation += 1
   loaded = false
-  loading = false
+  loading = undefined
   failedAt = undefined
   changedWhileLoading.clear()
   try {
