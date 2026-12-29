@@ -63,6 +63,12 @@ On the owner's phone, in Safari on iOS, against Kinopeer Edge built from `main` 
 
 Over HTTPS, Share → Add to Home Screen previews Kinopeer's icon rather than a generic tile (#304) and the installed app still opens. With Safari's Web Inspector open (the phone through the Mac's Develop menu): no "Content Security Policy" error in the console (Safari's own "Refused to apply a stylesheet", one per `<select>` on a page, is expected: SPEC's decision log). A desktop Chromium over plain `http://` also says it ignored the `Cross-Origin-Opener-Policy` header, which applies only over HTTPS: expected too.
 
+### The installed app's icon menu on a Mac
+
+**When:** the manifest in `vite.config*.ts`, `public/icons/**` or the routes in `src/App.tsx` or `src/lib/appRouter.ts`.
+
+Install Kinopeer from Chrome (Install page as app) and from Safari (File → Add to Dock), and, with the app running, right-click its Dock icon in each: Search and Settings are there by name, and each opens its screen (#911). macOS draws no icons in that menu ([web.dev's guide](https://web.dev/articles/app-shortcuts)), so their absence is expected.
+
 ### qBittorrent's Alternative WebUI (#564)
 
 **When:** the paths in `.claude/rules/architecture/webui.md`, `src/api/**` or `vite.config*.ts`.
