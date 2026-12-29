@@ -11,6 +11,7 @@ import {
   type RememberedFilters,
   type Sort,
 } from '../releases/filterReleases'
+import { retryAsConnected } from '../logic/connected'
 import { DEFAULT_FREE_UP_ORDER, knownFreeUpOrder, type FreeUpSort } from '../torrents/freeUpSpace'
 import { knownOrder, type DownloadSort } from '../torrents/sort'
 
@@ -146,6 +147,10 @@ function apply(changes: Partial<Settings>): void {
   } catch {
     // Not persisted; the change still applies until the page reloads.
   }
+  notify()
+}
+
+function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
@@ -163,12 +168,12 @@ function serverPart(settings: Partial<Settings>): Partial<DownloadDefaults> {
 // Loading the server's download defaults: once per page, again a minute after a failure.
 const RETRY_MS = 60_000
 let loaded = false
-let loading = false
+let loading: Promise<void> | undefined
 let failedAt: number | undefined
 // Bumped by resetSettings, so a load from before it is ignored.
 let generation = 0
-// Changed on this page while the server's defaults were loading, so they don't overwrite them.
-const changedWhileLoading = new Set<ServerKey>()
+// Changed on this page before the server's defaults came, so they don't overwrite them.
+const changedBeforeLoaded = new Set<ServerKey>()
 
 /** Saves download defaults on the server. */
 function share(defaults: Partial<DownloadDefaults>): void {
@@ -178,17 +183,19 @@ function share(defaults: Partial<DownloadDefaults>): void {
 }
 
 async function load(started: number): Promise<void> {
-  let saved: Partial<DownloadDefaults>
+  let saved: Partial<DownloadDefaults> | undefined
   try {
     saved = (await getSharedServerSettings()).downloads ?? {}
   } catch {
     // No server, or it didn't answer: this browser's defaults apply.
-    if (started === generation) failedAt = Date.now()
-    return
-  } finally {
-    if (started === generation) loading = false
   }
   if (started !== generation) return
+  loading = undefined
+  if (saved === undefined) {
+    failedAt = Date.now()
+    notify()
+    return
+  }
   loaded = true
   failedAt = undefined
 
@@ -196,12 +203,13 @@ async function load(started: number): Promise<void> {
   const taken: Partial<Settings> = {}
   const missing: Partial<Settings> = {}
   for (const key of SERVER_KEYS) {
-    if (changedWhileLoading.has(key)) continue
+    if (changedBeforeLoaded.has(key)) continue
     const value = saved[key]
     if (value !== undefined) Object.assign(taken, { [key]: value ?? undefined })
     else if (local[key] !== DEFAULT_SETTINGS[key]) Object.assign(missing, { [key]: local[key] })
   }
   if (Object.keys(taken).length > 0) apply(taken)
+  else notify()
   // In the WebUI build, not said when qBittorrent has no room for them: they still apply here, and
   // the next change the user makes says so.
   share(serverPart(missing))
@@ -213,16 +221,24 @@ async function load(started: number): Promise<void> {
  */
 export function loadServerSettings(): void {
   if (loaded || loading || (failedAt !== undefined && Date.now() - failedAt < RETRY_MS)) return
-  loading = true
-  changedWhileLoading.clear()
-  void load(generation)
+  loading = load(generation)
+  notify()
 }
+
+retryAsConnected({
+  onItsWay: () => loading,
+  failed: () => failedAt !== undefined,
+  again: () => {
+    failedAt = undefined
+    loadServerSettings()
+  },
+})
 
 /** Applies `changes` here; answers the download defaults among them, to be kept for every device. */
 function applyChanges(changes: Partial<Settings>): Partial<DownloadDefaults> {
   apply(changes)
   const shared = serverPart(changes)
-  if (loading) for (const key of Object.keys(shared) as ServerKey[]) changedWhileLoading.add(key)
+  if (!loaded) for (const key of Object.keys(shared) as ServerKey[]) changedBeforeLoaded.add(key)
   return shared
 }
 
@@ -256,9 +272,12 @@ export async function updateAndShareSettings(changes: Partial<Settings>): Promis
 /**
  * Sets the categories' download defaults that name one of `deleted` back to Automatic, kept for
  * every device as a change in Settings is: once qBittorrent no longer has a category, a default
- * naming it would come back if one of that name were created again.
+ * naming it would come back if one of that name were created again. By the server's defaults, so it
+ * waits for them while they're on their way (#906): this browser's may name another category.
  */
 export async function forgetCategoryDefaults(deleted: string[]): Promise<SharedOutcome> {
+  // One that failed for want of the session is sent anew as it connects.
+  while (loading) await loading
   const settings = getSettings()
   const changes: Partial<Settings> = {}
   if (settings.movieCategory && deleted.includes(settings.movieCategory)) changes.movieCategory = undefined
@@ -275,9 +294,9 @@ export function resetSettings(): void {
   lastStored = undefined
   generation += 1
   loaded = false
-  loading = false
+  loading = undefined
   failedAt = undefined
-  changedWhileLoading.clear()
+  changedBeforeLoaded.clear()
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY)
   } catch {
@@ -302,7 +321,7 @@ export function initSettingsSync(): () => void {
     }
     if (stored === lastStored) return
     current = read()
-    listeners.forEach((listener) => listener())
+    notify()
   }
   window.addEventListener('storage', onStorage)
   return () => window.removeEventListener('storage', onStorage)
@@ -317,6 +336,15 @@ export function useSettings(): [Settings, (changes: Partial<Settings>) => void] 
   useEffect(loadServerSettings, [])
   const settings = useSyncExternalStore(subscribe, getSettings)
   return [settings, useCallback((changes: Partial<Settings>) => updateSettings(changes), [])]
+}
+
+/**
+ * Whether the server's download defaults aren't on their way: they have come, or failed and this
+ * browser's apply. The app may open before either (#906), and what sends something by them waits until
+ * then. Beside `useSettings`, which loads them.
+ */
+export function useServerSettingsSettled(): boolean {
+  return useSyncExternalStore(subscribe, () => loading === undefined)
 }
 
 /**

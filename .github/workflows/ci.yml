@@ -83,7 +83,7 @@ jobs:
     # the servers for when it opens and each move between screens asks for, each with a table in the
     # job's summary, and how far each screen moves as it loads on a phone and on desktop.
     runs-on: ubuntu-latest
-    # About three minutes.
+    # About five minutes.
     timeout-minutes: 10
     # Chromium and its system libraries come with the Playwright image visual runs in, pinned by the
     # same digest, so nothing is fetched from Ubuntu's archive on a run (#502).

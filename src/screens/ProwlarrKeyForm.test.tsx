@@ -47,6 +47,20 @@ beforeEach(() => {
 })
 
 describe('ProwlarrKeyForm', () => {
+  it('fills in the saved address when the settings that ask for one come with the form open, unless one was typed (#906)', async () => {
+    const view = render(<ProwlarrKeyForm onSaved={vi.fn()} />, { wrapper: ToastProvider })
+    await userEvent.type(screen.getByLabelText('Prowlarr API key'), 'abc')
+    view.rerender(<ProwlarrKeyForm askAddress initialAddress="http://prowlarr.test" onSaved={vi.fn()} />)
+    const address = screen.getByLabelText('Prowlarr address')
+    expect(address).toHaveValue('http://prowlarr.test')
+    expect(screen.getByLabelText('Prowlarr API key')).toHaveValue('abc')
+
+    // What was typed stays, an emptied field included.
+    await userEvent.clear(address)
+    view.rerender(<ProwlarrKeyForm askAddress initialAddress="http://other.test" onSaved={vi.fn()} />)
+    expect(address).toHaveValue('')
+  })
+
   it('saves the trimmed key and hands the settings on', async () => {
     const { onSaved, field, save } = renderForm()
     // A key is machine text: no autocorrect (iOS Safari's, #494) or spell check.

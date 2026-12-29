@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as api from '../api/settings'
+import { noteConnected } from '../logic/connected'
 import type { DownloadDefaults, ServerSettings } from '../api/settings'
 import i18n from '../i18n'
 import { sharedRequests } from '../logic/sharedRequests'
@@ -14,6 +15,7 @@ import {
   resetSettings,
   updateAndShareSettings,
   updateSettings,
+  useServerSettingsSettled,
   useSettings,
   useTmdbLanguage,
 } from './settings'
@@ -238,7 +240,77 @@ describe('download defaults on the server', () => {
     expect(api.saveDownloadDefaults).toHaveBeenCalledTimes(3)
   })
 
+  it('says when the server’s settings have come or failed, and waits again while a failed load is sent anew (#906)', async () => {
+    let answer: (settings: ServerSettings) => void = () => {}
+    vi.mocked(api.getServerSettings).mockRejectedValueOnce(new Error('down')).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { result } = renderHook(() => [useServerSettingsSettled(), useSettings()[0].startPaused])
+    expect(result.current).toEqual([false, false])
+    await act(async () => {})
+    expect(result.current).toEqual([true, false])
+    await act(async () => noteConnected())
+    expect(result.current).toEqual([false, false])
+    await act(async () => answer(server({ startPaused: true })))
+    expect(result.current).toEqual([true, true])
+  })
+
+  it('waits for the load a screen starts a minute after a failure (#906)', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const { result } = renderHook(() => useServerSettingsSettled())
+    act(() => loadServerSettings())
+    await act(async () => {})
+    expect(result.current).toBe(true)
+    vi.advanceTimersByTime(61_000)
+    vi.mocked(api.getServerSettings).mockResolvedValue(server(null))
+    act(() => loadServerSettings())
+    expect(result.current).toBe(false)
+    await act(async () => {})
+    expect(result.current).toBe(true)
+  })
+
+  it('says the server’s settings have come also when it keeps no default (#906)', async () => {
+    vi.mocked(api.getServerSettings).mockResolvedValue(server(null))
+    loadServerSettings()
+    const { result } = renderHook(() => useServerSettingsSettled())
+    expect(result.current).toBe(false)
+    await act(async () => {})
+    expect(result.current).toBe(true)
+  })
+
   describe('forgetCategoryDefaults', () => {
+    it('waits too for the load sent anew as the session connects, once the first failed (#906)', async () => {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ movieCategory: 'Films' }))
+      let fail: (error: unknown) => void = () => {}
+      vi.mocked(api.getServerSettings)
+        .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+        .mockResolvedValue(server({ movieCategory: 'Movies' }))
+      loadServerSettings()
+      noteConnected()
+      const forgetting = forgetCategoryDefaults(['Films'])
+      fail(new Error('refused'))
+      await forgetting
+      expect(getSettings().movieCategory).toBe('Movies')
+      expect(api.saveDownloadDefaults).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['keeps the server’s default naming another, though this browser’s names it', 'Films', 'Movies', 'Movies', []],
+      ['forgets the server’s default naming it, though this browser has none', undefined, 'Films', undefined, [[{ movieCategory: null }]]],
+    ])('waits for the server’s defaults on their way, and %s (#906)', async (_case, here, kept, left, sent) => {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ movieCategory: here }))
+      let answer: (settings: ServerSettings) => void = () => {}
+      vi.mocked(api.getServerSettings).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      vi.mocked(api.saveDownloadDefaults).mockResolvedValue(server(null))
+      loadServerSettings()
+      const forgetting = forgetCategoryDefaults(['Films'])
+      await Promise.resolve()
+      expect(api.saveDownloadDefaults).not.toHaveBeenCalled()
+      answer(server({ movieCategory: kept }))
+      await forgetting
+      expect(getSettings().movieCategory).toBe(left)
+      expect(vi.mocked(api.saveDownloadDefaults).mock.calls).toEqual(sent)
+    })
+
     it('puts back to Automatic each type’s default that names a deleted category, kept for every device', async () => {
       vi.mocked(api.saveDownloadDefaults).mockResolvedValue(server(null))
       updateSettings({ movieCategory: 'Movies/HD', tvCategory: 'Series' })
@@ -329,6 +401,37 @@ describe('download defaults on the server', () => {
     await act(async () => answer(server({ startPaused: false, sequential: true })))
 
     expect(result.current[0]).toMatchObject({ startPaused: true, sequential: true })
+  })
+
+  it('keeps a default changed before the server’s came, a load that failed in between or not (#906)', async () => {
+    const answers = [vi.fn(), vi.fn()]
+    const load = (index: number) => new Promise<ServerSettings>((resolve, reject) => answers[index]!.mockImplementation((settings?: ServerSettings) => (settings ? resolve(settings) : reject(new TypeError('Failed to fetch')))))
+    vi.mocked(api.getServerSettings).mockReset().mockReturnValueOnce(load(0)).mockReturnValueOnce(load(1))
+    // Never answered while the page is open.
+    vi.mocked(api.saveDownloadDefaults).mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useSettings())
+    act(() => result.current[1]({ startPaused: true }))
+    await act(async () => answers[0]!())
+    act(() => result.current[1]({ sequential: true }))
+    noteConnected()
+    await waitFor(() => expect(api.getServerSettings).toHaveBeenCalledTimes(2))
+    await act(async () => answers[1]!({ downloads: { startPaused: false, sequential: false, firstLastPieces: true } } as ServerSettings))
+    expect(result.current[0]).toMatchObject({ startPaused: true, sequential: true, firstLastPieces: true })
+  })
+
+  it('asks again as the session connects after a failure, not after an answer nor before anyone asked (#906)', async () => {
+    noteConnected()
+    await act(async () => {})
+    expect(api.getServerSettings).not.toHaveBeenCalled()
+    vi.mocked(api.getServerSettings).mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ downloads: null } as ServerSettings)
+    // The session connects while the load is on its way, sent without it.
+    loadServerSettings()
+    noteConnected()
+    await waitFor(() => expect(api.getServerSettings).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    noteConnected()
+    await act(async () => {})
+    expect(api.getServerSettings).toHaveBeenCalledTimes(2)
   })
 
   it("works from this browser's settings without a server, and asks again a minute later", async () => {

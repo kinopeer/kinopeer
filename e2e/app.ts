@@ -17,6 +17,7 @@ import {
 import { asOfficialBuild } from './officialBuild.ts'
 import { sampleTracing } from './tracing.ts'
 import { expect } from './test.ts'
+import { LAST_START_KEY } from '../src/session/lastStart.ts'
 import type { AuthStatus } from '../src/api/auth/types.ts'
 import type { Release } from '../src/api/prowlarr/types.ts'
 import type { AllowedHostsStatus, LiveActivityStatus, TelegramFoundChat, TelegramStatus, UpdateStatus } from '../src/api/settings/types.ts'
@@ -30,6 +31,8 @@ export const LONG_CATEGORIES = {
 }
 
 export interface AppOptions {
+  /** The browser's last visit ended connected and set up, so the app opens on its screen at once (src/session/lastStart.ts). */
+  connectedBefore?: boolean
   theme?: 'dark' | 'light'
   /** Interface language; Intl formatting follows the context's `locale`. */
   lang?: 'ru' | 'en'
@@ -421,9 +424,10 @@ export async function openApp(page: Page, path: string, options: AppOptions = {}
 export async function prepareApp(page: Page, options: AppOptions = {}): Promise<void> {
   await asOfficialBuild(page)
   await page.addInitScript(
-    ({ theme, lang, downloadsView, releaseFilters, installCard }) => {
+    ({ theme, lang, downloadsView, releaseFilters, installCard, connectedBefore }) => {
       localStorage.setItem('kinopeer.theme', theme)
       localStorage.setItem('kinopeer.language', lang)
+      if (connectedBefore) localStorage.setItem(connectedBefore, '1')
       localStorage.setItem(
         'kinopeer.settings',
         JSON.stringify({ downloadsView: downloadsView ?? 'list', downloadsDesktopView: downloadsView, releaseFilters }),
@@ -443,6 +447,7 @@ export async function prepareApp(page: Page, options: AppOptions = {}): Promise<
       downloadsView: options.downloadsView,
       releaseFilters: options.releaseFilters,
       installCard: options.installCard,
+      connectedBefore: options.connectedBefore && LAST_START_KEY,
     },
   )
   if (options.noIncoming) {

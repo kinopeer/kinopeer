@@ -34,6 +34,7 @@ export function setupSteps(settings: ServerSettings): SetupStep[] {
  */
 export function useSetupSteps(enabled: boolean) {
   const [steps, setSteps] = useState<SetupStep[] | null>(null)
+  const [skipped, setSkipped] = useState(false)
   const known = steps !== null
   const passwordAnswered = usePasswordOfferAnswered()
   if (passwordAnswered && steps?.includes('password')) setSteps(steps.filter((each) => each !== 'password'))
@@ -55,6 +56,14 @@ export function useSetupSteps(enabled: boolean) {
   }, [enabled, known])
 
   const finish = useCallback((step: SetupStep) => setSteps((current) => current?.filter((each) => each !== step) ?? current), [])
+  /** The step is left for the next visit, which asks it again. */
+  const skip = useCallback(
+    (step: SetupStep) => {
+      setSkipped(true)
+      finish(step)
+    },
+    [finish],
+  )
   const step: SetupStep | 'checking' | 'done' = steps === null ? 'checking' : (steps.at(0) ?? 'done')
-  return { step, finish }
+  return { step, finish, skip, skipped }
 }

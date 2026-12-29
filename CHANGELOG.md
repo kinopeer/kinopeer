@@ -12,6 +12,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Changed
 
+- Kinopeer opens on its screen at once, with the list loading in it, instead of on "Connecting to qBittorrent…", in a browser where it was connected and set up the last time. The list comes sooner too, the most where the server answers slowly ([#906](https://github.com/kinopeer/kinopeer/issues/906)).
 - Desktop: a torrent's details slide out as they close, as they slide in, and the page behind can be used at once ([#910](https://github.com/kinopeer/kinopeer/issues/910)).
 - Back to Downloads, as from a torrent on a phone, brings back the status, type and name it was filtered by, with the list where it was. Opened from the tab bar or the sidebar, Downloads still starts with the whole list ([#898](https://github.com/kinopeer/kinopeer/issues/898)).
 - Everything that can be tapped lights up under the finger, as buttons did: downloads, posters, the tab bar, rows in sheets and in Settings, menus, tabs, switches and links. The light goes as the finger lifts or starts to scroll ([#899](https://github.com/kinopeer/kinopeer/issues/899)).
@@ -29,6 +30,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - With the on-screen keyboard open, the field being typed in stays in view as the sheet rises over the keyboard and as an error appears under it, on the smallest phones too, where the sheet's title scrolls away to make room ([#869](https://github.com/kinopeer/kinopeer/issues/869)).
 - Back to Search shows its rows at once, each where it was swiped to, whether by the swipe from the screen's edge, the browser's Back or the Search tab. Before, placeholders flashed in their place and every row started over. A title's recommendations come back where they were swiped to as well ([#897](https://github.com/kinopeer/kinopeer/issues/897)).
 - The add sheet says when qBittorrent couldn't read a release's torrent file, and to try another release. Before, it said qBittorrent couldn't be reached, though it had answered ([#876](https://github.com/kinopeer/kinopeer/issues/876)).
+- Download in the add sheet waits for qBittorrent's categories, so a quick tap no longer adds a release without its category.
 - On an iPhone, tapping Save, Move, Download or another button in a sheet with the on-screen keyboard open works on the first tap. Before, that tap could only close the keyboard ([#878](https://github.com/kinopeer/kinopeer/issues/878)).
 - On a phone, a sheet glides up over the on-screen keyboard and back down from where it is. Before, it first leapt the other way by about a quarter of the screen ([#884](https://github.com/kinopeer/kinopeer/issues/884)). A tall sheet no longer jumps up on its way to a field low in it ([#919](https://github.com/kinopeer/kinopeer/issues/919)).
 

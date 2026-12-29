@@ -91,6 +91,16 @@ describe('useSetupSteps', () => {
     expect(settings).toHaveBeenCalledOnce()
   })
 
+  it('says a step was skipped, not one that was done (#906)', async () => {
+    settings.mockResolvedValue({ ...SET, tmdb: { configured: false, source: null, fallback: null }, prowlarr: noProwlarr })
+    const { result } = renderHook(() => useSetupSteps(true))
+    await vi.waitFor(() => expect(result.current.step).toBe('tmdb'))
+    act(() => result.current.finish('tmdb'))
+    expect(result.current).toMatchObject({ step: 'prowlarr', skipped: false })
+    act(() => result.current.skip('prowlarr'))
+    expect(result.current).toMatchObject({ step: 'done', skipped: true })
+  })
+
   it('drops an answer that comes after qBittorrent disconnected', async () => {
     let answer: (settings: ServerSettings) => void = () => {}
     settings.mockReturnValue(new Promise((resolve) => (answer = resolve)))
