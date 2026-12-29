@@ -35,11 +35,27 @@ describe('trackCanceledPress', () => {
     expect(press()).toBeUndefined()
   })
 
-  it('stops listening and clears the mark', () => {
+  it('hears a press whose event a component keeps to itself', () => {
+    const own = document.body.appendChild(document.createElement('div'))
+    own.addEventListener('pointerdown', (event) => event.stopPropagation())
+    own.addEventListener('pointercancel', (event) => event.stopPropagation())
+    fireEvent.pointerCancel(own)
+    expect(press()).toBe('canceled')
+    fireEvent.pointerDown(own, { isPrimary: true })
+    expect(press()).toBeUndefined()
+    own.remove()
+  })
+
+  it('clears the mark as it stops, and leaves the page alone from then on', () => {
     fireEvent.pointerCancel(document.body)
     stop()
     expect(press()).toBeUndefined()
     fireEvent.pointerCancel(document.body)
     expect(press()).toBeUndefined()
+
+    document.documentElement.dataset.press = 'of another'
+    fireEvent.pointerDown(document.body, { isPrimary: true })
+    expect(press()).toBe('of another')
+    delete document.documentElement.dataset.press
   })
 })
