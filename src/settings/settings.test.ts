@@ -332,6 +332,22 @@ describe('download defaults on the server', () => {
     expect(result.current[0]).toMatchObject({ startPaused: true, sequential: true })
   })
 
+  it('keeps a default changed before the server’s came, a load that failed in between or not (#906)', async () => {
+    const answers = [vi.fn(), vi.fn()]
+    const load = (index: number) => new Promise<ServerSettings>((resolve, reject) => answers[index]!.mockImplementation((settings?: ServerSettings) => (settings ? resolve(settings) : reject(new TypeError('Failed to fetch')))))
+    vi.mocked(api.getServerSettings).mockReset().mockReturnValueOnce(load(0)).mockReturnValueOnce(load(1))
+    // Never answered while the page is open.
+    vi.mocked(api.saveDownloadDefaults).mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useSettings())
+    act(() => result.current[1]({ startPaused: true }))
+    await act(async () => answers[0]!())
+    act(() => result.current[1]({ sequential: true }))
+    noteConnected()
+    await waitFor(() => expect(api.getServerSettings).toHaveBeenCalledTimes(2))
+    await act(async () => answers[1]!({ downloads: { startPaused: false, sequential: false, firstLastPieces: true } } as ServerSettings))
+    expect(result.current[0]).toMatchObject({ startPaused: true, sequential: true, firstLastPieces: true })
+  })
+
   it('asks again as the session connects after a failure, not after an answer nor before anyone asked (#906)', async () => {
     noteConnected()
     await act(async () => {})

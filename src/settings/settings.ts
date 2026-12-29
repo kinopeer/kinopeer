@@ -168,8 +168,8 @@ let loading: Promise<void> | undefined
 let failedAt: number | undefined
 // Bumped by resetSettings, so a load from before it is ignored.
 let generation = 0
-// Changed on this page while the server's defaults were loading, so they don't overwrite them.
-const changedWhileLoading = new Set<ServerKey>()
+// Changed on this page before the server's defaults came, so they don't overwrite them.
+const changedBeforeLoaded = new Set<ServerKey>()
 
 /** Saves download defaults on the server. */
 function share(defaults: Partial<DownloadDefaults>): void {
@@ -197,7 +197,7 @@ async function load(started: number): Promise<void> {
   const taken: Partial<Settings> = {}
   const missing: Partial<Settings> = {}
   for (const key of SERVER_KEYS) {
-    if (changedWhileLoading.has(key)) continue
+    if (changedBeforeLoaded.has(key)) continue
     const value = saved[key]
     if (value !== undefined) Object.assign(taken, { [key]: value ?? undefined })
     else if (local[key] !== DEFAULT_SETTINGS[key]) Object.assign(missing, { [key]: local[key] })
@@ -214,7 +214,6 @@ async function load(started: number): Promise<void> {
  */
 export function loadServerSettings(): void {
   if (loaded || loading || (failedAt !== undefined && Date.now() - failedAt < RETRY_MS)) return
-  changedWhileLoading.clear()
   loading = load(generation)
 }
 
@@ -231,7 +230,7 @@ retryAsConnected({
 function applyChanges(changes: Partial<Settings>): Partial<DownloadDefaults> {
   apply(changes)
   const shared = serverPart(changes)
-  if (loading) for (const key of Object.keys(shared) as ServerKey[]) changedWhileLoading.add(key)
+  if (!loaded) for (const key of Object.keys(shared) as ServerKey[]) changedBeforeLoaded.add(key)
   return shared
 }
 
@@ -286,7 +285,7 @@ export function resetSettings(): void {
   loaded = false
   loading = undefined
   failedAt = undefined
-  changedWhileLoading.clear()
+  changedBeforeLoaded.clear()
   try {
     localStorage.removeItem(SETTINGS_STORAGE_KEY)
   } catch {
