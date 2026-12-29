@@ -903,6 +903,21 @@ describe('DownloadsScreen’s swiped row', () => {
     expect(document.querySelector('.dl-swipe')).toBeInTheDocument()
     expect(shortcuts()).toEqual([])
   })
+
+  it.each([
+    { name: 'the phone’s list', desktop: false, view: 'list' as const, listens: true },
+    { name: 'the poster grid', desktop: false, view: 'grid' as const, listens: false },
+    { name: 'the desktop table', desktop: true, view: 'list' as const, listens: false },
+    { name: 'the desktop grid', desktop: true, view: 'grid' as const, listens: false },
+  ])('follows the page’s scrolls and taps for it in $name: $listens', async ({ desktop, view, listens }) => {
+    const added = vi.spyOn(document, 'addEventListener')
+    stubDesktop(desktop)
+    updateSettings({ downloadsView: view, downloadsDesktopView: view })
+    renderScreen()
+    await screen.findByText('Andor.S02.1080p')
+    // Nothing else on the screen listens to the document's wheel.
+    expect(added.mock.calls.some(([type]) => type === 'wheel')).toBe(listens)
+  })
 })
 
 describe('DownloadsScreen selection', () => {

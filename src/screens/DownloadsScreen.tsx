@@ -208,7 +208,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   )
 
   const loading = data === null
-  const swiped = useRowSwipe()
+  const { swiped, list } = useRowSwipe()
   const { open: openDelete } = remove
   const deleteTorrent = useCallback((torrent: Torrent) => openDelete([torrent]), [openDelete])
   // The list comes back where it was left on Back and through the Downloads tab, once it's loaded.
@@ -565,7 +565,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             </div>
           </div>
         ) : (
-          <ul className={grid ? 'ks-poster-grid' : 'downloads-list'}>
+          <ul ref={grid ? undefined : list} className={grid ? 'ks-poster-grid' : 'downloads-list'}>
             {visible.map((torrent) => {
               const Item = grid ? DownloadCard : DownloadItem
               return (

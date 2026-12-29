@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefCallback } from 'react'
 
 const ROW = '.dl-swipe'
 
@@ -11,13 +11,13 @@ function sendBack(row: HTMLElement) {
  * Which rows of the list are swiped aside, by `data-hash`. The browser scrolls and snaps a row
  * (`.dl-swipe`); this follows its scroll through one listener for the whole list, and closes the
  * open one when another is swiped, the page scrolls or anything is tapped. A tap on the list
- * outside a row's shortcuts then only closes it. Where the list has no such rows (the grid, desktop,
- * while selecting), nothing is ever aside.
+ * outside a row's shortcuts then only closes it. `list` is the ref of the list with such rows, so
+ * nothing listens where there's none (the grid, desktop).
  */
-export function useRowSwipe(): ReadonlySet<string> {
+export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<HTMLElement> } {
   const [hashes, setHashes] = useState<ReadonlySet<string>>(new Set())
   const dropMoved = useRef<() => void>(undefined)
-  useEffect(() => {
+  const list = useCallback(() => {
     // Each row aside, by how far.
     const aside = new Map<HTMLElement, number>()
     // Those sent back since they were last touched. The rest of a swipe may still carry one aside,
@@ -86,5 +86,5 @@ export function useRowSwipe(): ReadonlySet<string> {
   }, [])
   // A render that moves a row in the list, or takes it out, puts it at its place with no scroll event.
   useLayoutEffect(() => dropMoved.current?.())
-  return hashes
+  return { swiped: hashes, list }
 }

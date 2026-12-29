@@ -9,24 +9,24 @@ const BACK = { left: 0, behavior: 'smooth' }
 
 /** A list of three rows, each saying whether it's aside, with a link and a shortcut. */
 function List({ rows = ['a', 'b', 'c'] }: { rows?: string[] }) {
-  const aside = useRowSwipe()
+  const { swiped, list } = useRowSwipe()
   rendered()
   return (
-    <>
+    <div ref={list}>
       {rows.map((hash) => (
         <div key={hash} className="dl-swipe" data-hash={hash} data-testid={hash}>
           <button type="button" onClick={() => pressed(`open ${hash}`)}>{`open ${hash}`}</button>
           <div className="dl-swipe-actions">
             <button type="button" onClick={() => pressed(`delete ${hash}`)}>{`delete ${hash}`}</button>
           </div>
-          {aside.has(hash) && <p>{`${hash} aside`}</p>}
+          {swiped.has(hash) && <p>{`${hash} aside`}</p>}
         </div>
       ))}
       <button type="button" onClick={() => pressed('elsewhere')}>
         elsewhere
       </button>
       <div data-testid="other" />
-    </>
+    </div>
   )
 }
 
