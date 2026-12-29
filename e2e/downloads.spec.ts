@@ -1132,19 +1132,29 @@ test.describe('downloads, phone with a touch screen', () => {
     })
   }
 
-  // Pausing one may move it by itself, in the order of the speed or the status.
-  test('an open row the poll moves is closed at its new place, and the list takes the taps', async ({ page }) => {
-    await openDownloads(page)
-    const row = rowOf(page, 'Дюна: Часть вторая')
-    await swipe(page, row)
-    await expect(pause(row)).toHaveCount(1)
-    const hash = await row.locator('[data-hash]').getAttribute('data-hash')
-    await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents: { [hash!]: { priority: 99 } } } }))
-    await expect(page.getByRole('listitem').first()).not.toContainText('Дюна: Часть вторая')
-    await expect(pause(row)).toHaveCount(0)
-    await rowOf(page, 'Сёгун').getByRole('link').click()
-    await expect(page).toHaveURL(/\/torrent\//)
-  })
+  // React puts the rows between two that change places into the list anew, and the browser starts
+  // the scroll of each over (#904).
+  for (const [what, order] of [
+    ['others change places around it', ['a6', 'a2', 'a3', 'a4', 'a5', 'a1', 'a7', 'a8', 'a9']],
+    ['it moves down the list', ['a1', 'a2', 'a4', 'a5', 'a3', 'a6', 'a7', 'a8', 'a9']],
+  ] as const) {
+    test(`a row stays open as the poll has ${what}`, async ({ page }) => {
+      await openDownloads(page)
+      const row = rowOf(page, 'Всё везде и сразу')
+      await swipe(page, row)
+      const left = () => row.locator('.dl-swipe').evaluate((element) => element.scrollLeft)
+      await expect.poll(left).toBe(168)
+      const torrents = Object.fromEntries(order.map((hash, at) => [hash, { priority: at + 1 }]))
+      await page.route('**/sync/maindata*', (route) => route.fulfill({ json: { rid: 9, torrents } }))
+      await expect.poll(() => page.locator('.dl-swipe').evaluateAll((rows) => rows.map((each) => (each as HTMLElement).dataset.hash))).toEqual(order)
+      expect(await left()).toBe(168)
+      await expect(pause(row)).toHaveCount(1)
+      // Open for the taps too: one on another row only closes it.
+      await rowOf(page, 'Сёгун').getByRole('link').click()
+      await expect(pause(row)).toHaveCount(0)
+      expect(new URL(page.url()).pathname).toBe('/')
+    })
+  }
 
   test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
     await openDownloads(page)

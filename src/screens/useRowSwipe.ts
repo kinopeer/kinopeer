@@ -16,7 +16,7 @@ function sendBack(row: HTMLElement) {
  */
 export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<HTMLElement> } {
   const [hashes, setHashes] = useState<ReadonlySet<string>>(new Set())
-  const dropMoved = useRef<() => void>(undefined)
+  const keepOpen = useRef<() => void>(undefined)
   const list = useCallback(() => {
     // Each row aside, by how far.
     const aside = new Map<HTMLElement, number>()
@@ -70,8 +70,11 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
         event.stopPropagation()
       }
     }
-    dropMoved.current = () => {
-      for (const row of aside.keys()) if (!row.isConnected || row.scrollLeft <= 0) drop(row)
+    keepOpen.current = () => {
+      for (const [row, left] of aside) {
+        if (row === open && row.scrollLeft <= 0) row.scrollLeft = left
+        if (!row.isConnected || row.scrollLeft <= 0) drop(row)
+      }
     }
     document.addEventListener('scroll', onScroll, true)
     document.addEventListener('scrollend', onScroll, true)
@@ -86,7 +89,8 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       document.removeEventListener('click', onClick, true)
     }
   }, [])
-  // A render that moves a row in the list, or takes it out, puts it at its place with no scroll event.
-  useLayoutEffect(() => dropMoved.current?.())
+  // As rows change places React puts some into the list anew, not only those that moved, and the
+  // browser starts the scroll of each over, with no scroll event: the open one goes back to where it was.
+  useLayoutEffect(() => keepOpen.current?.())
   return { swiped: hashes, list }
 }

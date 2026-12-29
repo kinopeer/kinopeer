@@ -197,28 +197,36 @@ describe('useRowSwipe', () => {
     expect(aside()).toEqual([])
   })
 
+  // What the browser does with each row React puts into the list anew, the open one too as others
+  // change places around it, and with no scroll event; jsdom keeps its scrollLeft.
+  function putAnew(id: string, move: () => void) {
+    screen.getByTestId(id).scrollLeft = 0
+    move()
+  }
+
   it.each([
-    ['open', () => {}],
-    ['on its way back', () => fireEvent.scroll(document)],
-  ])('has a row %s closed as it moves in the list, which puts it at rest with no scroll', (_state, before) => {
+    ['others change places around it', ['c', 'b', 'a']],
+    ['it moves itself', ['a', 'c', 'b']],
+  ])('keeps the open row open, as far, as %s', (_what, rows) => {
     const { rerender } = render(<List />)
-    scrolls('a', 168)
-    before()
-    // What the browser does with the moved element; jsdom keeps its scrollLeft.
-    screen.getByTestId('a').scrollLeft = 0
-    rerender(<List rows={['b', 'a', 'c']} />)
+    scrolls('b', 168)
+    putAnew('b', () => rerender(<List rows={rows} />))
+    expect(screen.getByTestId('b').scrollLeft).toBe(168)
+    expect(aside()).toEqual(['b aside'])
+    fireEvent.click(screen.getByRole('button', { name: 'open c' }))
+    expect(pressed).not.toHaveBeenCalled()
+    expect(sentBack.mock.calls).toEqual([['b', BACK]])
+  })
+
+  it('has a row on its way back at rest once it’s put into the list anew', () => {
+    const { rerender } = render(<List />)
+    scrolls('b', 168)
+    fireEvent.scroll(document)
+    putAnew('b', () => rerender(<List rows={['c', 'b', 'a']} />))
+    expect(screen.getByTestId('b').scrollLeft).toBe(0)
     expect(aside()).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'open b' }))
     expect(pressed.mock.calls).toEqual([['open b']])
-  })
-
-  it('keeps a row open as the others move', () => {
-    const { rerender } = render(<List />)
-    scrolls('a', 168)
-    rerender(<List rows={['a', 'c', 'b']} />)
-    expect(aside()).toEqual(['a aside'])
-    fireEvent.click(screen.getByRole('button', { name: 'open b' }))
-    expect(pressed).not.toHaveBeenCalled()
   })
 
   it('leaves nothing listening once the list is gone', () => {
