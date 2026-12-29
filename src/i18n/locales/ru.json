@@ -287,6 +287,8 @@
   },
   "search": {
     "placeholder": "Фильмы и сериалы",
+    "shortcut": "Ctrl K",
+    "shortcutMac": "⌘K",
     "clear": "Очистить",
     "year": "Год",
     "yearLabel": "Год выхода",

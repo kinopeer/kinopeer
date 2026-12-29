@@ -54,6 +54,33 @@
   right: 2px;
 }
 
+/* The shortcut's key cap, where the clear button sits once there's text. A click goes to the field. */
+.search-shortcut {
+  position: absolute;
+  top: 13px; /* a 22px cap in the middle of the 48px field */
+  right: var(--space-3);
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  font: var(--t-cap);
+  color: var(--text3);
+  pointer-events: none;
+}
+
+.search-field:focus-within .search-shortcut {
+  display: none;
+}
+
+/* A tablet as wide as a desktop, with no keyboard to press it on. */
+@media (pointer: coarse) {
+  .search-shortcut {
+    display: none;
+  }
+}
+
 /* The tabs sit on the pinned bar's bottom border; the year field stands right after them. */
 .search-filters {
   display: flex;

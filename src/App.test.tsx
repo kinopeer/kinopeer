@@ -302,6 +302,19 @@ describe('App', () => {
       expect(within(nav).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
     })
 
+    it('puts the cursor in Search’s field on Ctrl+K, and leaves the keys to the browser on a phone (#909)', async () => {
+      const setDesktop = stubDesktop()
+      renderApp()
+      await screen.findByRole('navigation', { name: 'Main' })
+      act(() => setDesktop(false))
+      expect(fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true)
+      expect(screen.queryByRole('heading', { name: 'Search', level: 1 })).not.toBeInTheDocument()
+
+      act(() => setDesktop(true))
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true })
+      expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveFocus()
+    })
+
     it('marks Settings in the sidebar when the server found a newer version (#715)', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue({
         ...(await serverSettings.getServerSettings()),
@@ -1244,6 +1257,23 @@ describe('App', () => {
       await act(async () => again.resolve('5.2.4'))
       expect(within(card).getByRole('status', { name: saying('Connected') })).toBeInTheDocument()
       expect(getAppVersion).toHaveBeenCalledTimes(2)
+    })
+
+    it('takes Ctrl+K before the checks answer, and leaves the cursor and what’s typed in Search as they do (#909)', async () => {
+      stubDesktop()
+      const version = pending<string>()
+      const settings = pending<serverSettings.ServerSettings>()
+      getAppVersion.mockReturnValue(version.promise)
+      vi.mocked(serverSettings.getServerSettings).mockReturnValue(settings.promise)
+      renderApp()
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true })
+      const field = screen.getByRole('searchbox', { name: 'Search' })
+      expect(field).toHaveFocus()
+      fireEvent.change(field, { target: { value: 'dune' } })
+      await act(async () => version.resolve('5.2.4'))
+      await act(async () => settings.resolve(SET))
+      expect(field).toHaveFocus()
+      expect(field).toHaveValue('dune')
     })
 
     it('names qBittorrent in the desktop’s sidebar without a version until the check says it', async () => {

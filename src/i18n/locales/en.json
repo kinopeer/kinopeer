@@ -270,6 +270,8 @@
   },
   "search": {
     "placeholder": "Movies and series",
+    "shortcut": "Ctrl K",
+    "shortcutMac": "⌘K",
     "clear": "Clear",
     "year": "Year",
     "yearLabel": "Release year",
