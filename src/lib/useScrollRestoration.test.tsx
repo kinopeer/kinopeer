@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { holdPage } from './holdPage'
 import { stubTouchScreen } from './stubTouchScreen'
 import { TAB_RETURN, forgetTabPlaces, saveTabPlace, tabPlace } from './tabPlaces'
-import { useNewScreenAtTop, useScrollRestoration } from './useScrollRestoration'
+import { useNewScreenAtTop, useRowScrollRestoration, useScrollRestoration } from './useScrollRestoration'
 import { ROUTER_OPTIONS } from './routerOptions'
 
 function Screen({ ready }: { ready: boolean }) {
@@ -356,6 +356,115 @@ describe('useScrollRestoration across a reload', () => {
   })
 })
 
+/** A page with a row that scrolls sideways, whose links open the other page or replace this one's entry. */
+function RowScreen({ useRow = useRowScrollRestoration }: { useRow?: typeof useRowScrollRestoration }) {
+  const first = useRow<HTMLUListElement>('first')
+  const second = useRow<HTMLUListElement>('second')
+  const navigate = useNavigate()
+  return (
+    <main>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Back
+      </button>
+      <ul ref={first} aria-label="First" />
+      <ul ref={second} aria-label="Second" />
+      <Link to="/other">Open</Link>
+      <Link to="/?type=tv" replace>
+        Type
+      </Link>
+    </main>
+  )
+}
+
+const rowApp = (entry: string | { pathname: string; key: string } = '/') => (
+  <MemoryRouter initialEntries={[entry]} {...ROUTER_OPTIONS}>
+    <Routes>
+      <Route path="/" element={<RowScreen />} />
+      <Route path="/other" element={<OtherTab />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+const first = () => screen.getByRole('list', { name: 'First' })
+const second = () => screen.getByRole('list', { name: 'Second' })
+
+describe('useRowScrollRestoration', () => {
+  it('brings each row back to where it was on Back, and leaves a fresh link’s at the start', async () => {
+    const user = userEvent.setup()
+    render(rowApp())
+    first().scrollLeft = 480
+    second().scrollLeft = 160
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect([first().scrollLeft, second().scrollLeft]).toEqual([480, 160])
+
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('link', { name: 'Fresh' }))
+    expect([first().scrollLeft, second().scrollLeft]).toEqual([0, 0])
+  })
+
+  it('brings a row back through the tab’s link to where it was left last, and an entry shown before to its own place', async () => {
+    const user = userEvent.setup()
+    render(rowApp())
+    first().scrollLeft = 480
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('link', { name: 'Tab' }))
+    expect(first().scrollLeft).toBe(480)
+
+    // The tab's link opened this entry too: Back brings it to its own place, not to the tab's.
+    first().scrollLeft = 200
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('link', { name: 'Tab' }))
+    first().scrollLeft = 900
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(first().scrollLeft).toBe(200)
+  })
+
+  it('leaves a row on the page where it is when its entry is replaced, and keeps its place for the new one', async () => {
+    const user = userEvent.setup()
+    render(rowApp())
+    first().scrollLeft = 480
+    await user.click(screen.getByRole('link', { name: 'Type' }))
+    expect(first().scrollLeft).toBe(480)
+    first().scrollLeft = 520
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(first().scrollLeft).toBe(520)
+  })
+
+  it.each([
+    ['the page is hidden', () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['the page goes away', () => window.dispatchEvent(new Event('pagehide'))],
+  ])('brings a row back on a reload to where it was when %s', (_, leave) => {
+    const old = render(rowApp({ pathname: '/', key: 'entry' }))
+    first().scrollLeft = 480
+    leave()
+    // A reload runs no cleanup, so nothing saved as the old page goes counts.
+    const saved = { ...sessionStorage }
+    old.unmount()
+    sessionStorage.clear()
+    for (const [name, value] of Object.entries(saved)) sessionStorage.setItem(name, String(value))
+    render(rowApp({ pathname: '/', key: 'entry' }))
+    expect(first().scrollLeft).toBe(480)
+  })
+
+  it('saves nothing as the page is hidden for a row that’s gone', async () => {
+    const user = userEvent.setup()
+    render(rowApp())
+    const gone = first()
+    gone.scrollLeft = 480
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    // What a browser says of an element off the page.
+    gone.scrollLeft = 0
+    window.dispatchEvent(new Event('pagehide'))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(first().scrollLeft).toBe(480)
+  })
+})
+
 describe('useScrollRestoration on a document’s first entry', () => {
   /** How the browser says the document was loaded: typed or followed, reloaded, or Back into it. */
   function loadedBy(type: NavigationTimingType) {
@@ -406,6 +515,24 @@ describe('useScrollRestoration on a document’s first entry', () => {
     await user.click(screen.getByRole('link', { name: 'Open' }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(scrollTo).toHaveBeenCalledWith(0, 300)
+  })
+})
+
+describe('useRowScrollRestoration on a document’s first entry', () => {
+  it.each([
+    ['navigate', 0],
+    ['reload', 480],
+  ] as const)('with a document loaded by %s, a row an earlier one left at 480 is at %i', async (type, place) => {
+    sessionStorage.setItem('kinopeer.scroll:default:first', '480')
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming])
+    vi.resetModules()
+    const { useRowScrollRestoration: useRow } = await import('./useScrollRestoration')
+    render(
+      <MemoryRouter initialEntries={['/']} {...ROUTER_OPTIONS}>
+        <RowScreen useRow={useRow} />
+      </MemoryRouter>,
+    )
+    expect(first().scrollLeft).toBe(place)
   })
 })
 

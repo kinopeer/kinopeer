@@ -192,9 +192,9 @@ async function getRelated(
 }
 
 /**
- * How long the page takes a title's details and related titles it has instead of asking TMDB again
- * (`sharedRequests`): an hour, so moving between a title's page and its releases, and back, asks
- * nothing again, while a page left open longer asks anew. Details change on TMDB in hours or days: on
+ * How long the page takes a title's details, its related titles and Search's rows it has instead of
+ * asking TMDB again (`sharedRequests`): an hour, so moving between a title's page and its releases or
+ * Search, and back, asks nothing again, while a page left open longer asks anew. Details change on TMDB in hours or days: on
  * Kinopeer's key an hour adds little to the day its TMDB proxy keeps these answers (`tmdb-proxy/worker.ts`),
  * and with one's own key, which nothing upstream caches, it is the only age a title can have.
  */
@@ -208,6 +208,11 @@ export function titleDetailsKey(type: MediaType, id: number, language: string): 
 /** The key a title's related titles (recommendations, else similar) are shared under on the page. */
 export function relatedTitlesKey(type: MediaType, id: number, language: string): string {
   return `tmdb|related|${type}|${id}|${language}`
+}
+
+/** The key the rows Search shows before a search are shared under on the page. */
+export function browseRowsKey(language: string): string {
+  return `tmdb|browse|${language}`
 }
 
 export function getMovie(id: number, options: RequestOptions = {}): Promise<MovieDetails> {

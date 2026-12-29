@@ -759,13 +759,13 @@ describe('SearchScreen', () => {
         expect(row('New episodes').getByRole('link', { name: /Andor/ })).toBeInTheDocument()
       })
 
-      it.each(['Back', 'Search tab, no query'])('brings each row back through %s to where it was swiped to', async (way) => {
+      it('brings each row back to where it was swiped to', async () => {
         renderWithTitle('/search')
         await screen.findByRole('heading', { name: 'New on digital' })
         row('New on digital').getByRole('list').scrollLeft = 480
         row('Best of the year').getByRole('list').scrollLeft = 160
         await openTitle()
-        await userEvent.click(screen.getByRole(way === 'Back' ? 'button' : 'link', { name: way }))
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }))
         const places = ['New on digital', 'New episodes', 'Best of the year'].map((name) => row(name).getByRole('list').scrollLeft)
         expect(places).toEqual([480, 0, 160])
       })

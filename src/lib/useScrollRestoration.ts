@@ -1,9 +1,15 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { isTabReturn, saveTabPlace, tabPlace } from './tabPlaces'
 
-/** The window's scroll position per history entry (`location.key`), in sessionStorage so it outlives a reload. */
+/**
+ * The window's scroll position per history entry (`location.key`), and under `rowPlace` those of the
+ * rows that scroll sideways, in sessionStorage so they outlive a reload.
+ */
 const STORAGE_PREFIX = 'kinopeer.scroll:'
+
+/** The name a row's position is kept under: its history entry's key, or the path of the page it's on, and the row's own id. */
+const rowPlace = (page: string, row: string) => `${page}:${row}`
 
 function savedPosition(key: string): number | undefined {
   try {
@@ -48,9 +54,23 @@ function forgetEarlierFirstEntry(): void {
   const [load] = performance.getEntriesByType?.('navigation') ?? []
   if ((load as PerformanceNavigationTiming | undefined)?.type !== 'navigate') return
   try {
-    sessionStorage.removeItem(STORAGE_PREFIX + FIRST_ENTRY)
+    // The window's and the rows'.
+    for (const name of Object.keys(sessionStorage)) if (name.startsWith(STORAGE_PREFIX + FIRST_ENTRY)) sessionStorage.removeItem(name)
   } catch {
-    // Storage is blocked: nothing was saved under it either.
+    // Storage is blocked: nothing was saved under them either.
+  }
+}
+
+/**
+ * Calls `save` as the page is hidden or goes away, until the returned call: a reload or the page
+ * closing runs no cleanup. Shown again, the page is where it was, so saving then changes nothing.
+ */
+function onPageHidden(save: () => void): () => void {
+  window.addEventListener('pagehide', save)
+  document.addEventListener('visibilitychange', save)
+  return () => {
+    window.removeEventListener('pagehide', save)
+    document.removeEventListener('visibilitychange', save)
   }
 }
 
@@ -108,21 +128,46 @@ export function useScrollRestoration(ready: boolean, tab: string): void {
     [tab],
   )
 
-  // A reload or the page closing runs no cleanup, so the entry's position is saved as the page is
-  // hidden or goes away. Otherwise a reload of an entry the tab's link opened would go back to where
+  // The entry's position is saved as the page is hidden or goes away too. Otherwise a reload of an entry the tab's link opened would go back to where
   // the tab was left before it, rather than where the user was.
-  useEffect(() => {
-    // Shown again, the page is where it was, so saving then changes nothing.
-    const save = () => {
-      if (settledKey.current === key) savePosition(key, pageScrollY())
-    }
-    window.addEventListener('pagehide', save)
-    document.addEventListener('visibilitychange', save)
+  useEffect(
+    () =>
+      onPageHidden(() => {
+        if (settledKey.current === key) savePosition(key, pageScrollY())
+      }),
+    [key],
+  )
+}
+
+/**
+ * Keeps how far a row that scrolls sideways is scrolled (the returned ref is the element's), as
+ * `useScrollRestoration` does the window: Back, Forward or a reload brings it back to where its history
+ * entry had it, and a tab's link to where it was as the page went away last. `row` tells it from the
+ * page's other rows. The row renders once its content is there, so it's put back as it mounts, and is
+ * left alone when the entry changes under it (Search's type is in the address, which it replaces).
+ */
+export function useRowScrollRestoration<T extends HTMLElement>(row: string): RefObject<T | null> {
+  const { key, pathname, state } = useLocation()
+  const ref = useRef<T>(null)
+  const mountedKey = useRef(key)
+
+  useLayoutEffect(() => {
+    // Runs before the screen's own effects, which would forget it later.
+    forgetEarlierFirstEntry()
+    const element = ref.current!
+    const tabReturn = key === mountedKey.current && isTabReturn(state)
+    const saved = savedPosition(rowPlace(key, row)) ?? (tabReturn ? savedPosition(rowPlace(pathname, row)) : undefined)
+    if (saved !== undefined) element.scrollLeft = saved
+    const save = () => savePosition(rowPlace(key, row), element.scrollLeft)
+    const unfollow = onPageHidden(save)
     return () => {
-      window.removeEventListener('pagehide', save)
-      document.removeEventListener('visibilitychange', save)
+      unfollow()
+      // Runs before the row leaves the page, so its position is still intact.
+      save()
+      savePosition(rowPlace(pathname, row), element.scrollLeft)
     }
-  }, [key])
+  }, [key, pathname, state, row])
+  return ref
 }
 
 /**

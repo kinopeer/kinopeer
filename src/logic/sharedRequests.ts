@@ -14,9 +14,18 @@ export interface ShareOptions {
   renew?: boolean
 }
 
+/** How a request's answer is kept. */
+export interface KeepOptions<T> {
+  /**
+   * Whether an answer is whole. One that isn't (a part of it failed) serves those that waited for it and
+   * is the key's `last`, but isn't kept as fresh, so the next caller asks again. Without it every answer is.
+   */
+  whole?: (data: T) => boolean
+}
+
 export interface SharedRequests {
   /** The key's answer: one on its way, else a fresh enough kept one, else a new request's. */
-  get: <T>(key: string, load: (signal: AbortSignal) => Promise<T>, options: ShareOptions) => Promise<T>
+  get: <T>(key: string, load: (signal: AbortSignal) => Promise<T>, options: ShareOptions & KeepOptions<T>) => Promise<T>
   /** A kept answer fresh enough for `freshFor`, for a caller that renders it without waiting. */
   peek: <T>(key: string, freshFor: number) => { data: T } | undefined
   /**
@@ -75,7 +84,7 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
     lastFollowers.forEach((listener) => listener())
   }
 
-  const start = (key: string, load: (signal: AbortSignal) => Promise<unknown>): Entry => {
+  const start = <T>(key: string, load: (signal: AbortSignal) => Promise<T>, whole?: (data: T) => boolean): Entry => {
     const controller = new AbortController()
     const entry: Entry = { promise: Promise.resolve(), controller, waiting: 0 }
     entry.promise = load(controller.signal).then(
@@ -83,7 +92,10 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
         entry.settledAt = now()
         entry.data = data
         // Not one overtaken by a save's answer or a newer request, which are newer.
-        if (entries.get(key) === entry) remember(key, data)
+        if (entries.get(key) === entry) {
+          if (whole?.(data) === false) entries.delete(key)
+          remember(key, data)
+        }
         return data
       },
       (error: unknown) => {
@@ -133,12 +145,12 @@ export function createSharedRequests(now: () => number = () => Date.now()): Shar
   }
 
   return {
-    get: <T>(key: string, load: (signal: AbortSignal) => Promise<T>, { freshFor, signal, renew = false }: ShareOptions) => {
+    get: <T>(key: string, load: (signal: AbortSignal) => Promise<T>, { freshFor, signal, renew = false, whole }: ShareOptions & KeepOptions<T>) => {
       if (signal?.aborted) return Promise.reject(signal.reason)
       const entry = entries.get(key)
       const onItsWay = entry !== undefined && entry.settledAt === undefined
       const reused = renew ? undefined : onItsWay ? entry : kept(key, freshFor)
-      return wait<T>(key, reused ?? start(key, load), signal)
+      return wait<T>(key, reused ?? start(key, load, whole), signal)
     },
     peek: <T>(key: string, freshFor: number) => {
       const entry = kept(key, freshFor)

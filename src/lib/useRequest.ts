@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { sharedRequests } from '../logic/sharedRequests'
+import { sharedRequests, type KeepOptions } from '../logic/sharedRequests'
 
 export interface RequestState<T> {
   data?: T
@@ -9,7 +9,7 @@ export interface RequestState<T> {
   retry: () => void
 }
 
-export interface RequestOptions {
+export interface RequestOptions<T> extends KeepOptions<T> {
   /**
    * Shares the request under its key with every caller on the page that shares it (`sharedRequests`):
    * one request on its way serves them all, and its answer serves those that come later for this many
@@ -40,9 +40,10 @@ interface Settled<T> {
  * so an aborted one is cancelled rather than only ignored (a shared one once no other caller waits
  * for it), and may change between renders.
  */
-export function useRequest<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, options: RequestOptions = {}): RequestState<T> {
-  const { freshFor, forgetOnLeave = false } = options
+export function useRequest<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, options: RequestOptions<T> = {}): RequestState<T> {
+  const { freshFor, forgetOnLeave = false, whole } = options
   const loadRef = useRef(load)
+  const wholeRef = useRef(whole)
   // Retries count per key, from 0 again when the key changes, so a key's first run takes a shared
   // answer and a retry renews it.
   const [retries, setRetries] = useState({ key, count: 0 })
@@ -56,6 +57,7 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
 
   useEffect(() => {
     loadRef.current = load
+    wholeRef.current = whole
   })
 
   useEffect(() => {
@@ -74,7 +76,7 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
     const run =
       freshFor === undefined
         ? loadRef.current(controller.signal)
-        : sharedRequests.get(key, (signal) => loadRef.current(signal), { freshFor, signal: controller.signal, renew: attempt > 0 })
+        : sharedRequests.get(key, (signal) => loadRef.current(signal), { freshFor, signal: controller.signal, renew: attempt > 0, whole: wholeRef.current })
     run.then(
       // A load can resolve after its abort (it ignored the signal, or settled some parts first).
       (data) => {
