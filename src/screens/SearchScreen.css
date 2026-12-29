@@ -59,7 +59,10 @@
   position: absolute;
   top: 13px; /* a 22px cap in the middle of the 48px field */
   right: var(--space-3);
-  padding: 1px var(--space-2); /* with the line's 18px and the border, a 22px cap */
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-xs);
   font: var(--t-cap);
