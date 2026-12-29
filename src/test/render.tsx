@@ -40,6 +40,13 @@ export function Opened() {
 
 export const opened = () => screen.getByRole('status', { name: 'Opened' }).textContent
 
+/** Shows the navigation state the link that opened the page passed, for a route a link leads to; read it with `passedState()`. */
+export function PassedState() {
+  return <output aria-label="State">{JSON.stringify(useLocation().state)}</output>
+}
+
+export const passedState = (): unknown => JSON.parse(screen.getByRole('status', { name: 'State' }).textContent ?? '')
+
 const normalized = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim()
 
 /**

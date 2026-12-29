@@ -243,7 +243,11 @@
         "movie-dark-ru": { "label-content-name-mismatch": 0 },
         "long-word-320-dark-ru": {},
         "series-dark-ru": { "label-content-name-mismatch": 0 },
-        "series-scrolled-dark-ru": { "label-content-name-mismatch": 0 }
+        "series-scrolled-dark-ru": { "label-content-name-mismatch": 0 },
+        "start-dark-ru": {},
+        "start-failed-dark-ru": {},
+        "desktop-start-dark-ru": {},
+        "desktop-start-failed-dark-ru": {}
       },
       "torrent": {
         "auto-management-dark-ru": {},

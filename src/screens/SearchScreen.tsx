@@ -32,6 +32,7 @@ import { InDownloadsMark } from './InDownloadsMark'
 import { PosterRow } from './PosterRow'
 import { TmdbFailedState } from './TmdbFailedState'
 import './SearchScreen.css'
+import { titleState } from './titleStart'
 import { titleSubtitle } from './titleSubtitle'
 import { useSearchResults } from './useSearchResults'
 
@@ -227,6 +228,7 @@ export function SearchScreen() {
                         subtitle={titleSubtitle(t, title)}
                         posterUrl={posterUrl(title.posterPath, 'w342')}
                         to={`/title/${title.type}/${title.id}`}
+                        state={titleState(title, 'w342')}
                         overlay={mark && <InDownloadsMark mark={mark} />}
                       />
                     </li>
