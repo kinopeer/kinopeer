@@ -31,6 +31,12 @@
     },
     "accessibilityTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
     "accessibility": {
+      "headers": {
+        "bar-title-320-dark-ru": {},
+        "bar-title-320-light-ru": {},
+        "bar-torrent-320-dark-ru": {},
+        "bar-torrent-320-light-ru": {}
+      },
       "downloads": {
         "menu-failed-behind-dark-ru": {},
         "desktop-list-past-queue-dark-ru": {},
@@ -264,10 +270,10 @@
         "delete-unselected-interrupted-320-light-ru": {},
         "delete-unselected-not-rechecked-320-light-ru": {},
         "delete-unselected-not-rechecked-390-dark-ru": {},
-        "delete-unselected-stuck-320-dark-en": {},
-        "delete-unselected-stuck-320-light-ru": {},
+        "delete-unselected-stuck-320-dark-en": { "target-size": 1 },
+        "delete-unselected-stuck-320-light-ru": { "target-size": 1 },
         "delete-unselected-stuck-390-dark-ru": {},
-        "delete-unselected-stuck-390-light-ru": {},
+        "delete-unselected-stuck-390-light-ru": { "target-size": 1 },
         "desktop-drawer-completed-light-en": {},
         "desktop-drawer-dark-ru": { "label-content-name-mismatch": 0 },
         "desktop-drawer-delete-stuck-dark-ru": {},

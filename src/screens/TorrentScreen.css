@@ -1,4 +1,5 @@
 .torrent {
+  --torrent-hero: 220px;
   position: relative;
   width: 100%;
   max-width: var(--column);
@@ -7,29 +8,15 @@
   overflow-x: clip;
 }
 
-.torrent-back {
-  position: absolute;
-  top: calc(var(--safe-top) + var(--space-3));
-  left: var(--space-3);
-  z-index: 5;
-}
-
-.torrent-more {
-  position: absolute;
-  top: calc(var(--safe-top) + var(--space-3));
-  right: var(--space-3);
-  z-index: 5;
-}
-
-/* Below the floating buttons: --space-3 from the top, --touch-min tall, then a gap. */
+/* Under the bar (PageBar). */
 .torrent-message {
-  padding-top: calc(var(--safe-top) + var(--space-3) + var(--touch-min) + var(--space-4));
+  padding-top: calc(var(--page-bar) + var(--space-4));
 }
 
 /* Blurred poster behind the header, fading into the page. */
 .torrent-hero {
   position: relative;
-  height: 220px;
+  height: var(--torrent-hero);
   overflow: hidden;
 }
 
@@ -52,7 +39,8 @@
 
 .torrent-body {
   position: relative;
-  margin-top: -118px;
+  /* Over the poster, but never from under the bar, where a long name would start with it behind. */
+  margin-top: max(-118px, var(--page-bar) - var(--torrent-hero));
   padding: 0 var(--space-5) var(--space-8);
   display: flex;
   flex-direction: column;
@@ -431,15 +419,15 @@
   padding: calc(var(--space-3) + var(--touch-min) + var(--space-4)) var(--space-6) var(--space-8);
 }
 
-.torrent-close {
+.torrent-close,
+.torrent-more {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
   z-index: 5;
 }
 
-.is-drawer .torrent-more {
-  top: 12px;
+.torrent-more {
   right: 62px;
 }
 

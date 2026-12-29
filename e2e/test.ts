@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect as base, test as playwrightTest, type Locator, type Page } from '@playwright/test'
+import { animationsFor } from './contrast.ts'
 import { judge, readBudgets, stateOf, unknownTags, type Budgets, type Violation } from '../scripts/accessibility/budget.ts'
 
 /**
@@ -70,9 +71,11 @@ function reading(made: typeof base, soft = false): typeof base {
       return new Proxy(matchers, {
         get(object, key) {
           if (key !== 'toHaveScreenshot') return Reflect.get(object, key)
-          return async (...screenshot: unknown[]) => {
-            await (Reflect.get(object, key) as (...args: unknown[]) => Promise<void>)(...screenshot)
-            await readAccessibility(args[0] as Page | Locator, screenshot[0], soft)
+          return async (name: unknown, options?: object) => {
+            const subject = args[0] as Page | Locator
+            const animations = await animationsFor('page' in subject ? subject.page() : subject)
+            await (Reflect.get(object, key) as (...args: unknown[]) => Promise<void>)(name, { animations, ...options })
+            await readAccessibility(subject, name, soft)
           }
         },
       })
