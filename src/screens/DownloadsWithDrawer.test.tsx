@@ -8,7 +8,7 @@ import type { Torrent } from '../api/qbittorrent'
 import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { resetSettings, updateSettings } from '../settings/settings'
-import { DUNE_TORRENT, mainData, searchPage, title } from '../test/fixtures'
+import { DUNE_TORRENT, duneFiles, mainData, searchPage, title } from '../test/fixtures'
 import { held } from '../test/held'
 import { findToastOnPage, qbittorrentDown, renderWithRouter, saying, Where, where } from '../test/render'
 import { stubShowPopover } from '../test/showPopover'
@@ -187,8 +187,9 @@ describe('the details drawer on desktop', () => {
     })
   })
 
-  it('keeps the title of the torrent it deleted until it’s left, and neither looks one up nor saves one for it', async () => {
+  it('stays as it was while its torrent was being deleted until it’s left: the torrent, its title, nothing on it to press', async () => {
     getMainData.mockResolvedValue(snapshot({ tags: '' }))
+    getTorrentFiles.mockResolvedValue(duneFiles())
     vi.mocked(matchesApi.getMatches).mockResolvedValue({ dune: { type: 'movie', id: 693134, source: 'user' } })
     vi.mocked(tmdb.searchTitles).mockResolvedValue(searchPage([title('movie', 693134, 'Dune: Part Two', 2024)]))
     const forgotten = held<matchesApi.Matches>()
@@ -206,6 +207,8 @@ describe('the details drawer on desktop', () => {
       </MainDataProvider>,
     )
     await screen.findByRole('heading', { name: 'Dune: Part Two' })
+    await userEvent.click(screen.getByRole('button', { name: /^Files/ }))
+    await screen.findAllByRole('combobox', { name: /Dune/ })
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())
@@ -217,6 +220,17 @@ describe('the details drawer on desktop', () => {
       })
       expect(serverMatches.currentServerMatches()).toEqual({})
       expect(screen.getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
+      expect(screen.getByText('42%')).toBeInTheDocument()
+      const pause = screen.getByRole('button', { name: 'Pause' })
+      const switches = screen.getAllByRole('switch')
+      expect(switches.length).toBeGreaterThan(1)
+      for (const control of [pause, screen.getByRole('button', { name: 'Delete' }), ...switches]) expect(control).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Delete' })).toHaveAttribute('aria-busy', 'true')
+      for (const priority of screen.getAllByRole('combobox', { name: /Dune/ })) expect(priority).toBeDisabled()
+      for (const control of [pause, ...switches]) fireEvent.click(control)
+      expect(stopTorrents).not.toHaveBeenCalled()
+      expect(api.toggleFirstLastPiecePrio).not.toHaveBeenCalled()
+      // No title is looked up or saved for a torrent that's gone, only forgotten.
       expect(tmdb.searchTitles).not.toHaveBeenCalled()
       expect(vi.mocked(matchesApi.saveMatches).mock.calls).toEqual([[{ dune: null }]])
     } finally {

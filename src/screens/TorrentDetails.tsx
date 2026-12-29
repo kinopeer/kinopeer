@@ -82,11 +82,12 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const live: Torrent | undefined = data?.torrents[hash]
   const torrents = useMemo(() => (live ? [live] : []), [live])
   const found = useTitleMatches(torrents)[hash]
-  // The torrent with its title as last shown, held from when this screen sends its delete: qBittorrent's
-  // answer takes both away before the screen is left, which Back does later still.
-  const [held, setHeld] = useState<{ torrent: Torrent; match: typeof found }>()
-  if (held && live && (held.torrent !== live || held.match !== found)) setHeld({ torrent: live, match: found })
-  const { torrent, match } = live || !held ? { torrent: live, match: found } : held
+  // From when this screen sends its torrent's delete until it's left, or the delete fails: the torrent
+  // and its title as last shown, and nothing here to press. qBittorrent's answer takes away all three,
+  // and Back leaves the screen later still.
+  const [removing, setRemoving] = useState<{ torrent: Torrent; match: typeof found }>()
+  if (removing && live && (removing.torrent !== live || removing.match !== found)) setRemoving({ torrent: live, match: found })
+  const { torrent, match } = live || !removing ? { torrent: live, match: found } : removing
 
   // Only this screen's torrent, so its title is the one the sheet and a failure's toast name.
   const loaded = data !== null
@@ -101,14 +102,14 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const remove = useDeleteTorrents({
     torrents: own,
     titleOf,
-    onDeleting: (deleting) => setHeld(deleting && live ? { torrent: live, match: found } : undefined),
+    onDeleting: (sending) => setRemoving(sending && live ? { torrent: live, match: found } : undefined),
     onDeleted: () => (onDeleted ? onDeleted() : void navigate('/', { replace: true })),
   })
 
   const [detailsOpen, setDetailsOpen] = useState(false)
   const pauseResume = usePauseResume()
   // Nothing is sent for a torrent being deleted, from here or elsewhere.
-  const deleting = useTorrentAction(REQUEST_KINDS.delete).busy(hash)
+  const deleting = useTorrentAction(REQUEST_KINDS.delete).busy(hash) || removing !== undefined
   // Closes when another torrent with the same hash replaces this screen's.
   const menu = useTorrentOverlay(own)
   // The More button that opened the actions, which on desktop are a menu next to it.
