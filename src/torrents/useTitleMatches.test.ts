@@ -488,7 +488,7 @@ describe('chooseTitle', () => {
     expect(server.a).toEqual({ type: 'movie', id: 841, source: 'user' })
     expect(storedKeys()).toContain('en-US|id:movie:841')
     await waitFor(() =>
-      expect(result.current.a).toEqual({ type: 'movie', id: 841, title: 'Dune', year: 1984, posterPath: '/841.jpg' }),
+      expect(result.current.a).toEqual({ type: 'movie', id: 841, title: 'Dune', originalTitle: 'Dune', year: 1984, posterPath: '/841.jpg' }),
     )
     expect(getMovie).not.toHaveBeenCalled()
   })

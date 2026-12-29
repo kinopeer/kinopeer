@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes, useLocation, useParams } from 'react-router'
+import { Route, Routes, useLocation, useParams, type InitialEntry } from 'react-router'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as qbt from '../api/qbittorrent'
@@ -16,6 +16,7 @@ import { resetServerMatches } from '../torrents/serverMatches'
 import { GUESS_VERSION } from '../torrents/titleLookup'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TitleScreen } from './TitleScreen'
+import { titleState, type TitleStart } from './titleStart'
 
 vi.mock('../api/tmdb', async (importOriginal) => {
   const actual = await importOriginal<typeof tmdb>()
@@ -102,7 +103,7 @@ function SettingsPage() {
   return <h1>Settings page {JSON.stringify(useLocation().state)}</h1>
 }
 
-function renderAt(path: string, history: string[] = []) {
+function renderAt(path: InitialEntry, history: string[] = []) {
   return renderWithRouter(
     <Routes>
       <Route path="/title/:type/:id" element={<TitleScreen onSessionLost={vi.fn()} />} />
@@ -192,6 +193,94 @@ describe('TitleScreen', () => {
     expect(screen.getByText('Shōgun')).toHaveAttribute('lang', 'en')
     expect(screen.getByText('2024– · 1 сезон · 10 серий')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Описание' })).not.toBeInTheDocument()
+  })
+
+  describe('opened from a link in the app, until TMDB answers (#900)', () => {
+    /** What a card in Search knows: all TMDB's lists say. */
+    const DUNE_CARD = tmdb.toTitle(DUNE, 'movie')
+    /** What a row in Downloads knows. */
+    const SHOGUN_ROW: TitleStart = { type: 'tv', id: 126308, title: 'Сёгун', originalTitle: 'Shōgun', year: 2024, posterPath: '/shogun.jpg' }
+    const from = (start: TitleStart, size: tmdb.PosterSize = 'w342') => ({ pathname: `/title/${start.type}/${start.id}`, state: titleState(start, size) })
+
+    /** TMDB's answer for the movie, held until the test gives it. */
+    function heldMovie() {
+      let answer = (_details: MovieDetails) => {}
+      getMovie.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      return (details: MovieDetails) => act(async () => answer(details))
+    }
+
+    it('shows what the card knew, then the rest with TMDB’s answer, in the same page', async () => {
+      const answer = heldMovie()
+      const { container } = renderAt(from(DUNE_CARD))
+      const name = screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })
+      expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByRole('status', { name: saying('Loading title') })).toBeInTheDocument()
+      expect(screen.getByText('2024 · Movie')).toBeInTheDocument()
+      expect(screen.getByText('8.2')).toBeInTheDocument()
+      expect(screen.getByText('Paul Atreides unites with Chani and the Fremen.')).toBeInTheDocument()
+      // The poster is decorative, so only its frame's class finds it.
+      const poster = container.querySelector('.title-poster img')
+      expect(poster).toHaveAttribute('src', '/tmdb-img/w342/dune.jpg')
+      expect(screen.queryByText('Adventure')).not.toBeInTheDocument()
+      expect(tmdb.getRecommendations).not.toHaveBeenCalled()
+
+      await answer(DUNE)
+      expect(screen.getByText('2024 · 2h 46m')).toBeInTheDocument()
+      expect(screen.getByText('Adventure')).toBeInTheDocument()
+      expect(screen.queryByText('2024 · Movie')).not.toBeInTheDocument()
+      expect(screen.queryByRole('status', { name: saying('Loading title') })).not.toBeInTheDocument()
+      expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'false')
+      expect(container.querySelector('.ks-skel')).toBeNull()
+      // The same elements, so nothing the person already sees is drawn anew.
+      expect(screen.getByRole('heading', { level: 1 })).toBe(name)
+      expect(container.querySelector('.title-poster img')).toBe(poster)
+    })
+
+    it('keeps the room of what a row in Downloads doesn’t know, and its smaller poster under the page’s', async () => {
+      getTv.mockReturnValue(new Promise(() => {}))
+      const { container } = renderAt(from(SHOGUN_ROW, 'w185'))
+      expect(screen.getByRole('heading', { level: 1, name: 'Сёгун' })).toBeInTheDocument()
+      expect(screen.getByText('Shōgun')).toBeInTheDocument()
+      expect(screen.getByText('2024 · Series')).toBeInTheDocument()
+      expect(container.querySelector('.title-skel-rating')).not.toBeNull()
+      expect(container.querySelector('.title-skel-overview')).not.toBeNull()
+      // Under the overview, whose height isn't known yet, so it would be pushed.
+      expect(screen.queryByText(/Releases are searched by series name/)).not.toBeInTheDocument()
+      expect(container.querySelector('.title-poster img')).toHaveAttribute('src', '/tmdb-img/w342/shogun.jpg')
+      expect(container.querySelector<HTMLElement>('.title-poster')!.style.backgroundImage).toBe('url("/tmdb-img/w185/shogun.jpg")')
+    })
+
+    it('puts no other poster under the page’s when the card showed the same size', () => {
+      heldMovie()
+      const { container } = renderAt(from(DUNE_CARD))
+      expect(container.querySelector('.title-poster')).not.toHaveAttribute('style')
+    })
+
+    it('says only the type of a title whose year isn’t known, and no rating of one without votes', () => {
+      heldMovie()
+      const { container } = renderAt(from({ ...DUNE_CARD, year: undefined, rating: 0, posterPath: null }))
+      expect(screen.getByText('Movie')).toBeInTheDocument()
+      expect(screen.queryByText('Rating')).not.toBeInTheDocument()
+      expect(container.querySelector('.title-skel-rating')).toBeNull()
+      expect(container.querySelector('.title-poster img')).toBeNull()
+    })
+
+    it('opens the releases before TMDB answers', async () => {
+      heldMovie()
+      renderAt(from(DUNE_CARD))
+      await userEvent.click(screen.getByRole('button', { name: 'Find releases' }))
+      expect(screen.getByRole('heading', { name: 'Releases page movie/693134' })).toBeInTheDocument()
+    })
+
+    it('says TMDB failed in place of the start, and shows the start again on a retry', async () => {
+      getMovie.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      renderAt(from(DUNE_CARD))
+      const retry = await screen.findByRole('button', { name: 'Try again' })
+      expect(screen.queryByRole('heading', { level: 1, name: 'Dune: Part Two' })).not.toBeInTheDocument()
+      heldMovie()
+      await userEvent.click(retry)
+      expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    })
   })
 
   it('goes back in history when opened from the app', async () => {

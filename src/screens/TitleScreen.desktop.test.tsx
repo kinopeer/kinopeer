@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as prowlarr from '../api/prowlarr'
@@ -18,6 +18,7 @@ import { resetOneOffTorrents } from '../torrents/oneOffTorrents'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TitleRoute } from './TitleScreen'
+import { titleState } from './titleStart'
 
 vi.mock('../api/tmdb', async (importOriginal) => {
   const actual = await importOriginal<typeof tmdb>()
@@ -72,7 +73,7 @@ const SHOGUN = {
   genres: [],
 } as unknown as TvDetails
 
-function renderAt(path: string, history: string[] = []) {
+function renderAt(path: InitialEntry, history: string[] = []) {
   return renderWithRouter(
     <>
       <Routes>
@@ -138,6 +139,28 @@ describe('TitleScreen on desktop', () => {
     expect(names()).toEqual([DUNE_RELEASES[1].title, DUNE_RELEASES[0].title, DUNE_RELEASES[2].title])
     // The page stays: the title isn't loaded again.
     expect(getMovie).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts from what the card knew, its poster under the larger one, and searches once TMDB answers (#900)', async () => {
+    let answer = (_details: MovieDetails) => {}
+    getMovie.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { container } = renderAt({ pathname: '/title/movie/693134', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') }, ['/search'])
+    expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(screen.getByText('2024 · Movie')).toBeInTheDocument()
+    expect(container.querySelector('.title-dposter img')).toHaveAttribute('src', '/tmdb-img/w500/dune.jpg')
+    expect(container.querySelector<HTMLElement>('.title-dposter')!.style.backgroundImage).toBe('url("/tmdb-img/w342/dune.jpg")')
+
+    // The releases' address replaces the page's entry, which keeps the start.
+    await userEvent.click(screen.getByRole('button', { name: 'Find releases' }))
+    expect(where()).toBe('/title/movie/693134/releases')
+    expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(searchReleases).not.toHaveBeenCalled()
+
+    await act(async () => answer(DUNE))
+    expect(screen.getByRole('region', { name: 'Releases' })).toBeInTheDocument()
+    expect(searchReleases).toHaveBeenCalledWith('Dune Part Two 2024', expect.anything())
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(where()).toBe('/search')
   })
 
   // The bar's place while the search runs, so the results don't push the table down (#393): whether

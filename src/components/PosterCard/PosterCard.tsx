@@ -11,6 +11,8 @@ export interface PosterCardProps {
   posterUrl?: string
   /** Makes the poster and text a link. */
   to?: string
+  /** The link's navigation state. */
+  state?: unknown
   /** Shown over the poster, such as status and progress. */
   overlay?: ReactNode
   /** A button next to the title, outside the link (a button can't sit inside a link). */
@@ -18,7 +20,7 @@ export interface PosterCardProps {
   className?: string
 }
 
-export function PosterCard({ title, subtitle, posterUrl, to, overlay, action, className }: PosterCardProps) {
+export function PosterCard({ title, subtitle, posterUrl, to, state, overlay, action, className }: PosterCardProps) {
   const content = (
     <>
       <Poster src={posterUrl}>{overlay}</Poster>
@@ -31,7 +33,7 @@ export function PosterCard({ title, subtitle, posterUrl, to, overlay, action, cl
   return (
     <article className={cx('ks-pcard', action != null && 'has-action', className)}>
       {to ? (
-        <Link to={to} className="ks-pcard-main">
+        <Link to={to} state={state} className="ks-pcard-main">
           {content}
         </Link>
       ) : (

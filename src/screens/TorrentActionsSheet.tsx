@@ -18,6 +18,7 @@ import { describeLimits, ownLimits } from '../torrents/speedLimits'
 import { downloadStatus, hasMetadata, isRunning, queueAction } from '../torrents/status'
 import { useForceStart } from './useForceStart'
 import type { TitleMatch } from '../torrents/titleLookup'
+import { titleState } from './titleStart'
 import { usePauseResume } from './usePauseResume'
 import { useReannounce } from './useReannounce'
 import { useTorrentAction, type ActionWatcher } from './useTorrentAction'
@@ -175,7 +176,7 @@ export function TorrentActionsSheet({
           </MenuLink>
         )}
         {match && (
-          <MenuLink to={`/title/${match.type}/${match.id}`} icon={match.type === 'tv' ? 'tv' : 'film'} onClick={openTitle}>
+          <MenuLink to={`/title/${match.type}/${match.id}`} state={titleState(match, 'w342')} icon={match.type === 'tv' ? 'tv' : 'film'} onClick={openTitle}>
             {match.type === 'tv' ? t('downloads.seriesPage') : t('downloads.moviePage')}
           </MenuLink>
         )}
@@ -284,7 +285,7 @@ export function TorrentActionsSheet({
         )}
         {match && (
           <li>
-            <Link to={`/title/${match.type}/${match.id}`} className="ks-row-btn" onClick={onTitlePage && openTitle}>
+            <Link to={`/title/${match.type}/${match.id}`} state={titleState(match, 'w185')} className="ks-row-btn" onClick={onTitlePage && openTitle}>
               <Icon name={match.type === 'tv' ? 'tv' : 'film'} />
               {match.type === 'tv' ? t('downloads.seriesPage') : t('downloads.moviePage')}
             </Link>
