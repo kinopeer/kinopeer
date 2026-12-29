@@ -47,6 +47,33 @@ async function closeKeyboard(page: Page) {
 }
 
 /**
+ * The keyboard over a page with a touch screen as the app itself hears of it: the visual viewport
+ * shrinks to `height`, or is back with `null`, once the field has lost focus. So `trackKeyboardInset` and `holdPage` both answer.
+ */
+async function resizeViewport(page: Page, height: number | null) {
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!
+    if (height === null) {
+      ;(document.activeElement as HTMLElement).blur()
+      Reflect.deleteProperty(viewport, 'height')
+    } else Object.defineProperty(viewport, 'height', { value: height, configurable: true })
+    viewport.dispatchEvent(new Event('resize'))
+  }, height)
+}
+
+/** Each part goes one way only, from where it was still at the first step, and through halfway. */
+function expectGlide(places: Awaited<ReturnType<typeof placesAlong>>) {
+  for (const part of ['title', 'end', 'edge'] as const) {
+    const along = places.map((each) => Math.round(each[part]))
+    const up = along.at(-1)! < along[0]
+    expect(along, `the ${part}, step by step`).toEqual([...along].sort((a, b) => (up ? b - a : a - b)))
+    expect(along[1], `the ${part} at the first step`).toBe(along[0])
+    // Neither there nor through halfway.
+    expect(new Set([along[0], along[4], along.at(-1)]).size).toBe(3)
+  }
+}
+
+/**
  * Where the sheet's title row starts, its last control or row ends and the sheet itself does, cut off
  * over the keyboard or on below the screen, before `act` opens or closes the keyboard, along the sheet's move after it, step by step, and once it's still. The move is slowed down
  * to a minute and set to each step, so a loaded machine sees the same ones.
@@ -56,7 +83,7 @@ async function placesAlong(sheet: Locator, act: () => Promise<void>) {
     sheet.evaluate((dialog) => ({
       title: dialog.querySelector('.ks-sheet-handle')!.getBoundingClientRect().top,
       end: [...dialog.querySelectorAll('.ks-sheet-foot > *, .ks-sheet-content > *')].at(-1)!.getBoundingClientRect().bottom,
-      edge: dialog.getBoundingClientRect().bottom - Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(dialog).clipPath)![1]),
+      edge: dialog.getBoundingClientRect().bottom - Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(dialog).clipPath)?.[1] ?? 0),
     }))
   const places = [await place()]
   const last = (duration: string) =>
@@ -279,19 +306,40 @@ test.describe('downloads, phone, with motion', () => {
         // Little in it: a list's sheet keeps its height on its own then.
         await sheet.locator('.ks-sheet-content').evaluate((content) => Object.assign(content.style, { height: '80px', overflow: 'hidden' }))
         await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations().length)).toBe(0)
-        for (const act of [() => openKeyboard(sheet, { height: 590 }), () => closeKeyboard(page)]) {
-          const places = await placesAlong(sheet, act)
-          for (const part of ['title', 'end', 'edge'] as const) {
-            const along = places.map((each) => Math.round(each[part]))
-            const up = along.at(-1)! < along[0]
-            expect(along, `the ${part}, step by step`).toEqual([...along].sort((a, b) => (up ? b - a : a - b)))
-            // Where it was still at the first step, and neither there nor through halfway.
-            expect(along[1], `the ${part} at the first step`).toBe(along[0])
-            expect(new Set([along[0], along[4], along.at(-1)]).size).toBe(3)
-          }
-        }
+        const opening = await placesAlong(sheet, () => openKeyboard(sheet, { height: 590 }))
+        expectGlide(opening)
+        // The keyboard hides the home indicator's room: 8px from it to the sheet, and 8px under the button.
+        const { edge, end } = opening.at(-1)!
+        expect({ edge, end }).toEqual({ edge: 582, end: 574 })
+        expectGlide(await placesAlong(sheet, () => closeKeyboard(page)))
       })
     }
+  })
+
+  // The field was measured before the sheet had followed the keyboard up, so the sheet scrolled to it by
+  // the keyboard's height at once, and stayed raised (#919).
+  test.describe('with a touch screen, a tall sheet', () => {
+    test.use({ hasTouch: true })
+
+    test('a tall sheet glides after the keyboard to a field low in it, and back to where it was', async ({ page }) => {
+      await openApp(page, '/settings')
+      await page.getByRole('button', { name: /^Скорость и очередь/ }).click()
+      const sheet = page.getByRole('dialog', { name: 'Скорость и очередь' })
+      await atRest(sheet)
+      await settle(page)
+      const field = sheet.getByRole('group', { name: 'Альтернативные', exact: true }).getByRole('textbox', { name: 'Загрузка, МБ/с' })
+      await field.tap()
+      const scrolled = () => sheet.evaluate((dialog) => dialog.scrollTop)
+      const opening = await placesAlong(sheet, () => resizeViewport(page, 508))
+      expectGlide(opening)
+      // In view over the button with no scroll.
+      expect(await scrolled()).toBe(0)
+      const [input, foot] = [(await field.boundingBox())!, (await sheet.locator('.ks-sheet-foot').boundingBox())!]
+      expect(input.y + input.height).toBeLessThanOrEqual(foot.y)
+      const closing = await placesAlong(sheet, () => resizeViewport(page, null))
+      expectGlide(closing)
+      expect(closing.at(-1)!.title).toBe(opening[0].title)
+    })
   })
 
   // The menu's error is pinned at the screen's bottom, and an item scrolled under it stays hidden as the
