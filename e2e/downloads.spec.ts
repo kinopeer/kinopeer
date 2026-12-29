@@ -929,11 +929,22 @@ test.describe('downloads, phone with a touch screen', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(end)
   })
 
-  /** Swipes a row's card to the left, as a finger does: the browser scrolls it and snaps it open. */
-  async function swipe(page: Page, row: Locator) {
+  /**
+   * A finger on a row's card moves it to the left, by the browser's own scroll, which snaps it open
+   * once the finger's up. Not `synthesizeScrollGesture`: in the Playwright image it scrolls nothing.
+   */
+  async function drag(page: Page, row: Locator, to: number) {
     const box = (await row.boundingBox())!
+    const y = box.y + box.height / 2
     const cdp = await page.context().newCDPSession(page)
-    await cdp.send('Input.synthesizeScrollGesture', { x: 300, y: box.y + box.height / 2, xDistance: -140, speed: 1600, gestureSourceType: 'touch' })
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] })
+    await touch('touchStart', 300)
+    for (let x = 280; x >= to; x -= 20) await touch('touchMove', x)
+    return { y, up: () => touch('touchEnd') }
+  }
+  async function swipe(page: Page, row: Locator) {
+    await (await drag(page, row, 160)).up()
   }
   const rowOf = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title })
   const pause = (row: Locator) => row.getByRole('button', { name: 'Пауза', includeHidden: true })
@@ -970,11 +981,7 @@ test.describe('downloads, phone with a touch screen', () => {
   test('a row’s card lies over its shortcuts while the finger moves it', async ({ page }) => {
     await openDownloads(page)
     const row = rowOf(page, 'Дюна: Часть вторая')
-    const box = (await row.boundingBox())!
-    const y = box.y + box.height / 2
-    const cdp = await page.context().newCDPSession(page)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y }] })
-    for (const x of [280, 260, 240]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+    const { y } = await drag(page, row, 240)
     // Where the finger is there's still the card, though Pause is under it already.
     await expect(pause(row)).toHaveCount(1)
     expect((await pause(row).boundingBox())!.x).toBeLessThan(240)
