@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes, type InitialEntry } from 'react-router'
+import type { ReactNode } from 'react'
+import { Route, Routes, useNavigate, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as prowlarr from '../api/prowlarr'
@@ -13,7 +14,7 @@ import i18n from '../i18n'
 import { resetSettings, updateSettings } from '../settings/settings'
 import { counted, labelOf } from '../test/filterChips'
 import { DUNE_RELEASES, release, torrent } from '../test/fixtures'
-import { Opened, Where, opened, renderWithRouter, saying, where } from '../test/render'
+import { Opened, PassedState, Where, opened, passedState, renderWithRouter, saying, where } from '../test/render'
 import { resetOneOffTorrents } from '../torrents/oneOffTorrents'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
@@ -73,7 +74,7 @@ const SHOGUN = {
   genres: [],
 } as unknown as TvDetails
 
-function renderAt(path: InitialEntry, history: string[] = []) {
+function renderAt(path: InitialEntry, history: string[] = [], beside?: ReactNode) {
   return renderWithRouter(
     <>
       <Routes>
@@ -83,6 +84,7 @@ function renderAt(path: InitialEntry, history: string[] = []) {
         <Route path="/torrent/:hash" element={<Opened />} />
       </Routes>
       <Where />
+      {beside}
     </>,
     [...history, path],
   )
@@ -151,6 +153,7 @@ describe('TitleScreen on desktop', () => {
     expect(container.querySelector('.ks-hero-art')).toHaveAttribute('src', '/tmdb-img/w500/dune.jpg')
     expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
     expect(container.querySelector<HTMLElement>('.title-dposter')!.style.backgroundImage).toBe('url("/tmdb-img/w342/dune.jpg")')
+    expect(container.querySelector<HTMLElement>('.ks-hero-art')!.style.backgroundImage).toBe('url("/tmdb-img/w342/dune.jpg")')
 
     // The releases' address replaces the page's entry, which keeps the start.
     await userEvent.click(screen.getByRole('button', { name: 'Find releases' }))
@@ -255,6 +258,23 @@ describe('TitleScreen on desktop', () => {
     expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Dubbed')
   })
 
+  // Two entries of one mounted page, as a phone's title and releases are once it's turned to desktop's width.
+  it('jumps to the releases only as it opens at them: come back to with Forward, it scrolls down to them', async () => {
+    const Move = ({ by, label }: { by: number; label: string }) => {
+      const navigate = useNavigate()
+      return <button onClick={() => void navigate(by)}>{label}</button>
+    }
+    renderAt('/title/movie/693134/releases', ['/title/movie/693134'], <><Move by={-1} label="Browser back" /><Move by={1} label="Browser forward" /></>)
+    await screen.findByText('3 of 3 releases')
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'auto' })
+    await userEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+    expect(where()).toBe('/title/movie/693134')
+    await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }))
+    expect(where()).toBe('/title/movie/693134/releases')
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' })
+  })
+
   it('leaves the page on Back after the search, as before it', async () => {
     renderAt('/title/movie/693134', ['/search'])
     await userEvent.click(await screen.findByRole('button', { name: 'Find releases' }))
@@ -297,6 +317,16 @@ describe('TitleScreen on desktop', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reset query' }))
     expect(await screen.findByText('3 of 3 releases')).toBeInTheDocument()
     expect(field()).toHaveValue('Dune Part Two 2024')
+  })
+
+  it('keeps what the entry knew of the title as the query is edited, for a reload while TMDB fails (#900)', async () => {
+    const state = titleState(tmdb.toTitle(DUNE, 'movie'), 'w342')
+    renderAt({ pathname: '/title/movie/693134', state }, ['/search'], <PassedState />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find releases' }))
+    await screen.findByText('3 of 3 releases')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search query' }), ' remux{Enter}')
+    await waitFor(() => expect(searchReleases).toHaveBeenLastCalledWith('Dune Part Two 2024 remux', expect.anything()))
+    expect(passedState()).toEqual({ ...state, deepLink: false })
   })
 
   it('goes back to Search from releases opened from a link, after the query was edited (#582)', async () => {

@@ -261,7 +261,8 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
 
   // In place of the address's entry, so Back leaves the releases rather than going through the queries,
   // saying whether it was opened from a link, which a replaced entry's key no longer says (as the title
-  // page's Find releases does). The query already searched searches again once that search has
+  // page's Find releases does), and keeping the rest of the entry's state: on desktop the title page's
+  // start (#900). The query already searched searches again once that search has
   // settled, since the address, and so the search's key, stays the same.
   const searchBy = (text: string) => {
     const query = text.trim()
@@ -273,7 +274,7 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
     const next = new URLSearchParams(params)
     if (wanted) next.set(QUERY_PARAM, wanted)
     else next.delete(QUERY_PARAM)
-    setParams(next, { replace: true, state: { deepLink: isDeepLink(location) } satisfies DeepLinkState })
+    setParams(next, { replace: true, state: { ...(location.state as DeepLinkState | null), deepLink: isDeepLink(location) } satisfies DeepLinkState })
   }
 
   const status: ReleasesStatus =

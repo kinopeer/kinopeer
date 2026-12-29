@@ -253,6 +253,7 @@ describe('TitleScreen', () => {
       expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
       expect(container.querySelector('.title-poster img')).toHaveAttribute('src', '/tmdb-img/w342/shogun.jpg')
       expect(container.querySelector<HTMLElement>('.title-poster')!.style.backgroundImage).toBe('url("/tmdb-img/w185/shogun.jpg")')
+      expect(container.querySelector<HTMLElement>('.ks-hero-art')!.style.backgroundImage).toBe('url("/tmdb-img/w185/shogun.jpg")')
     })
 
     it('puts no other poster under the page’s when the card showed the same size', () => {
