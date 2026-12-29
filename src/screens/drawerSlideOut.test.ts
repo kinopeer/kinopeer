@@ -80,6 +80,15 @@ describe('slideOut', () => {
     expect(picture()!.querySelector('.torrent')!.scrollTop).toBe(60)
   })
 
+  it('keeps what each menu of a list had chosen, a choice it doesn’t offer included', async () => {
+    const dialog = drawer('<div class="torrent"><select><option disabled>Mixed</option><option>Normal</option><option>High</option></select><select><option disabled>Mixed</option><option>Normal</option></select></div>')
+    const [high, mixed] = dialog.querySelectorAll('select')
+    high.selectedIndex = 2
+    mixed.selectedIndex = 0
+    await close(dialog)
+    expect([...picture()!.querySelectorAll('select')].map((select) => select.value)).toEqual(['High', 'Mixed'])
+  })
+
   // React runs an effect's cleanup once more in development, with the drawer staying.
   it('leaves nothing over a drawer that stays', async () => {
     slideOut(drawer())

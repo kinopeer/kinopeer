@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,9 @@ import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { resetSettings, updateSettings } from '../settings/settings'
 import { DUNE_TORRENT, mainData, searchPage, title } from '../test/fixtures'
+import { held } from '../test/held'
 import { findToastOnPage, qbittorrentDown, renderWithRouter, saying, Where, where } from '../test/render'
+import { stubShowPopover } from '../test/showPopover'
 import { MainDataProvider } from '../torrents/MainDataProvider'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
 import * as serverMatches from '../torrents/serverMatches'
@@ -142,23 +144,58 @@ describe('the details drawer on desktop', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('leaves its picture to slide out as it closes, focus back on the row', async () => {
-    // jsdom has no popovers and no animations: the picture stays until one that never ends here does.
-    HTMLElement.prototype.showPopover = vi.fn<() => void>()
-    HTMLElement.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
-    try {
+  describe('sliding out as it closes', () => {
+    const picture = () => document.querySelector('.ks-drawer.is-leaving')
+
+    // jsdom has no popovers and no animations: the picture stays, its slide never ending here.
+    beforeEach(() => {
+      const { restore } = stubShowPopover()
+      HTMLElement.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+      return () => {
+        picture()?.remove()
+        restore()
+        Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+      }
+    })
+
+    it('leaves its picture, focus back on the row', async () => {
       renderApp(['/'])
       const link = await screen.findByRole('link', { name: /^Dune: Part Two/ })
       await userEvent.click(link)
       await userEvent.click(within(await screen.findByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Close' }))
-      expect(document.querySelector('.ks-drawer.is-leaving')).toHaveTextContent('Dune: Part Two')
+      expect(picture()).toHaveTextContent('Dune: Part Two')
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(link).toHaveFocus()
-    } finally {
-      document.querySelector('.ks-drawer.is-leaving')?.remove()
-      Reflect.deleteProperty(HTMLElement.prototype, 'showPopover')
-      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
-    }
+    })
+
+    it('leaves the picture of the torrent it deleted, as last shown, not that it isn’t found', async () => {
+      const deletion = held()
+      deleteTorrents.mockReturnValue(deletion.promise)
+      renderApp(['/', '/torrent/dune'])
+      const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+      await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+      // A poll while qBittorrent deletes the files.
+      getMainData.mockResolvedValue(snapshot({ progress: 0.55 }))
+      await waitFor(() => expect(drawer).toHaveTextContent('55%'), { timeout: 4000 })
+      await act(async () => deletion.resolve())
+      await waitFor(() => expect(where()).toBe('/'))
+      expect(picture()).toHaveTextContent('Dune: Part Two')
+      expect(picture()).toHaveTextContent('55%')
+      expect(picture()).not.toHaveTextContent('Torrent not found')
+    })
+  })
+
+  it('says the torrent isn’t found when it went away while its delete failed', async () => {
+    const deletion = held()
+    deleteTorrents.mockReturnValue(deletion.promise)
+    renderApp(['/', '/torrent/dune'])
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
+    getMainData.mockResolvedValue(mainData([]))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await act(async () => deletion.reject(new Error('refused')))
+    expect(await within(drawer).findByText('Torrent not found')).toBeInTheDocument()
   })
 
   it('opened from elsewhere, closes to Downloads', async () => {

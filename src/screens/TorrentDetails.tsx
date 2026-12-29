@@ -79,13 +79,18 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const location = useLocation()
   const { data, offline, unreachable, updatedAt, refresh } = useMainData(onSessionLost)
   const move = useMoveTorrent({ torrents: data?.torrents, offline, refresh })
-  const torrent: Torrent | undefined = data?.torrents[hash]
+  const live: Torrent | undefined = data?.torrents[hash]
+  // As it was last shown, from when this screen sends its delete: qBittorrent's answer takes it away
+  // before the screen is left, which Back does later still, and "not found" would show in between.
+  const [removing, setRemoving] = useState<Torrent>()
+  if (removing && live && live !== removing) setRemoving(live)
+  const torrent = live ?? removing
 
   const torrents = useMemo(() => (torrent ? [torrent] : []), [torrent])
   const match = useTitleMatches(torrents)[hash]
   // Only this screen's torrent, so its title is the one the sheet and a failure's toast name.
   const loaded = data !== null
-  const own = useMemo(() => (loaded ? (torrent ? { [hash]: torrent } : {}) : undefined), [loaded, torrent, hash])
+  const own = useMemo(() => (loaded ? (live ? { [hash]: live } : {}) : undefined), [loaded, live, hash])
   const titleOf = (item: Torrent) => match?.title ?? item.name
   const limits = useSpeedLimits({ torrents: own, offline, refresh, titleOf })
   const recheck = useRecheck({ torrents: own, titleOf })
@@ -96,6 +101,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const remove = useDeleteTorrents({
     torrents: own,
     titleOf,
+    onDeleting: (deleting) => setRemoving(deleting ? live : undefined),
     onDeleted: () => (onDeleted ? onDeleted() : void navigate('/', { replace: true })),
   })
 

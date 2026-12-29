@@ -426,6 +426,13 @@
   animation: ks-fade-out var(--d-base) var(--ease) forwards;
 }
 
+/* Not closed: the window got narrow, and the torrent's own screen shows in the drawer's place. */
+@media not (min-width: 1024px) {
+  .ks-drawer.is-leaving {
+    display: none;
+  }
+}
+
 @keyframes ks-slide-out {
   to {
     transform: translateX(48px);

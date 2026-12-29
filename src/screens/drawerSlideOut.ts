@@ -17,6 +17,9 @@ export function slideOut(dialog: HTMLDialogElement): void {
   // In the top layer as the drawer was, with a backdrop, but not modal.
   picture.popover = 'manual'
   picture.append(...dialog.cloneNode(true).childNodes)
+  // What a copy doesn't carry over: the choice in each menu of a list, and the scroll, once it's shown.
+  const chosen = [...dialog.querySelectorAll('select')].map((select) => select.selectedIndex)
+  picture.querySelectorAll('select').forEach((select, index) => (select.selectedIndex = chosen[index]))
   // What was open over the drawer went with it: a confirmation, the toasts, a menu.
   for (const over of picture.querySelectorAll('dialog, [popover], .ks-pop')) over.remove()
   // Closed while it was still sliding in: it leaves from where it got.

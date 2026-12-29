@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 import { DESKTOP, openApp, settle } from './app.ts'
-import { DUNE } from './fixtures.ts'
+import { DUNE, NOW } from './fixtures.ts'
 
 // Playwright hides scrollbars, where a test below needs them to take up room.
 test.use({ launchOptions: { args: ['--disable-lcd-text'], ignoreDefaultArgs: ['--hide-scrollbars'] } })
@@ -380,6 +380,9 @@ test.describe('a torrent’s drawer that closed', () => {
     Back: (page) => page.goBack(),
     'deleting the torrent': async (page, drawer) => {
       await drawer.getByRole('button', { name: 'Удалить' }).click()
+      // The clock stands still here, and a poll sent as late as qBittorrent took the delete would have
+      // the final word: a second later, the torrent is gone from the page as it is for a user.
+      await page.clock.setFixedTime(NOW + 1000)
       await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить' }).click()
     },
   }
@@ -417,6 +420,13 @@ test.describe('a torrent’s drawer that closed', () => {
     await letGo(page)
     await expect(page.locator(PICTURE)).toHaveCount(0)
     await expect(page.getByRole('dialog', { name: 'Сёгун' })).toBeVisible()
+  })
+
+  test('leaves nothing over the torrent’s own screen when the window gets narrow', async ({ page }) => {
+    await openDrawer(page, 'Downloads')
+    await page.setViewportSize({ width: 1000, height: 900 })
+    await expect(page.getByRole('heading', { level: 1, name: TITLE })).toBeVisible()
+    await expect(page.locator(PICTURE)).toHaveCount(0)
   })
 
   test('is gone at once with reduced motion', async ({ page }) => {
