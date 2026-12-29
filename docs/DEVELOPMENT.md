@@ -196,6 +196,8 @@ Usage statistics go to Kinopeer's PostHog project in EU Cloud (Frankfurt), throu
 
 The events carry no person properties: each says `$process_person_profile: false`, and the fields are only those of the event contract (`src/logic/usageEvents.ts`). Only an official build sends them (above, Sentry): nothing run from a checkout does.
 
+The WebUI build's events come from Cloudflare's address, so the relay worker gives each one its country (`$geoip_country_code`, from Cloudflare's `request.cf.country`) and `$geoip_disable: true`, which has the GeoIP transformation return the event unchanged ([#931](https://github.com/kinopeer/kinopeer/issues/931), `.claude/rules/architecture/server.md` → The telemetry relay). An event of the WebUI build with no `$geoip_disable` is from before that and holds Cloudflare's country.
+
 ## Design
 
 The canvas with every screen and the design system live in Claude Design (links in CLAUDE.md). Colors, type and spacing come from the design system's tokens. The canvas is a reference as of 0.4.0 and is no longer kept in sync; the app is the reference for screens.

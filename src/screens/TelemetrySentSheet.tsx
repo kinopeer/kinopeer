@@ -23,8 +23,8 @@ export interface TelemetrySentSheetProps {
 
 /**
  * What telemetry sends, as it goes out (#652): the latest heartbeat and the page's latest usage
- * events, each exactly as PostHog gets it, from the capture that sends them, so it can't show less
- * than goes. What the page sent is taken as the sheet opens, and the heartbeat is asked for then
+ * events, each exactly as the capture that sends them hands it over, so it can't show less than goes.
+ * Only the country isn't in them, which is added after (their hints say so, #931). What the page sent is taken as the sheet opens, and the heartbeat is asked for then
  * (in the server's build the server sends it), so opening Settings asks nothing more. A section each,
  * the third an example error report, a made-up error scrubbed as every report is (`exampleErrorReport`). Over them, and over the line saying usage statistics
  * don't go (error reports, which say so in their own section, carry it too), the install ID, which every event carries where one is kept, with its reset (#685): rare, and each reset counts as a new install, so it sits here rather than by the switches.
@@ -141,7 +141,7 @@ function SentSection({ title, hint, children }: { title: string; hint: string; c
   )
 }
 
-/** One event as PostHog or Sentry gets it, with when it was handed over to go or that it hasn't been yet (`notSent`). */
+/** One event as it goes to PostHog or Sentry, with when it was handed over to go or that it hasn't been yet (`notSent`). */
 function SentEvent({ shown, notSent }: { shown: { event: unknown; sentAt?: string }; notSent: string }) {
   const { t } = useTranslation()
   const { since } = useFormatters()

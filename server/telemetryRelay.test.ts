@@ -135,6 +135,24 @@ describe('relay to PostHog', () => {
     expect(calledInit().body).toBe(`{"api_key":"${KEY}","batch":[]}`)
   })
 
+  // A batch is no event of its own: only the events in it get them.
+  it.each([
+    ['an event', (events: object[]) => ({ api_key: KEY, ...events[0] })],
+    ['each event of an array', (events: object[]) => events],
+    ['each event of a batch, not the batch', (events: object[]) => ({ api_key: KEY, batch: events })],
+  ])('sets the properties it’s given on %s, in place of the event’s own', async (_case, payload) => {
+    const vendor = fakeVendor()
+    const theirs = [{ ...event(), properties: { token: KEY, country: 'theirs' } }, { event: 'without properties' }, { event: 'with a batch', batch: [] }]
+    const ours = [{ ...event(), properties: { token: KEY, country: 'ours' } }, { event: 'without properties', properties: { country: 'ours' } }, { event: 'with a batch', batch: [], properties: { country: 'ours' } }]
+    await relay(new Request(`${ORIGIN}${RELAY_PATHS.posthog}/batch/`, { method: 'POST', body: JSON.stringify(payload(theirs)) }), {
+      fetch: vendor,
+      projects: PROJECTS,
+      eventProperties: { country: 'ours' },
+    })
+
+    expect(JSON.parse(String(vendor.mock.calls[0]?.[1]?.body))).toEqual(payload(ours))
+  })
+
   it.each(['/i/v0/e/', '/i/v0/e', '/batch/', '/batch'])('passes the capture path %s', async (path) => {
     const { call, calledUrl } = setup()
     expect((await call(`${RELAY_PATHS.posthog}${path}`, { body: JSON.stringify(event()) })).status).toBe(200)
@@ -416,6 +434,14 @@ describe('telemetryRelayMiddleware', () => {
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(String(vendor.mock.lastCall?.[0])).toBe('https://o1.ingest.de.sentry.test/api/42/envelope/')
     expect([...new Headers(vendor.mock.lastCall?.[1]?.headers).keys()]).toEqual(['content-type'])
+  })
+
+  // The worker alone adds a country: PostHog takes the server build's from the address the server calls from.
+  it('passes the page’s usage events on as they are, with nothing added', async () => {
+    const body = JSON.stringify({ api_key: KEY, batch: [{ event: '$pageview', properties: { $pathname: '/' } }] })
+    await fetch(`${base}${RELAY_PATHS.posthog}/batch/`, { method: 'POST', body })
+
+    expect(vendor.mock.lastCall?.[1]?.body).toBe(body)
   })
 
   it('gives the vendor’s call up once the browser leaves', async () => {
