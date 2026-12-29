@@ -282,6 +282,8 @@ describe('TitleScreen', () => {
       const badge = await screen.findByRole('button', { name: 'In downloads · 41%' })
       await userEvent.click(badge)
       expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'smooth' })
+      // Empty for now, so only its class finds it.
+      expect(scrollIntoView.mock.contexts[0]).toBe(document.querySelector('.title-dls'))
       // Its cards would be pushed by the overview and the row above, so they wait for them.
       expect(screen.queryByRole('region', { name: 'In downloads' })).not.toBeInTheDocument()
 
@@ -302,6 +304,7 @@ describe('TitleScreen', () => {
       torrents(download('s1', 'Shogun.S01.1080p.DSNP.WEB-DL'))
       const { container } = renderAt(from(SHOGUN_ROW, 'w185'))
       const retry = await screen.findByRole('button', { name: 'Try again' })
+      expect(screen.getByRole('heading', { name: 'Kinopeer isn’t answering' })).toBeInTheDocument()
       const name = screen.getByRole('heading', { level: 1, name: 'Сёгун' })
       expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'false')
       expect(screen.queryByRole('status', { name: saying('Loading title') })).not.toBeInTheDocument()
@@ -309,6 +312,7 @@ describe('TitleScreen', () => {
       expect(container.querySelector('.ks-skel')).toBeNull()
       expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Find releases' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/Releases are searched by series name/)).not.toBeInTheDocument()
       expect(await screen.findByRole('region', { name: 'In downloads' })).toBeInTheDocument()
 
       getTv.mockResolvedValue(SHOGUN)

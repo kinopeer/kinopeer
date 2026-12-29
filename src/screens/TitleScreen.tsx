@@ -149,9 +149,9 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
 
   const details = request.data
   // Until TMDB answers, what the link that opened the page knew of the title (#900); nothing for an
-  // address opened by itself, nor at the releases' address, where the page goes down to them once
-  // they're there: a start would be shown only to be taken away.
-  const title = details ? toTitle(details, details.type) : openedAtReleases ? undefined : state?.start
+  // address opened by itself, nor, unless TMDB fails, at the releases' address, where the page goes
+  // down to them once they're there: a start would be shown only to be taken away.
+  const title = details ? toTitle(details, details.type) : openedAtReleases && !request.error ? undefined : state?.start
   const notFound = !valid || (request.error instanceof TmdbError && request.error.status === 404)
   // With a start, the page stays and says under it why the rest didn't come.
   const failed = request.error !== undefined && <TmdbFailedState error={request.error} onRetry={request.retry} />

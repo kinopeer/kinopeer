@@ -173,9 +173,9 @@ describe('TitleScreen on desktop', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   })
 
-  it('keeps the start when TMDB fails, with Try again under it and no Find releases (#900)', async () => {
+  it.each(['', '/releases'])('keeps the start when TMDB fails, with Try again and no Find releases, at the title’s address%s (#900)', async (path) => {
     getMovie.mockRejectedValue(new TypeError('Failed to fetch'))
-    renderAt({ pathname: '/title/movie/693134', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
+    renderAt({ pathname: `/title/movie/693134${path}`, state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Find releases' })).not.toBeInTheDocument()
