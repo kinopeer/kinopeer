@@ -1404,10 +1404,10 @@ has the budgets' rule.
   list has a case on a phone and on desktop, that a narrower size reads only screens of the list,
   and that every screen read has a budget at its size and every budget a screen read there. The reporter
   (`e2e/performance/summary.ts`) adds a table of every load's reading to the job's summary.
-- **A screen opened again.** A case with `reopened` first goes through the app as a person would,
-  every answer landing as it comes, and leaves the screen; then the date moves past the minute the
-  page takes an answer for fresh, the screen's answers are held and its tab is pressed, and only the
-  shifts since are read. The poll that goes on meanwhile isn't held: it comes by the clock.
+- **A screen opened from another, or again.** A case with `reopened` first goes through the app as a
+  person would, every answer landing as it comes, and ends on another screen; then the date moves past
+  the minute the page takes the settings' answers for fresh, the screen's answers are held and its tab
+  or a link to it is pressed (`open`), and only the shifts since are read. The poll that goes on meanwhile isn't held: it comes by the clock.
 - **A new screen** in `screens.ts` gets a case here, with its chain from its code, and a budget,
   which the guard marks among the changes to existing checks. A new late block on a screen (one that appears after the screen's
   first paint because an answer landed) goes into the table below and into a case that shows it.
@@ -1421,6 +1421,7 @@ has the budgets' rule.
 | `search` | TMDB's search, with the torrents asked once and the matches; the posters | The results with their count and Show more, in place of the skeleton; their posters; the "In downloads" badge, as in `browse` | Titles found |
 | `search-year` | TMDB's search for movies and for series, at once, with the torrents asked once and the matches; the posters once both searches are in | The results, together, in place of the skeleton; their posters (none of the year's titles is among the tests' torrents, so no "In downloads" badge) | Titles found |
 | `title` | The details, the torrents and the matches at once; the poster and the recommendations once the details are in, their posters after them; the guess of the untagged torrent's title, since the tagged ones' titles are known without TMDB (#381) | The page in place of its skeleton; the poster; the "In downloads" badge, above the title out of the flow, once the details and the torrents are both in; the recommendations row, with the "In downloads" badge over a poster once the torrents are in (#460); the "In downloads" block under it once both it and the torrents are in | A movie in downloads, with recommendations |
+| `title`, opened from a link in the app (`reopened`, #900) | The details and, where the link showed a poster of another size, the page's own; the recommendations, then their posters | The genres and the runtime, and from Downloads the rating and the overview, each in its room; the page's poster over the link's; the recommendations row | From its card in Search; from its torrent's menu in Downloads |
 | `series` | As `title`; similar titles once the recommendations come back empty | As `title`, with the series hint and similar titles in place of recommendations | A series in downloads, with similar titles |
 | `releases` | The series' details; Prowlarr's search; which indexers failed during it | The title and year under the heading; the chips and the releases in place of their skeletons, or the empty state with the chips' row emptied in place; how many indexers didn't answer, in the count's line, or with nothing found in a note under the empty state's action (#401) | Every indexer answered; one indexer didn't answer; nothing found; nothing found, one indexer didn't answer |
 | `settings` | The checks of Prowlarr and TMDB and the categories at once: the server's settings and qBittorrent's check are the session's answers, which the page shares (#382) | None: every row is there from the first paint, and the answers change only what the rows say and the category selects' options | Every service answers, with Kinopeer's own login and with its own TMDB key, whose answer takes two lines on a phone; opened again, with long answers |

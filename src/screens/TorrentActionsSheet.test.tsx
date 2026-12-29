@@ -1,11 +1,12 @@
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/qbittorrent'
 import type { Torrent } from '../api/qbittorrent'
 import { stubDesktop } from '../lib/stubDesktop'
 import { namesTheFailedLink } from '../test/failedLinks'
-import { renderWithRouter, saying } from '../test/render'
+import { PassedState, passedState, renderWithRouter, saying } from '../test/render'
 import type { TitleMatch } from '../torrents/titleLookup'
 import * as titleMatches from '../torrents/useTitleMatches'
 import { REQUEST_KINDS } from '../torrents/requestKinds'
@@ -99,6 +100,45 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = ''
+})
+
+describe('the link to the title’s page', () => {
+  it.each([
+    { layout: 'a phone', role: 'link', poster: 'w185' },
+    { layout: 'desktop', role: 'menuitem', poster: 'w342' },
+    { layout: 'desktop, from the table', role: 'menuitem', poster: 'w92', shown: 'w92' },
+  ] as const)('hands over what the row knows of the title, with the poster shown on $layout (#900)', async ({ layout, role, poster, ...from }) => {
+    stubDesktop(layout !== 'a phone')
+    renderWithRouter(
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <TorrentRequestsProvider>
+              <SheetPresence>
+                <TorrentActionsSheet
+                  torrent={TORRENT}
+                  match={MATCH}
+                  offline={false}
+                  anchor={document.body}
+                  poster={'shown' in from ? from.shown : undefined}
+                  onClose={vi.fn()}
+                  onDelete={vi.fn()}
+                  onMove={vi.fn()}
+                  onRecheck={vi.fn()}
+                  onSpeedLimits={vi.fn()}
+                  onChangeTitle={vi.fn()}
+                />
+              </SheetPresence>
+            </TorrentRequestsProvider>
+          }
+        />
+        <Route path="/title/:type/:id" element={<PassedState />} />
+      </Routes>,
+    )
+    await userEvent.click(screen.getByRole(role, { name: 'Movie page' }))
+    expect(passedState()).toEqual({ start: MATCH, startPoster: poster })
+  })
 })
 
 describe('TorrentActionsSheet on desktop', () => {

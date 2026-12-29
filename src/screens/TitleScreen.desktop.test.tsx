@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import type { ReactNode } from 'react'
+import { Route, Routes, useNavigate, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as prowlarr from '../api/prowlarr'
@@ -13,11 +14,12 @@ import i18n from '../i18n'
 import { resetSettings, updateSettings } from '../settings/settings'
 import { counted, labelOf } from '../test/filterChips'
 import { DUNE_RELEASES, release, torrent } from '../test/fixtures'
-import { Opened, Where, opened, renderWithRouter, saying, where } from '../test/render'
+import { Opened, PassedState, Where, opened, passedState, renderWithRouter, saying, where } from '../test/render'
 import { resetOneOffTorrents } from '../torrents/oneOffTorrents'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { TitleRoute } from './TitleScreen'
+import { titleState } from './titleStart'
 
 vi.mock('../api/tmdb', async (importOriginal) => {
   const actual = await importOriginal<typeof tmdb>()
@@ -72,7 +74,7 @@ const SHOGUN = {
   genres: [],
 } as unknown as TvDetails
 
-function renderAt(path: string, history: string[] = []) {
+function renderAt(path: InitialEntry, history: string[] = [], beside?: ReactNode) {
   return renderWithRouter(
     <>
       <Routes>
@@ -82,6 +84,7 @@ function renderAt(path: string, history: string[] = []) {
         <Route path="/torrent/:hash" element={<Opened />} />
       </Routes>
       <Where />
+      {beside}
     </>,
     [...history, path],
   )
@@ -138,6 +141,51 @@ describe('TitleScreen on desktop', () => {
     expect(names()).toEqual([DUNE_RELEASES[1].title, DUNE_RELEASES[0].title, DUNE_RELEASES[2].title])
     // The page stays: the title isn't loaded again.
     expect(getMovie).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts from what the card knew, its poster under the larger one, and searches once TMDB answers (#900)', async () => {
+    let answer = (_details: MovieDetails) => {}
+    getMovie.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { container } = renderAt({ pathname: '/title/movie/693134', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') }, ['/search'])
+    expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(screen.getByText('2024 · Movie')).toBeInTheDocument()
+    expect(container.querySelector('.title-dposter img')).toHaveAttribute('src', '/tmdb-img/w500/dune.jpg')
+    expect(container.querySelector('.ks-hero-art')).toHaveAttribute('src', '/tmdb-img/w500/dune.jpg')
+    expect(screen.queryByText(/Releases are searched by show name/)).not.toBeInTheDocument()
+    expect(container.querySelector<HTMLElement>('.title-dposter')!.style.backgroundImage).toBe('url("/tmdb-img/w342/dune.jpg")')
+    expect(container.querySelector<HTMLElement>('.ks-hero-art')!.style.backgroundImage).toBe('url("/tmdb-img/w342/dune.jpg")')
+
+    // The releases' address replaces the page's entry, which keeps the start.
+    await userEvent.click(screen.getByRole('button', { name: 'Find releases' }))
+    expect(where()).toBe('/title/movie/693134/releases')
+    expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(searchReleases).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Find releases' })).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => answer(DUNE))
+    expect(screen.getByRole('button', { name: 'Find releases' })).not.toHaveAttribute('aria-busy')
+    expect(screen.getByRole('region', { name: 'Releases' })).toBeInTheDocument()
+    expect(searchReleases).toHaveBeenCalledWith('Dune Part Two 2024', expect.anything())
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(where()).toBe('/search')
+  })
+
+  // The page goes down to the releases once they're there, so nothing is shown before to be taken away.
+  it('starts with the skeleton at the releases’ address, whatever its entry kept, as on a reload (#900)', () => {
+    getMovie.mockReturnValue(new Promise(() => {}))
+    const { container } = renderAt({ pathname: '/title/movie/693134/releases', state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
+    expect(screen.getByRole('status', { name: saying('Loading title') })).toBeInTheDocument()
+    // Desktop's skeleton, not the phone's, which differ only in their layout.
+    expect(container.querySelector('.title-dhead')).not.toBeNull()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  })
+
+  it.each(['', '/releases'])('keeps the start when TMDB fails, with Try again and no Find releases, at the title’s address%s (#900)', async (path) => {
+    getMovie.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderAt({ pathname: `/title/movie/693134${path}`, state: titleState(tmdb.toTitle(DUNE, 'movie'), 'w342') })
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Find releases' })).not.toBeInTheDocument()
   })
 
   // The bar's place while the search runs, so the results don't push the table down (#393): whether
@@ -210,6 +258,23 @@ describe('TitleScreen on desktop', () => {
     expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Dubbed')
   })
 
+  // Two entries of one mounted page, as a phone's title and releases are once it's turned to desktop's width.
+  it('jumps to the releases only as it opens at them: come back to with Forward, it scrolls down to them', async () => {
+    const Move = ({ by, label }: { by: number; label: string }) => {
+      const navigate = useNavigate()
+      return <button onClick={() => void navigate(by)}>{label}</button>
+    }
+    renderAt('/title/movie/693134/releases', ['/title/movie/693134'], <><Move by={-1} label="Browser back" /><Move by={1} label="Browser forward" /></>)
+    await screen.findByText('3 of 3 releases')
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'auto' })
+    await userEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+    expect(where()).toBe('/title/movie/693134')
+    await userEvent.click(screen.getByRole('button', { name: 'Browser forward' }))
+    expect(where()).toBe('/title/movie/693134/releases')
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' })
+  })
+
   it('leaves the page on Back after the search, as before it', async () => {
     renderAt('/title/movie/693134', ['/search'])
     await userEvent.click(await screen.findByRole('button', { name: 'Find releases' }))
@@ -252,6 +317,16 @@ describe('TitleScreen on desktop', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reset query' }))
     expect(await screen.findByText('3 of 3 releases')).toBeInTheDocument()
     expect(field()).toHaveValue('Dune Part Two 2024')
+  })
+
+  it('keeps what the entry knew of the title as the query is edited, for a reload while TMDB fails (#900)', async () => {
+    const state = titleState(tmdb.toTitle(DUNE, 'movie'), 'w342')
+    renderAt({ pathname: '/title/movie/693134', state }, ['/search'], <PassedState />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Find releases' }))
+    await screen.findByText('3 of 3 releases')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search query' }), ' remux{Enter}')
+    await waitFor(() => expect(searchReleases).toHaveBeenLastCalledWith('Dune Part Two 2024 remux', expect.anything()))
+    expect(passedState()).toEqual({ ...state, deepLink: false })
   })
 
   it('goes back to Search from releases opened from a link, after the query was edited (#582)', async () => {
