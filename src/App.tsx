@@ -35,6 +35,7 @@ import { MainDataProvider } from './torrents/MainDataProvider'
 import { TorrentRequestsProvider } from './torrents/TorrentRequestsProvider'
 import { useMainData } from './torrents/useMainData'
 import { updateSettings, usePasswordOfferAnswered } from './settings/settings'
+import { useSearchShortcut } from './screens/useSearchShortcut'
 import { useNoIncoming } from './screens/useNoIncoming'
 import { useUpdateAvailable } from './screens/useUpdateAvailable'
 import { usePageviews } from './telemetry/usePageviews'
@@ -250,10 +251,11 @@ function AppTabBar({ items }: { items: TabBarItem[] }) {
   return <TabBar items={useWithDot(items)} label={t('nav.label')} />
 }
 
-/** The desktop sidebar with how many torrents are downloading and qBittorrent's status, from the shared poll. */
+/** The desktop sidebar with how many torrents are downloading and qBittorrent's status, from the shared poll, and the desktop's shortcut to Search. */
 function AppSidebar({ items: tabs, version, pathname }: { items: TabBarItem[]; version: string; pathname?: string }) {
   const { t } = useTranslation()
   const items = useWithDot(tabs)
+  useSearchShortcut()
   const main = useMainData()
   const { data, offline, unreachable } = main
   const altSpeed = useAltSpeedSwitch(main)

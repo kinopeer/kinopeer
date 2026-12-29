@@ -298,6 +298,19 @@ describe('App', () => {
       expect(within(nav).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
     })
 
+    it('puts the cursor in Search’s field on Ctrl+K, and leaves the keys to the browser on a phone (#909)', async () => {
+      const setDesktop = stubDesktop()
+      renderApp()
+      await screen.findByRole('navigation', { name: 'Main' })
+      act(() => setDesktop(false))
+      expect(fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true)
+      expect(screen.queryByRole('heading', { name: 'Search', level: 1 })).not.toBeInTheDocument()
+
+      act(() => setDesktop(true))
+      fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true })
+      expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveFocus()
+    })
+
     it('marks Settings in the sidebar when the server found a newer version (#715)', async () => {
       vi.mocked(serverSettings.getServerSettings).mockResolvedValue({
         ...(await serverSettings.getServerSettings()),

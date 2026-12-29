@@ -94,6 +94,25 @@ test.describe('search, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-browse-dark-ru.png')
   })
 
+  test('the field shows its shortcut until it has the focus', async ({ page }) => {
+    await openSearch(page, '/search', 'Дюна')
+    const shortcut = page.locator('.search-shortcut')
+    await expect(shortcut).toBeVisible()
+    await page.getByRole('searchbox', { name: 'Поиск' }).focus()
+    await expect(shortcut).toBeHidden()
+  })
+
+  // A tablet as wide as a desktop: pointer: coarse, which hasTouch makes this Chromium one.
+  test.describe('with a finger', () => {
+    test.use({ hasTouch: true })
+
+    test('the field shows no shortcut', async ({ page }) => {
+      await openSearch(page, '/search', 'Дюна')
+      await expect(page.locator('.search-shortcut')).toHaveCount(1)
+      await expect(page.locator('.search-shortcut')).toBeHidden()
+    })
+  })
+
   test('results, dark, Russian', async ({ page }) => {
     await openSearch(page, '/search?q=%D0%B0', 'Дюна')
     await expect(page).toHaveScreenshot('desktop-results-dark-ru.png')
