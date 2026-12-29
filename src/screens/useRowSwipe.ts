@@ -47,7 +47,7 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       if (left <= 0) return drop(target)
       if (closed.has(target)) {
         if (left >= (before ?? 0)) sendBack(target)
-      } else if (target !== open) {
+      } else {
         close(target)
         open = target
       }
@@ -65,7 +65,7 @@ export function useRowSwipe(): { swiped: ReadonlySet<string>; list: RefCallback<
       const row = target.closest(ROW)
       // A row on its way back still has its card under a finger that meant its shortcuts.
       if (!open && !closing && !(row && row.scrollLeft > 0)) return
-      if (!closing) close()
+      close()
       if (row && !target.closest('.dl-swipe-actions')) {
         event.preventDefault()
         event.stopPropagation()

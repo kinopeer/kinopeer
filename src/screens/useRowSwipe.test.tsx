@@ -262,6 +262,15 @@ describe('useRowSwipe', () => {
     expect(sentBack.mock.calls).toEqual([['b', BACK]])
   })
 
+  it('keeps the open row open as others change places after it was touched again', () => {
+    const { rerender } = render(<List />)
+    scrolls('b', 168)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'open b' }))
+    putAnew('b', () => rerender(<List rows={['c', 'b', 'a']} />))
+    expect(screen.getByTestId('b').scrollLeft).toBe(168)
+    expect(aside()).toEqual(['b aside'])
+  })
+
   it('leaves a row moving under the finger where it is, ahead of its last scroll event', () => {
     const { rerender } = render(<List />)
     scrolls('b', 60)
