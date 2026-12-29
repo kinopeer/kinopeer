@@ -78,7 +78,9 @@ function TitleDownload({ torrent }: { torrent: Torrent }) {
           <div className="t-cap title-dl-release">
             {coverage && (
               <>
-                <Badge>{coverage}</Badge>{' '}
+                <Badge>
+                  <span className="ks-trunc">{coverage}</span>
+                </Badge>{' '}
               </>
             )}
             {info.resolution && (

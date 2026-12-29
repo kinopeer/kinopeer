@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import { getTorrentTrackers, type Torrent } from '../api/qbittorrent'
@@ -9,6 +9,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
+import { PageBar } from '../components/PageBar'
 import { Poster } from '../components/Poster'
 import { ProgressBar } from '../components/ProgressBar'
 import { SheetPresence } from '../components/Sheet'
@@ -134,23 +135,23 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   const Heading = drawer ? 'h2' : 'h1'
   // Opened from inside the app: go back. Opened from a shared link: there's nothing to go back to.
   const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/'))
-  const backButton = drawer ? (
-    <IconButton icon="close" variant="glass" label={t('common.close')} className="torrent-close" onClick={onClose} />
-  ) : (
-    <IconButton
-      icon="chevron-left"
-      variant="glass"
-      label={t('common.back')}
-      iconSize={24}
-      className="torrent-back"
-      onClick={goBack}
-    />
-  )
+  // The first in every state, so its button stays the same one.
+  const bar = (more?: ReactNode) =>
+    drawer ? (
+      <>
+        <IconButton icon="close" variant="glass" label={t('common.close')} className="torrent-close" onClick={onClose} />
+        {more}
+      </>
+    ) : (
+      <PageBar name={torrent && titleOf(torrent)} onBack={goBack}>
+        {more}
+      </PageBar>
+    )
 
   if (data === null && offline) {
     return (
       <Root className={cx('torrent torrent-message', drawer && 'is-drawer')}>
-        {backButton}
+        {bar()}
         <UnreachableState unreachable={unreachable} onRetry={refresh} />
       </Root>
     )
@@ -159,9 +160,8 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   if (data === null) {
     return (
       <Root className={cx('torrent', drawer && 'is-drawer')} aria-busy="true">
-        {backButton}
-        {/* Keyed as the loaded page's are, so they stay in place when it comes: matched by position,
-            the loaded page's More button, which this hasn't, would turn this body into its hero. */}
+        {bar()}
+        {/* Keyed as the loaded page's are, so they stay in place when it comes. */}
         <div key="hero" className="torrent-hero" />
         <div key="body" className="torrent-body" role="status">
           <span className="sr-only">{t('torrent.loading')}</span>
@@ -181,7 +181,7 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
   if (!torrent) {
     return (
       <Root className={cx('torrent torrent-message', drawer && 'is-drawer')}>
-        {backButton}
+        {bar()}
         <EmptyState
           icon="download"
           tone="muted"
@@ -258,22 +258,23 @@ export function TorrentDetails({ hash, onSessionLost, onClose, titleId, onDelete
 
   return (
     <Root className={cx('torrent', drawer && 'is-drawer')}>
-      {backButton}
-      <IconButton
-        icon="more"
-        variant="glass"
-        label={t('downloads.moreActions', { name: title })}
-        iconSize={22}
-        className="torrent-more"
-        dot={match === null ? t('match.unmatched') : undefined}
-        aria-haspopup={drawer ? 'menu' : undefined}
-        aria-expanded={drawer ? menuOpen !== null : undefined}
-        onClick={(event) => {
-          if (menuOpen && drawer) return closeMenu()
-          setMenuAnchor(event.currentTarget)
-          menu.open(hash)
-        }}
-      />
+      {bar(
+        <IconButton
+          icon="more"
+          variant="glass"
+          label={t('downloads.moreActions', { name: title })}
+          iconSize={22}
+          className={drawer ? 'torrent-more' : undefined}
+          dot={match === null ? t('match.unmatched') : undefined}
+          aria-haspopup={drawer ? 'menu' : undefined}
+          aria-expanded={drawer ? menuOpen !== null : undefined}
+          onClick={(event) => {
+            if (menuOpen && drawer) return closeMenu()
+            setMenuAnchor(event.currentTarget)
+            menu.open(hash)
+          }}
+        />,
+      )}
       <div key="hero" className="ks-hero torrent-hero" aria-hidden="true">
         {poster && <img src={poster} alt="" className="ks-hero-art torrent-hero-art" />}
         <div className="torrent-hero-fade" />

@@ -1,11 +1,21 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
-/** One text on the page and the least contrast its pixels' background leaves it. */
+/**
+ * How a screenshot of the page takes its animations. Playwright's `disabled` finishes each one first,
+ * which shows an animation driven by the scroll at its end wherever the page is scrolled (the phone's
+ * `PageBar`), and leaves it off its timeline. Under reduced motion, which the tests run with, the rest
+ * are over in 1ms (`base.css`), so there's nothing to finish. It goes once `disabled` leaves the
+ * animations on a scroll timeline alone.
+ */
+export const animationsFor = (page: Page): Promise<'allow' | 'disabled'> =>
+  page.evaluate(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'allow' : 'disabled'))
+
+/** One text on the page, or a button's icon, and the least contrast its pixels' background leaves it. */
 interface TextContrast {
   text: string
   /** WCAG 1.4.3's ratio, against the pixel behind the text that is the nearest to its color. */
   ratio: number
-  /** What AA asks of its size: 3 of large text, 4.5 of the rest. */
+  /** What AA asks of it: 3 of large text and of an icon, 4.5 of the rest. */
   asked: number
 }
 
@@ -16,9 +26,23 @@ interface TextContrast {
  * area has to be in the viewport (a text outside it throws) with nothing over it, and its texts
  * opaque: an `opacity` above them isn't read.
  */
-export async function textContrasts(area: Locator): Promise<TextContrast[]> {
+export const textContrasts = (area: Locator) => contrasts(area, false)
+
+/** The same of the buttons' icons inside `area`, each named by its button. */
+export const iconContrasts = (area: Locator) => contrasts(area, true)
+
+async function contrasts(area: Locator, icons: boolean): Promise<TextContrast[]> {
   const page = area.page()
-  const texts = await area.evaluate((root) => {
+  const texts = await area.evaluate((root, icons) => {
+    const box = ({ x, y, width, height }: DOMRect) => ({ x, y, width, height })
+    if (icons) {
+      return [...root.querySelectorAll('button > svg')].map((icon) => ({
+        text: icon.parentElement!.getAttribute('aria-label')!,
+        color: getComputedStyle(icon).color,
+        large: true,
+        boxes: [box(icon.getBoundingClientRect())],
+      }))
+    }
     const found: { text: string; color: string; large: boolean; boxes: { x: number; y: number; width: number; height: number }[] }[] = []
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     while (walker.nextNode()) {
@@ -35,18 +59,18 @@ export async function textContrasts(area: Locator): Promise<TextContrast[]> {
         color,
         // WCAG's 18pt, or 14pt in bold, in CSS pixels.
         large: size >= 24 || (size >= 18.66 && Number(fontWeight) >= 700),
-        boxes: [...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height })),
+        boxes: [...range.getClientRects()].map(box),
       })
     }
     return found
-  })
+  }, icons)
   // A constructed stylesheet: the app's Content-Security-Policy refuses an inline one, `screenshot`'s `style` too.
   await page.evaluate(() => {
     const transparent = new CSSStyleSheet()
     transparent.replaceSync('* { color: transparent !important; }')
     document.adoptedStyleSheets = [transparent]
   })
-  const png = (await page.screenshot({ animations: 'disabled' })).toString('base64')
+  const png = (await page.screenshot({ animations: await animationsFor(page) })).toString('base64')
   await page.evaluate(() => {
     document.adoptedStyleSheets = []
   })

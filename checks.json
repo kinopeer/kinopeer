@@ -20,7 +20,7 @@
     "testsLeftOut": ["/tests/checks.test.ts", "/unraid/xml-files.test.ts", "/tests/architecture.test.ts"]
   },
   "budgets": {
-    "size": { "js": 283400, "css": 18000, "rest": 193600 },
+    "size": { "js": 283400, "css": 19100, "rest": 193600 },
     "layoutShiftCeiling": 0.1,
     "screenshotThreshold": 0.02,
     "layoutShift": {
@@ -31,6 +31,12 @@
     },
     "accessibilityTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
     "accessibility": {
+      "headers": {
+        "bar-title-320-dark-ru": {},
+        "bar-title-320-light-ru": {},
+        "bar-torrent-320-dark-ru": {},
+        "bar-torrent-320-light-ru": {}
+      },
       "downloads": {
         "menu-failed-behind-dark-ru": {},
         "desktop-list-past-queue-dark-ru": {},
