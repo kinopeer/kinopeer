@@ -161,7 +161,8 @@ function SignedIn() {
                     </Route>
                   ) : (
                     <>
-                      <Route index element={<DownloadsScreen onSessionLost={onSessionLost} onSelectingChange={setSelecting} />} />
+                      {/* A screen for each history entry, whose filters, scroll and selection are its own, also on Back straight from one to another. */}
+                      <Route index element={<DownloadsScreen key={page.key} onSessionLost={onSessionLost} onSelectingChange={setSelecting} />} />
                       <Route path={TORRENT_PATH} element={<TorrentScreen onSessionLost={onSessionLost} />} />
                     </>
                   )}
