@@ -1,4 +1,4 @@
-import { setSignInNeed } from './auth/signInNeed'
+import { setSignInNeed, timesSignedIn } from './auth/signInNeed'
 import type { SignInNeed } from './auth/types'
 
 /** A proxy in front of Kinopeer redirected the request to its sign-in. */
@@ -52,9 +52,11 @@ export function onProxySignIn(next: ProxySignInHandlers): void {
  * after loading the screen once through it, and then a redirect to the same origin needs following.
  *
  * A request Kinopeer's own login holds back (server/auth.ts) fails with SignInRequiredError and sets
- * the page's `signInNeed`, so the app shows its sign-in in place of the screen that sent it.
+ * the page's `signInNeed`, so the app shows its sign-in in place of the screen that sent it, unless
+ * the browser has signed in since it was sent: it was held back for a login that's there now.
  */
 export async function fetchKinopeer(url: string, init: RequestInit = {}): Promise<Response> {
+  const sentAfter = timesSignedIn()
   const response = await fetch(url, { ...init, credentials: 'same-origin', redirect: 'manual' })
   if (response.type === 'opaqueredirect') {
     handlers.signIn()
@@ -63,7 +65,7 @@ export async function fetchKinopeer(url: string, init: RequestInit = {}): Promis
   handlers.answered()
   const need = response.status === 401 ? response.headers.get(AUTH_HEADER) : null
   if (need === 'sign-in' || need === 'set-up') {
-    setSignInNeed(need)
+    if (sentAfter === timesSignedIn()) setSignInNeed(need)
     throw new SignInRequiredError(need)
   }
   return response

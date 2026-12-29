@@ -44,13 +44,19 @@ async function send(method: 'POST' | 'PUT', path: string, body?: PasswordBody | 
   throw new AuthError(response.status, answer.error, typeof answer.retryAfterMs === 'number' ? answer.retryAfterMs : undefined)
 }
 
+/** Requests sent before the sign-in may still be on their way, held back for good: none is joined after it. */
+function signedIn(): void {
+  sharedRequests.clear()
+  setSignInNeed(null)
+}
+
 /**
  * Sets the first password on a server that has none, and signs this browser in. Rejects with an
  * AuthError: code 'too-short', or 'already-set' when someone else set one first.
  */
 export async function setUpPassword(password: string): Promise<void> {
   await send('POST', 'setup', { password })
-  setSignInNeed(null)
+  signedIn()
 }
 
 /**
@@ -59,7 +65,7 @@ export async function setUpPassword(password: string): Promise<void> {
  */
 export async function signIn(password: string): Promise<void> {
   await send('POST', 'login', { password })
-  setSignInNeed(null)
+  signedIn()
 }
 
 /**

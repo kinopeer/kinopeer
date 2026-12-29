@@ -110,6 +110,59 @@ describe('useQbitSession', () => {
     await waitFor(() => expect(result.current.session).toStrictEqual({ status: 'unreachable', who: 'qbittorrent', failure: 'refused' }))
   })
 
+  it('keeps the answer to an address saved while the page’s first check was on its way, whenever that check answers (#906)', async () => {
+    let first: (error: unknown) => void = () => {}
+    getAppVersion.mockReturnValueOnce(new Promise((_resolve, reject) => (first = reject))).mockResolvedValue('5.2.4')
+    login.mockResolvedValue(SAVED)
+    const { result } = renderHook(() => useQbitSession())
+    await act(() => result.current.signIn('', '', 'http://192.168.1.10:8080'))
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    act(() => result.current.notePolled())
+    await act(async () => first(qbittorrentDown()))
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    expect(getAppVersion).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the last check’s answer when the first check and an address saved after it answer later (#906)', async () => {
+    const answers: ((version: string) => void)[] = []
+    const onItsWay = () => new Promise<string>((resolve) => answers.push(resolve))
+    getAppVersion.mockImplementationOnce(onItsWay).mockImplementationOnce(onItsWay).mockResolvedValue('5.2.4')
+    login.mockResolvedValue(SAVED)
+    const { result } = renderHook(() => useQbitSession())
+    let saving: Promise<unknown> | undefined
+    await act(async () => void (saving = result.current.signIn('', '', 'http://192.168.1.10:8080')))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(() => result.current.recheck())
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    await act(async () => answers[0]!('5.2.0'))
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+    await act(async () => {
+      answers[1]!('5.2.1')
+      await saving
+    })
+    expect(result.current.session).toEqual({ status: 'connected', version: '5.2.4' })
+  })
+
+  it('says nothing answers when a check gets no answer, though the poll had one before that check was sent (#906)', async () => {
+    getAppVersion.mockResolvedValueOnce('5.2.4').mockRejectedValueOnce(qbittorrentDown()).mockResolvedValue('5.2.4')
+    const { result } = renderHook(() => useQbitSession())
+    await waitFor(() => expect(result.current.session.status).toBe('connected'))
+    act(() => result.current.notePolled())
+    await act(() => result.current.recheck())
+    expect(result.current.session.status).toBe('unreachable')
+    expect(getAppVersion).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes what a check says of the session, whatever the poll had (#906)', async () => {
+    let refuse: (error: unknown) => void = () => {}
+    getAppVersion.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+    const { result } = renderHook(() => useQbitSession())
+    act(() => result.current.notePolled())
+    await act(async () => refuse(new api.UnauthorizedError()))
+    expect(result.current.session.status).toBe('signed-out')
+    expect(getAppVersion).toHaveBeenCalledTimes(1)
+  })
+
   it('saves the login on the server and connects', async () => {
     getAppVersion.mockRejectedValueOnce(new api.UnauthorizedError()).mockResolvedValue('5.2.4')
     login.mockResolvedValue(SAVED)

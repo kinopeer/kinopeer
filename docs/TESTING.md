@@ -1351,6 +1351,10 @@ has the budgets' rule.
   chain that's wrong fails rather than reads by chance. The same address asked twice is two answers, in the order
   asked (on desktop, the drawer's lookup of its torrent's title and the list's, at the same address);
   `claimant` in `scripts/layout-shift/answers.ts` decides which a request is.
+- **A later visit.** Where the last visit ended connected, the screen opens beside the session's
+  checks, whose answers then land under it instead of before it (`setup.md` → A later visit's
+  start). The first case of each screen, on a phone and on desktop, is read so too
+  (`onLaterVisit`): its chain without the waits for the checks, against the same budget.
 - **Two orders, by a rule.** Answers out at the same time land in two orders, each a test: the one
   the page asked for first lands first, or the one it asked for last (`pick`), among those held.
   Before each choice the test waits for every answer the chain says is due once those landed so

@@ -1,5 +1,6 @@
 import { clearGuesses, getMatches, saveMatches, type Matches, type StoredMatch, type StoredTitle } from '../api/matches'
 import { pruneWebuiMatches } from '../api/matches/webui'
+import { retryAsConnected } from '../logic/connected'
 import { CHECK_INTERVAL_MS, MISSING_GRACE_MS } from '../logic/titleMatches'
 
 /**
@@ -74,6 +75,8 @@ export function loadServerMatches(): Promise<void> {
   if (matches === undefined || (failedAt !== undefined && Date.now() - failedAt > RETRY_MS)) return load()
   return Promise.resolve()
 }
+
+retryAsConnected({ onItsWay: () => loading, failed: () => failedAt !== undefined, again: () => void load() })
 
 async function save(): Promise<void> {
   saveTimer = undefined

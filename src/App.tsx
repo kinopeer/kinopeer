@@ -26,6 +26,7 @@ import { TorrentDrawerOverPage } from './screens/TorrentDrawer'
 import { TorrentScreen } from './screens/TorrentScreen'
 import { WebuiConnectScreen } from './screens/WebuiConnectScreen'
 import { useAltSpeedSwitch } from './screens/useAltSpeedSwitch'
+import { endedConnected, keepConnected } from './session/lastStart'
 import { useQbitSession } from './session/useQbitSession'
 import { useSetupSteps } from './session/useSetupSteps'
 import { freeSpace } from './torrents/freeSpace'
@@ -49,15 +50,23 @@ import './App.css'
  */
 function App() {
   const need = useSyncExternalStore(onSignInNeed, signInNeed)
+  // Signed out, or a session that ended: the next visit starts from the sign-in's answer.
+  useEffect(() => {
+    if (need) keepConnected(false)
+  }, [need])
   // Toasts for every screen, the sign-in and the connect screen included: their language switch
   // says when a language can't be loaded. The WebUI build has no Kinopeer server, so no login of its own.
   return <ToastProvider>{need && !__WEBUI__ ? <SignInScreen need={need} /> : <SignedIn />}</ToastProvider>
 }
 
-/** The app once Kinopeer's server answers it: qBittorrent's connection first, then the screens. */
+/**
+ * The app once Kinopeer's server answers it: qBittorrent's connection first, then onboarding's steps,
+ * then the screens. Where this browser's last visit ended on the screens, they open at once (`early`),
+ * their own requests beside the checks, until a check says otherwise (#906).
+ */
 function SignedIn() {
   const { t } = useTranslation()
-  const { session, recheck, signIn } = useQbitSession()
+  const { session, recheck, signIn, notePolled } = useQbitSession()
   const setup = useSetupSteps(session.status === 'connected')
   const location = useLocation()
   const navigationType = useNavigationType()
@@ -86,14 +95,23 @@ function SignedIn() {
     signIn(username, password, url, (settings) => {
       if (canSetQbittorrentPassword(settings)) offerPassword(username, password)
     })
+  const checking = session.status === 'checking' || (session.status === 'connected' && setup.step === 'checking')
   const screensShowing = session.status === 'connected' && setup.step === 'done' && !offering
+  // Only for the page's start: once the checks have answered, a later one waits as on a first visit.
+  const [early, setEarly] = useState(endedConnected)
+  if (early && !checking) setEarly(false)
+  // What the visit ends on so far; a step skipped is asked again on the next one, so it isn't set up.
+  const connected = screensShowing && !setup.skipped
+  useEffect(() => {
+    if (!checking) keepConnected(connected)
+  }, [checking, connected])
   usePageviews(location.pathname, screensShowing)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
   const under = isTorrentPath(location.pathname) ? backgroundOf(location)?.pathname : undefined
   useTitleOpens(location.pathname, location.search, under, screensShowing, navigationType === 'POP')
 
-  const connecting = (
+  if (checking && !early) return (
     <main className="screen home" aria-busy="true">
       <span className="screen-spinner" aria-hidden="true" />
       <p className="t-body c2">{t('app.connecting')}</p>
@@ -102,9 +120,7 @@ function SignedIn() {
 
   switch (session.status) {
     case 'checking':
-      return connecting
     case 'connected': {
-      if (setup.step === 'checking') return connecting
       if (offering) return (
           <QbittorrentPasswordScreen
             username={typedLogin?.username}
@@ -115,18 +131,22 @@ function SignedIn() {
             onSessionEnded={() => void recheck()}
           />
         )
-      if (setup.step === 'tmdb') return <TmdbKeyScreen onDone={() => setup.finish('tmdb')} onSkip={() => setup.finish('tmdb')} />
-      if (setup.step === 'prowlarr') return <ProwlarrSetupScreen onDone={() => setup.finish('prowlarr')} onSkip={() => setup.finish('prowlarr')} />
+      if (setup.step === 'tmdb') return <TmdbKeyScreen onDone={() => setup.finish('tmdb')} onSkip={() => setup.skip('tmdb')} />
+      if (setup.step === 'prowlarr') return <ProwlarrSetupScreen onDone={() => setup.finish('prowlarr')} onSkip={() => setup.skip('prowlarr')} />
       const tabs: TabBarItem[] = [
         { to: '/', icon: 'download', label: t('nav.downloads'), also: ['/torrent/'] },
         { to: '/search', icon: 'search', label: t('nav.search') },
         { to: '/settings', icon: 'settings', label: t('nav.settings') },
       ]
-      const onSessionLost = () => void recheck()
+      const version = session.status === 'connected' ? session.version : undefined
+      const onSessionLost = () => {
+        setEarly(false)
+        void recheck()
+      }
       return (
-        <MainDataProvider onUnauthorized={onSessionLost}>
+        <MainDataProvider onUnauthorized={onSessionLost} onAnswered={notePolled}>
           <UpdatedToast />
-          <WebuiHeartbeat version={session.version} />
+          {screensShowing && version && <WebuiHeartbeat version={version} />}
           <TorrentRequestsProvider>
             <RecheckAfterDeletion />
             <div className="app-shell">
@@ -162,7 +182,7 @@ function SignedIn() {
                 </Routes>
               )}
               {isDesktop ? (
-                <AppSidebar items={tabs} version={session.version} pathname={background?.pathname} />
+                <AppSidebar items={tabs} version={version} pathname={background?.pathname} />
               ) : (
                 !selecting && <AppTabBar items={tabs} />
               )}
@@ -251,7 +271,7 @@ function AppTabBar({ items }: { items: TabBarItem[] }) {
 }
 
 /** The desktop sidebar with how many torrents are downloading and qBittorrent's status, from the shared poll. */
-function AppSidebar({ items: tabs, version, pathname }: { items: TabBarItem[]; version: string; pathname?: string }) {
+function AppSidebar({ items: tabs, version, pathname }: { items: TabBarItem[]; version?: string; pathname?: string }) {
   const { t } = useTranslation()
   const items = useWithDot(tabs)
   const main = useMainData()

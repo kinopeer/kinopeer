@@ -15,7 +15,8 @@ export interface RequestOptions {
    * one request on its way serves them all, and its answer serves those that come later for this many
    * ms (0: only while it's on its way). The key then names the request itself, the same for every
    * caller, and a kept answer shows at once, as does one the app keeps for the key later (`set`, a
-   * save's answer). Without it the caller asks on its own.
+   * save's answer), and where the caller's own run failed, the key's next answer, whoever asked for it
+   * (#906). Without it the caller asks on its own.
    */
   freshFor?: number
   /**
@@ -64,13 +65,19 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
     // A shared caller follows the answers kept for its key from elsewhere (a save's), which are newer than
     // its own run's, so that run's answer no longer counts once one came.
     let overtaken = false
-    const unfollow =
-      freshFor === undefined
-        ? undefined
-        : sharedRequests.follow<T>(key, (data) => {
-            overtaken = true
-            setSettled({ key, attempt, data })
-          })
+    let unfollowNext: (() => void) | undefined
+    const take = (data: T) => {
+      overtaken = true
+      unfollowNext?.()
+      setSettled({ key, attempt, data })
+    }
+    const unfollow = freshFor === undefined ? undefined : sharedRequests.follow<T>(key, take)
+    // After a shared caller's own run failed, an answer kept for the key is a newer request's, since a
+    // failed one keeps none.
+    const takeNewer = () => {
+      const newer = sharedRequests.peek<T>(key, Infinity)
+      if (newer) take(newer.data)
+    }
     const run =
       freshFor === undefined
         ? loadRef.current(controller.signal)
@@ -81,11 +88,16 @@ export function useRequest<T>(key: string | null, load: (signal: AbortSignal) =>
         if (!controller.signal.aborted && !overtaken) setSettled({ key, attempt, data })
       },
       (error: unknown) => {
-        if (!controller.signal.aborted && !overtaken) setSettled({ key, attempt, error })
+        if (controller.signal.aborted || overtaken) return
+        setSettled({ key, attempt, error })
+        if (freshFor === undefined) return
+        unfollowNext = sharedRequests.followLast(takeNewer)
+        takeNewer()
       },
     )
     return () => {
       unfollow?.()
+      unfollowNext?.()
       controller.abort()
     }
   }, [key, attempt, freshFor])
