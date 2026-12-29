@@ -194,6 +194,18 @@ describe('the details drawer on desktop', () => {
       expect(link).toHaveFocus()
     })
 
+    it('leaves its picture when the browser closes it itself on Escape', async () => {
+      renderApp(['/', '/torrent/dune'])
+      const drawer = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'Dune: Part Two' })
+      act(() => {
+        // One the page can't hold back, as the browser sends it after another Escape: it closes the dialog next.
+        drawer.dispatchEvent(new Event('cancel'))
+        expect(drawer.open).toBe(false)
+      })
+      await waitFor(() => expect(where()).toBe('/'))
+      expect(picture()).toHaveTextContent('Dune: Part Two')
+    })
+
     it('leaves the picture of the torrent it deleted, as last shown, not that it isn’t found', async () => {
       holdPolls()
       const deletion = held()
