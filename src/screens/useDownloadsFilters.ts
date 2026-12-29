@@ -22,13 +22,15 @@ const kept = new Map<string, DownloadsFilters>()
  */
 export function useDownloadsFilters(): [DownloadsFilters, (change: Partial<DownloadsFilters>) => void] {
   const { key } = useLocation()
-  const [filters, setFilters] = useState(() => kept.get(key) ?? NO_FILTERS)
-  // Under the entry it's on now: a torrent's drawer opens a new one over the same list.
+  const [shown, setShown] = useState(() => ({ key, filters: kept.get(key) ?? NO_FILTERS }))
+  // Another entry on the same screen shows its own filters; one never shown, as a torrent's drawer opens
+  // over the list, takes the list's. Set while rendering, so nothing of this render is used.
+  if (shown.key !== key) setShown({ key, filters: kept.get(key) ?? shown.filters })
   useEffect(() => {
-    kept.set(key, filters)
-  }, [key, filters])
-  const change = useCallback((next: Partial<DownloadsFilters>) => setFilters((current) => ({ ...current, ...next })), [])
-  return [filters, change]
+    kept.set(shown.key, shown.filters)
+  }, [shown])
+  const change = useCallback((next: Partial<DownloadsFilters>) => setShown((current) => ({ ...current, filters: { ...current.filters, ...next } })), [])
+  return [shown.filters, change]
 }
 
 /** Forgets every entry's filters (tests start from none). */

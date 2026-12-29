@@ -109,8 +109,9 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
     if (next !== type) captureUsage('downloads_filtered', { type: next })
   }
   const setQuery = (next: string) => changeFilters({ query: next })
-  // Open from the start over a name filter that came back, so what narrows the list is seen.
-  const [searchOpen, setSearchOpen] = useState(query !== '')
+  // Opened by hand on a phone. A name filter that came back shows its field too, so what narrows the list is seen.
+  const [searchOpened, setSearchOpened] = useState(false)
+  const searchOpen = searchOpened || query !== ''
   const actions = useTorrentOverlay(data?.torrents)
   // The More button that opened the actions: on desktop they are a menu next to it.
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null)
@@ -210,7 +211,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   }
 
   const toggleSearch = () => {
-    setSearchOpen((open) => !open)
+    setSearchOpened(!searchOpen)
     setQuery('')
   }
 
@@ -450,8 +451,13 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             aria-label={t('downloads.search')}
             placeholder={t('downloads.search')}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoFocus
+            onChange={(event) => {
+              setQuery(event.target.value)
+              // Cleared, it stays for the next name.
+              setSearchOpened(true)
+            }}
+            // One that came back takes no focus, which would bring up the keyboard over the list.
+            autoFocus={searchOpened}
           />
         )}
 
