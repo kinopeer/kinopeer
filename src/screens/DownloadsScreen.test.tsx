@@ -933,8 +933,10 @@ describe('DownloadsScreen’s swiped row', () => {
       expect(measured()).toEqual([false, false, false])
       const [first] = screen.getAllByRole('listitem')
       act(() => laidOut.get(first)!())
-      expect(measured()).toEqual([true, false, false])
       expect(laidOut.has(first)).toBe(false)
+      // Not while the browser goes through the sizes that changed: it takes that for a loop.
+      expect(measured()).toEqual([false, false, false])
+      await waitFor(() => expect(measured()).toEqual([true, false, false]))
     }
   })
 })
