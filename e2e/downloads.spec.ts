@@ -21,9 +21,13 @@ async function openDownloads(page: Page, options: AppOptions = {}) {
 /**
  * Sets what trackKeyboardInset sets while the on-screen keyboard is open (Chromium has none to open),
  * by its own rule: the page visible above it, `top` pixels down the layout viewport when the
- * browser scrolled to show the field.
+ * browser scrolled to show the field. Once `sheet`, whose field the keyboard is for, is where it opens:
+ * a keyboard opened while it still slides in lays it out under a pointer that it's nowhere near at
+ * rest, and Chromium now and then keeps the hover (#886).
  */
-async function openKeyboard(page: Page, { height, top = 0 }: { height: number; top?: number }) {
+async function openKeyboard(sheet: Locator, { height, top = 0 }: { height: number; top?: number }) {
+  await atRest(sheet)
+  const page = sheet.page()
   const layoutHeight = page.viewportSize()!.height
   const area = keyboardArea({ layoutHeight, height, offsetTop: top, scale: 1 })!
   await page.evaluate((area) => {
@@ -96,7 +100,7 @@ test.describe('downloads, the smallest phone', () => {
     const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
     const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
     await field.fill('2,5')
-    await openKeyboard(page, { height: 315 })
+    await openKeyboard(sheet, { height: 315 })
     await field.press('Enter')
     const error = sheet.getByRole('alert')
     await expect(error).toBeVisible()
@@ -119,7 +123,7 @@ test.describe('downloads, the smallest phone', () => {
       await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
       const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
       await sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' }).fill('2,5')
-      await openKeyboard(page, { height: 315 })
+      await openKeyboard(sheet, { height: 315 })
       const saved = page.waitForRequest(/\/torrents\/setUploadLimit$/)
       await sheet.getByRole('button', { name: 'Сохранить' }).tap()
       await saved
@@ -137,7 +141,7 @@ test.describe('downloads, the smallest phone', () => {
     const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
     const field = sheet.getByRole('textbox', { name: 'Лимит загрузки, МБ/с' })
     await field.fill('2,5')
-    await openKeyboard(page, { height: 315 })
+    await openKeyboard(sheet, { height: 315 })
     await field.press('Enter')
     await expect(sheet.getByRole('alert')).toBeVisible()
     await field.press('Enter')
@@ -177,7 +181,7 @@ test.describe('downloads, phone, with motion', () => {
         await atRest(sheet)
         const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
         await field.fill('2,5')
-        await openKeyboard(page, { height })
+        await openKeyboard(sheet, { height })
         await atRest(sheet)
         await field.press('Enter')
         const error = sheet.getByRole('alert')
@@ -201,7 +205,7 @@ test.describe('downloads, phone, with motion', () => {
       await atRest(sheet)
       const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
       await field.fill('2,5')
-      await openKeyboard(page, { height: 315 })
+      await openKeyboard(sheet, { height: 315 })
       await atRest(sheet)
       const [input, button] = [(await field.boundingBox())!, (await sheet.getByRole('button', { name: 'Сохранить' }).boundingBox())!]
       expect(input.y + input.height).toBeLessThanOrEqual(button.y)
@@ -419,7 +423,7 @@ test.describe('downloads, phone', () => {
     await openDownloads(page, { downloadsView: 'grid' })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
     await page.getByRole('button', { name: 'Лимиты скорости', exact: true }).click()
-    await openKeyboard(page, { height: 508 })
+    await openKeyboard(page.getByRole('dialog', { name: 'Лимиты скорости' }), { height: 508 })
     // Off the item just pressed: the sheet's Save comes up under it, and Chromium updates a hover
     // only when it next looks, so the button showed its hover in some runs and not in others.
     await page.mouse.move(0, 0)
@@ -433,7 +437,7 @@ test.describe('downloads, phone', () => {
     await page.getByRole('button', { name: 'Перенести файлы…' }).click()
     const sheet = page.getByRole('dialog', { name: 'Перенести файлы' })
     await expect(sheet.getByRole('group', { name: 'Папки qBittorrent' })).toBeVisible()
-    await openKeyboard(page, { height: 508, top: 120 })
+    await openKeyboard(sheet, { height: 508, top: 120 })
     await settle(page)
     await expect(page).toHaveScreenshot('move-keyboard-dark-ru.png')
   })
@@ -791,8 +795,7 @@ test.describe('downloads, narrow desktop', () => {
     await openDownloads(page, { downloadsView: 'list' })
     await page.getByRole('button', { name: 'Ещё действия: Дюна: Часть вторая' }).click()
     await page.getByRole('menuitem', { name: 'Лимиты скорости' }).click()
-    await expect(page.getByRole('dialog', { name: 'Лимиты скорости' })).toBeVisible()
-    await openKeyboard(page, { height: 420 })
+    await openKeyboard(page.getByRole('dialog', { name: 'Лимиты скорости' }), { height: 420 })
     await settle(page)
     await expect(page).toHaveScreenshot('desktop-speed-limits-keyboard-dark-ru.png')
   })
@@ -809,7 +812,7 @@ test.describe('downloads, narrow desktop', () => {
       const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
       const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
       await field.fill('2,5')
-      await openKeyboard(page, { height: 360 })
+      await openKeyboard(sheet, { height: 360 })
       await field.press('Enter')
       const error = sheet.getByRole('alert')
       await expect(error).toBeVisible()
@@ -828,7 +831,7 @@ test.describe('downloads, narrow desktop', () => {
       const sheet = page.getByRole('dialog', { name: 'Лимиты скорости' })
       const field = sheet.getByRole('textbox', { name: 'Лимит отдачи, МБ/с' })
       await field.fill('2,5')
-      await openKeyboard(page, { height: 300 })
+      await openKeyboard(sheet, { height: 300 })
       await field.press('Enter')
       const error = sheet.getByRole('alert')
       await expect(error).toBeVisible()
