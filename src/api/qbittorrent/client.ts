@@ -193,23 +193,23 @@ async function getFolderPreferences(signal?: AbortSignal): Promise<FolderPrefere
 }
 
 /**
- * The session check's answer, kept for the page: qBittorrent's version doesn't change under an open
- * page but by an update, which only the folders shown would miss until a reload.
+ * The last version a session check brought, however old: it doesn't change under an open page but by
+ * an update, which only the folders shown would miss until a reload. Undefined before the first one,
+ * which a screen may open beside (#906) and which may take long: nothing waits for it.
  */
-function keptVersion(signal?: AbortSignal): Promise<string | undefined> {
-  return sharedRequests.get(APP_VERSION_KEY, getAppVersion, { freshFor: Infinity, signal }).catch((): undefined => undefined)
+function knownVersion(): string | undefined {
+  return sharedRequests.last<string>(APP_VERSION_KEY)
 }
 
 /** Categories by name, the default save path and how qBittorrent uses category folders. */
 export async function getSaveLocations(signal?: AbortSignal): Promise<SaveLocations> {
-  const [categories, defaultPath, preferences, version] = await Promise.all([
+  const [categories, defaultPath, preferences] = await Promise.all([
     getCategories(signal).catch(() => []),
     getDefaultSavePath(signal).catch(() => ''),
     // qBittorrent's defaults: manual mode, no subcategories.
     getFolderPreferences(signal).catch((): FolderPreferences => ({ use_subcategories: false })),
-    keptVersion(signal),
   ])
-  return saveLocations(categories, defaultPath, preferences, version)
+  return saveLocations(categories, defaultPath, preferences, knownVersion())
 }
 
 /**
@@ -218,9 +218,9 @@ export async function getSaveLocations(signal?: AbortSignal): Promise<SaveLocati
  * qBittorrent doesn't send its categories or preferences, rather than showing part of them.
  */
 export async function getFolders(signal?: AbortSignal): Promise<Folders> {
-  const [categories, preferences, version] = await Promise.all([getCategories(signal), getFolderPreferences(signal), keptVersion(signal)])
+  const [categories, preferences] = await Promise.all([getCategories(signal), getFolderPreferences(signal)])
   return {
-    ...saveLocations(categories, preferences.save_path ?? '', preferences, version),
+    ...saveLocations(categories, preferences.save_path ?? '', preferences, knownVersion()),
     relocateOnDefaultPathChange: preferences.save_path_changed_tmm_enabled === true,
     relocateOnCategoryPathChange: preferences.category_changed_tmm_enabled === true,
     autoTmm: preferences.auto_tmm_enabled === true,

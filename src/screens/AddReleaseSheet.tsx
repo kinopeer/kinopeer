@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { ProwlarrKeyReadError, fetchRelease, type Release, type ReleaseSource } from '../api/prowlarr'
 import { NOTIFY_TAG, TorrentFileUnreadableError, TorrentRefusedError, getSaveLocations, getTorrents, unreachable, type Torrent } from '../api/qbittorrent'
+import { SERVER_SETTINGS_KEY, getServerSettings } from '../api/settings'
 import { posterUrl, type MediaType } from '../api/tmdb'
 import { Accordion } from '../components/Accordion'
 import { Badge } from '../components/Badge'
@@ -168,6 +169,11 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
   const namable = namesPlan?.named === true
   const mediaNames = namable && (chosenNames ?? settings.mediaNames)
 
+  // What Download sends by default comes from qBittorrent's categories and the server's settings (the
+  // defaults, the channel to notify through), so it waits until each has come or failed: the sheet may
+  // open before either (#906).
+  const server = useRequest(SERVER_SETTINGS_KEY, (signal) => getServerSettings(signal), { freshFor: Infinity })
+
   // The last locations loaded, kept while they load again after a category is created, so the
   // categories and the folder don't go meanwhile.
   const [loadedWhere, setLoadedWhere] = useState(where.data)
@@ -325,7 +331,7 @@ export function AddReleaseSheet({ release, info, title, onClose, onAdded }: AddR
               icon="download"
               block
               loading={adding}
-              disabled={!offered || adding || (fileCount > 0 && selectedCount === 0)}
+              disabled={!offered || locations === undefined || server.loading || adding || (fileCount > 0 && selectedCount === 0)}
               onClick={() => void add()}
             >
               {t('add.download', { size: format.size(selectedSize) })}

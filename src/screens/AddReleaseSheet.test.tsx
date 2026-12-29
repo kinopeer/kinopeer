@@ -370,6 +370,43 @@ describe('AddReleaseSheet', () => {
     expect(addRelease).toHaveBeenCalledWith({ kind: 'magnet', uri: 'magnet:?xt=urn:btih:abc' }, expect.anything(), undefined)
   })
 
+  it.each([
+    ['the settings last, in the server build', false, 'settings'],
+    ['the settings last, in the WebUI build', true, 'settings'],
+    ['the categories last', false, 'categories'],
+  ])('sends nothing until the categories and the settings its defaults come from have come: %s (#906)', async (_case, isWebui, last) => {
+    vi.stubGlobal('__WEBUI__', isWebui)
+    const locations = await qbt.getSaveLocations()
+    const folders = held<qbt.SaveLocations>()
+    vi.mocked(qbt.getSaveLocations).mockReturnValue(folders.promise)
+    const settings = held<ServerSettings>()
+    void sharedRequests.get(SERVER_SETTINGS_KEY, () => settings.promise, { freshFor: 0 })
+    renderSheet()
+    // The release is ready: its files can be picked.
+    await screen.findByRole('button', { name: /Files: all \(3\)/ })
+    const download = screen.getByRole('button', { name: /^Download ·/ })
+    expect(download).toBeDisabled()
+    const come = [() => folders.resolve(locations), () => settings.resolve({} as ServerSettings)]
+    if (last === 'categories') come.reverse()
+    await act(async () => come[0]())
+    expect(download).toBeDisabled()
+    await act(async () => come[1]())
+    await userEvent.click(download)
+    expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ category: 'TV' }), expect.anything())
+  })
+
+  it('offers Download by this browser’s defaults once the settings have failed (#906)', async () => {
+    const settings = held<ServerSettings>()
+    sharedRequests.get(SERVER_SETTINGS_KEY, () => settings.promise, { freshFor: 0 }).catch(() => {})
+    updateSettings({ startPaused: true })
+    renderSheet()
+    await screen.findByText('TV → /data/tv')
+    expect(screen.getByRole('button', { name: /^Download ·/ })).toBeDisabled()
+    await act(async () => settings.reject(new Error('down')))
+    await userEvent.click(screen.getByRole('button', { name: /^Download ·/ }))
+    expect(addRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ paused: true }), expect.anything())
+  })
+
   it('cancels asking for the folders when the sheet goes away', async () => {
     vi.mocked(qbt.getSaveLocations).mockReturnValue(new Promise(() => {}))
     const { unmount } = renderSheet()

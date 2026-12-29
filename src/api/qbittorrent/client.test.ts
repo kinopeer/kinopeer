@@ -719,13 +719,12 @@ describe('getRefreshInterval', () => {
 
 describe('getSaveLocations', () => {
   const answer =
-    (preferences: string, version = 'v5.0.4') =>
+    (preferences: string) =>
     async (url: string | URL | Request) => {
       const path = String(url)
       if (path.endsWith('/torrents/categories'))
         return new Response('{"TV":{"name":"TV","savePath":""},"Movies":{"name":"Movies","savePath":"/m"}}')
       if (path.endsWith('/app/preferences')) return new Response(preferences)
-      if (path.endsWith('/app/version')) return new Response(version, { status: version ? 200 : 500 })
       return new Response('/downloads\n')
     }
 
@@ -762,29 +761,28 @@ describe('getSaveLocations', () => {
   })
 
   it('puts subcategories under their parent’s folder as the version of qBittorrent does', async () => {
-    fetchMock.mockImplementation(answer('{"use_subcategories":true}', 'v4.6.7'))
+    sharedRequests.set(APP_VERSION_KEY, '4.6.7')
+    fetchMock.mockImplementation(answer('{"use_subcategories":true}'))
     expect(await getSaveLocations()).toMatchObject({ subcategories: false })
-    sharedRequests.clear()
     // qBittorrent 5.2 always has subcategories on and no longer reports the setting.
-    fetchMock.mockImplementation(answer('{}', 'v5.2.0'))
+    sharedRequests.set(APP_VERSION_KEY, '5.2.0')
+    fetchMock.mockImplementation(answer('{}'))
     expect(await getSaveLocations()).toMatchObject({ subcategories: true })
   })
 
-  it('takes the version the page already has rather than asking qBittorrent again', async () => {
-    sharedRequests.set(APP_VERSION_KEY, '4.6.7')
-    fetchMock.mockImplementation(answer('{"use_subcategories":true}', 'v5.0.4'))
-    expect(await getSaveLocations()).toMatchObject({ subcategories: false })
-    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/version')
-  })
+  it('waits for no version still on its way, going by the setting, and takes one that came meanwhile (#906)', async () => {
+    let answerVersion: (version: string) => void = () => {}
+    const check = sharedRequests.get(APP_VERSION_KEY, () => new Promise<string>((resolve) => (answerVersion = resolve)), { freshFor: 0 })
+    fetchMock.mockImplementation(answer('{"use_subcategories":true}'))
+    expect(await getSaveLocations()).toMatchObject({ categories: [{ name: 'Movies' }, { name: 'TV' }], subcategories: true })
+    expect(await getFolders()).toMatchObject({ categories: [{ name: 'Movies' }, { name: 'TV' }], subcategories: true })
 
-  it('cancels its own request of the version when the caller gives up', async () => {
-    const controller = new AbortController()
-    fetchMock.mockImplementation(answer('{}'))
-    const reading = getSaveLocations(controller.signal)
-    controller.abort()
-    await reading.catch(() => undefined)
-    const [, init] = fetchMock.mock.calls.find(([url]) => String(url) === '/qbt/api/v2/app/version')!
-    expect(init?.signal?.aborted).toBe(true)
+    const reading = getSaveLocations()
+    answerVersion('4.6.7')
+    await check
+    expect(await reading).toMatchObject({ subcategories: false })
+    expect(await getFolders()).toMatchObject({ subcategories: false })
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/version')
   })
 
   it('takes the page’s version however old it is, since only an update changes it', async () => {
@@ -792,7 +790,7 @@ describe('getSaveLocations', () => {
     try {
       sharedRequests.set(APP_VERSION_KEY, '4.6.7')
       vi.advanceTimersByTime(APP_VERSION_FRESH_MS * 60)
-      fetchMock.mockImplementation(answer('{"use_subcategories":true}', 'v5.0.4'))
+      fetchMock.mockImplementation(answer('{"use_subcategories":true}'))
       expect(await getSaveLocations()).toMatchObject({ subcategories: false })
       expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/qbt/api/v2/app/version')
     } finally {
@@ -800,8 +798,8 @@ describe('getSaveLocations', () => {
     }
   })
 
-  it('goes by the setting when the version doesn’t answer, and has no subcategories when the preferences don’t', async () => {
-    fetchMock.mockImplementation(answer('{"use_subcategories":true}', ''))
+  it('goes by the setting without a version, and has no subcategories when the preferences don’t answer', async () => {
+    fetchMock.mockImplementation(answer('{"use_subcategories":true}'))
     expect(await getSaveLocations()).toMatchObject({ subcategories: true })
     fetchMock.mockImplementation(async (url) =>
       String(url).endsWith('/app/preferences') ? new Response('', { status: 500, headers: { [BRIDGE_HEADER]: '1' } }) : new Response('v5.2.0'),
