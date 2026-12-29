@@ -1741,20 +1741,19 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledOnce()
     })
 
-    /** A 1000px sheet with 400px of it below the screen as it rests; its box moves with the drag. */
+    /** A 1000px sheet whose last 400px are out of sight, as its stylesheet says by the scroll padding. */
     const goesOnBelow = () => {
       Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
-      vi.spyOn(dialog(), 'getBoundingClientRect').mockImplementation(() => {
-        const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(dialog().style.transform)?.[1] ?? 0)
-        return { bottom: window.innerHeight + 400 + moved } as DOMRect
-      })
+      dialog().style.scrollPaddingBottom = '400px'
     }
 
-    it('measures how far closes it without its part below the screen', () => {
+    it('measures how far closes it without its part out of sight', () => {
       const onClose = renderSheet()
       goesOnBelow()
       // 30% of the 600px in view is 180px.
-      swipe(content(), 100, 300)
+      swipe(content(), 100, 270)
+      expect(onClose).not.toHaveBeenCalled()
+      swipe(content(), 100, 290)
       expect(onClose).toHaveBeenCalledOnce()
     })
 
@@ -1780,12 +1779,7 @@ describe('Sheet', () => {
         },
       )
       Object.defineProperty(dialog(), 'getAnimations', { value: () => [new FakeCssAnimation()], configurable: true })
-      vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({ transform: `matrix(1, 0, 0, 1, 0, ${opening})`, opacity: '1' }) as CSSStyleDeclaration)
-      vi.mocked(dialog().getBoundingClientRect).mockImplementation(() => {
-        const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(dialog().style.transform)?.[1] ?? opening)
-        return { bottom: window.innerHeight + 400 + moved } as DOMRect
-      })
-      Object.defineProperty(dialog(), 'offsetHeight', { value: 1000, configurable: true })
+      vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({ transform: `matrix(1, 0, 0, 1, 0, ${opening})`, opacity: '1', scrollPaddingBottom: '400px' }) as CSSStyleDeclaration)
       // The opening's 100px left plus the finger's 60px down, of the 600px in view.
       touch('touchStart', content(), 100)
       touch('touchMove', content(), 160, 100)
@@ -1809,18 +1803,10 @@ describe('Sheet', () => {
       expect(dialog().style.getPropertyValue('--sheet-shown')).toBe('0.9')
     })
 
-    it('measures its part below the screen without the drag’s own move', () => {
-      const onClose = renderSheet()
-      goesOnBelow()
-      // 170px is short of the 180px that closes it.
-      swipe(content(), 100, 270)
-      expect(onClose).not.toHaveBeenCalled()
-    })
-
     it('gives nothing above where it began to a swipe down that comes back up past it while the keyboard is open', () => {
       renderSheet()
-      // Native sheets give there as against a spring; with the keyboard open nothing of the sheet is
-      // below the screen to show.
+      // Native sheets give there as against a spring; with the keyboard open the sheet is cut off a gap
+      // above it, with nothing more to show.
       document.documentElement.style.setProperty('--keyboard-open', '1')
       onTestFinished(() => {
         document.documentElement.style.removeProperty('--keyboard-open')
@@ -1831,7 +1817,7 @@ describe('Sheet', () => {
       expect(dialog().style.transform).toBe('translateY(0px)')
     })
 
-    it('pulls up nothing while the keyboard is open, with nothing of it below the screen then', () => {
+    it('pulls up nothing while the keyboard is open, cut off a gap above it then', () => {
       renderSheet()
       document.documentElement.style.setProperty('--keyboard-open', '1')
       onTestFinished(() => {
