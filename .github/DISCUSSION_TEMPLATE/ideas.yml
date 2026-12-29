@@ -2,7 +2,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search the existing ideas first, and upvote one instead of posting a duplicate. Kinopeer doesn't do playback, Sonarr/Radarr-style automation, tracker logins or Jackett ([why](https://github.com/kinopeer/kinopeer/blob/main/docs/SPEC.md)).
+        Search the existing ideas first, and upvote one instead of posting a duplicate. Kinopeer doesn't do playback, tracker logins or Jackett ([why](https://github.com/kinopeer/kinopeer/blob/main/docs/SPEC.md)). It doesn't download on its own for now, but that isn't ruled out: ideas for automation are welcome.
   - type: textarea
     id: problem
     attributes:
