@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
-import { DESKTOP, emulateNotch, openApp, settle, showWholePage, type AppOptions } from './app.ts'
+import { DESKTOP, emulateNotch, NOTCH_TOP, openApp, settle, showWholePage, type AppOptions } from './app.ts'
 import { iconContrasts, textContrasts } from './contrast.ts'
 import { LONG_OVERVIEW_ID, TORRENTS } from './fixtures.ts'
 
@@ -158,6 +158,50 @@ test.describe('the bar on a phone', () => {
     expect(more).toMatchObject({ width: 44, height: 44, x: 320 - 8 - 44 })
     expect(end).toBeLessThanOrEqual(more.x)
   })
+
+  // Its own color on the page's background, darker in the light theme than the one it has on the glass.
+  test('More’s dot, over a page scrolled under the bar, is the accent, light', async ({ page }) => {
+    await openApp(page, '/torrent/a9', { theme: 'light' })
+    await expect(page.getByRole('button', { name: /^Ещё действия/ })).toHaveAccessibleDescription('Торрент не сопоставлен с фильмом или сериалом')
+    await settle(page)
+    const accent = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'))
+      probe.style.color = 'var(--accent)'
+      const { color } = getComputedStyle(probe)
+      probe.remove()
+      return color
+    })
+    // The dot has no role of its own.
+    const dot = page.locator('.page-bar .ks-icon-btn-dot')
+    await expect(dot).not.toHaveCSS('background-color', accent)
+    await scrollName(page, 40)
+    await expect(dot).toHaveCSS('background-color', accent)
+  })
+
+  // Nothing but a message, under the bar by the page's own padding: Back stays where it is on every page.
+  for (const { what, path, message } of [
+    { what: 'a title', path: '/title/movie/999999999', message: 'Не нашли такой фильм или сериал' },
+    { what: 'a torrent', path: '/torrent/ffff', message: 'Торрент не найден' },
+  ]) {
+    test(`Back over a page that says ${what} isn't there is where it is on any other, the message under it, on a notched phone`, async ({ page }) => {
+      const back = page.getByRole('button', { name: 'Назад' })
+      await emulateNotch(page)
+      await openApp(page, '/torrent/a2')
+      await expect(page.getByRole('heading', { level: 1, name: 'Сёгун' })).toBeVisible()
+      await settle(page)
+      const at = await back.boundingBox()
+      expect(at!.y).toBeGreaterThan(NOTCH_TOP)
+      await page.goto(path)
+      await expect(page.getByText(message)).toBeVisible()
+      await settle(page)
+      expect(await back.boundingBox()).toEqual(at)
+      const { bar, start } = await page.evaluate(() => {
+        const bar = document.querySelector('.page-bar')!
+        return { bar: bar.getBoundingClientRect().bottom, start: bar.nextElementSibling!.getBoundingClientRect().top }
+      })
+      expect(start - bar).toBe(16)
+    })
+  }
 
   // The bar covers the page's top, but its own buttons are in view there: reaching one mustn't scroll to it.
   test('More opened over a page scrolled down, and closed, leaves the page where it was', async ({ page }) => {

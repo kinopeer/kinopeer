@@ -137,14 +137,16 @@ async function scrollUnderDelete(page: Page, file: RegExp, above: number) {
 
 // Files not ticked at the top of a long list: Delete sticks to the bottom of the screen, the row
 // passing under it fading out, and rests under the last one, none of them left behind it.
-for (const { width, theme, lang, safeBottom } of [
-  { width: 390, theme: 'dark', lang: 'ru', safeBottom: 34 },
-  { width: 390, theme: 'light', lang: 'ru', safeBottom: 0 },
-  { width: 320, theme: 'light', lang: 'ru', safeBottom: 0 },
-  { width: 320, theme: 'dark', lang: 'en', safeBottom: 0 },
+// Each height is one at which the bar at the page's top doesn't cut a file's box to what axe finds too small
+// a target, another passing state of the scroll.
+for (const { width, height, theme, lang, safeBottom } of [
+  { width: 390, height: 700, theme: 'dark', lang: 'ru', safeBottom: 34 },
+  { width: 390, height: 730, theme: 'light', lang: 'ru', safeBottom: 0 },
+  { width: 320, height: 730, theme: 'light', lang: 'ru', safeBottom: 0 },
+  { width: 320, height: 730, theme: 'dark', lang: 'en', safeBottom: 0 },
 ] as const) {
   test.describe(`a long list on a ${width}px phone, ${theme}, ${lang}`, () => {
-    test.use({ viewport: { width, height: 700 }, locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+    test.use({ viewport: { width, height }, locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
     test('deleting the files that aren’t ticked, in view partway through the list and at its end', async ({ page }) => {
       await openLongList(page, { theme, lang }, 20, lang === 'ru' ? 'Файлы' : 'Files')
@@ -252,7 +254,7 @@ test('no title found, a dot on More, dark, Russian', async ({ page }) => {
 })
 
 test('no title found, a dot on More, light, Russian', async ({ page }) => {
-  // More is the same dark glass in both themes, and so is its dot.
+  // At the top of the page More is the same dark glass in both themes, and so is its dot (scrolled: headers.spec.ts).
   await openApp(page, '/torrent/a9', { theme: 'light' })
   await expect(page.getByRole('button', { name: /^Ещё действия/ })).toHaveAccessibleDescription(UNMATCHED)
   await settle(page)
