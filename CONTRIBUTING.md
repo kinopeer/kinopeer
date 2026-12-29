@@ -5,7 +5,7 @@
 - **A question:** ask in [Discussions → Q&A](https://github.com/kinopeer/kinopeer/discussions/categories/q-a).
 - **A vulnerability:** privately, as [SECURITY.md](SECURITY.md) says.
 
-Read first [what Kinopeer doesn't do](docs/SPEC.md#what-kinopeer-doesnt-do): playback, Sonarr- and Radarr-style automation, tracker logins and the like. Pull requests for those won't be merged, but an idea in Ideas is welcome: product decisions aren't final.
+Read first [what Kinopeer doesn't do](docs/SPEC.md#what-kinopeer-doesnt-do): playback, tracker logins and the like. Pull requests for those won't be merged, but an idea in Ideas is welcome: product decisions aren't final. Automation, such as downloading new episodes on its own, isn't there yet but isn't ruled out: discuss it with us in Ideas before you write code for it.
 
 ## Pull requests
 
