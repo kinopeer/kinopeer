@@ -321,7 +321,8 @@
   position: relative;
   transition:
     border-color var(--d-base) var(--ease),
-    background-color var(--d-base) var(--ease);
+    background-color var(--d-base) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 
 .ks-dl.is-sel {
@@ -535,7 +536,8 @@
   border-radius: var(--r-md);
   transition:
     background-color var(--d-fast) var(--ease),
-    border-color var(--d-fast) var(--ease);
+    border-color var(--d-fast) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 
 .has-lead .dl-row {
