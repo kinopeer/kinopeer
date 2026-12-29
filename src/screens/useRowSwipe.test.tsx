@@ -130,6 +130,9 @@ describe('useRowSwipe', () => {
     expect(sentBack).not.toHaveBeenCalled()
     fireEvent.scroll(document)
     expect(sentBack.mock.calls).toEqual([['a', BACK]])
+    // Once: sent back at each step of the scroll, it would start over each time.
+    fireEvent.scroll(document)
+    expect(sentBack).toHaveBeenCalledTimes(1)
   })
 
   it('only sends the open row back on a tap on the list', () => {
@@ -199,8 +202,11 @@ describe('useRowSwipe', () => {
   it('has no row aside while it’s off, and starts over', () => {
     const { rerender } = render(<List />)
     scrolls('a', 168)
+    scrolls('b', 168)
     rerender(<List enabled={false} />)
+    rerender(<List enabled={false} rows={['a', 'c']} />)
     expect(aside()).toEqual([])
+    rerender(<List enabled={false} />)
     scrolls('b', 168)
     expect(aside()).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'open b' }))
