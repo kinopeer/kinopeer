@@ -82,6 +82,31 @@ test('each tab comes back where it was left, and the active tab goes to the top'
   await tabs.getByRole('link', { name: 'Настройки' }).click()
   await expect.poll(() => scrollY(page)).toBe(settingsY)
 
+  // Downloads opened from its tab has no filter; Back from a torrent brings back the one it was left
+  // with, and the place over the shorter list (#898).
+  await tabs.getByRole('link', { name: 'Загрузки' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(MANY.length)
+  await page.getByRole('button', { name: /^Загружается/ }).click()
+  await expect(list.getByRole('listitem')).not.toHaveCount(MANY.length)
+  const filtered = await list.getByRole('listitem').count()
+  const filteredY = await scrollTo(page, 700)
+  const shown = await list.getByRole('link').evaluateAll((links) => links.findIndex((link) => link.getBoundingClientRect().top > 200))
+  await list.getByRole('link').nth(shown).click()
+  await expect(list).toBeHidden()
+  await page.goBack()
+  await expect(list.getByRole('listitem')).toHaveCount(filtered)
+  await expect.poll(() => scrollY(page)).toBe(filteredY)
+  // The last status of the row, past a phone's edge, is in view when it comes back.
+  const last = page.getByRole('button', { name: /^Ошибка/ })
+  await last.click()
+  await list.getByRole('link').first().click()
+  await expect(list).toBeHidden()
+  await page.goBack()
+  await expect(last).toBeInViewport({ ratio: 0.99 })
+  // A reload starts with the whole list.
+  await page.reload()
+  await expect(list.getByRole('listitem')).toHaveCount(MANY.length)
+
   // The Search tab comes back with its query, so there's something to come back to.
   await tabs.getByRole('link', { name: 'Поиск' }).click()
   await expect(page).toHaveURL(/\/search\?q=/)

@@ -1,20 +1,24 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Route, Routes, useNavigate } from 'react-router'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
 import type { Torrent } from '../api/qbittorrent'
 import * as tmdb from '../api/tmdb'
 import { stubDesktop } from '../lib/stubDesktop'
 import { resetSettings, updateSettings } from '../settings/settings'
-import { DUNE_TORRENT, mainData, searchPage, title } from '../test/fixtures'
+import { DUNE_TORRENT, duneFiles, mainData, searchPage, title } from '../test/fixtures'
+import { held } from '../test/held'
 import { findToastOnPage, qbittorrentDown, renderWithRouter, saying, Where, where } from '../test/render'
+import { stubShowPopover } from '../test/showPopover'
 import { MainDataProvider } from '../torrents/MainDataProvider'
 import { TorrentRequestsProvider } from '../torrents/TorrentRequestsProvider'
+import { POLL_INTERVAL_MS } from '../torrents/pollIntervals'
 import * as serverMatches from '../torrents/serverMatches'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
 import { DownloadsWithDrawer } from './DownloadsWithDrawer'
+import { TorrentDetails } from './TorrentDetails'
 
 vi.mock('../api/qbittorrent', async (importOriginal) => {
   const actual = await importOriginal<typeof api>()
@@ -60,6 +64,16 @@ const deleteTorrents = vi.mocked(api.deleteTorrents)
 
 const snapshot = (fields: Partial<Torrent> = {}) => mainData([{ ...DUNE_TORRENT, ...fields }])
 
+function TitlePage() {
+  const navigate = useNavigate()
+  return <button onClick={() => void navigate(-1)}>Back from the title</button>
+}
+
+function Forward() {
+  const navigate = useNavigate()
+  return <button onClick={() => void navigate(1)}>Forward</button>
+}
+
 /** The desktop routes as App sets them up, under the shared poll and requests. */
 function renderApp(entries: string[]) {
   return renderWithRouter(
@@ -70,13 +84,38 @@ function renderApp(entries: string[]) {
             <Route index />
             <Route path="torrent/:hash" />
           </Route>
-          <Route path="title/:type/:id" element={<p>Title page</p>} />
+          <Route path="title/:type/:id" element={<TitlePage />} />
         </Routes>
         <Where />
+        <Forward />
       </TorrentRequestsProvider>
     </MainDataProvider>,
     entries,
   )
+}
+
+/** Hands the poll's clock to the test, which moves it on with `nextPoll`: it's 2 s between polls. */
+function holdPolls() {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    // The poll stops on a timer once its screens are gone, else it would go on into the next test.
+    vi.runOnlyPendingTimers()
+    vi.useRealTimers()
+  })
+}
+const nextPoll = () => act(async () => void (await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)))
+
+/** The drawer's content alone, told to close after a delete and still here: Back closes a drawer later. */
+function renderDetails() {
+  const onDeleted = vi.fn()
+  renderWithRouter(
+    <MainDataProvider onUnauthorized={vi.fn()}>
+      <TorrentRequestsProvider>
+        <TorrentDetails hash="dune" onClose={vi.fn()} onDeleted={onDeleted} titleId="title" />
+      </TorrentRequestsProvider>
+    </MainDataProvider>,
+  )
+  return onDeleted
 }
 
 beforeEach(() => {
@@ -130,6 +169,39 @@ describe('the details drawer on desktop', () => {
     expect(link).toHaveFocus()
   })
 
+  it('keeps the list filtered under it, also on Back from the title it links to', async () => {
+    renderApp(['/'])
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Filter by name' }), 'dune')
+    await userEvent.click(await screen.findByRole('link', { name: /^Dune: Part Two/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    await userEvent.click(within(drawer).getByRole('button', { name: /^More actions: Dune/ }))
+    await userEvent.click(within(drawer).getByRole('menuitem', { name: 'Movie page' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Back from the title' }))
+    await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('dune')
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('searchbox', { name: 'Filter by name' })).toHaveValue('dune')
+  })
+
+  it('leaves the list as it’s filtered now under it on Forward, and once its torrent is deleted', async () => {
+    renderApp(['/'])
+    const field = await screen.findByRole('searchbox', { name: 'Filter by name' })
+    await userEvent.type(field, 'dune')
+    await userEvent.click(await screen.findByRole('link', { name: /^Dune: Part Two/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    await userEvent.clear(field)
+    await userEvent.type(field, 'part')
+    await userEvent.click(screen.getByText('Forward'))
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    expect(field).toHaveValue('part')
+
+    await userEvent.click(within(drawer).getByRole('button', { name: /^More actions: Dune/ }))
+    await userEvent.click(within(drawer).getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dune: Part Two' })).not.toBeInTheDocument())
+    expect(field).toHaveValue('part')
+  })
+
   it('closes with the Close button and a click on the backdrop', async () => {
     renderApp(['/', '/torrent/dune'])
     await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
@@ -140,6 +212,151 @@ describe('the details drawer on desktop', () => {
     await userEvent.click(await screen.findByRole('dialog'))
     expect(where()).toBe('/')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  describe('sliding out as it closes', () => {
+    const picture = () => document.querySelector('.ks-drawer.is-leaving')
+
+    // jsdom has no popovers and no animations: the picture stays, its slide never ending here.
+    beforeEach(() => {
+      const { restore } = stubShowPopover()
+      HTMLElement.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+      return () => {
+        picture()?.remove()
+        restore()
+        Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+      }
+    })
+
+    it('leaves its picture, focus back on the row', async () => {
+      renderApp(['/'])
+      const link = await screen.findByRole('link', { name: /^Dune: Part Two/ })
+      await userEvent.click(link)
+      await userEvent.click(within(await screen.findByRole('dialog', { name: 'Dune: Part Two' })).getByRole('button', { name: 'Close' }))
+      expect(picture()).toHaveTextContent('Dune: Part Two')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(link).toHaveFocus()
+    })
+
+    it('leaves its picture when the browser closes it itself on Escape', async () => {
+      renderApp(['/', '/torrent/dune'])
+      const drawer = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'Dune: Part Two' })
+      act(() => {
+        // One the page can't hold back, as the browser sends it after another Escape: it closes the dialog next.
+        drawer.dispatchEvent(new Event('cancel'))
+        expect(drawer.open).toBe(false)
+      })
+      await waitFor(() => expect(where()).toBe('/'))
+      expect(picture()).toHaveTextContent('Dune: Part Two')
+    })
+
+    it('leaves the picture of the torrent it deleted, as last shown, not that it isn’t found', async () => {
+      holdPolls()
+      const deletion = held()
+      deleteTorrents.mockReturnValue(deletion.promise)
+      renderApp(['/', '/torrent/dune'])
+      const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+      await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+      // A poll while qBittorrent deletes the files.
+      getMainData.mockResolvedValue(snapshot({ progress: 0.55 }))
+      await nextPoll()
+      expect(drawer).toHaveTextContent('55%')
+      await act(async () => deletion.resolve())
+      await waitFor(() => expect(where()).toBe('/'))
+      expect(picture()).toHaveTextContent('Dune: Part Two')
+      expect(picture()).toHaveTextContent('55%')
+      expect(picture()).not.toHaveTextContent('Torrent not found')
+    })
+  })
+
+  it('stays as it was while its torrent was being deleted until it’s left: the torrent, its title, nothing on it to press', async () => {
+    getMainData.mockResolvedValue(snapshot({ tags: '' }))
+    getTorrentFiles.mockResolvedValue(duneFiles())
+    vi.mocked(matchesApi.getMatches).mockResolvedValue({ dune: { type: 'movie', id: 693134, source: 'user' } })
+    vi.mocked(tmdb.searchTitles).mockResolvedValue(searchPage([title('movie', 693134, 'Dune: Part Two', 2024)]))
+    const forgotten = held<matchesApi.Matches>()
+    vi.mocked(matchesApi.saveMatches).mockReturnValue(forgotten.promise)
+    const actual = await vi.importActual<typeof serverMatches>('../torrents/serverMatches')
+    vi.mocked(serverMatches.forgetMatches).mockImplementation(actual.forgetMatches)
+    deleteTorrents.mockImplementation(async () => void getMainData.mockResolvedValue(mainData([])))
+    const onDeleted = renderDetails()
+    await screen.findByRole('heading', { name: 'Dune: Part Two' })
+    await userEvent.click(screen.getByRole('button', { name: /^Files/ }))
+    await screen.findAllByRole('combobox', { name: /Dune/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        forgotten.resolve({})
+        await vi.advanceTimersByTimeAsync(5 * serverMatches.SAVE_DELAY_MS)
+      })
+      expect(serverMatches.currentServerMatches()).toEqual({})
+      expect(screen.getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
+      expect(screen.getByText('42%')).toBeInTheDocument()
+      const pause = screen.getByRole('button', { name: 'Pause' })
+      const switches = screen.getAllByRole('switch')
+      expect(switches.length).toBeGreaterThan(1)
+      for (const control of [pause, screen.getByRole('button', { name: 'Delete' }), ...switches]) expect(control).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Delete' })).toHaveAttribute('aria-busy', 'true')
+      for (const priority of screen.getAllByRole('combobox', { name: /Dune/ })) expect(priority).toBeDisabled()
+      for (const control of [pause, ...switches]) fireEvent.click(control)
+      expect(stopTorrents).not.toHaveBeenCalled()
+      expect(api.toggleFirstLastPiecePrio).not.toHaveBeenCalled()
+      // No title is looked up or saved for a torrent that's gone, only forgotten.
+      expect(tmdb.searchTitles).not.toHaveBeenCalled()
+      expect(vi.mocked(matchesApi.saveMatches).mock.calls).toEqual([[{ dune: null }]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a title that came while its torrent was being deleted', async () => {
+    const deletion = held()
+    const movie = held<Awaited<ReturnType<typeof tmdb.getMovie>>>()
+    deleteTorrents.mockReturnValue(deletion.promise)
+    vi.mocked(tmdb.getMovie).mockReturnValue(movie.promise)
+    renderDetails()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await act(async () => movie.resolve({ id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27' } as Awaited<ReturnType<typeof tmdb.getMovie>>))
+    await screen.findByRole('heading', { name: 'Dune: Part Two' })
+    getMainData.mockResolvedValue(mainData([]))
+    await act(async () => deletion.resolve())
+    expect(screen.getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
+  })
+
+  it('shows the torrent again, with its title, when its delete fails', async () => {
+    holdPolls()
+    deleteTorrents.mockRejectedValue(new Error('refused'))
+    renderApp(['/', '/torrent/dune'])
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
+    const confirmation = screen.getByRole('alertdialog')
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(within(confirmation).getByRole('button', { name: 'Delete' })).toBeEnabled())
+    getMainData.mockResolvedValue(snapshot({ progress: 0.55 }))
+    await nextPoll()
+    expect(drawer).toHaveTextContent('55%')
+    expect(within(drawer).getByRole('heading', { name: 'Dune: Part Two' })).toBeInTheDocument()
+    // Let go of: gone by another way now, it isn't shown.
+    getMainData.mockResolvedValue(mainData([]))
+    await nextPoll()
+    expect(within(drawer).getByText('Torrent not found')).toBeInTheDocument()
+  })
+
+  it('says the torrent isn’t found when it went away while its delete failed', async () => {
+    const deletion = held()
+    deleteTorrents.mockReturnValue(deletion.promise)
+    renderApp(['/', '/torrent/dune'])
+    const drawer = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Delete' }))
+    getMainData.mockResolvedValue(mainData([]))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await act(async () => deletion.reject(new Error('refused')))
+    expect(await within(drawer).findByText('Torrent not found')).toBeInTheDocument()
   })
 
   it('opened from elsewhere, closes to Downloads', async () => {
