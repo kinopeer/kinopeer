@@ -6,7 +6,7 @@ import { unreachable, type Torrent, type Unreachable } from '../api/qbittorrent'
 import { ProwlarrKeyReadError, ProwlarrSetupError, getFailingIndexers, searchReleases, type Release } from '../api/prowlarr'
 import { clickedOrder, cycledOrder, reversedOrder, usualOrder } from '../logic/sortOrder'
 import { TITLE_FRESH_MS, titleDetailsKey } from '../api/tmdb'
-import { isDeepLink, type DeepLinkState } from '../lib/deepLink'
+import { replacedState } from '../lib/deepLink'
 import { useRequest } from '../lib/useRequest'
 import {
   NOT_STATED,
@@ -260,9 +260,8 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
   ]
 
   // In place of the address's entry, so Back leaves the releases rather than going through the queries,
-  // saying whether it was opened from a link, which a replaced entry's key no longer says (as the title
-  // page's Find releases does). The query already searched searches again once that search has
-  // settled, since the address, and so the search's key, stays the same.
+  // with the entry's state kept, as the title page's Find releases does. The query already searched
+  // searches again once that search has settled, since the address, and so the search's key, stays the same.
   const searchBy = (text: string) => {
     const query = text.trim()
     const wanted = query && query !== built ? query : undefined
@@ -273,7 +272,7 @@ export function useReleases(details: TitleDetails | undefined, enabled = true): 
     const next = new URLSearchParams(params)
     if (wanted) next.set(QUERY_PARAM, wanted)
     else next.delete(QUERY_PARAM)
-    setParams(next, { replace: true, state: { deepLink: isDeepLink(location) } satisfies DeepLinkState })
+    setParams(next, { replace: true, state: replacedState(location) })
   }
 
   const status: ReleasesStatus =
