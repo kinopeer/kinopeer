@@ -138,10 +138,6 @@
   gap: var(--space-2);
 }
 
-.title-rel-release .rel-name {
-  border-radius: var(--r-xs);
-}
-
 .title-rel .title-rel-audio {
   display: none;
 }

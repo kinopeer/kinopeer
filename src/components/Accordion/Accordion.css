@@ -7,16 +7,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  width: 100%;
+  width: calc(100% + 2 * var(--space-3));
   min-height: 52px;
-  padding: 0 var(--space-1);
+  margin: 0 calc(-1 * var(--space-3)); /* room for the light around the text, which stays in the column */
+  padding: 0 var(--space-4);
   border: none;
   background: transparent;
   font: var(--t-body);
   font-weight: 600;
   color: var(--text);
   text-align: left;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
 }
 
 .ks-acc-head > .ks-ic {

@@ -27,6 +27,14 @@
   width: 100%;
 }
 
+/* What lights up over the picture under a finger (base.css). */
+.ks-pcard-main .ks-poster::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transition: background-color var(--d-fast) var(--ease);
+}
+
 .ks-pcard-text {
   display: flex;
   flex-direction: column;
