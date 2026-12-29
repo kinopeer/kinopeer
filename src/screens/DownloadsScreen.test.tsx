@@ -1038,6 +1038,32 @@ describe('DownloadsScreen left for a torrent', () => {
     expect(usage.captureUsage).not.toHaveBeenCalled()
   })
 
+  it('starts with the whole list on Back when the filter was cleared', async () => {
+    await renderPhone()
+    await userEvent.click(status(/^Seeding/))
+    await userEvent.click(status(/^All/))
+    await openTorrent()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3)
+  })
+
+  it('scrolls the row of statuses to the one that came back', async () => {
+    // jsdom has no layout: chips 100px wide side by side, in a row 390px wide that starts 10px in.
+    const isRow = (element: Element) => element.getAttribute('role') === 'group'
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return isRow(this) ? 10 : 10 + 100 * [...(this.parentElement?.children ?? [])].indexOf(this)
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    await renderPhone()
+    await userEvent.click(status(/^Seeding/))
+    await openTorrent()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findAllByRole('listitem')
+    // The third chip, its middle in the row's.
+    expect(screen.getByRole('group', { name: 'Filter by status' }).scrollLeft).toBe(200 + 50 - 195)
+  })
+
   it('brings back the type and the name on Back, with the name’s field open', async () => {
     await renderPhone()
     await userEvent.click(screen.getByRole('button', { name: 'Sort: Priority' }))

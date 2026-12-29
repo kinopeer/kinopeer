@@ -96,6 +96,13 @@ test('each tab comes back where it was left, and the active tab goes to the top'
   await page.goBack()
   await expect(list.getByRole('listitem')).toHaveCount(filtered)
   await expect.poll(() => scrollY(page)).toBe(filteredY)
+  // The last status of the row, past a phone's edge, is in view when it comes back.
+  const last = page.getByRole('button', { name: /^Ошибка/ })
+  await last.click()
+  await list.getByRole('link').first().click()
+  await expect(list).toBeHidden()
+  await page.goBack()
+  await expect(last).toBeInViewport({ ratio: 0.99 })
   // A reload starts with the whole list.
   await page.reload()
   await expect(list.getByRole('listitem')).toHaveCount(MANY.length)
