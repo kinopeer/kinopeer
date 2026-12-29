@@ -72,11 +72,6 @@
   }
 }
 
-.ks-icon-btn:active:not(:disabled) {
-  box-shadow: inset 0 0 0 100px var(--press);
-  transform: scale(0.98);
-}
-
 .ks-icon-btn:disabled {
   color: var(--disabled);
   cursor: not-allowed;
