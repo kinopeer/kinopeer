@@ -307,6 +307,32 @@ describe('vite.config.ts', () => {
     expect(written).toContain('sw.js')
   }, 120_000)
 
+  // The WebUI build routes after `#`: qBittorrent answers any other path that isn't a file with an error.
+  // The shortcuts' icons are for the system's menu alone, so the worker doesn't download them on a first visit.
+  it.each([
+    { mode: 'production', urls: ['/search', '/settings'] },
+    { mode: 'webui', urls: ['/#/search', '/#/settings'] },
+  ])('names Search and Settings as the installed app’s shortcuts, each with an icon the service worker leaves out ($mode)', async ({ mode, urls }) => {
+    const outDir = join(dir, 'dist')
+    await build({ ...options, mode, build: { outDir } })
+    const { shortcuts } = JSON.parse(await readFile(join(outDir, 'manifest.webmanifest'), 'utf8')) as { shortcuts: unknown }
+    const icon = (screen: string) => ({ src: `/icons/shortcut-${screen}.png`, sizes: '96x96', type: 'image/png' })
+    expect(shortcuts).toStrictEqual([
+      { name: 'Search', url: urls[0], icons: [icon('search')] },
+      { name: 'Settings', url: urls[1], icons: [icon('settings')] },
+    ])
+    const worker = await readFile(join(outDir, 'sw.js'), 'utf8')
+    for (const screen of ['search', 'settings']) {
+      const png = await readFile(join(outDir, icon(screen).src))
+      // A PNG says its width and height at bytes 16 and 20.
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toStrictEqual([96, 96])
+      expect(worker).not.toContain(`icons/shortcut-${screen}.png`)
+    }
+    // The app's own icons are precached as before.
+    for (const name of ['icon-192', 'icon-512', 'icon-maskable-512', 'icon-monochrome-512', 'apple-touch-icon']) expect(worker).toContain(`icons/${name}.png`)
+    // Real builds, as long as the build test above allows.
+  }, 120_000)
+
   // qBittorrent serves the WebUI with no policy but frame-ancestors; Kinopeer's server sends its own as a header.
   // qBittorrent sends an Alternative WebUI no Referrer-Policy either: a link out would tell the site the page's address.
   it('puts the WebUI’s Content-Security-Policy and Referrer-Policy into the WebUI build’s index.html only', async () => {
