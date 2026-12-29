@@ -12,7 +12,7 @@ export const usesCommandKey = () => /Mac OS X/.test(navigator.userAgent)
 /** What has the keyboard to itself: a sheet, a dialog, a torrent's drawer, a menu. */
 const OPEN = 'dialog[open], .ks-pop'
 /** A field that's typed in or picks with keys, which a checkbox isn't. */
-const FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea, select'
+const FIELD = 'input:not([type="checkbox"]), textarea, select'
 
 /** ⌘K on a Mac, Ctrl+K elsewhere, with no other modifier. */
 function isShortcut({ key, code, metaKey, ctrlKey, shiftKey, altKey, isComposing }: KeyboardEvent): boolean {
