@@ -69,14 +69,14 @@ export function getInstallMethod(): InstallMethod {
 }
 
 /**
- * Gives an iPhone the image it shows while the app on the Home Screen starts, in place of a white
- * screen (#907). iOS keeps one, once, as the app is added, and only one of exactly the screen's size,
- * so the page draws its own rather than ship a file per model. Dark in either theme, as the manifest's
- * `background_color` is: the image outlives a change of theme, and a light one would flash in the dark.
- * Returns how to take it away. An iPad, which also starts turned, is left out.
+ * Gives an iPhone or iPad the image it shows while the app on the Home Screen starts, in place of a
+ * white screen (#907). iOS keeps one, once, as the app is added, and only one of exactly the screen's
+ * size, so the page draws its own rather than ship a file per model. Dark in either theme, as the
+ * manifest's `background_color` is: the image outlives a change of theme, and a light one would flash
+ * in the dark. Returns how to take it away. Without it the app starts as before.
  */
 export function addLaunchImage(): (() => void) | undefined {
-  if (!/iPhone/.test(navigator.userAgent) || runningAsApp()) return
+  if (getInstallMethod() !== 'ios') return
   const canvas = document.createElement('canvas')
   canvas.width = screen.width * devicePixelRatio
   canvas.height = screen.height * devicePixelRatio
@@ -87,6 +87,7 @@ export function addLaunchImage(): (() => void) | undefined {
   const link = document.createElement('link')
   link.rel = 'apple-touch-startup-image'
   // In the page itself: iOS fetches a linked one in a process of its own, as the touch icon (#304).
+  // Not through toBlob: WebKit encodes there on the main thread too, for as long.
   link.href = canvas.toDataURL()
   document.head.append(link)
   return () => link.remove()

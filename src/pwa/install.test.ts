@@ -94,6 +94,9 @@ describe('addLaunchImage', () => {
   const link = () => document.querySelector<HTMLLinkElement>('link[rel="apple-touch-startup-image"]')
   const fills: unknown[][] = []
 
+  // jsdom has no `standalone`; WebKit has.
+  afterEach(() => void Reflect.deleteProperty(navigator, 'standalone'))
+
   // jsdom draws nothing: the stub writes what was drawn into the address.
   function stubCanvas(context: boolean) {
     fills.length = 0
@@ -106,9 +109,13 @@ describe('addLaunchImage', () => {
     vi.stubGlobal('devicePixelRatio', 3)
   }
 
-  it('draws the image an iPhone keeps for the app’s starts, the size of its screen and as dark as the app (#907)', () => {
+  it.each([
+    ['an iPhone', IPHONE, 5],
+    ['an iPad, which says it’s a Mac', MAC_SAFARI, 5],
+  ])('draws the image %s keeps for the app’s starts, the size of its screen and as dark as the app (#907)', (_, agent, touchPoints) => {
     stubCanvas(true)
-    userAgent(IPHONE)
+    userAgent(agent, touchPoints)
+    Object.assign(navigator, { standalone: false })
     const remove = addLaunchImage()
     expect(link()?.href).toBe('data:image/png;1206x2622')
     expect(fills).toEqual([['#0e1113', 0, 0, 1206, 2622]])
@@ -116,15 +123,16 @@ describe('addLaunchImage', () => {
     expect(link()).toBeNull()
   })
 
+  // WebKit on a Mac has `navigator.standalone` too.
   it.each([
     ['in the installed app', IPHONE, true, true],
-    ['on an iPad, which turns', MAC_SAFARI, false, true],
-    ['on a Mac', MAC_CHROME, false, true],
+    ['in Safari on a Mac', MAC_SAFARI, false, true],
+    ['in a browser that installs no app this way', MAC_CHROME, undefined, true],
     ['where the browser gives no canvas', IPHONE, false, false],
   ])('draws none %s', (_, agent, standalone, context) => {
     stubCanvas(context)
-    userAgent(agent, agent === MAC_SAFARI ? 5 : 0)
-    vi.stubGlobal('matchMedia', () => ({ matches: standalone }))
+    userAgent(agent)
+    Object.assign(navigator, { standalone })
     addLaunchImage()
     expect(link()).toBeNull()
   })
