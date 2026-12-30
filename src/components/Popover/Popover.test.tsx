@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { Popover, type PopoverProps } from './Popover'
 
-type Options = Partial<Pick<PopoverProps, 'align' | 'offset' | 'follow'>>
+type Options = Partial<Pick<PopoverProps, 'align' | 'offset' | 'follow' | 'at'>>
 
 // The wrapper takes the focus like the modal dialog a popover can sit in: a click on something that
 // can't take it focuses the nearest ancestor that can.
@@ -154,5 +154,52 @@ describe('Popover', () => {
     layout({ top: 160, left: 300, width: 80, height: 38 })
     rerender(<Harness follow />)
     expect(popover.style.top).toBe('204px')
+  })
+
+  describe('at a point', () => {
+    // 200 × 100, in jsdom's window of 1024 × 768.
+    const size = () => layout({ top: 100, left: 300, width: 80, height: 38 })
+
+    it.each([
+      ['from the point on', { x: 500, y: 400 }, { left: '500px', top: '400px' }],
+      ['up to the margin at the right and the bottom', { x: 816, y: 660 }, { left: '816px', top: '660px' }],
+      ['back from the point past it', { x: 817, y: 661 }, { left: '617px', top: '561px' }],
+      ['back from a point in the corner', { x: 1023, y: 767 }, { left: '823px', top: '667px' }],
+    ])('opens %s', async (_where, at, place) => {
+      size()
+      const { popover } = await open({ at })
+      expect(popover).toHaveStyle(place)
+    })
+
+    it('goes against the far margin when it fits on neither side, and to the near one when it’s larger than the window', async () => {
+      size()
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(500)
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1100)
+      const { popover } = await open({ at: { x: 500, y: 400 } })
+      expect(popover).toHaveStyle({ top: '260px', left: '8px' })
+    })
+
+    it('stays in the window as it grows', async () => {
+      size()
+      const at = { x: 500, y: 640 }
+      const { rerender } = render(<Harness at={at} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+      const popover = screen.getByRole('group', { name: 'Filters' })
+      expect(popover).toHaveStyle({ top: '640px' })
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160)
+      rerender(<Harness at={at} />)
+      expect(popover).toHaveStyle({ top: '480px' })
+    })
+
+    it('takes a press on the anchor for one outside, and gives it the focus back on Escape', async () => {
+      const { anchor } = await open({ at: { x: 500, y: 400 } })
+      fireEvent.pointerDown(anchor)
+      expect(screen.queryByRole('group')).not.toBeInTheDocument()
+      await userEvent.click(anchor)
+      await userEvent.click(screen.getByRole('button', { name: 'Inside' }))
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('group')).not.toBeInTheDocument()
+      expect(anchor).toHaveFocus()
+    })
   })
 })

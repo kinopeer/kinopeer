@@ -846,6 +846,38 @@ test.describe('downloads, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-menu-dark-ru.png')
   })
 
+  // The browser's own events, whose order the menu rests on: the press closes a menu, then `contextmenu` opens one (#908).
+  test('a right click opens a row’s menu at the pointer, and the next one moves it to another row, up and left in the corner', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'list' })
+    const name = (title: string) => `Ещё действия: ${title}`
+    const row = (title: string) => page.getByRole('row').filter({ has: page.getByRole('button', { name: name(title) }) })
+    const menu = page.getByRole('menu')
+    await row('Дюна: Часть вторая').click({ button: 'right', position: { x: 150, y: 20 } })
+    await expect(menu).toHaveAccessibleName(name('Дюна: Часть вторая'))
+    const low = row('Во все тяжкие')
+    const { width } = (await low.boundingBox())!
+    await low.click({ button: 'right', position: { x: width - 8, y: 50 } })
+    await expect(menu).toHaveAccessibleName(name('Во все тяжкие'))
+    await settle(page)
+    await expect(page).toHaveScreenshot('desktop-right-click-dark-ru.png')
+  })
+
+  // The focus goes back to More, which can be past the window's edge there.
+  for (const key of ['Escape', 'Tab']) {
+    test(`${key} closes a right click’s menu with the page where it was, on a card partly in view`, async ({ page }) => {
+      await openDownloads(page)
+      const card = page.getByRole('listitem').last()
+      await card.click({ button: 'right', position: { x: 60, y: 60 } })
+      const more = card.getByRole('button', { name: /^Ещё действия/ })
+      await expect(page.getByRole('menu')).toBeVisible()
+      await expect(more).not.toBeInViewport()
+      await page.keyboard.press(key)
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(more).toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    })
+  }
+
   test('the sort menu and series only', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'list' })
     await page.getByRole('radio', { name: 'Сериалы' }).click()

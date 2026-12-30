@@ -6,6 +6,7 @@ import { posterUrl, type PosterSize } from '../api/tmdb'
 import { Banner } from '../components/Banner'
 import { Icon } from '../components/Icon'
 import { Menu, MenuDivider, MenuItem, MenuLink } from '../components/Menu'
+import type { Point } from '../components/Popover'
 import { Poster } from '../components/Poster'
 import { Sheet } from '../components/Sheet'
 import { StatusChip } from '../components/StatusChip'
@@ -34,6 +35,8 @@ export interface TorrentActionsSheetProps {
   showDetails?: boolean
   /** The More button that opened it: on desktop the actions are a menu next to it rather than a sheet. */
   anchor?: HTMLElement | null
+  /** Where a right click opened it: the menu opens there instead of next to the button. */
+  at?: Point
   /** Set when the title's page is already open under a drawer: its item closes the drawer instead. */
   onTitlePage?: () => void
   /** Also once qBittorrent took a pause, resume or reannounce for its torrent, from here or elsewhere. */
@@ -59,6 +62,7 @@ export function TorrentActionsSheet({
   offline,
   showDetails = true,
   anchor,
+  at,
   onTitlePage,
   onClose,
   onDelete,
@@ -152,6 +156,7 @@ export function TorrentActionsSheet({
     return (
       <Menu
         anchor={anchor}
+        at={at}
         label={t('downloads.moreActions', { name: match?.title ?? torrent.name })}
         onClose={onClose}
         footer={errors}

@@ -2,6 +2,12 @@ import { useEffect, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode
 import { cx } from '../../lib/cx'
 import './Popover.css'
 
+/** A place in the window, in pixels from its top left corner. */
+export interface Point {
+  x: number
+  y: number
+}
+
 export interface PopoverProps extends HTMLAttributes<HTMLDivElement> {
   /** The button that opened the popover: it sits under it (above, if there's no room) and focus returns to it. */
   anchor: HTMLElement
@@ -15,10 +21,21 @@ export interface PopoverProps extends HTMLAttributes<HTMLDivElement> {
    * a resize instead of closing.
    */
   follow?: boolean
+  /**
+   * Where to open instead of next to the anchor, e.g. where a right click was: a corner of the popover sits
+   * there. The anchor then only takes the focus back: a click on it is a click outside.
+   */
+  at?: Point
   children: ReactNode
 }
 
 const MARGIN = 8
+
+/** From a point on, else back from it, else as far from the window's end as its margin. */
+const fit = (point: number, size: number, end: number) => {
+  if (point + size <= end - MARGIN) return point
+  return point - size >= MARGIN ? point - size : Math.max(MARGIN, end - MARGIN - size)
+}
 
 /**
  * A desktop popover (the design system's `ks-pop`) next to its anchor. Escape closes it and returns
@@ -26,7 +43,7 @@ const MARGIN = 8
  * moving the focus. Clicks on the anchor are left to it, so it can toggle the popover. Rendered in
  * place rather than in a portal, so it works inside a modal dialog and keeps the tab order.
  */
-export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = false, className, children, ...rest }: PopoverProps) {
+export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = false, at, className, children, ...rest }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
@@ -34,13 +51,19 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
   }, [onClose])
 
   const place = useRef(() => {})
-  // A followed anchor can move as what's around it changes, e.g. its own label growing.
+  // A followed anchor can move as what's around it changes, e.g. its own label growing; at a point, the
+  // popover itself can grow past the window's edge.
   useLayoutEffect(() => {
     place.current = () => {
       const popover = ref.current
       if (!popover) return
-      const box = anchor.getBoundingClientRect()
       const { offsetWidth: width, offsetHeight: height } = popover
+      if (at) {
+        popover.style.top = `${fit(at.y, height, window.innerHeight)}px`
+        popover.style.left = `${fit(at.x, width, window.innerWidth)}px`
+        return
+      }
+      const box = anchor.getBoundingClientRect()
       const below = box.bottom + offset
       const above = box.top - offset - height
       const top = below + height > window.innerHeight - MARGIN && above >= MARGIN ? above : below
@@ -48,7 +71,7 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
       popover.style.top = `${top}px`
       popover.style.left = `${left}px`
     }
-    if (follow) place.current()
+    if (follow || at) place.current()
   })
 
   useLayoutEffect(() => {
@@ -56,7 +79,7 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
 
     const close = () => onCloseRef.current()
     const within = (target: EventTarget | null) => target instanceof Node && !!ref.current?.contains(target)
-    const inside = (target: EventTarget | null) => within(target) || (target instanceof Node && anchor.contains(target))
+    const inside = (target: EventTarget | null) => within(target) || (!at && target instanceof Node && anchor.contains(target))
     const onPointerDown = (event: PointerEvent) => {
       if (!inside(event.target)) close()
     }
@@ -69,7 +92,8 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
       event.preventDefault()
       event.stopPropagation()
       close()
-      anchor.focus()
+      // At a point the anchor can be out of view, and the page shouldn't jump to it.
+      anchor.focus({ preventScroll: !!at })
     }
     const onScroll = (event: Event) => {
       if (follow) place.current()
@@ -88,7 +112,7 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', onResize)
     }
-  }, [anchor, align, offset, follow])
+  }, [anchor, align, offset, follow, at])
 
   // Focusable, so a click on something in it that can't take the focus (a disabled item, text)
   // focuses the popover, not an ancestor such as a modal dialog, which would close it.

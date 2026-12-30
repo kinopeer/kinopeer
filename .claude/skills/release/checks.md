@@ -75,6 +75,12 @@ Install Kinopeer from Chrome (Install page as app) and from Safari (File → Add
 
 On the owner's Mac, in Safari and in Firefox, each with a Russian layout on and then an English one: press ⌘K on Downloads, then on Settings. Search opens with the cursor in its field, and the browser's address or search bar doesn't take the focus. In Firefox this stands in for Ctrl+K on Windows and Linux, which knowingly isn't checked: ⌘K on a Mac and Ctrl+K elsewhere are one key of Firefox's own, `key_search`, for its search ([its source](https://github.com/mozilla-firefox/firefox/blob/main/browser/base/content/browser-sets.inc.xhtml)).
 
+### A right click on a download (#908)
+
+**When:** `src/screens/useRightClickMenu.ts`, `src/screens/DownloadRow.tsx`, `src/screens/DownloadCard.tsx` or `src/components/Popover/**`.
+
+On the owner's Mac, in Safari and in Firefox, in Downloads' table and then its grid: right-click a download, then Ctrl+click another. Each time its More menu opens at the pointer, alone: no browser's menu over it, no word of the row selected, and the torrent's details don't open. With Shift held, the browser's own menu opens instead.
+
 ### qBittorrent's Alternative WebUI (#564)
 
 **When:** the paths in `.claude/rules/architecture/webui.md`, `src/api/**` or `vite.config*.ts`.
