@@ -600,6 +600,70 @@ it('opens a screen typed into the address at the top, whatever another one left 
   expect(scrollTo).toHaveBeenLastCalledWith(0, 900)
 })
 
+it('keeps apart two entries of one page: a title opened again further on', async () => {
+  const user = userEvent.setup()
+  function Title() {
+    useScrollRestoration(true)
+    return <Link to="/related">Related</Link>
+  }
+  function Related() {
+    const navigate = useNavigate()
+    return (
+      <>
+        <Link to="/title">Again</Link>
+        <button type="button" onClick={() => void navigate(-1)}>
+          Back
+        </button>
+        <button type="button" onClick={() => void navigate(-3)}>
+          Back to the first
+        </button>
+      </>
+    )
+  }
+  render(
+    <MemoryRouter initialEntries={['/title']} {...ROUTER_OPTIONS}>
+      <Routes>
+        <Route path="/title" element={<Title />} />
+        <Route path="/related" element={<Related />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  scrolledTo(700)
+  await user.click(screen.getByRole('link', { name: 'Related' }))
+  await user.click(screen.getByRole('link', { name: 'Again' }))
+  // Opened anew, it's not where the first one was left.
+  expect(scrollTo).not.toHaveBeenCalled()
+  scrolledTo(200)
+  await user.click(screen.getByRole('link', { name: 'Related' }))
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 200)
+  scrolledTo(200)
+  await user.click(screen.getByRole('link', { name: 'Related' }))
+  await user.click(screen.getByRole('button', { name: 'Back to the first' }))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 700)
+})
+
+it('brings a screen that isn’t a tab’s back to its place, and keeps no tab’s place for it', async () => {
+  const user = userEvent.setup()
+  function Title() {
+    useScrollRestoration(true)
+    return <Link to="/other">Open</Link>
+  }
+  render(
+    <MemoryRouter initialEntries={['/title']} {...ROUTER_OPTIONS}>
+      <Routes>
+        <Route path="/title" element={<Title />} />
+        <Route path="/other" element={<Other />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  scrolledTo(700)
+  await user.click(screen.getByRole('link', { name: 'Open' }))
+  expect(sessionStorage.getItem('kinopeer.tabs')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 700)
+})
+
 describe('useRowScrollRestoration on a document’s first entry', () => {
   it.each([
     ['navigate', 0],

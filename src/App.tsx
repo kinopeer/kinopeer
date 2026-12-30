@@ -8,6 +8,7 @@ import { ToastProvider, useToast } from './components/Toast'
 import { backgroundOf } from './lib/background'
 import { useIsDesktop } from './lib/useIsDesktop'
 import { useNewScreenAtTop } from './lib/useScrollRestoration'
+import { useSlidingLocation } from './lib/useSlidingLocation'
 import { takeJustUpdated } from './pwa/updates'
 import { ConnectScreen } from './screens/ConnectScreen'
 import { DownloadsScreen } from './screens/DownloadsScreen'
@@ -69,9 +70,11 @@ function SignedIn() {
   const { t } = useTranslation()
   const { session, recheck, signIn, notePolled } = useQbitSession()
   const setup = useSetupSteps(session.status === 'connected')
-  const location = useLocation()
+  const address = useLocation()
   const navigationType = useNavigationType()
   const isDesktop = useIsDesktop()
+  // What the screens show: the address, but for the moment before a phone's screens slide.
+  const location = useSlidingLocation(!isDesktop)
   // Selecting downloads puts the selection's actions in place of the tab bar. The sidebar stays.
   const [selecting, setSelecting] = useState(false)
   // On desktop a torrent opened from a page (a link's background state) opens in a drawer over
@@ -106,11 +109,11 @@ function SignedIn() {
   useEffect(() => {
     if (!checking) keepConnected(connected)
   }, [checking, connected])
-  usePageviews(location.pathname, screensShowing)
+  usePageviews(address.pathname, screensShowing)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
-  const under = isTorrentPath(location.pathname) ? backgroundOf(location)?.pathname : undefined
-  useTitleOpens(location.pathname, location.search, under, screensShowing, navigationType === 'POP')
+  const under = isTorrentPath(address.pathname) ? backgroundOf(address)?.pathname : undefined
+  useTitleOpens(address.pathname, address.search, under, screensShowing, navigationType === 'POP')
 
   if (checking && !early) return (
     <main className="screen home" aria-busy="true">

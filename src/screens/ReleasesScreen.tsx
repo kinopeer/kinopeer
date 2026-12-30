@@ -14,6 +14,7 @@ import { SortDirectionButton } from '../components/SortDirectionButton'
 import { overPage } from '../lib/background'
 import { isDeepLink } from '../lib/deepLink'
 import { useFormatters } from '../lib/format'
+import { useScrollRestoration } from '../lib/useScrollRestoration'
 import { MIN_SEEDS, SORT_KEYS, summary, toggle, type ReleaseRow } from '../releases/filterReleases'
 import { seasonCoverage } from '../releases/parseRelease'
 import { qualityBadges, sourceName } from '../releases/qualityBadges'
@@ -42,6 +43,7 @@ export function ReleasesScreen() {
   const releases = useReleases(details.data)
   const { filters, sort, active, visible, present, counts, resolutionLabel, audioLabel, sourceLabel, optionLabel, updateFilters } = releases
   const [sheetOpen, setSheetOpen] = useState(false)
+  useScrollRestoration(releases.status !== 'loading')
 
   const goBack = () => (isDeepLink(location) ? navigate(`/title/${type}/${id}`) : navigate(-1))
   const name = details.data ? (details.data.type === 'movie' ? details.data.title : details.data.name) : ''

@@ -82,15 +82,16 @@ function onPageHidden(save: () => void): () => void {
 }
 
 /**
- * Brings a tab's screen (`tab`, the tab's path) back to where it was scrolled when the user returns
- * to it through history (Back or Forward), and to where the tab was left when the tab's link opens
- * it (the link sends `TAB_RETURN`). The browser tries the first itself, but the screen's content
+ * Brings a screen back to where it was scrolled when the user returns to it through history (Back or
+ * Forward), and a tab's screen (`tab`, the tab's path) to where the tab was left when the tab's link
+ * opens it (the link sends `TAB_RETURN`). The browser tries the first itself, but the screen's content
  * loads after it renders, so the page is still short when the browser scrolls and the position gets
- * lost. `ready` says the content is on the page: the position is restored once it turns true, then
- * left alone. The position is saved when the screen goes away, its entry changes or the page is
- * hidden, and the tab's place when the screen goes away. Another navigation is `useNewScreenAtTop`'s.
+ * lost; before a phone's screens slide it's held off (`holdBrowserScroll`). `ready` says the content is
+ * on the page: the position is restored once it turns true, then left alone. The position is saved when
+ * the screen goes away, its entry changes or the page is hidden, and the tab's place when the screen
+ * goes away. Another navigation is `useNewScreenAtTop`'s.
  */
-export function useScrollRestoration(ready: boolean, tab: string): void {
+export function useScrollRestoration(ready: boolean, tab?: string): void {
   const { key, pathname, search, state } = useLocation()
   const place = placeOf(key, pathname)
   // The place whose restore is done (or wasn't needed). Until then its position is left as saved,
@@ -108,7 +109,7 @@ export function useScrollRestoration(ready: boolean, tab: string): void {
     if (settled.current === place) return
     // Only an entry shown before has a position saved, so this is Back, Forward or a reload. Not
     // `useNavigationType()`: under App's `<Routes location>` every navigation reads as POP.
-    const tabReturn = key === mountedKey.current && isTabReturn(state)
+    const tabReturn = tab !== undefined && key === mountedKey.current && isTabReturn(state)
     const saved = savedPosition(place) ?? (tabReturn ? (tabPlace(tab)?.y ?? 0) : undefined)
     if (saved === undefined) {
       settled.current = place
@@ -131,7 +132,7 @@ export function useScrollRestoration(ready: boolean, tab: string): void {
   // and only the last one matters.
   useLayoutEffect(
     () => () => {
-      if (settled.current === shown.current.place) saveTabPlace(tab, { search: shown.current.search, y: pageScrollY() })
+      if (tab !== undefined && settled.current === shown.current.place) saveTabPlace(tab, { search: shown.current.search, y: pageScrollY() })
     },
     [tab],
   )

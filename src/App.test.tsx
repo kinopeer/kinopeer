@@ -1,6 +1,6 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Link, type To, useNavigate } from 'react-router'
+import { BrowserRouter, Link, type To, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as authApi from './api/auth'
 import { SignInRequiredError } from './api/fetchKinopeer'
@@ -14,7 +14,9 @@ import { asServerSettings } from './api/settings/webui'
 import * as tmdb from './api/tmdb'
 import App from './App'
 import { stubDesktop } from './lib/stubDesktop'
+import { ROUTER_OPTIONS } from './lib/routerOptions'
 import { stubOnScreen } from './lib/stubOnScreen'
+import { stubScreenSlides } from './lib/stubScreenSlides'
 import { forgetTabPlaces } from './lib/tabPlaces'
 import { markReloadedFor } from './pwa/updates'
 import { LAST_START_KEY } from './session/lastStart'
@@ -23,6 +25,7 @@ import { getSettings, initSettingsSync, resetSettings, SETTINGS_STORAGE_KEY } fr
 import { captureUsage } from './telemetry/usage'
 import { startWebuiHeartbeat } from './telemetry/webuiHeartbeat'
 import { mainData, torrent } from './test/fixtures'
+import { held } from './test/held'
 import { NO_INCOMING, waitedForIncoming } from './test/noIncoming'
 import { findToastOnPage, renderWithRouter, saying, Where, where } from './test/render'
 import { recheckAfterDeletion } from './torrents/recheckAfterDeletion'
@@ -698,6 +701,87 @@ describe('App', () => {
     expect(field).toBeInTheDocument()
     expect(field).toHaveFocus()
     expect(screen.queryByRole('link', { name: /Andor/ })).not.toBeInTheDocument()
+  })
+
+  describe('a phone’s screens sliding (#902)', () => {
+    /** The app at `path` in the browser's own history, which the slide's direction comes from. */
+    function renderInBrowser(path: string, state: unknown = null) {
+      history.replaceState({ usr: state, key: 'start', idx: 0 }, '', path)
+      onTestFinished(() => history.replaceState(null, '', '/'))
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation((...args: unknown[]) => scrolledTo(args[1] as number))
+      onTestFinished(() => scrolledTo(0))
+      render(
+        <BrowserRouter {...ROUTER_OPTIONS}>
+          <App />
+        </BrowserRouter>,
+      )
+      return scrollTo
+    }
+    const scrolledTo = (y: number) => void Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+
+    it('keeps Downloads where it is until its picture is taken, opens the torrent at the top, and on Back brings the list to its place', async () => {
+      const { slides, update } = stubScreenSlides()
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderInBrowser('/')
+      const link = await screen.findByRole('link', { name: /Dune\.2021/ })
+      scrolledTo(900)
+      await userEvent.click(link)
+      // The list is what the browser takes a picture of, so it's still there, and still at its place.
+      expect(link).toBeInTheDocument()
+      expect(window.scrollY).toBe(900)
+      await update()
+      expect(await screen.findByRole('heading', { name: 'Dune.2021.1080p', level: 1 })).toBeInTheDocument()
+      expect(window.scrollY).toBe(0)
+      scrolledTo(300)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+      await waitFor(() => expect(slides).toHaveLength(2))
+      expect(window.scrollY).toBe(300)
+      await update()
+      // The next picture is of the list where it was, with no frame of it at the top.
+      expect(window.scrollY).toBe(900)
+      expect(screen.getByRole('link', { name: /Dune\.2021/ })).toBeInTheDocument()
+      expect(slides.map(({ types }) => types)).toEqual([['forward'], ['back']])
+    })
+
+    it.each([
+      ['a title’s', '/title/movie/693134', () => screen.findByRole('heading', { name: 'Dune: Part Two', level: 1 })],
+      ['its releases’', '/title/movie/693134/releases', () => screen.findByText('No releases found')],
+      ['a torrent’s', '/torrent/dune', () => screen.findByRole('heading', { name: 'Dune.2021.1080p', level: 1 })],
+    ])('brings %s screen back to its place on Back, once it has what it shows', async (_, path, loaded) => {
+      stubScreenSlides()
+      vi.mocked(tmdb.getMovie).mockResolvedValue(duneDetails)
+      vi.mocked(prowlarr.searchReleases).mockResolvedValue([])
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      sessionStorage.setItem(`kinopeer.scroll:start:${path}`, '450')
+      const scrollTo = renderInBrowser(path)
+      expect(scrollTo).not.toHaveBeenCalledWith(0, 450)
+      await loaded()
+      expect(scrollTo).toHaveBeenCalledWith(0, 450)
+    })
+
+    it('waits for the torrent before it brings its screen back to its place, after a reload say', async () => {
+      stubScreenSlides()
+      const poll = held<api.MainData>()
+      getMainData.mockReturnValueOnce(poll.promise)
+      sessionStorage.setItem('kinopeer.scroll:start:/torrent/dune', '450')
+      const scrollTo = renderInBrowser('/torrent/dune')
+      await waitFor(() => expect(getMainData).toHaveBeenCalled())
+      expect(await screen.findByRole('button', { name: 'Back' })).toBeInTheDocument()
+      expect(scrollTo).not.toHaveBeenCalled()
+      await act(async () => poll.resolve(mainData([torrent('dune', { name: 'Dune.2021.1080p' })])))
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 450)
+    })
+
+    it('opens Downloads at once after a release is added, its message taken out of the address included', async () => {
+      const { slides } = stubScreenSlides()
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderInBrowser('/', { added: 'Dune' })
+      expect(await screen.findAllByRole('status', { name: saying('“Dune” added to downloads') })).toHaveLength(1)
+      await waitFor(() => expect((history.state as { usr: unknown }).usr).toBeNull())
+      expect(screen.getByRole('link', { name: /Dune\.2021/ })).toBeInTheDocument()
+      expect(slides).toEqual([])
+    })
   })
 
   it('opens a torrent’s screen from Downloads at the top on a phone', async () => {

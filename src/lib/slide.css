@@ -1,0 +1,78 @@
+/* A phone's screens slide over each other (#902, `useSlidingLocation`). The browser animates pictures of
+   the page: `root` has the screens, and what stays over them has a name of its own and a picture of its
+   own. The time is --d-slow, the sheets': WebKit takes no taps until it's over, so it's also what a quick
+   second tap waits for. */
+.ks-tabbar {
+  view-transition-name: tab-bar;
+}
+
+.ks-toasts {
+  view-transition-name: toasts;
+}
+
+/* What's named stays: it shows as it is now, where it is now, over the screens. */
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-new(*) {
+  animation: none;
+}
+
+::view-transition-old(*) {
+  display: none;
+}
+
+/* The screen underneath dims by fading over the scrim's own color. */
+::view-transition {
+  background: rgb(from var(--scrim-layer) r g b / 1); /* the token itself, opaque */
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  display: block;
+  animation: var(--d-slow) var(--ease) both;
+  mix-blend-mode: normal;
+}
+
+:active-view-transition-type(forward)::view-transition-old(root) {
+  animation-name: slide-aside;
+}
+
+:active-view-transition-type(forward)::view-transition-new(root) {
+  animation-name: slide-in;
+}
+
+:active-view-transition-type(back)::view-transition-old(root) {
+  z-index: 1;
+  animation-name: slide-out;
+}
+
+:active-view-transition-type(back)::view-transition-new(root) {
+  animation-name: slide-from-aside;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes slide-aside {
+  to {
+    transform: translateX(-30%);
+    opacity: calc(1 - var(--scrim-layer-alpha));
+  }
+}
+
+@keyframes slide-from-aside {
+  from {
+    transform: translateX(-30%);
+    opacity: calc(1 - var(--scrim-layer-alpha));
+  }
+}
