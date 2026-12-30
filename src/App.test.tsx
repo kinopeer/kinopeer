@@ -748,7 +748,7 @@ describe('App', () => {
       ['a title’s', '/title/movie/693134', () => vi.mocked(tmdb.getMovie), duneDetails],
       ['its releases’', '/title/movie/693134/releases', () => vi.mocked(prowlarr.searchReleases), []],
       ['a torrent’s', '/torrent/dune', () => getMainData, mainData([torrent('dune', { name: 'Dune.2021.1080p' })])],
-    ])('brings %s screen back to its place once it has what it shows, not before', async (_, path, request, answer) => {
+    ])('brings %s screen back to its place at once, and again once it has what it shows, not before', async (_, path, request, answer) => {
       stubScreenSlides()
       vi.mocked(tmdb.getMovie).mockResolvedValue(duneDetails)
       const asked = held<unknown>()
@@ -758,7 +758,8 @@ describe('App', () => {
       const scrollTo = renderInBrowser(path)
       expect((await screen.findAllByRole('button', { name: 'Back' })).length).toBeGreaterThan(0)
       await waitFor(() => expect(ask).toHaveBeenCalled())
-      expect(scrollTo).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 450)
+      scrollTo.mockClear()
       await act(async () => asked.resolve(answer))
       expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 450)
     })
@@ -768,9 +769,13 @@ describe('App', () => {
       ['its releases’', '/title/movie/693134/releases'],
     ])('brings %s screen back to its place when TMDB fails, too', async (_, path) => {
       stubScreenSlides()
-      vi.mocked(tmdb.getMovie).mockRejectedValue(new tmdb.TmdbError('TMDB responded 502', 502))
+      const asked = held<never>()
+      vi.mocked(tmdb.getMovie).mockReturnValue(asked.promise)
       sessionStorage.setItem(`kinopeer.scroll:start:${path}`, '450')
       const scrollTo = renderInBrowser(path)
+      await waitFor(() => expect(tmdb.getMovie).toHaveBeenCalled())
+      scrollTo.mockClear()
+      await act(async () => asked.reject(new tmdb.TmdbError('TMDB responded 502', 502)))
       await screen.findByRole('button', { name: 'Try again' })
       expect(scrollTo).toHaveBeenCalledWith(0, 450)
     })

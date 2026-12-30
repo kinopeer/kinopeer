@@ -37,6 +37,7 @@ const openSheet = () => {
   const sheet = document.body.appendChild(document.createElement('dialog'))
   sheet.open = true
   onTestFinished(() => sheet.remove())
+  return sheet
 }
 
 const open = (name: string) => userEvent.click(screen.getByRole('link', { name }))
@@ -120,12 +121,14 @@ describe('useSlidingLocation', () => {
   })
 
   it('stays where Back led when it came before the picture for the slide was taken', async () => {
-    const { update, back } = stubScreenSlides()
+    const { slides, update, back } = stubScreenSlides()
     render(app())
     await open('Title')
     await back()
     await update()
     expect(shown()).toBe('/search')
+    // Search was still what showed, so nothing slid back to it.
+    expect(slides).toHaveLength(1)
   })
 
   it('takes a query typed on the screen at once, a slide still going', async () => {
@@ -147,7 +150,6 @@ describe('useSlidingLocation', () => {
   it.each<[string, { enabled?: boolean; reducedMotion?: boolean; without?: () => unknown }]>([
     ['on desktop', { enabled: false }],
     ['with reduced motion', { reducedMotion: true }],
-    ['from an open sheet', { without: openSheet }],
     ['in a browser without view transitions', { without: () => vi.stubGlobal('ViewTransition', undefined) }],
     ['in a browser whose view transitions have no types', { without: () => vi.stubGlobal('ViewTransition', class {}) }],
     ['in a browser without the Navigation API', { without: () => Reflect.deleteProperty(window, 'navigation') }],
@@ -159,6 +161,38 @@ describe('useSlidingLocation', () => {
     expect(shown()).toBe('/title/movie/1')
     expect(await back()).not.toHaveBeenCalled()
     expect(shown()).toBe('/search')
+    expect(slides).toEqual([])
+  })
+
+  it.each<[string, { atFirst: boolean; then: boolean }, string[][]]>([
+    ['at once with a sheet open', { atFirst: true, then: true }, []],
+    ['at once when a sheet has opened since it began', { atFirst: false, then: true }, []],
+    ['sliding when the sheet open as it began has closed', { atFirst: true, then: false }, [['back']]],
+  ])('goes Back %s, the scroll left to the app', async (_, { atFirst, then }, types) => {
+    const { slides, update, back } = stubScreenSlides()
+    const sheet = openSheet()
+    sheet.open = false
+    // Before the router's own listener, which it adds as it renders.
+    const onPopState = () => void (sheet.open = then)
+    window.addEventListener('popstate', onPopState)
+    onTestFinished(() => window.removeEventListener('popstate', onPopState))
+    render(app())
+    await open('Title')
+    await update()
+    slides.length = 0
+    sheet.open = atFirst
+    expect(await back()).toHaveBeenCalledOnce()
+    expect(slides.map((slide) => slide.types)).toEqual(types)
+    await update()
+    expect(shown()).toBe('/search')
+  })
+
+  it('opens a screen at once from an open sheet', async () => {
+    const { slides } = stubScreenSlides()
+    openSheet()
+    render(app())
+    await open('Title')
+    expect(shown()).toBe('/title/movie/1')
     expect(slides).toEqual([])
   })
 

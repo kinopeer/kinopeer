@@ -366,7 +366,7 @@ describe('SettingsScreen', () => {
   it.each([
     ['come', (answer: HeldSettings, settings: serverSettings.ServerSettings) => answer.resolve(settings)],
     ['failed', (answer: HeldSettings) => answer.reject(new Error('down'))],
-  ])('comes back to where the tab was left only once the server’s settings asked again have %s (#667)', async (_, settle) => {
+  ])('comes back to where the tab was left at once, and again once the server’s settings asked again have %s (#667)', async (_, settle) => {
     sessionStorage.clear()
     forgetTabPlaces()
     saveTabPlace('/settings', { search: '', y: 500 })
@@ -384,7 +384,8 @@ describe('SettingsScreen', () => {
     renderScreen(TAB_RETURN)
     // The rows and switches that read them (Telegram, push, the Live Activity) come above the place with the answer.
     await act(async () => {})
-    expect(scrollTo).not.toHaveBeenCalledWith(0, 500)
+    expect(scrollTo).toHaveBeenCalledWith(0, 500)
+    scrollTo.mockClear()
     await act(async () => settle(answer, settings))
     expect(scrollTo).toHaveBeenCalledWith(0, 500)
   })

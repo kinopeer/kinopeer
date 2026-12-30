@@ -30,16 +30,15 @@ export function slideOf(from: Place, to: Place, move: `${NavigationType}`): Slid
   return back ? 'back' : 'forward'
 }
 
-/**
- * Whether this browser can slide the screens, and the person wants motion. Safari can from 26.2. Not from
- * an open sheet or dialog: the tab bar's picture would show over it as the slide starts.
- */
+/** Whether this browser can slide the screens, and the person wants motion. Safari can from 26.2. */
 export const canSlide = (): boolean =>
   'navigation' in window &&
   typeof ViewTransition === 'function' &&
   'types' in ViewTransition.prototype &&
-  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches &&
-  !document.querySelector('dialog[open]')
+  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Whether a sheet or a dialog is open. A move from it doesn't slide: the tab bar's picture would show over it as the slide starts. */
+export const modalOpen = (): boolean => document.querySelector('dialog[open]') !== null
 
 /** The place of the entry shown now, or 0 for all in a browser that doesn't say, where nothing slides. */
 export const historyIndex = (): number => window.navigation?.currentEntry?.index ?? 0
@@ -52,9 +51,10 @@ export const browserMoved = (): boolean => movedByBrowser
 /**
  * Leaves the scroll of Back and Forward to `useScrollRestoration`, until the returned call. The browser
  * would put it back right as the address changes, while the screen being left is still there to be
- * pictured for the slide, and that screen would jump. Not `history.scrollRestoration = 'manual'`, which
- * does the same for every move: with it iOS shows a blank page under the finger that swipes back. A move
- * the browser animates itself keeps the browser's own scroll.
+ * pictured for the slide, and that screen would jump. Every one but those the browser animates itself,
+ * whether it slides or not: the hook brings any screen to its place, at once as the browser would. Not
+ * `history.scrollRestoration = 'manual'`, which does the same for every move: with it iOS shows a blank
+ * page under the finger that swipes back.
  */
 export function holdBrowserScroll(): () => void {
   const onNavigate = (event: NavigateEvent) => {

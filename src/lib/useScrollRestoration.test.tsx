@@ -63,22 +63,34 @@ afterEach(() => {
 })
 
 describe('useScrollRestoration', () => {
-  it('restores the position on Back once the screen is ready', async () => {
+  it('restores the position on Back at once, as far as the page allows, and again once the screen is ready', async () => {
     const user = userEvent.setup()
     const view = render(app(true))
     scrolledTo(640)
     await user.click(screen.getByRole('link', { name: 'Open' }))
     expect(screen.getByRole('heading', { name: 'Other' })).toBeInTheDocument()
-    // The browser clamps the scroll to the short, loading page.
+    // The next screen is shorter, so the window is clamped.
     scrolledTo(120)
 
     view.rerender(app(false))
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('heading', { name: 'Loading' })).toBeInTheDocument()
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
+    scrollTo.mockClear()
 
     view.rerender(app(true))
-    expect(scrollTo).toHaveBeenCalledWith(0, 640)
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
+  })
+
+  it('leaves a screen left at the top where the person scrolls it while it loads', async () => {
+    const user = userEvent.setup()
+    const view = render(app(true))
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    scrolledTo(120)
+    view.rerender(app(false))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+    view.rerender(app(true))
     expect(scrollTo).toHaveBeenCalledTimes(1)
   })
 
@@ -154,7 +166,8 @@ describe('useScrollRestoration', () => {
     scrolledTo(60)
     view.rerender(<StrictMode>{app(false)}</StrictMode>)
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 450)
+    scrollTo.mockClear()
 
     view.rerender(<StrictMode>{app(true)}</StrictMode>)
     expect(scrollTo).toHaveBeenCalledWith(0, 450)
@@ -215,7 +228,7 @@ function tabApp(ready: boolean, path = '/') {
 }
 
 describe('useScrollRestoration on a tab’s screen', () => {
-  it('brings the screen back to where its tab was left once it’s ready, and keeps the tab’s query', async () => {
+  it('brings the screen back to where its tab was left at once and again once it’s ready, and keeps the tab’s query', async () => {
     const user = userEvent.setup()
     const view = render(tabApp(true, '/?q=dune'))
     scrolledTo(640)
@@ -227,11 +240,11 @@ describe('useScrollRestoration on a tab’s screen', () => {
     view.rerender(tabApp(false, '/?q=dune'))
     await user.click(screen.getByRole('link', { name: 'Tab' }))
     expect(screen.getByRole('heading', { name: 'Loading' })).toBeInTheDocument()
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
+    scrollTo.mockClear()
 
     view.rerender(tabApp(true, '/?q=dune'))
-    expect(scrollTo).toHaveBeenCalledWith(0, 640)
-    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
   })
 
   it('keeps the query the screen showed last, once, as it goes away', async () => {

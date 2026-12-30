@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { NavigationType, useLocation, useNavigationType, type Location } from 'react-router'
-import { browserMoved, canSlide, historyIndex, holdBrowserScroll, slideOf } from './slide'
+import { browserMoved, canSlide, historyIndex, holdBrowserScroll, modalOpen, slideOf } from './slide'
 import './slide.css'
 
 /**
@@ -19,7 +19,7 @@ export function useSlidingLocation(enabled: boolean): Location {
   const running = useRef<ViewTransition>(undefined)
 
   const slide =
-    next !== shown && enabled && canSlide() && !(navigationType === NavigationType.Pop && browserMoved())
+    next !== shown && enabled && canSlide() && !modalOpen() && !(navigationType === NavigationType.Pop && browserMoved())
       ? slideOf({ ...shown.location, index: shown.index }, { ...location, index: next.index }, navigationType)
       : undefined
   if (next !== shown && !slide) setShown(next)

@@ -84,18 +84,18 @@ function onPageHidden(save: () => void): () => void {
 /**
  * Brings a screen back to where it was scrolled when the user returns to it through history (Back or
  * Forward), and a tab's screen (`tab`, the tab's path) to where the tab was left when the tab's link
- * opens it (the link sends `TAB_RETURN`). The browser tries the first itself, but the screen's content
- * loads after it renders, so the page is still short when the browser scrolls and the position gets
- * lost; before a phone's screens slide it's held off (`holdBrowserScroll`). `ready` says the content is
- * on the page: the position is restored once it turns true, then left alone. The position is saved when
- * the screen goes away, its entry changes or the page is hidden, and the tab's place when the screen
- * goes away. Another navigation is `useNewScreenAtTop`'s.
+ * opens it (the link sends `TAB_RETURN`). The browser does the first itself, but once, and the screen's
+ * content loads after it renders, so the page may still be short then and the position gets lost; and on
+ * a phone whose screens slide it's held off (`holdBrowserScroll`). So the position is restored twice: at
+ * once, as far as the page goes, and once `ready` says the content is on the page. Then it's left alone.
+ * It's saved when the screen goes away, its entry changes or the page is hidden, and the tab's place
+ * when the screen goes away. Another navigation is `useNewScreenAtTop`'s.
  */
 export function useScrollRestoration(ready: boolean, tab?: string): void {
   const { key, pathname, search, state } = useLocation()
   const place = placeOf(key, pathname)
   // The place whose restore is done (or wasn't needed). Until then its position is left as saved,
-  // so the browser's own, clamped attempt doesn't overwrite it.
+  // so a first, clamped attempt, the browser's or the one below, doesn't overwrite it.
   const settled = useRef<string | null>(null)
   // A tab's link brings the screen back only when it opens it: on a screen already shown (Downloads
   // under the desktop drawer) it stays where it is.
@@ -115,9 +115,8 @@ export function useScrollRestoration(ready: boolean, tab?: string): void {
       settled.current = place
       return
     }
-    if (!ready && saved > 0) return
     window.scrollTo(0, saved)
-    settled.current = place
+    if (ready || saved === 0) settled.current = place
   }, [key, place, search, ready, state, tab])
 
   useLayoutEffect(
