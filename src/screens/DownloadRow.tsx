@@ -98,7 +98,7 @@ export const DownloadRow = memo(function DownloadRow({
   const eta = status === 'downloading' && torrent.dlspeed > 0 ? format.eta(torrent.eta) : null
   const partial = torrent.progress > 0 && torrent.progress < 1
   const selecting = selected !== undefined
-  const { more, onContextMenu } = useRightClickMenu(torrent, onMore)
+  const { more, rightClick } = useRightClickMenu(torrent, onMore)
 
   const heading = (
     <>
@@ -111,7 +111,7 @@ export const DownloadRow = memo(function DownloadRow({
   )
 
   return (
-    <div className={cx('t-cap dl-row', selected && 'is-sel')} role="row" onContextMenu={onContextMenu}>
+    <div className={cx('t-cap dl-row', selected && 'is-sel')} role="row" {...rightClick}>
       {(selecting || showQueue) && (
         <span role="cell" className="dl-row-queue ks-num c3">
           {selecting ? (

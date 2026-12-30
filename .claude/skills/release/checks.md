@@ -79,7 +79,7 @@ On the owner's Mac, in Safari and in Firefox, each with a Russian layout on and 
 
 **When:** `src/screens/useRightClickMenu.ts`, `src/screens/DownloadRow.tsx`, `src/screens/DownloadCard.tsx` or `src/components/Popover/**`.
 
-On the owner's Mac, in Safari and in Firefox, in Downloads' table and then its grid: right-click a download, then Ctrl+click another. Each time its More menu opens at the pointer, alone: no browser's menu over it, no word of the row selected, and the torrent's details don't open. With Shift held, the browser's own menu opens instead.
+On the owner's Mac, in Safari and in Firefox, in Downloads' table and then its grid: right-click a download, then Ctrl+click another. Each time its More menu opens at the pointer, alone: no browser's menu over it, no word of the row selected, and the torrent's details don't open. Then Ctrl+click a download's Pause and another's More: the menu opens and stays, and the torrent isn't paused; Safari ends a Ctrl+click with a `click`, which the row drops on a Mac. With Shift held, the browser's own menu opens instead.
 
 ### qBittorrent's Alternative WebUI (#564)
 

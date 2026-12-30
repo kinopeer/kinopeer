@@ -213,7 +213,7 @@ describe('Popover', () => {
       expect(popover).toHaveStyle({ top: '8px' })
     })
 
-    it('stays in the window as it grows', async () => {
+    it('stays in the window as it grows, on the side it opened on, moving only by what doesn’t fit', async () => {
       size()
       const at = { x: 500, y: 640 }
       const { rerender } = render(<Harness at={at} />)
@@ -222,7 +222,27 @@ describe('Popover', () => {
       expect(popover).toHaveStyle({ top: '640px' })
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160)
       rerender(<Harness at={at} />)
-      expect(popover).toHaveStyle({ top: '480px' })
+      expect(popover).toHaveStyle({ top: '600px' })
+    })
+
+    it('keeps the side it opened on as it shrinks, its corner at the point', async () => {
+      size()
+      const at = { x: 500, y: 700 }
+      const { rerender } = render(<Harness at={at} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+      const popover = screen.getByRole('group', { name: 'Filters' })
+      expect(popover).toHaveStyle({ top: '600px' })
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50)
+      rerender(<Harness at={at} />)
+      expect(popover).toHaveStyle({ top: '650px' })
+    })
+
+    it('picks the side again at another point', async () => {
+      size()
+      const { rerender } = render(<Harness at={{ x: 500, y: 700 }} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+      rerender(<Harness at={{ x: 500, y: 200 }} />)
+      expect(screen.getByRole('group', { name: 'Filters' })).toHaveStyle({ top: '200px' })
     })
 
     it('takes a press on the anchor for one outside, and gives it the focus back on Escape', async () => {

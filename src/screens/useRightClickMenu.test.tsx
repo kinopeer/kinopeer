@@ -3,14 +3,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { DUNE_TORRENT } from '../test/fixtures'
 import { useRightClickMenu } from './useRightClickMenu'
 
-function Row({ onMore, selecting }: { onMore: Parameters<typeof useRightClickMenu>[1]; selecting?: boolean }) {
-  const { more, onContextMenu } = useRightClickMenu(DUNE_TORRENT, onMore)
+const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15'
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
+
+function Row({ onMore, selecting, onClick }: { onMore: Parameters<typeof useRightClickMenu>[1]; selecting?: boolean; onClick?: () => void }) {
+  const { more, rightClick } = useRightClickMenu(DUNE_TORRENT, onMore)
   return (
-    <div data-testid="row" onContextMenu={onContextMenu}>
+    <div data-testid="row" {...rightClick}>
+      <a href="#details" onClick={onClick}>
+        Details
+      </a>
       {!selecting && (
-        <button type="button" ref={more}>
-          More
-        </button>
+        <>
+          <button type="button" onClick={onClick}>
+            Pause
+          </button>
+          <button type="button" ref={more} onClick={onClick}>
+            More
+          </button>
+        </>
       )}
     </div>
   )
@@ -27,7 +38,7 @@ function contextMenu(init: MouseEventInit, selecting?: boolean) {
 }
 
 describe('useRightClickMenu', () => {
-  // The button each sends: Chromium's measured, Firefox's and Safari's read in their sources (#908).
+  // The button each sends: Chromium's and Safari's measured, Firefox's read in its source (#908).
   it.each([
     ['a right click', { button: 2 }],
     ['a Mac’s Ctrl+click', { button: 0, ctrlKey: true }],
@@ -47,6 +58,29 @@ describe('useRightClickMenu', () => {
     const { onMore, taken } = contextMenu(init)
     expect(onMore).not.toHaveBeenCalled()
     expect(taken).toBe(false)
+  })
+
+  // Safari sends it, unlike Chromium and Firefox: seen in macOS 27.2's own WebKit (#908).
+  describe('a click with Ctrl', () => {
+    /** Whether the page's handler ran, and whether the browser still follows the click. */
+    const click = (agent: string, name: string, init: MouseEventInit) => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent)
+      const onClick = vi.fn()
+      render(<Row onMore={vi.fn()} onClick={onClick} />)
+      const followed = fireEvent.click(screen.getByText(name), init)
+      return { ran: onClick.mock.calls.length > 0, followed }
+    }
+
+    it.each(['Details', 'Pause', 'More'])('does nothing on %s on a Mac, where it ends a right click', (name) => {
+      expect(click(MAC, name, { ctrlKey: true })).toEqual({ ran: false, followed: false })
+    })
+
+    it.each([
+      ['on Windows, where it opens a tab', WINDOWS, { ctrlKey: true }],
+      ['without Ctrl on a Mac, ⌘ held', MAC, { metaKey: true }],
+    ])('still reaches the link %s', (_where, agent, init) => {
+      expect(click(agent, 'Details', init)).toEqual({ ran: true, followed: true })
+    })
   })
 
   it('leaves a right click to the browser while selecting, when there’s no More button', () => {

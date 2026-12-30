@@ -31,11 +31,12 @@ export interface PopoverProps extends HTMLAttributes<HTMLDivElement> {
 
 const MARGIN = 8
 
-/** From a point on, else back from it, else as far from the window's end as its margin. */
-const fit = (point: number, size: number, end: number) => {
-  if (point + size <= end - MARGIN) return point
-  return point - size >= MARGIN ? point - size : Math.max(MARGIN, end - MARGIN - size)
-}
+/** Whether it goes back from a point rather than on from it: only where it fits that way alone. */
+const goesBack = (point: number, size: number, end: number) => point + size > end - MARGIN && point - size >= MARGIN
+
+/** Its start on that side of the point, moved by what doesn't fit in the window. */
+const fit = (point: number, size: number, end: number, back: boolean) =>
+  Math.max(MARGIN, back ? point - size : Math.min(point, end - MARGIN - size))
 
 /**
  * A desktop popover (the design system's `ks-pop`) next to its anchor. Escape closes it and returns
@@ -51,6 +52,8 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
   }, [onClose])
 
   const place = useRef(() => {})
+  // The side of the point it opened on, which it keeps as it grows or shrinks.
+  const side = useRef<{ at: Point; left: boolean; up: boolean }>(undefined)
   // A followed anchor can move as what's around it changes, e.g. its own label growing; at a point, the
   // popover itself can grow past the window's edge.
   useLayoutEffect(() => {
@@ -59,8 +62,10 @@ export function Popover({ anchor, onClose, align = 'end', offset = 6, follow = f
       if (!popover) return
       const { offsetWidth: width, offsetHeight: height } = popover
       if (at) {
-        popover.style.top = `${fit(at.y, height, window.innerHeight)}px`
-        popover.style.left = `${fit(at.x, width, window.innerWidth)}px`
+        if (side.current?.at !== at)
+          side.current = { at, left: goesBack(at.x, width, window.innerWidth), up: goesBack(at.y, height, window.innerHeight) }
+        popover.style.top = `${fit(at.y, height, window.innerHeight, side.current.up)}px`
+        popover.style.left = `${fit(at.x, width, window.innerWidth, side.current.left)}px`
         return
       }
       const box = anchor.getBoundingClientRect()

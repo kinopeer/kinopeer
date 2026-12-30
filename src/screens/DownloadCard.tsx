@@ -34,11 +34,11 @@ export const DownloadCard = memo(function DownloadCard({
   const title = match?.title ?? torrent.name
   const meta = [format.percent(torrent.progress), transferSpeed(torrent, status, format) ?? format.size(torrent.size)]
   const selecting = selected !== undefined
-  const { more, onContextMenu } = useRightClickMenu(torrent, onMore)
+  const { more, rightClick } = useRightClickMenu(torrent, onMore)
 
   return (
     // Where More opens a sheet, the browser's own menu stays.
-    <li className={cx('dl-card', selected && 'is-sel')} onContextMenu={onToggleRunning && onContextMenu}>
+    <li className={cx('dl-card', selected && 'is-sel')} {...(onToggleRunning && rightClick)}>
       <PosterCard
         title={title}
         subtitle={meta.join(' · ')}

@@ -305,6 +305,16 @@ describe('DownloadsScreen on desktop', () => {
       expect(screen.getAllByRole('menu')).toHaveLength(1)
     })
 
+    it.each(['list', 'grid'] as const)('keeps the menu and the torrent as they are on the click Safari ends a Mac’s Ctrl+click with, in the %s', async (view) => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15')
+      updateSettings({ downloadsDesktopView: view })
+      renderScreen()
+      const more = await screen.findByRole('button', { name: 'More actions: Alien.Romulus.2024.1080p' })
+      fireEvent.contextMenu(more, { button: 0, ctrlKey: true, clientX: 300, clientY: 200 })
+      fireEvent.click(more, { ctrlKey: true })
+      expect(popoverOf('Alien.Romulus.2024.1080p')).toHaveStyle({ left: '300px', top: '200px' })
+    })
+
     it('opens the menu under More again once it was at the pointer', async () => {
       updateSettings({ downloadsDesktopView: 'list' })
       renderScreen()
