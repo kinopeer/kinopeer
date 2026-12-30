@@ -82,16 +82,33 @@ describe('useScrollRestoration', () => {
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
   })
 
-  it('leaves a screen left at the top where the person scrolls it while it loads', async () => {
+  // Safari on iOS gives a position above the top while the page bounces there.
+  it.each([
+    ['at the top', 0],
+    ['above it, in its bounce', -40],
+  ])('leaves a screen left %s where the person scrolls it while it loads', async (_, y) => {
     const user = userEvent.setup()
     const view = render(app(true))
+    scrolledTo(y)
     await user.click(screen.getByRole('link', { name: 'Open' }))
     scrolledTo(120)
     view.rerender(app(false))
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, y)
     view.rerender(app(true))
     expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores the position within the page when the storage is full or blocked', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    const user = userEvent.setup()
+    render(app(true))
+    scrolledTo(640)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
   })
 
   it('saves where the page really is when a modal with a field held it by the top as the screen went away (#553)', async () => {
@@ -604,7 +621,7 @@ describe('useScrollRestoration on a document’s first entry', () => {
 })
 
 // React Router gives every address typed after the WebUI build's `#` the key "default", in one document.
-it('opens a screen typed into the address at the top, whatever another one left under the same key (#921)', () => {
+it('takes no other screen’s place for a screen typed into the address, which has the same key (#921)', () => {
   function Typed() {
     useScrollRestoration(true, useLocation().pathname)
     return null
@@ -784,7 +801,7 @@ describe('useNewScreenAtTop', () => {
   it('leaves the same screen, Back and a tab’s link to the screen', async () => {
     const user = userEvent.setup()
     // As the screen Back leads to keeps it when it's left.
-    sessionStorage.setItem('kinopeer.scroll:default:/a/1', '500')
+    sessionStorage.setItem('kinopeer.scroll:default:a', '500')
     render(
       <MemoryRouter initialEntries={['/a/1', '/b']} initialIndex={1} {...ROUTER_OPTIONS}>
         <Shell />

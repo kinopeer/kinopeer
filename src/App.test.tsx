@@ -780,6 +780,32 @@ describe('App', () => {
       expect(scrollTo).toHaveBeenCalledWith(0, 450)
     })
 
+    it('gives the layout across the breakpoint its own place, not the other one’s: a torrent’s screen and Downloads under its drawer', async () => {
+      const resize = stubDesktop(false)
+      stubScreenSlides()
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderInBrowser('/torrent/dune')
+      await screen.findByRole('heading', { name: 'Dune.2021.1080p', level: 1 })
+      scrolledTo(300)
+      act(() => resize(true))
+      expect(await screen.findByRole('dialog', { name: 'Dune.2021.1080p' })).toBeInTheDocument()
+      expect(window.scrollY).toBe(0)
+      scrolledTo(900)
+      act(() => resize(false))
+      expect(window.scrollY).toBe(300)
+    })
+
+    it('gives the layout across the breakpoint its own place, not the other one’s: a title’s page and its releases’ screen', async () => {
+      const resize = stubDesktop()
+      stubScreenSlides()
+      vi.mocked(tmdb.getMovie).mockResolvedValue(duneDetails)
+      renderInBrowser('/title/movie/693134/releases')
+      await screen.findByRole('heading', { name: 'Dune: Part Two', level: 1 })
+      scrolledTo(1100)
+      act(() => resize(false))
+      expect(window.scrollY).toBe(0)
+    })
+
     it('counts the screen opened as the address changes, not once its slide starts', async () => {
       const { update } = stubScreenSlides()
       getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))

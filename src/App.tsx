@@ -1,11 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, Route, Routes, matchPath, useLocation, useNavigationType } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { onSignInNeed, signInNeed } from './api/auth'
 import { Sidebar, SidebarStatus, type SidebarItem } from './components/Sidebar'
 import { TabBar, type TabBarItem } from './components/TabBar'
 import { ToastProvider, useToast } from './components/Toast'
 import { backgroundOf } from './lib/background'
+import { RELEASES_PATH, TITLE_PATH, TORRENT_PATH, isTorrentPath, screenKeyOf } from './lib/screenKey'
 import { useIsDesktop } from './lib/useIsDesktop'
 import { useNewScreenAtTop } from './lib/useScrollRestoration'
 import { useSlidingLocation } from './lib/useSlidingLocation'
@@ -21,7 +22,7 @@ import { QbittorrentPasswordScreen } from './screens/QbittorrentPasswordScreen'
 import { SearchScreen } from './screens/SearchScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SignInScreen } from './screens/SignInScreen'
-import { RELEASES_PATH, TITLE_PATH, TitleRoute } from './screens/TitleScreen'
+import { TitleRoute } from './screens/TitleScreen'
 import { TmdbKeyScreen } from './screens/TmdbKeyScreen'
 import { TorrentDrawerOverPage } from './screens/TorrentDrawer'
 import { TorrentScreen } from './screens/TorrentScreen'
@@ -238,22 +239,6 @@ function UpdatedToast() {
 function WebuiHeartbeat({ version }: { version: string }) {
   useWebuiHeartbeat(version)
   return null
-}
-
-const TORRENT_PATH = '/torrent/:hash'
-const isTorrentPath = (pathname: string) => matchPath(TORRENT_PATH, pathname) !== null
-
-/**
- * The screen shown: what the error boundary is keyed by, so a crash on one screen goes away on the
- * next, and what opens at the top when a forward navigation changes it. A torrent's drawer over
- * Downloads is part of that screen, and on desktop a title's releases are part of its page (a phone
- * shows them on a screen of their own).
- */
-function screenKeyOf(pathname: string, isDesktop: boolean): string {
-  if (!isDesktop) return pathname
-  if (isTorrentPath(pathname)) return '/'
-  const title = matchPath(TITLE_PATH, pathname) ?? matchPath(RELEASES_PATH, pathname)
-  return title ? `/title/${title.params.type}/${title.params.id}` : pathname
 }
 
 /**

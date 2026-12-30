@@ -268,9 +268,8 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   // Telegram, push and Live Activity rows, the Notify when finished switch, the sections the install
   // has) is there from the first render, so nothing moves as a stale answer is asked again (#667, #828).
   const server = useLastAnswer<ServerSettings>(SERVER_SETTINGS_KEY)
-  // The page comes back to where it was left once the server's settings have come or failed, not at
-  // once: what reads those settings comes above the place with a first answer, and may differ in a
-  // later one (#667). The WebUI build has its answer from qBittorrent, so it settles there too.
+  // The page settles where it was left once the server's settings have come or failed, not before: what
+  // reads those settings comes above the place with a first answer, and may differ in a later one (#667). The WebUI build has its answer from qBittorrent, so it settles there too.
   useScrollRestoration(!serverLoad.loading, '/settings')
   // Sent to the switches: the page goes to them once the server's settings have come, since the rows
   // above that read them (Telegram, push, the Live Activity) would push them down after, then the

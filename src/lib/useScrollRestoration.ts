@@ -1,24 +1,31 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useLocation, type Location } from 'react-router'
+import { screenKeyOf } from './screenKey'
 import { isTabReturn, saveTabPlace, tabPlace } from './tabPlaces'
+import { useIsDesktop } from './useIsDesktop'
 
 /**
- * The window's scroll position per history entry and page (`placeOf`), and under `rowPlace` those of
- * the rows that scroll sideways, in sessionStorage so they outlive a reload.
+ * The window's scroll position per history entry and screen (`placeOf`), and under `rowPlace` those of
+ * the rows that scroll sideways. In sessionStorage, so they outlive a reload, and in `positions`, so
+ * without a storage they last as long as the page.
  */
 const STORAGE_PREFIX = 'kinopeer.scroll:'
+const positions = new Map<string, number>()
 
 /**
- * The name a page's place in a history entry is kept under: the entry's key and the page's path. React
- * Router gives every entry it didn't make the same key (`FIRST_ENTRY`), so the key alone would mix up two
- * screens opened by address (#921).
+ * The name a place in a history entry is kept under: the entry's key and the screen (`screenKeyOf`; a
+ * row's page, its path). React Router gives every entry it didn't make the same key (`FIRST_ENTRY`), so
+ * the key alone would mix up two screens opened by address (#921), and one address may be another screen
+ * in the other layout (a torrent's, a title's releases), which has a scroll of its own.
  */
-const placeOf = (key: string, pathname: string) => `${key}:${pathname}`
+const placeOf = (key: string, screen: string) => `${key}:${screen}`
 
 /** The name a row's position is kept under: its page (`placeOf`, or the path for the tab's link) and the row's own id. */
 const rowPlace = (page: string, row: string) => `${page}:${row}`
 
 function savedPosition(key: string): number | undefined {
+  const kept = positions.get(key)
+  if (kept !== undefined) return kept
   try {
     const value = sessionStorage.getItem(STORAGE_PREFIX + key)
     return value === null ? undefined : Number(value)
@@ -37,11 +44,17 @@ function savedPosition(key: string): number | undefined {
 const pageScrollY = () => window.scrollY - (parseFloat(document.body.style.marginTop) || 0)
 
 function savePosition(key: string, y: number): void {
+  positions.set(key, y)
   try {
     sessionStorage.setItem(STORAGE_PREFIX + key, String(y))
   } catch {
-    // Storage is full or blocked: the screen comes back at the top, as before.
+    // Storage is full or blocked: the positions last as long as the page.
   }
+}
+
+/** Forgets the positions kept in the page (tests start from none; sessionStorage they clear themselves). */
+export function forgetPositions(): void {
+  positions.clear()
 }
 
 /** React Router's key for a document's first history entry, which has no history state yet. */
@@ -93,7 +106,7 @@ function onPageHidden(save: () => void): () => void {
  */
 export function useScrollRestoration(ready: boolean, tab?: string): void {
   const { key, pathname, search, state } = useLocation()
-  const place = placeOf(key, pathname)
+  const place = placeOf(key, screenKeyOf(pathname, useIsDesktop()))
   // The place whose restore is done (or wasn't needed). Until then its position is left as saved,
   // so a first, clamped attempt, the browser's or the one below, doesn't overwrite it.
   const settled = useRef<string | null>(null)
@@ -116,7 +129,8 @@ export function useScrollRestoration(ready: boolean, tab?: string): void {
       return
     }
     window.scrollTo(0, saved)
-    if (ready || saved === 0) settled.current = place
+    // Above the top too, where Safari on iOS has the page while it bounces.
+    if (ready || saved <= 0) settled.current = place
   }, [key, place, search, ready, state, tab])
 
   useLayoutEffect(
@@ -179,18 +193,18 @@ export function useRowScrollRestoration<T extends HTMLElement>(row: string): Ref
 
 /**
  * Opens a new screen at the top. The window is the only scroller, so a screen would otherwise open
- * where the last one was scrolled to. `screen` names what's shown, at `location`, so a drawer opening
+ * where the last one was scrolled to. `screen` names what's shown (`screenKeyOf`), at `location`, so a drawer opening
  * over a page or a query typed into the URL leaves it alone. An entry with a place kept is Back's or
  * Forward's, which `useScrollRestoration` brings back, and a tab's link is the screen's own. Not by
  * `useNavigationType()`: an address typed after the WebUI build's `#` is POP too (#921).
  */
-export function useNewScreenAtTop(screen: string, { key, pathname, state }: Location): void {
+export function useNewScreenAtTop(screen: string, { key, state }: Location): void {
   const shown = useRef(screen)
 
   useLayoutEffect(() => {
     if (shown.current === screen) return
     shown.current = screen
-    if (savedPosition(placeOf(key, pathname)) === undefined && !isTabReturn(state)) window.scrollTo(0, 0)
-  }, [screen, key, pathname, state])
+    if (savedPosition(placeOf(key, screen)) === undefined && !isTabReturn(state)) window.scrollTo(0, 0)
+  }, [screen, key, state])
 }
 
