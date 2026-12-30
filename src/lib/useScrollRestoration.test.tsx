@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HashRouter, Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { holdPage } from './holdPage'
 import { stubTouchScreen } from './stubTouchScreen'
 import { TAB_RETURN, forgetTabPlaces, saveTabPlace, tabPlace } from './tabPlaces'
@@ -686,8 +686,8 @@ describe('useRowScrollRestoration on a document’s first entry', () => {
 
 /** Screens by their path's first part: `/a/1` and `/a/2` are one screen, as a drawer over a page is. */
 function Shell() {
-  const { pathname } = useLocation()
-  useNewScreenAtTop(pathname.split('/')[1])
+  const location = useLocation()
+  useNewScreenAtTop(location.pathname.split('/')[1], location)
   const navigate = useNavigate()
   return (
     <>
@@ -725,12 +725,51 @@ describe('useNewScreenAtTop', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  // An address typed after the WebUI build's `#` reaches React Router as Back does (#921).
+  it('opens a screen typed into the address at the top, and leaves Back to one shown before to its own place', async () => {
+    const type = async (hash: string) => {
+      const told = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      await act(async () => {
+        location.hash = hash
+        await told
+      })
+    }
+    function Typed() {
+      useScrollRestoration(true)
+      return null
+    }
+    function App() {
+      const location = useLocation()
+      useNewScreenAtTop(location.pathname, location)
+      return <Typed key={location.pathname} />
+    }
+    await type('#/')
+    onTestFinished(() => history.replaceState(null, '', '/'))
+    scrollTo.mockImplementation((_, y: number) => scrolledTo(y))
+    render(
+      <HashRouter {...ROUTER_OPTIONS}>
+        <App />
+      </HashRouter>,
+    )
+    scrolledTo(900)
+    await type('#/search')
+    expect(window.scrollY).toBe(0)
+    history.back()
+    await waitFor(() => expect(window.scrollY).toBe(900))
+  })
+
   it('leaves the same screen, Back and a tab’s link to the screen', async () => {
     const user = userEvent.setup()
-    shell()
+    // As the screen Back leads to keeps it when it's left.
+    sessionStorage.setItem('kinopeer.scroll:default:/a/1', '500')
+    render(
+      <MemoryRouter initialEntries={['/a/1', '/b']} initialIndex={1} {...ROUTER_OPTIONS}>
+        <Shell />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Back' }))
     await user.click(screen.getByRole('link', { name: 'Same screen' }))
     await user.click(screen.getByRole('link', { name: 'A tab' }))
-    await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(scrollTo).not.toHaveBeenCalled()
   })
 })

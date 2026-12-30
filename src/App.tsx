@@ -82,7 +82,7 @@ function SignedIn() {
   const background = isDesktop && isTorrentPath(location.pathname) ? backgroundOf(location) : undefined
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
-  useNewScreenAtTop(screenKey)
+  useNewScreenAtTop(screenKey, page)
   // The last login with a password typed on the connect screen, perhaps qBittorrent's temporary one
   // (#800), for the offer to set a permanent password, before onboarding's steps. Kinopeer can't
   // tell a temporary password from a permanent one, so the offer is made until it's answered once in
