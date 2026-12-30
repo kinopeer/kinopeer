@@ -185,6 +185,8 @@ describe('Popover', () => {
       ['up to the margin at the right and the bottom', { x: 816, y: 660 }, { left: '816px', top: '660px' }],
       ['back from the point past it', { x: 817, y: 661 }, { left: '617px', top: '561px' }],
       ['back from a point in the corner', { x: 1023, y: 767 }, { left: '823px', top: '667px' }],
+      ['back from a point near the right edge alone, down from it', { x: 1000, y: 400 }, { left: '800px', top: '400px' }],
+      ['up from a point near the bottom alone, right from it', { x: 500, y: 700 }, { left: '500px', top: '600px' }],
     ])('opens %s', async (_where, at, place) => {
       size()
       const { popover } = await open({ at })

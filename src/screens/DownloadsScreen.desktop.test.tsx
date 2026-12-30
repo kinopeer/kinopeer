@@ -305,7 +305,7 @@ describe('DownloadsScreen on desktop', () => {
       expect(screen.getAllByRole('menu')).toHaveLength(1)
     })
 
-    it.each(['list', 'grid'] as const)('keeps the menu and the torrent as they are on the click Safari ends a Mac’s Ctrl+click with, in the %s', async (view) => {
+    it.each(['list', 'grid'] as const)('keeps the menu at the pointer on the click Safari ends a Mac’s Ctrl+click with, in the %s', async (view) => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15')
       updateSettings({ downloadsDesktopView: view })
       renderScreen()
