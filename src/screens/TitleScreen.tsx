@@ -12,7 +12,9 @@ import { PageBar } from '../components/PageBar'
 import { Poster } from '../components/Poster'
 import { isDeepLink, replacedState } from '../lib/deepLink'
 import { useFormatters, type Formatters } from '../lib/format'
+import { RELEASES_PATH } from '../lib/screenKey'
 import { useIsDesktop } from '../lib/useIsDesktop'
+import { useScrollRestoration } from '../lib/useScrollRestoration'
 import type { TitleDetails as Details } from '../releases/releaseQuery'
 import { useTmdbLanguage } from '../settings/settings'
 import { downloadsMark } from '../torrents/titleDownloads'
@@ -58,9 +60,6 @@ function metaLine(t: TFunction, format: Formatters, details: Details): string {
     .join(' · ')
 }
 
-export const TITLE_PATH = '/title/:type/:id'
-export const RELEASES_PATH = `${TITLE_PATH}/releases`
-
 export interface TitleScreenProps {
   /** qBittorrent rejected the session cookie (expired or signed out elsewhere). */
   onSessionLost: () => void
@@ -98,6 +97,8 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   const downloads = useTitleTorrents(torrents, type ?? 'movie', valid ? id : 0)
 
   const request = useTitleDetails(valid ? type : undefined, id, language)
+  // Before the jump to the releases below, which would be undone by a restore after it.
+  useScrollRestoration(!request.loading)
 
   // Opened from inside the app: go back. Opened from a shared link: there's nothing to go back to.
   const deepLink = isDeepLink(location)

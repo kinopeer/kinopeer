@@ -4,6 +4,7 @@ import { afterEach, beforeEach } from 'vitest'
 import i18n from './i18n'
 import { LANGUAGE_STORAGE_KEY, resetLanguagePreference } from './i18n/language'
 import { giveBothLanguages } from './test/languages'
+import { forgetPositions } from './lib/useScrollRestoration'
 import { forgetDownloadsFilters } from './screens/useDownloadsFilters'
 import { resetSharedState } from './test/sharedState'
 import { INCOMING_STORAGE_KEY, resetIncoming } from './torrents/useIncoming'
@@ -54,8 +55,9 @@ afterEach(async () => {
   // real setTimeout, so a test that left fake timers on doesn't hold the hook up on their clock.
   await new Promise((resolve) => realSetTimeout(resolve, 0))
   resetSharedState()
-  // Every test's router calls its first entry "default", so one's filters would be the next one's.
+  // Every test's router calls its first entry "default", so one's filters and scroll would be the next one's.
   forgetDownloadsFilters()
+  forgetPositions()
   // What one test's poll said of incoming connections, and that its warning was seen, aren't known in the next.
   localStorage.removeItem(INCOMING_STORAGE_KEY)
   resetIncoming()

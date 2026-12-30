@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
 import { CHROMIUM_ARGS } from '../playwright.config.ts'
 import { expect, test } from './test.ts'
-import { DESKTOP, openApp, settle } from './app.ts'
-import { DUNE, NOW } from './fixtures.ts'
+import { DESKTOP, keepToasts, openApp, settle } from './app.ts'
+import { DUNE, NOW, torrent } from './fixtures.ts'
 
 // Playwright hides scrollbars, where a test below needs them to take up room.
 test.use({ launchOptions: { args: CHROMIUM_ARGS, ignoreDefaultArgs: ['--hide-scrollbars'] } })
@@ -515,5 +515,155 @@ test.describe('a torrent’s drawer that closed', () => {
     expect(scrolled).toBeGreaterThan(0)
     await page.keyboard.press('Escape')
     expect(await page.locator(`${PICTURE} .torrent`).evaluate((content) => content.scrollTop)).toBe(scrolled)
+  })
+})
+
+/**
+ * A phone's screens slide (`useSlidingLocation`), held as each slide starts, so what's checked midway
+ * doesn't race the clock. jsdom has no view transitions: which moves slide, and how, is in
+ * `slide.test.ts` and `useSlidingLocation.test.tsx`. iOS's own swipe is Safari's alone (docs/TESTING.md).
+ */
+test.describe('a phone’s screens', () => {
+  const WIDTH = 390
+  // Low enough for a torrent's screen to scroll.
+  test.use({ viewport: { width: WIDTH, height: 500 }, reducedMotion: 'no-preference', hasTouch: true })
+  const LIST = Array.from({ length: 40 }, (_, i) => torrent(`t${i}`, { name: `Movie.${i}.2024.1080p-GRPA`, state: 'uploading', progress: 1 }))
+
+  /** Holds every slide as it starts. */
+  async function openPhone(page: Page, path: string) {
+    await page.addInitScript(() => {
+      const start = document.startViewTransition.bind(document)
+      const counted = window as unknown as { slides: number; leftAt: number }
+      counted.slides = 0
+      document.startViewTransition = (options) => {
+        const { update, types } = options as StartViewTransitionOptions
+        // The picture of the screen being left is taken by now, with the page scrolled as it is.
+        const transition = start({ types, update: () => ((counted.leftAt = window.scrollY), update?.()) })
+        void transition.ready.then(
+          () => {
+            counted.slides += 1
+            for (const animation of document.getAnimations()) if ((animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition')) animation.pause()
+          },
+          () => {},
+        )
+        return transition
+      }
+    })
+    await openApp(page, path, { torrents: LIST })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await settle(page)
+  }
+
+  const slides = (page: Page) => page.evaluate(() => (window as unknown as { slides: number }).slides)
+
+  /** The held slide `ms` after its start: where the picture of each screen is, how dim, and what else moves. */
+  const at = (page: Page, ms: number) =>
+    page.evaluate((ms) => {
+      const names = new Set<string>()
+      for (const animation of document.getAnimations()) {
+        const name = (animation.effect as KeyframeEffect).pseudoElement
+        if (!name?.startsWith('::view-transition')) continue
+        names.add(name)
+        animation.currentTime = ms
+      }
+      const picture = (which: string) => {
+        const { transform, opacity } = getComputedStyle(document.documentElement, `::view-transition-${which}(root)`)
+        return { x: Math.round(new DOMMatrixReadOnly(transform).m41), opacity: Number(opacity) }
+      }
+      return { left: picture('old'), next: picture('new'), moving: [...names].sort() }
+    }, ms)
+
+  /** The held slide over. */
+  const letGo = async (page: Page) => {
+    await page.evaluate(() => document.getAnimations().forEach((animation) => (animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition') && animation.finish()))
+    await expect.poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false)
+  }
+
+  const SCREENS = ['::view-transition-new(root)', '::view-transition-old(root)']
+  const row = (page: Page, i: number) => page.getByRole('link', { name: new RegExp(`Movie\\.${i}\\.|^Movie ${i}\\b`) })
+
+  test('slide in from the right over a long list, and back out with the list where it was', async ({ page }) => {
+    await openPhone(page, '/')
+    await row(page, 20).scrollIntoViewIfNeeded()
+    const place = await page.evaluate(() => window.scrollY)
+    expect(place).toBeGreaterThan(500)
+    await row(page, 20).click()
+    await expect.poll(() => slides(page)).toBe(1)
+
+    expect(await at(page, 0)).toEqual({ left: { x: 0, opacity: 1 }, next: { x: WIDTH, opacity: 1 }, moving: SCREENS })
+    const midway = await at(page, 60)
+    expect(midway.next.x).toBeGreaterThan(0)
+    expect(midway.next.x).toBeLessThan(WIDTH)
+    expect(midway.left.x).toBeLessThan(0)
+    expect(await at(page, 320)).toEqual({ left: { x: -0.3 * WIDTH, opacity: 0.7 }, next: { x: 0, opacity: 1 }, moving: SCREENS })
+    await letGo(page)
+    await expect(page.getByRole('heading', { level: 1, name: /Movie.*20/ })).toBeVisible()
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+    await page.evaluate(() => window.scrollTo(0, 150))
+    await page.goBack()
+    await expect.poll(() => slides(page)).toBe(2)
+    // The torrent's screen goes out as it was scrolled, not at the list's place.
+    expect(await page.evaluate(() => (window as unknown as { leftAt: number }).leftAt)).toBe(150)
+    expect(await at(page, 0)).toEqual({ left: { x: 0, opacity: 1 }, next: { x: -0.3 * WIDTH, opacity: 0.7 }, moving: SCREENS })
+    expect(await at(page, 320)).toEqual({ left: { x: WIDTH, opacity: 1 }, next: { x: 0, opacity: 1 }, moving: SCREENS })
+    // The list is there, at its place, before its picture is taken.
+    expect(await page.evaluate(() => window.scrollY)).toBe(place)
+    await letGo(page)
+    expect(await page.evaluate(() => window.scrollY)).toBe(place)
+    await expect(row(page, 20)).toBeInViewport()
+  })
+
+  test('slide under the tab bar and a toast, which stay where they are', async ({ page }) => {
+    await openPhone(page, '/')
+    await keepToasts(page)
+    await page.getByRole('button', { name: /^Ещё действия: Movie.*\b1\b/ }).first().click()
+    await page.getByRole('button', { name: 'Переанонсировать' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const toast = page.locator('.ks-toasts')
+    await expect(toast.getByRole('status')).toBeVisible()
+    const box = async (element: Locator) => {
+      const { x, y, width, height } = (await element.boundingBox())!
+      return { x, y, width, height }
+    }
+    const places = { 'tab-bar': await box(page.getByRole('navigation')), toasts: await box(toast) }
+    await row(page, 1).click()
+    await expect.poll(() => slides(page)).toBe(1)
+    await at(page, 60)
+    const pictures = await page.evaluate(
+      (names) =>
+        Object.fromEntries(
+          names.map((name) => {
+            const { transform, width, height } = getComputedStyle(document.documentElement, `::view-transition-group(${name})`)
+            const { m41, m42 } = new DOMMatrixReadOnly(transform)
+            return [name, { x: m41, y: m42, width: parseFloat(width), height: parseFloat(height) }]
+          }),
+        ),
+      Object.keys(places),
+    )
+    expect(pictures).toEqual(places)
+  })
+
+  test('take a second tap in the middle of a slide, and end where it led', async ({ page }) => {
+    await openPhone(page, '/title/movie/693134')
+    await page.getByRole('button', { name: 'Найти раздачи' }).click()
+    await expect.poll(() => slides(page)).toBe(1)
+    // The first slide is held, so Back comes in the middle of it.
+    await page.evaluate(() => history.back())
+    await expect.poll(() => slides(page)).toBe(2)
+    await page.evaluate(() => history.forward())
+    await expect.poll(() => slides(page)).toBe(3)
+    await letGo(page)
+    await expect(page).toHaveURL(/\/releases$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Найти раздачи' })).toHaveCount(0)
+  })
+
+  test('change at once from tab to tab', async ({ page }) => {
+    await openPhone(page, '/')
+    await page.getByRole('link', { name: 'Поиск' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Поиск' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false)
+    expect(await slides(page)).toBe(0)
   })
 })

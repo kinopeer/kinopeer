@@ -44,7 +44,7 @@ let current: { stop: () => void; pinAhead: () => void } | null = null
  *   until then, made them jump on a phone, likely because the margin reached the screen before the
  *   scroll did. With the keyboard already open over the page, or a field that came later, it waits
  *   for the field's focus. A modal with no such field leaves the page alone: nothing opens the
- *   keyboard, and a link in it leaves the page's real place for the browser to bring back;
+ *   keyboard, and a link in it leaves the page's real place to come back to;
  * - if the page scrolls anyway, it goes back to where the hold keeps it, so nothing may scroll the
  *   page on purpose while a modal is open.
  *

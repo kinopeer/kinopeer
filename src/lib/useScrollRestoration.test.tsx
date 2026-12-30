@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HashRouter, Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { holdPage } from './holdPage'
 import { stubTouchScreen } from './stubTouchScreen'
 import { TAB_RETURN, forgetTabPlaces, saveTabPlace, tabPlace } from './tabPlaces'
@@ -63,23 +63,52 @@ afterEach(() => {
 })
 
 describe('useScrollRestoration', () => {
-  it('restores the position on Back once the screen is ready', async () => {
+  it('restores the position on Back at once, as far as the page allows, and again once the screen is ready', async () => {
     const user = userEvent.setup()
     const view = render(app(true))
     scrolledTo(640)
     await user.click(screen.getByRole('link', { name: 'Open' }))
     expect(screen.getByRole('heading', { name: 'Other' })).toBeInTheDocument()
-    // The browser clamps the scroll to the short, loading page.
+    // The next screen is shorter, so the window is clamped.
     scrolledTo(120)
 
     view.rerender(app(false))
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('heading', { name: 'Loading' })).toBeInTheDocument()
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
+    scrollTo.mockClear()
 
     view.rerender(app(true))
-    expect(scrollTo).toHaveBeenCalledWith(0, 640)
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
+  })
+
+  // Safari on iOS gives a position above the top while the page bounces there.
+  it.each([
+    ['at the top', 0],
+    ['above it, in its bounce', -40],
+  ])('leaves a screen left %s where the person scrolls it while it loads', async (_, y) => {
+    const user = userEvent.setup()
+    const view = render(app(true))
+    scrolledTo(y)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    scrolledTo(120)
+    view.rerender(app(false))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, y)
+    view.rerender(app(true))
     expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores the position within the page when the storage is full or blocked', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    const user = userEvent.setup()
+    render(app(true))
+    scrolledTo(640)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
   })
 
   it('saves where the page really is when a modal with a field held it by the top as the screen went away (#553)', async () => {
@@ -146,6 +175,21 @@ describe('useScrollRestoration', () => {
     view.unmount()
   })
 
+  it('leaves no older position for a reload when the storage stops taking new ones', async () => {
+    const user = userEvent.setup()
+    render(app(true))
+    scrolledTo(180)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(sessionStorage.getItem('kinopeer.scroll:default:/')).toBe('180')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    scrolledTo(500)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sessionStorage.getItem('kinopeer.scroll:default:/')).toBeNull()
+  })
+
   it('works under StrictMode, whose extra effect run must not save the clamped position', async () => {
     const user = userEvent.setup()
     const view = render(<StrictMode>{app(true)}</StrictMode>)
@@ -154,7 +198,8 @@ describe('useScrollRestoration', () => {
     scrolledTo(60)
     view.rerender(<StrictMode>{app(false)}</StrictMode>)
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 450)
+    scrollTo.mockClear()
 
     view.rerender(<StrictMode>{app(true)}</StrictMode>)
     expect(scrollTo).toHaveBeenCalledWith(0, 450)
@@ -215,7 +260,7 @@ function tabApp(ready: boolean, path = '/') {
 }
 
 describe('useScrollRestoration on a tab’s screen', () => {
-  it('brings the screen back to where its tab was left once it’s ready, and keeps the tab’s query', async () => {
+  it('brings the screen back to where its tab was left at once and again once it’s ready, and keeps the tab’s query', async () => {
     const user = userEvent.setup()
     const view = render(tabApp(true, '/?q=dune'))
     scrolledTo(640)
@@ -227,11 +272,11 @@ describe('useScrollRestoration on a tab’s screen', () => {
     view.rerender(tabApp(false, '/?q=dune'))
     await user.click(screen.getByRole('link', { name: 'Tab' }))
     expect(screen.getByRole('heading', { name: 'Loading' })).toBeInTheDocument()
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
+    scrollTo.mockClear()
 
     view.rerender(tabApp(true, '/?q=dune'))
-    expect(scrollTo).toHaveBeenCalledWith(0, 640)
-    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640)
   })
 
   it('keeps the query the screen showed last, once, as it goes away', async () => {
@@ -253,6 +298,36 @@ describe('useScrollRestoration on a tab’s screen', () => {
     await user.click(screen.getByRole('link', { name: 'Tab' }))
     expect(screen.getByRole('heading', { name: 'Loading' })).toBeInTheDocument()
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('keeps the place of a new entry the screen stays for', async () => {
+    const user = userEvent.setup()
+    render(tabApp(true))
+    await user.click(screen.getByRole('link', { name: 'Drawer' }))
+    scrolledTo(500)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 500)
+  })
+
+  it('leaves the page where it is as a query typed there changes the address, and brings it back there', async () => {
+    const user = userEvent.setup()
+    render(tabApp(true, '/?q=dune'))
+    scrolledTo(300)
+    await user.click(screen.getByRole('link', { name: 'Type' }))
+    expect(scrollTo).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 300)
+  })
+
+  it('saves the place of the query typed last as the page goes away', async () => {
+    const user = userEvent.setup()
+    render(tabApp(true, '/?q=dune'))
+    await user.click(screen.getByRole('link', { name: 'Type' }))
+    scrolledTo(420)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(Object.values(sessionStorage).map(String)).toContain('420')
   })
 
   it('leaves a fresh link to the tab’s path to the new screen’s top', async () => {
@@ -347,7 +422,7 @@ describe('useScrollRestoration across a reload', () => {
   })
 
   it('doesn’t save a position over the one it hasn’t brought back yet', () => {
-    sessionStorage.setItem('kinopeer.scroll:tab-entry', '2500')
+    sessionStorage.setItem('kinopeer.scroll:tab-entry:/', '2500')
     render(tabEntry(false))
     scrolledTo(80)
     window.dispatchEvent(new Event('pagehide'))
@@ -544,7 +619,7 @@ describe('useScrollRestoration on a document’s first entry', () => {
 
   // React Router names every document's first entry "default", so an earlier document's position is kept under
   // the same name in the session's storage.
-  beforeEach(() => sessionStorage.setItem('kinopeer.scroll:default', '900'))
+  beforeEach(() => sessionStorage.setItem('kinopeer.scroll:default:/', '900'))
 
   it('opens a document loaded afresh at the top, whatever an earlier one left under its first entry', async () => {
     loadedBy('navigate')
@@ -569,6 +644,90 @@ describe('useScrollRestoration on a document’s first entry', () => {
   })
 })
 
+// React Router gives every address typed after the WebUI build's `#` the key "default", in one document.
+it('takes no other screen’s place for a screen typed into the address, which has the same key (#921)', () => {
+  function Typed() {
+    useScrollRestoration(true, useLocation().pathname)
+    return null
+  }
+  const at = (path: string) => (
+    <MemoryRouter key={path} initialEntries={[path]} {...ROUTER_OPTIONS}>
+      <Typed />
+    </MemoryRouter>
+  )
+  const { rerender } = render(at('/'))
+  scrolledTo(900)
+  rerender(at('/search'))
+  expect(scrollTo).not.toHaveBeenCalled()
+  scrolledTo(300)
+  rerender(at('/'))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 900)
+})
+
+it('keeps apart two entries of one page: a title opened again further on', async () => {
+  const user = userEvent.setup()
+  function Title() {
+    useScrollRestoration(true)
+    return <Link to="/related">Related</Link>
+  }
+  function Related() {
+    const navigate = useNavigate()
+    return (
+      <>
+        <Link to="/title">Again</Link>
+        <button type="button" onClick={() => void navigate(-1)}>
+          Back
+        </button>
+        <button type="button" onClick={() => void navigate(-3)}>
+          Back to the first
+        </button>
+      </>
+    )
+  }
+  render(
+    <MemoryRouter initialEntries={['/title']} {...ROUTER_OPTIONS}>
+      <Routes>
+        <Route path="/title" element={<Title />} />
+        <Route path="/related" element={<Related />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  scrolledTo(700)
+  await user.click(screen.getByRole('link', { name: 'Related' }))
+  await user.click(screen.getByRole('link', { name: 'Again' }))
+  // Opened anew, it's not where the first one was left.
+  expect(scrollTo).not.toHaveBeenCalled()
+  scrolledTo(200)
+  await user.click(screen.getByRole('link', { name: 'Related' }))
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 200)
+  scrolledTo(200)
+  await user.click(screen.getByRole('link', { name: 'Related' }))
+  await user.click(screen.getByRole('button', { name: 'Back to the first' }))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 700)
+})
+
+it('brings a screen that isn’t a tab’s back to its place, and keeps no tab’s place for it', async () => {
+  const user = userEvent.setup()
+  function Title() {
+    useScrollRestoration(true)
+    return <Link to="/other">Open</Link>
+  }
+  render(
+    <MemoryRouter initialEntries={['/title']} {...ROUTER_OPTIONS}>
+      <Routes>
+        <Route path="/title" element={<Title />} />
+        <Route path="/other" element={<Other />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  scrolledTo(700)
+  await user.click(screen.getByRole('link', { name: 'Open' }))
+  expect(sessionStorage.getItem('kinopeer.tabs')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 700)
+})
+
 describe('useRowScrollRestoration on a document’s first entry', () => {
   it.each([
     ['navigate', 0],
@@ -591,8 +750,8 @@ describe('useRowScrollRestoration on a document’s first entry', () => {
 
 /** Screens by their path's first part: `/a/1` and `/a/2` are one screen, as a drawer over a page is. */
 function Shell() {
-  const { pathname } = useLocation()
-  useNewScreenAtTop(pathname.split('/')[1])
+  const location = useLocation()
+  useNewScreenAtTop(location.pathname.split('/')[1], location)
   const navigate = useNavigate()
   return (
     <>
@@ -630,12 +789,51 @@ describe('useNewScreenAtTop', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  // An address typed after the WebUI build's `#` reaches React Router as Back does (#921).
+  it('opens a screen typed into the address at the top, and leaves Back to one shown before to its own place', async () => {
+    const type = async (hash: string) => {
+      const told = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      await act(async () => {
+        location.hash = hash
+        await told
+      })
+    }
+    function Typed() {
+      useScrollRestoration(true)
+      return null
+    }
+    function App() {
+      const location = useLocation()
+      useNewScreenAtTop(location.pathname, location)
+      return <Typed key={location.pathname} />
+    }
+    await type('#/')
+    onTestFinished(() => history.replaceState(null, '', '/'))
+    scrollTo.mockImplementation((_, y: number) => scrolledTo(y))
+    render(
+      <HashRouter {...ROUTER_OPTIONS}>
+        <App />
+      </HashRouter>,
+    )
+    scrolledTo(900)
+    await type('#/search')
+    expect(window.scrollY).toBe(0)
+    history.back()
+    await waitFor(() => expect(window.scrollY).toBe(900))
+  })
+
   it('leaves the same screen, Back and a tab’s link to the screen', async () => {
     const user = userEvent.setup()
-    shell()
+    // As the screen Back leads to keeps it when it's left.
+    sessionStorage.setItem('kinopeer.scroll:default:a', '500')
+    render(
+      <MemoryRouter initialEntries={['/a/1', '/b']} initialIndex={1} {...ROUTER_OPTIONS}>
+        <Shell />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Back' }))
     await user.click(screen.getByRole('link', { name: 'Same screen' }))
     await user.click(screen.getByRole('link', { name: 'A tab' }))
-    await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(scrollTo).not.toHaveBeenCalled()
   })
 })

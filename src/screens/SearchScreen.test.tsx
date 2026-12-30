@@ -795,7 +795,7 @@ describe('SearchScreen', () => {
       expect(searchTitles).toHaveBeenCalledTimes(2)
     })
 
-    it('searches again when the results weren’t kept, and scrolls back once they’re in', async () => {
+    it('searches again when the results weren’t kept, and scrolls back at once and again once they’re in', async () => {
       // The second search, on the way back, answers only when told to.
       let answer = () => {}
       searchTitles.mockImplementationOnce(async () => page([DUNE, ANDOR]))
@@ -808,11 +808,12 @@ describe('SearchScreen', () => {
       await userEvent.click(screen.getByRole('link', { name: /Andor/ }))
       // As after a reload, which empties the memory the results were kept in.
       forgetKeptResults()
-      // The browser restores the scroll before the results are back, so it's clamped to the short page.
+      // The next screen is shorter, so the window is clamped.
       scrolledTo(80)
       await userEvent.click(screen.getByRole('button', { name: 'Back' }))
       expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
-      expect(scrollTo).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledWith(0, 720)
+      scrollTo.mockClear()
 
       await act(async () => answer())
       expect(screen.getByText('About 2 results')).toBeInTheDocument()
@@ -885,7 +886,8 @@ describe('SearchScreen', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Back' }))
         expect(screen.getByRole('status', { name: saying('Loading') })).toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: 'New on digital' })).not.toBeInTheDocument()
-        expect(scrollTo).not.toHaveBeenCalledWith(0, 1400)
+        expect(scrollTo).toHaveBeenCalledWith(0, 1400)
+        scrollTo.mockClear()
 
         await act(async () => release())
         expect(await screen.findByRole('heading', { name: 'New episodes' })).toBeInTheDocument()

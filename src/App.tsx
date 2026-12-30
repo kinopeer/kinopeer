@@ -1,13 +1,15 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, Route, Routes, matchPath, useLocation, useNavigationType } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useNavigationType, type Location } from 'react-router'
 import { onSignInNeed, signInNeed } from './api/auth'
 import { Sidebar, SidebarStatus, type SidebarItem } from './components/Sidebar'
 import { TabBar, type TabBarItem } from './components/TabBar'
 import { ToastProvider, useToast } from './components/Toast'
 import { backgroundOf } from './lib/background'
+import { RELEASES_PATH, TITLE_PATH, TORRENT_PATH, isTorrentPath, screenKeyOf } from './lib/screenKey'
 import { useIsDesktop } from './lib/useIsDesktop'
 import { useNewScreenAtTop } from './lib/useScrollRestoration'
+import { useSlidingLocation } from './lib/useSlidingLocation'
 import { takeJustUpdated } from './pwa/updates'
 import { ConnectScreen } from './screens/ConnectScreen'
 import { DownloadsScreen } from './screens/DownloadsScreen'
@@ -20,7 +22,7 @@ import { QbittorrentPasswordScreen } from './screens/QbittorrentPasswordScreen'
 import { SearchScreen } from './screens/SearchScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SignInScreen } from './screens/SignInScreen'
-import { RELEASES_PATH, TITLE_PATH, TitleRoute } from './screens/TitleScreen'
+import { TitleRoute } from './screens/TitleScreen'
 import { TmdbKeyScreen } from './screens/TmdbKeyScreen'
 import { TorrentDrawerOverPage } from './screens/TorrentDrawer'
 import { TorrentScreen } from './screens/TorrentScreen'
@@ -69,9 +71,11 @@ function SignedIn() {
   const { t } = useTranslation()
   const { session, recheck, signIn, notePolled } = useQbitSession()
   const setup = useSetupSteps(session.status === 'connected')
-  const location = useLocation()
+  const address = useLocation()
   const navigationType = useNavigationType()
   const isDesktop = useIsDesktop()
+  // What the screens show: the address, but for the moment before a phone's screens slide.
+  const location = useSlidingLocation(!isDesktop)
   // Selecting downloads puts the selection's actions in place of the tab bar. The sidebar stays.
   const [selecting, setSelecting] = useState(false)
   // On desktop a torrent opened from a page (a link's background state) opens in a drawer over
@@ -79,7 +83,6 @@ function SignedIn() {
   const background = isDesktop && isTorrentPath(location.pathname) ? backgroundOf(location) : undefined
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
-  useNewScreenAtTop(screenKey)
   // The last login with a password typed on the connect screen, perhaps qBittorrent's temporary one
   // (#800), for the offer to set a permanent password, before onboarding's steps. Kinopeer can't
   // tell a temporary password from a permanent one, so the offer is made until it's answered once in
@@ -106,11 +109,11 @@ function SignedIn() {
   useEffect(() => {
     if (!checking) keepConnected(connected)
   }, [checking, connected])
-  usePageviews(location.pathname, screensShowing)
+  usePageviews(address.pathname, screensShowing, isDesktop)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
-  const under = isTorrentPath(location.pathname) ? backgroundOf(location)?.pathname : undefined
-  useTitleOpens(location.pathname, location.search, under, screensShowing, navigationType === 'POP')
+  const under = isTorrentPath(address.pathname) ? backgroundOf(address)?.pathname : undefined
+  useTitleOpens(address.pathname, address.search, under, screensShowing, navigationType === 'POP')
 
   if (checking && !early) return (
     <main className="screen home" aria-busy="true">
@@ -151,6 +154,8 @@ function SignedIn() {
           <TorrentRequestsProvider>
             <RecheckAfterDeletion />
             <div className="app-shell">
+              {/* Before the screens, so what a screen scrolls to itself as it opens has the last word. */}
+              <NewScreenAtTop screen={screenKey} location={page} />
               {/* Keyed by screen, so a crash on one screen goes away when the user switches tabs. */}
               <ErrorBoundary key={screenKey}>
                 {/* Always given a location, so the screens stay mounted when a drawer opens over them. */}
@@ -221,6 +226,12 @@ function SignedIn() {
   }
 }
 
+/** Opens a new screen at the top (`useNewScreenAtTop`), before the effects of the screens rendered after it. */
+function NewScreenAtTop({ screen, location }: { screen: string; location: Location }) {
+  useNewScreenAtTop(screen, location)
+  return null
+}
+
 /** Says the app was updated when this page is the reload `startUpdateChecks` did for a new version. */
 function UpdatedToast() {
   const { t } = useTranslation()
@@ -235,22 +246,6 @@ function UpdatedToast() {
 function WebuiHeartbeat({ version }: { version: string }) {
   useWebuiHeartbeat(version)
   return null
-}
-
-const TORRENT_PATH = '/torrent/:hash'
-const isTorrentPath = (pathname: string) => matchPath(TORRENT_PATH, pathname) !== null
-
-/**
- * The screen shown: what the error boundary is keyed by, so a crash on one screen goes away on the
- * next, and what opens at the top when a forward navigation changes it. A torrent's drawer over
- * Downloads is part of that screen, and on desktop a title's releases are part of its page (a phone
- * shows them on a screen of their own).
- */
-function screenKeyOf(pathname: string, isDesktop: boolean): string {
-  if (!isDesktop) return pathname
-  if (isTorrentPath(pathname)) return '/'
-  const title = matchPath(TITLE_PATH, pathname) ?? matchPath(RELEASES_PATH, pathname)
-  return title ? `/title/${title.params.type}/${title.params.id}` : pathname
 }
 
 /**

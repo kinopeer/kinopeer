@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { Route, Routes, useNavigate, type InitialEntry } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as prowlarr from '../api/prowlarr'
 import * as qbt from '../api/qbittorrent'
@@ -256,6 +256,17 @@ describe('TitleScreen on desktop', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('9.40 GB')
     expect(within(table()).getAllByRole('row')[1]).toHaveTextContent('Dubbed')
+  })
+
+  it('has the releases’ jump after the page’s own place on a reload of their address', async () => {
+    sessionStorage.setItem('kinopeer.scroll:default:/title/movie/693134', '40')
+    onTestFinished(() => sessionStorage.clear())
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderAt('/title/movie/693134/releases')
+    await screen.findByRole('heading', { level: 1, name: 'Dune: Part Two' })
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 40)
+    expect(scrollIntoView).toHaveBeenCalledOnce()
+    expect(scrollIntoView.mock.invocationCallOrder[0]).toBeGreaterThan(scrollTo.mock.invocationCallOrder.at(-1)!)
   })
 
   // Two entries of one mounted page, as a phone's title and releases are once it's turned to desktop's width.

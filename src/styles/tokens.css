@@ -124,8 +124,10 @@
   --hover: rgba(255, 255, 255, 0.06);
   --press: rgba(255, 255, 255, 0.11);
   --scrim: rgba(3, 5, 6, 0.64);
-  /* One phone sheet's: each sheet in a stack adds one, so what's further back is dimmer (#759). */
-  --scrim-layer: rgba(3, 5, 6, 0.3);
+  /* One phone sheet's: each sheet in a stack adds one, so what's further back is dimmer (#759). A screen
+     under one that slides in dims as much, by fading over the same color (slide.css). */
+  --scrim-layer-alpha: 0.3;
+  --scrim-layer: rgba(3, 5, 6, var(--scrim-layer-alpha));
   --seg-on: #262c31;
   /* The lightness of a poster blurred behind a header, which gives only its hue (base.css → .ks-hero). */
   --hero-under: #383d40;
@@ -170,7 +172,8 @@
   --hover: rgba(18, 23, 26, 0.05);
   --press: rgba(18, 23, 26, 0.09);
   --scrim: rgba(18, 23, 26, 0.42);
-  --scrim-layer: rgba(18, 23, 26, 0.2);
+  --scrim-layer-alpha: 0.2;
+  --scrim-layer: rgba(18, 23, 26, var(--scrim-layer-alpha));
   --seg-on: #ffffff;
   --hero-under: #dfe3e3;
   --hero-fade: linear-gradient(180deg, rgba(243, 245, 245, 0.15) 0%, rgba(243, 245, 245, 0.65) 52%, #f3f5f5 100%);

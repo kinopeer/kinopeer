@@ -24,6 +24,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - A torrent's files have checkboxes, as in the add sheet: ticked files download, and unticking one stops its download and deletes nothing. A folder's checkbox covers every file in it. They replace Skip in the priority menu, which ticked files and folders keep, with Normal and High; a folder's priority now changes only its ticked files. A change qBittorrent didn't take is said in a message at the bottom of the screen, not above the list, where it was out of sight ([#874](https://github.com/kinopeer/kinopeer/issues/874)).
 - Each way to install Kinopeer has a guide of its own in [docs/install/](docs/install/README.md), and the README keeps the shortest steps. The privacy policy now holds the list of every field usage statistics may send and what Kinopeer's TMDB proxy keeps, both in the README before. In `docker-compose.yml` only comments changed, so there's no need to download it again.
 - As qBittorrent's Alternative WebUI, usage statistics now carry the country your browser's IP address is in, added by Kinopeer's relay, never the address itself. With Kinopeer's server they already carried the server's. Settings → Privacy → See the data sent and the [privacy policy](PRIVACY.md#from-where-and-through-what) say so ([#931](https://github.com/kinopeer/kinopeer/issues/931)).
+- On a phone, a title, its releases and a torrent slide in from the right, and back out on Back, so it's clear where you went. The tab bar stays, tabs and a screen opened from a sheet change at once, and the iPhone's own swipe back works as before. Needs Safari 26.2 or later, Chrome 125 or Firefox 147; before them, and with Reduce Motion on, screens change at once as they did. A tab, on a phone and on desktop, opens where you left it at once, while what it shows is still loading too ([#902](https://github.com/kinopeer/kinopeer/issues/902)).
 
 ### Fixed
 
@@ -37,6 +38,8 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - Download in the add sheet waits for qBittorrent's categories, so a quick tap no longer adds a release without its category.
 - On an iPhone, tapping Save, Move, Download or another button in a sheet with the on-screen keyboard open works on the first tap. Before, that tap could only close the keyboard ([#878](https://github.com/kinopeer/kinopeer/issues/878)).
 - On a phone, a sheet glides up over the on-screen keyboard and back down from where it is. Before, it first leapt the other way by about a quarter of the screen ([#884](https://github.com/kinopeer/kinopeer/issues/884)). A tall sheet no longer jumps up on its way to a field low in it ([#919](https://github.com/kinopeer/kinopeer/issues/919)).
+- A screen opened by typing its address after the `#`, in qBittorrent's Alternative WebUI, opens at the top, or where you left it if you had typed it before. Before, it could open where another screen had been scrolled to ([#921](https://github.com/kinopeer/kinopeer/issues/921)).
+- A title's releases stay in view as a tablet is turned from portrait to landscape. Before, the page could go to its top ([#942](https://github.com/kinopeer/kinopeer/issues/942)).
 
 ## 1.6.0 - 2026-12-25
 

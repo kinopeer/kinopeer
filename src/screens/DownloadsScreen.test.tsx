@@ -146,7 +146,7 @@ describe('DownloadsScreen', () => {
     ])
   })
 
-  it('comes back through the Downloads tab to where the tab was left, once the list is in', async () => {
+  it('comes back through the Downloads tab to where the tab was left, at once and again once the list is in', async () => {
     // Nothing kept for the entry itself, which every test's router calls "default".
     sessionStorage.clear()
     forgetTabPlaces()
@@ -157,7 +157,8 @@ describe('DownloadsScreen', () => {
     getMainData.mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(SNAPSHOT))))
     renderScreen(TAB_RETURN)
     expect(screen.getByRole('status', { name: saying('Loading downloads') })).toBeInTheDocument()
-    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTo).toHaveBeenCalledWith(0, 900)
+    scrollTo.mockClear()
 
     answer()
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)

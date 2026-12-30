@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { getLanguagePreference, resolveLanguage } from '../i18n/language'
-import { DESKTOP_QUERY } from '../lib/breakpoints'
 import { routeTemplate } from '../logic/usageEvents'
 import { runningAsApp } from '../pwa/install'
 import { getThemePreference } from '../theme/theme'
@@ -18,10 +17,12 @@ import { captureUsage, followUsageAllowed } from './usage'
  * told about telemetry) is dropped, as every event is, and the screen is counted, as of then, once
  * they may be if it's still the one showing (#836).
  */
-export function usePageviews(pathname: string, showing: boolean): void {
+export function usePageviews(pathname: string, showing: boolean, isDesktop: boolean): void {
   // The path last counted, so the screens shown again on it (a connection lost and found) count no
   // second view of a screen that wasn't left.
   const counted = useRef<string | null>(null)
+  // As App shows it (`useIsDesktop`), asked for as a view is counted, so a new layout counts none.
+  const layout = useEffectEvent(() => (isDesktop ? 'desktop' : 'phone'))
   useEffect(() => {
     if (!showing || counted.current === pathname) return
     counted.current = null
@@ -33,8 +34,7 @@ export function usePageviews(pathname: string, showing: boolean): void {
         language: resolveLanguage(getLanguagePreference()),
         theme: getThemePreference(),
         display: runningAsApp() ? 'app' : 'browser',
-        // Read as useIsDesktop reads it, once for this view, so a resize renders nothing here.
-        layout: window.matchMedia?.(DESKTOP_QUERY).matches ? 'desktop' : 'phone',
+        layout: layout(),
       })
       if (queued) counted.current = pathname
       return queued
