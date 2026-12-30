@@ -15,6 +15,7 @@ import type { DownloadOrder, DownloadSort } from '../torrents/sort'
 import { downloadStatus, isRunning, transferSpeed } from '../torrents/status'
 import type { DownloadItemProps } from './DownloadItem'
 import { SpeedLimitMark } from './SpeedLimitMark'
+import { useRightClickMenu } from './useRightClickMenu'
 
 interface SortProps {
   /** The list's order, which the header of its column shows. */
@@ -74,8 +75,8 @@ export function DownloadRowHeader({ selecting, queue, ...sorting }: { selecting:
 /**
  * A download in the desktop list, a row of a table: queue position (with `showQueue`) or the
  * checkbox, poster, title and release, progress, status, speed with the torrent's own limits, time
- * left, size, then pause or resume and More. The title opens the details drawer. Narrower tables drop the size, then put the
- * time left under the speed.
+ * left, size, then pause or resume and More. The title opens the details drawer, a right click the
+ * More menu. Narrower tables drop the size, then put the time left under the speed.
  */
 export const DownloadRow = memo(function DownloadRow({
   torrent,
@@ -97,6 +98,7 @@ export const DownloadRow = memo(function DownloadRow({
   const eta = status === 'downloading' && torrent.dlspeed > 0 ? format.eta(torrent.eta) : null
   const partial = torrent.progress > 0 && torrent.progress < 1
   const selecting = selected !== undefined
+  const { more, rightClick } = useRightClickMenu(torrent, onMore)
 
   const heading = (
     <>
@@ -109,7 +111,7 @@ export const DownloadRow = memo(function DownloadRow({
   )
 
   return (
-    <div className={cx('t-cap dl-row', selected && 'is-sel')} role="row">
+    <div className={cx('t-cap dl-row', selected && 'is-sel')} role="row" {...rightClick}>
       {(selecting || showQueue) && (
         <span role="cell" className="dl-row-queue ks-num c3">
           {selecting ? (
@@ -173,6 +175,7 @@ export const DownloadRow = memo(function DownloadRow({
               onClick={() => onToggleRunning?.(torrent)}
             />
             <IconButton
+              ref={more}
               icon="more"
               size="sm"
               label={t('downloads.moreActions', { name: title })}

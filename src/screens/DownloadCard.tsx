@@ -11,6 +11,7 @@ import { useFormatters } from '../lib/format'
 import { downloadStatus, isRunning, transferSpeed } from '../torrents/status'
 import type { DownloadItemProps } from './DownloadItem'
 import { SpeedLimitMark } from './SpeedLimitMark'
+import { useRightClickMenu } from './useRightClickMenu'
 
 /**
  * A download in the poster grid: status, the torrent's own speed limits and progress over the poster,
@@ -33,9 +34,11 @@ export const DownloadCard = memo(function DownloadCard({
   const title = match?.title ?? torrent.name
   const meta = [format.percent(torrent.progress), transferSpeed(torrent, status, format) ?? format.size(torrent.size)]
   const selecting = selected !== undefined
+  const { more, rightClick } = useRightClickMenu(torrent, onMore)
 
   return (
-    <li className={cx('dl-card', selected && 'is-sel')}>
+    // Where More opens a sheet, the browser's own menu stays.
+    <li className={cx('dl-card', selected && 'is-sel')} {...(onToggleRunning && rightClick)}>
       <PosterCard
         title={title}
         subtitle={meta.join(' · ')}
@@ -65,6 +68,7 @@ export const DownloadCard = memo(function DownloadCard({
         action={
           selecting ? undefined : (
             <IconButton
+              ref={more}
               icon="more"
               label={t('downloads.moreActions', { name: title })}
               className="dl-card-more"

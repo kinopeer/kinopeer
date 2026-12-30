@@ -846,6 +846,84 @@ test.describe('downloads, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-menu-dark-ru.png')
   })
 
+  // The browser's own events, whose order the menu rests on: the press closes a menu, then `contextmenu` opens one (#908).
+  test('a right click opens a row’s menu at the pointer, and the next one moves it to another row, up and left in the corner', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'list' })
+    const name = (title: string) => `Ещё действия: ${title}`
+    const row = (title: string) => page.getByRole('row').filter({ has: page.getByRole('button', { name: name(title) }) })
+    const menu = page.getByRole('menu')
+    await row('Дюна: Часть вторая').click({ button: 'right', position: { x: 150, y: 20 } })
+    await expect(menu).toHaveAccessibleName(name('Дюна: Часть вторая'))
+    const low = row('Во все тяжкие')
+    const { width } = (await low.boundingBox())!
+    await low.click({ button: 'right', position: { x: width - 8, y: 50 } })
+    await expect(menu).toHaveAccessibleName(name('Во все тяжкие'))
+    await settle(page)
+    await expect(page).toHaveScreenshot('desktop-right-click-dark-ru.png')
+  })
+
+  // The browser would keep the rows in view where they are by scrolling the page, and a scroll closes a menu.
+  for (const view of ['list', 'grid'] as const) {
+    test(`a right click’s menu stays as a download above the ones in view comes and goes, in the ${view}`, async ({ page }) => {
+      const many = Array.from({ length: 60 }, (_, index) => ({ ...TORRENTS[0]!, hash: `many${index}`, name: `Many.${100 + index}`, tags: '', priority: index + 1 }))
+      const torrents = [...many]
+      await openApp(page, '/', { downloadsView: view, torrents })
+      const link = page.getByRole('link', { name: /Many\.\d+/ })
+      await expect(link).toHaveCount(60)
+      await settle(page)
+      // Its own `scroll` comes with the next frame, and would close the menu.
+      await page.evaluate(() => new Promise((done) => {
+        addEventListener('scroll', () => done(undefined), { once: true })
+        window.scrollTo(0, 1200)
+      }))
+      await page.mouse.click(420, 500, { button: 'right' })
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeVisible()
+      const place = await menu.boundingBox()
+      torrents.shift()
+      await expect(link).toHaveCount(59)
+      await expect(menu).toBeVisible()
+      torrents.unshift(many[0]!)
+      await expect(link).toHaveCount(60)
+      await expect(menu).toBeVisible()
+      expect(await menu.boundingBox()).toEqual(place)
+    })
+  }
+
+  // Its width would otherwise depend on the room beside it, and so on where the last render put it.
+  test('a right click’s menu near the edge moves once as an error makes it wider, and stays there', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'list' })
+    await page.route('**/torrents/stop', (route) => route.fulfill({ status: 500, headers: BRIDGE_HEADERS, body: '' }))
+    await page.mouse.click(1165, 250, { button: 'right' })
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    const opened = (await menu.boundingBox())!
+    await page.getByRole('menuitem', { name: 'Пауза' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    const widened = (await menu.boundingBox())!
+    expect(widened.x).toBeLessThan(opened.x)
+    let polls = 0
+    page.on('response', (response) => void (response.url().includes('sync/maindata') && (polls += 1)))
+    await expect.poll(() => polls, { timeout: 15_000 }).toBeGreaterThan(2)
+    expect(await menu.boundingBox()).toEqual(widened)
+  })
+
+  // The focus goes back to More, which can be past the window's edge there.
+  for (const key of ['Escape', 'Tab']) {
+    test(`${key} closes a right click’s menu with the page where it was, on a card partly in view`, async ({ page }) => {
+      await openDownloads(page)
+      const card = page.getByRole('listitem').last()
+      await card.click({ button: 'right', position: { x: 60, y: 60 } })
+      const more = card.getByRole('button', { name: /^Ещё действия/ })
+      await expect(page.getByRole('menu')).toBeVisible()
+      await expect(more).not.toBeInViewport()
+      await page.keyboard.press(key)
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(more).toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    })
+  }
+
   test('the sort menu and series only', async ({ page }) => {
     await openDownloads(page, { downloadsView: 'list' })
     await page.getByRole('radio', { name: 'Сериалы' }).click()

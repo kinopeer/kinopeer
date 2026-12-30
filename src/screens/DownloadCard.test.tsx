@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Torrent } from '../api/qbittorrent'
@@ -26,6 +26,12 @@ describe('DownloadCard', () => {
   it('marks a torrent started past the queue on its status', () => {
     renderCard({}, { ...DUNE_TORRENT, state: 'forcedUP', progress: 1, force_start: true })
     expect(screen.getByText('Seeding')).toContainElement(screen.getByRole('img', { name: 'Past the queue' }))
+  })
+
+  it('leaves a right click to the browser where More opens a sheet, as on a phone (#908)', () => {
+    const { onMore } = renderCard()
+    fireEvent.contextMenu(screen.getByRole('link'), { button: 2 })
+    expect(onMore).not.toHaveBeenCalled()
   })
 
   it('follows the language while memoized', async () => {
