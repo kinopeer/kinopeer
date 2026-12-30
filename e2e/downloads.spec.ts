@@ -890,6 +890,24 @@ test.describe('downloads, desktop', () => {
     })
   }
 
+  // Its width would otherwise depend on the room beside it, and so on where the last render put it.
+  test('a right click’s menu near the edge moves once as an error makes it wider, and stays there', async ({ page }) => {
+    await openDownloads(page, { downloadsView: 'list' })
+    await page.route('**/torrents/stop', (route) => route.fulfill({ status: 500, headers: BRIDGE_HEADERS, body: '' }))
+    await page.mouse.click(1165, 250, { button: 'right' })
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    const opened = (await menu.boundingBox())!
+    await page.getByRole('menuitem', { name: 'Пауза' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    const widened = (await menu.boundingBox())!
+    expect(widened.x).toBeLessThan(opened.x)
+    let polls = 0
+    page.on('response', (response) => void (response.url().includes('sync/maindata') && (polls += 1)))
+    await expect.poll(() => polls, { timeout: 15_000 }).toBeGreaterThan(2)
+    expect(await menu.boundingBox()).toEqual(widened)
+  })
+
   // The focus goes back to More, which can be past the window's edge there.
   for (const key of ['Escape', 'Tab']) {
     test(`${key} closes a right click’s menu with the page where it was, on a card partly in view`, async ({ page }) => {

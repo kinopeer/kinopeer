@@ -16,6 +16,12 @@
   outline: none;
 }
 
+/* At a point its width is its content's: an automatic one depends on the room to its right, and so on where
+   the last render put it, and it would creep along the window's edge. */
+.ks-pop.is-at {
+  width: max-content;
+}
+
 /* At a point it stays there while the page changes around it. Otherwise the browser, to keep what's in view in
    place as the page grows or shrinks above it, would scroll the page, and a scroll closes a popover. */
 html:has(.ks-pop.is-at) {
