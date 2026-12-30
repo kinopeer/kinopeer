@@ -1140,7 +1140,9 @@ need no Docker: Chromium on the host will do (`npx playwright install chromium`,
   an entry a tab's link opened (the browser keeps its history state) comes back to where the user
   was on it; and the active tab scrolls to the top, which only a real browser's scrolling shows. The
   languages (#492): a page loads only its own language's file, its first render already has that
-  language's texts (no keys, no English first), and switching in Settings loads the other's. Usage
+  language's texts (no keys, no English first), and switching in Settings loads the other's. The
+  launch image (#907), `main.tsx`'s `addLaunchImage`, which no unit test runs: with an iPhone's user
+  agent the page has it, and the browser reads it as a picture of the screen's size. Usage
   statistics (#668), `main.tsx`'s `startUsageStatistics`, which no unit test runs: with them on and
   the install told, opening screens sends nothing, and hiding the page sends the screens opened as
   one batch to Kinopeer's relay, with the project key and under the install's ID, answered in the

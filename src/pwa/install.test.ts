@@ -97,13 +97,18 @@ describe('addLaunchImage', () => {
     vi.stubGlobal('screen', { width: 402, height: 874 })
     vi.stubGlobal('devicePixelRatio', 3)
   })
-  afterEach(() => link()?.remove())
+  afterEach(() => {
+    link()?.remove()
+    Reflect.deleteProperty(navigator, 'standalone')
+  })
 
   it.each([
-    ['an iPhone', IPHONE, 5],
-    ['an iPad, which says it’s a Mac', MAC_SAFARI, 5],
-  ])('gives %s the image it keeps for the app’s starts, the size of its screen and as dark as the app (#907)', (_, agent, touchPoints) => {
+    ['an iPhone', IPHONE, 5, { standalone: false }],
+    ['an iPhone whose browser doesn’t say if it’s the app', IPHONE, 5, {}],
+    ['an iPad, which says it’s a Mac', MAC_SAFARI, 5, { standalone: false }],
+  ])('gives %s the image it keeps for the app’s starts, the size of its screen and as dark as the app (#907)', (_, agent, touchPoints, says) => {
     userAgent(agent, touchPoints)
+    Object.assign(navigator, says)
     addLaunchImage()
     const [type, image] = link()!.href.split(',')
     expect(type).toBe('data:image/svg+xml')
@@ -113,12 +118,14 @@ describe('addLaunchImage', () => {
   })
 
   it.each([
-    ['in the installed app', IPHONE, true],
-    ['in Safari on a Mac', MAC_SAFARI, false],
-    ['in a browser that installs no app this way', MAC_CHROME, false],
-  ])('gives none %s', (_, agent, standalone) => {
+    ['in the installed app', IPHONE, true, {}],
+    ['in the installed app, where only iOS’s own flag says so', IPHONE, false, { standalone: true }],
+    ['in Safari on a Mac', MAC_SAFARI, false, {}],
+    ['in a browser that installs no app this way', MAC_CHROME, false, {}],
+  ])('gives none %s', (_, agent, displayMode, says) => {
     userAgent(agent)
-    vi.stubGlobal('matchMedia', () => ({ matches: standalone }))
+    Object.assign(navigator, says)
+    vi.stubGlobal('matchMedia', () => ({ matches: displayMode }))
     addLaunchImage()
     expect(link()).toBeNull()
   })
