@@ -360,6 +360,12 @@ describe('vite.config.ts', () => {
     expect(href).toBe(`data:image/png;base64,${png.toString('base64')}`)
   })
 
+  // iOS takes the launch image (src/pwa/install.ts) only from a page with its own name for this mark (#907).
+  it('has the mark an iPhone wants to take the launch image', async () => {
+    const page = await (await fetch(`http://127.0.0.1:${await startDev()}/`)).text()
+    expect(page).toContain('<meta name="apple-mobile-web-app-capable" content="yes" />')
+  })
+
   // The WebUI's service worker forgets itself when a page hasn't it: qBittorrent's own interface took Kinopeer's place.
   it('keeps the mark that tells the WebUI’s service worker the page is Kinopeer’s', async () => {
     const page = await (await fetch(`http://127.0.0.1:${await startDev()}/`)).text()

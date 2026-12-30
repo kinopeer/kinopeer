@@ -11,7 +11,7 @@ import { trackCanceledPress } from './lib/canceledPress'
 import { trackInputModality } from './lib/inputModality'
 import { trackKeyboardInset } from './lib/keyboardInset'
 import { ROUTER_OPTIONS } from './lib/routerOptions'
-import { listenForInstallPrompt } from './pwa/install'
+import { addLaunchImage, listenForInstallPrompt } from './pwa/install'
 import { startProxySignIn } from './pwa/proxySignIn'
 import { startUpdateChecks } from './pwa/updates'
 import { ErrorBoundary } from './screens/ErrorBoundary'
@@ -40,6 +40,7 @@ initTheme()
 initLanguage()
 initSettingsSync()
 listenForInstallPrompt()
+addLaunchImage()
 startUpdateChecks()
 trackInputModality()
 trackCanceledPress()
