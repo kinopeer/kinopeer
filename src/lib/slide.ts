@@ -30,12 +30,16 @@ export function slideOf(from: Place, to: Place, move: `${NavigationType}`): Slid
   return back ? 'back' : 'forward'
 }
 
-/** Whether this browser can slide the screens, and the person wants motion. Safari can from 26.2. */
+/**
+ * Whether this browser can slide the screens, and the person wants motion. Safari can from 26.2. Not from
+ * an open sheet or dialog: the tab bar's picture would show over it as the slide starts.
+ */
 export const canSlide = (): boolean =>
   'navigation' in window &&
   typeof ViewTransition === 'function' &&
   'types' in ViewTransition.prototype &&
-  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches &&
+  !document.querySelector('dialog[open]')
 
 /** The place of the entry shown now, or 0 for all in a browser that doesn't say, where nothing slides. */
 export const historyIndex = (): number => window.navigation?.currentEntry?.index ?? 0

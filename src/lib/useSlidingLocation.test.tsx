@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { BrowserRouter, Link, useLocation, useNavigate } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ROUTER_OPTIONS } from './routerOptions'
 import { stubScreenSlides } from './stubScreenSlides'
 import { useSlidingLocation } from './useSlidingLocation'
@@ -32,6 +32,12 @@ const app = (enabled?: boolean) => (
     </BrowserRouter>
   </StrictMode>
 )
+
+const openSheet = () => {
+  const sheet = document.body.appendChild(document.createElement('dialog'))
+  sheet.open = true
+  onTestFinished(() => sheet.remove())
+}
 
 const open = (name: string) => userEvent.click(screen.getByRole('link', { name }))
 const shown = () => screen.getByRole('status').textContent
@@ -141,6 +147,7 @@ describe('useSlidingLocation', () => {
   it.each<[string, { enabled?: boolean; reducedMotion?: boolean; without?: () => unknown }]>([
     ['on desktop', { enabled: false }],
     ['with reduced motion', { reducedMotion: true }],
+    ['from an open sheet', { without: openSheet }],
     ['in a browser without view transitions', { without: () => vi.stubGlobal('ViewTransition', undefined) }],
     ['in a browser whose view transitions have no types', { without: () => vi.stubGlobal('ViewTransition', class {}) }],
     ['in a browser without the Navigation API', { without: () => Reflect.deleteProperty(window, 'navigation') }],
