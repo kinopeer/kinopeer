@@ -69,11 +69,12 @@ export function getInstallMethod(): InstallMethod {
 }
 
 /**
- * Gives an iPhone or iPad the image it shows while the app on the Home Screen starts, in place of a
+ * Gives an iPhone the image it shows while the app on the Home Screen starts, in place of a
  * white screen (#907). iOS keeps one, once, as the app is added, and only one of exactly the screen's
  * size, so the page draws its own rather than ship a file per model. Dark in either theme, as the
  * manifest's `background_color` is: the image outlives a change of theme, and a light one would flash
- * in the dark. Returns how to take it away. Without it the app starts as before.
+ * in the dark. An iPad gets one too, untried. Returns how to take it away. Without it the app starts
+ * as before.
  */
 export function addLaunchImage(): (() => void) | undefined {
   if (getInstallMethod() !== 'ios') return

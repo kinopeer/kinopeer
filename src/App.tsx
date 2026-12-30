@@ -56,7 +56,7 @@ function App() {
   useEffect(() => {
     if (need) keepConnected(false)
   }, [need])
-  // After the first paint, which drawing it would hold up.
+  // In an effect, so the first render doesn't wait for the drawing; the paint after it may.
   useEffect(addLaunchImage, [])
   // Toasts for every screen, the sign-in and the connect screen included: their language switch
   // says when a language can't be loaded. The WebUI build has no Kinopeer server, so no login of its own.
