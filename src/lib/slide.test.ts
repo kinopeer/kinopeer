@@ -15,6 +15,7 @@ describe('slideOf', () => {
     ['Back from releases opened by a link, which opens their title', 'PUSH', '/title/movie/1/releases', 0, '/title/movie/1', 1, 'back'],
     // Browsers keep only so many entries (Chrome 50): a new one drops the first, and its index stays the last.
     ['a title opened with the history full', 'PUSH', '/search', 49, '/title/movie/1', 49, 'forward'],
+    ['a title typed after the WebUI build’s # then, which React Router says POP of', 'POP', '/search', 49, '/title/movie/1', 49, 'forward'],
     ['another tab', 'PUSH', '/', 0, '/search', 1, undefined],
     ['a tab from a screen deeper, a release added among them', 'PUSH', '/title/movie/1/releases', 3, '/', 4, undefined],
     ['Back from that tab to the screen', 'POP', '/', 4, '/title/movie/1/releases', 3, undefined],

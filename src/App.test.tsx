@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BrowserRouter, Link, type To, useNavigate } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import * as authApi from './api/auth'
 import { SignInRequiredError } from './api/fetchKinopeer'
 import * as matchesApi from './api/matches'
@@ -745,31 +745,21 @@ describe('App', () => {
     })
 
     it.each([
-      ['a title’s', '/title/movie/693134', () => screen.findByRole('heading', { name: 'Dune: Part Two', level: 1 })],
-      ['its releases’', '/title/movie/693134/releases', () => screen.findByText('No releases found')],
-      ['a torrent’s', '/torrent/dune', () => screen.findByRole('heading', { name: 'Dune.2021.1080p', level: 1 })],
-    ])('brings %s screen back to its place on Back, once it has what it shows', async (_, path, loaded) => {
+      ['a title’s', '/title/movie/693134', () => vi.mocked(tmdb.getMovie), duneDetails],
+      ['its releases’', '/title/movie/693134/releases', () => vi.mocked(prowlarr.searchReleases), []],
+      ['a torrent’s', '/torrent/dune', () => getMainData, mainData([torrent('dune', { name: 'Dune.2021.1080p' })])],
+    ])('brings %s screen back to its place once it has what it shows, not before', async (_, path, request, answer) => {
       stubScreenSlides()
       vi.mocked(tmdb.getMovie).mockResolvedValue(duneDetails)
-      vi.mocked(prowlarr.searchReleases).mockResolvedValue([])
-      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      const asked = held<unknown>()
+      const ask = request() as Mock
+      ask.mockReturnValue(asked.promise)
       sessionStorage.setItem(`kinopeer.scroll:start:${path}`, '450')
       const scrollTo = renderInBrowser(path)
-      expect(scrollTo).not.toHaveBeenCalledWith(0, 450)
-      await loaded()
-      expect(scrollTo).toHaveBeenCalledWith(0, 450)
-    })
-
-    it('waits for the torrent before it brings its screen back to its place, after a reload say', async () => {
-      stubScreenSlides()
-      const poll = held<api.MainData>()
-      getMainData.mockReturnValueOnce(poll.promise)
-      sessionStorage.setItem('kinopeer.scroll:start:/torrent/dune', '450')
-      const scrollTo = renderInBrowser('/torrent/dune')
-      await waitFor(() => expect(getMainData).toHaveBeenCalled())
-      expect(await screen.findByRole('button', { name: 'Back' })).toBeInTheDocument()
+      expect((await screen.findAllByRole('button', { name: 'Back' })).length).toBeGreaterThan(0)
+      await waitFor(() => expect(ask).toHaveBeenCalled())
       expect(scrollTo).not.toHaveBeenCalled()
-      await act(async () => poll.resolve(mainData([torrent('dune', { name: 'Dune.2021.1080p' })])))
+      await act(async () => asked.resolve(answer))
       expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 450)
     })
 

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { useLocation, useNavigationType, type Location } from 'react-router'
+import { useLocation, type Location } from 'react-router'
 import { isTabReturn, saveTabPlace, tabPlace } from './tabPlaces'
 
 /**
@@ -181,19 +181,17 @@ export function useRowScrollRestoration<T extends HTMLElement>(row: string): Ref
 /**
  * Opens a new screen at the top. The window is the only scroller, so a screen would otherwise open
  * where the last one was scrolled to. `screen` names what's shown, at `location`, so a drawer opening
- * over a page or a query typed into the URL leaves it alone. Back and Forward to a screen with a place
- * kept are `useScrollRestoration`'s, and a tab's link the screen's own. React Router says POP of an
- * address typed after the WebUI build's `#` too, so it's the place kept that tells the two apart (#921).
+ * over a page or a query typed into the URL leaves it alone. An entry with a place kept is Back's or
+ * Forward's, which `useScrollRestoration` brings back, and a tab's link is the screen's own. Not by
+ * `useNavigationType()`: an address typed after the WebUI build's `#` is POP too (#921).
  */
 export function useNewScreenAtTop(screen: string, { key, pathname, state }: Location): void {
-  const navigationType = useNavigationType()
   const shown = useRef(screen)
 
   useLayoutEffect(() => {
     if (shown.current === screen) return
     shown.current = screen
-    const known = navigationType === 'POP' && savedPosition(placeOf(key, pathname)) !== undefined
-    if (!known && !isTabReturn(state)) window.scrollTo(0, 0)
-  }, [screen, navigationType, key, pathname, state])
+    if (savedPosition(placeOf(key, pathname)) === undefined && !isTabReturn(state)) window.scrollTo(0, 0)
+  }, [screen, key, pathname, state])
 }
 
