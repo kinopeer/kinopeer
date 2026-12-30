@@ -53,4 +53,12 @@ describe('useIsDesktop', () => {
     unmount()
     expect(listeners.size).toBe(0)
   })
+  it('goes on for the rest when one component leaves', () => {
+    const resize = stubDesktop(false)
+    const { unmount } = renderHook(() => useIsDesktop())
+    const { result } = renderHook(() => useIsDesktop())
+    unmount()
+    act(() => resize(true))
+    expect(result.current).toBe(true)
+  })
 })

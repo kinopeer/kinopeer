@@ -110,7 +110,7 @@ function SignedIn() {
   useEffect(() => {
     if (!checking) keepConnected(connected)
   }, [checking, connected])
-  usePageviews(address.pathname, screensShowing)
+  usePageviews(address.pathname, screensShowing, isDesktop)
   // The page a torrent was opened over, on a phone too (the drawer's page on desktop), so closing it
   // or crossing the breakpoint opens no title again.
   const under = isTorrentPath(address.pathname) ? backgroundOf(address)?.pathname : undefined

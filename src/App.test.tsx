@@ -811,7 +811,7 @@ describe('App', () => {
       getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
       renderInBrowser('/')
       await userEvent.click(await screen.findByRole('link', { name: /Dune\.2021/ }))
-      expect(captureUsage).toHaveBeenLastCalledWith('$pageview', expect.objectContaining({ $pathname: '/torrent/:hash' }))
+      expect(captureUsage).toHaveBeenLastCalledWith('$pageview', expect.objectContaining({ $pathname: '/torrent/:hash', layout: 'phone' }))
       await update()
     })
 
@@ -832,6 +832,7 @@ describe('App', () => {
       await screen.findByRole('heading', { name: 'Dune: Part Two', level: 1, hidden: true })
       expect(slides).toEqual([])
       expect(window.scrollY).toBe(640)
+      expect(captureUsage).toHaveBeenCalledWith('$pageview', expect.objectContaining({ $pathname: '/settings', layout: 'desktop' }))
       expect(scrollTo).not.toHaveBeenCalledWith(0, 0)
     })
 
