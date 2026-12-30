@@ -176,6 +176,16 @@ describe('App', () => {
     expect(getAppVersion).toHaveBeenCalledTimes(1)
   })
 
+  it('gives an iPhone the image it shows while the installed app starts (#907)', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1')
+    // jsdom draws nothing; what's drawn is checked in install.test.ts.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: () => {} } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;drawn')
+    renderApp()
+    await screen.findByRole('heading', { name: 'Downloads' })
+    expect(document.querySelector('link[rel="apple-touch-startup-image"]')).toHaveAttribute('href', 'data:image/png;drawn')
+  })
+
   it('says the app was updated after reloading for a new version', async () => {
     markReloadedFor(__APP_VERSION__)
     renderApp()

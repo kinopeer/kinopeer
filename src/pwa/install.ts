@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { THEME_COLORS } from '../theme/theme'
 
 /** Chromium's install prompt event; not in the DOM typings. */
 interface BeforeInstallPromptEvent extends Event {
@@ -65,6 +66,30 @@ export function getInstallMethod(): InstallMethod {
   if (installed || runningAsApp()) return null
   if (deferred) return 'prompt'
   return manualInstall()
+}
+
+/**
+ * Gives an iPhone the image it shows while the app on the Home Screen starts, in place of a white
+ * screen (#907). iOS keeps one, once, as the app is added, and only one of exactly the screen's size,
+ * so the page draws its own rather than ship a file per model. Dark in either theme, as the manifest's
+ * `background_color` is: the image outlives a change of theme, and a light one would flash in the dark.
+ * Returns how to take it away. An iPad, which also starts turned, is left out.
+ */
+export function addLaunchImage(): (() => void) | undefined {
+  if (!/iPhone/.test(navigator.userAgent) || runningAsApp()) return
+  const canvas = document.createElement('canvas')
+  canvas.width = screen.width * devicePixelRatio
+  canvas.height = screen.height * devicePixelRatio
+  const context = canvas.getContext('2d')
+  if (!context) return
+  context.fillStyle = THEME_COLORS.dark
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  const link = document.createElement('link')
+  link.rel = 'apple-touch-startup-image'
+  // In the page itself: iOS fetches a linked one in a process of its own, as the touch icon (#304).
+  link.href = canvas.toDataURL()
+  document.head.append(link)
+  return () => link.remove()
 }
 
 function subscribe(listener: () => void) {

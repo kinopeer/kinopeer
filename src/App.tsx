@@ -8,6 +8,7 @@ import { ToastProvider, useToast } from './components/Toast'
 import { backgroundOf } from './lib/background'
 import { useIsDesktop } from './lib/useIsDesktop'
 import { useNewScreenAtTop } from './lib/useScrollRestoration'
+import { addLaunchImage } from './pwa/install'
 import { takeJustUpdated } from './pwa/updates'
 import { ConnectScreen } from './screens/ConnectScreen'
 import { DownloadsScreen } from './screens/DownloadsScreen'
@@ -55,6 +56,8 @@ function App() {
   useEffect(() => {
     if (need) keepConnected(false)
   }, [need])
+  // After the first paint, which drawing it would hold up.
+  useEffect(addLaunchImage, [])
   // Toasts for every screen, the sign-in and the connect screen included: their language switch
   // says when a language can't be loaded. The WebUI build has no Kinopeer server, so no login of its own.
   return <ToastProvider>{need && !__WEBUI__ ? <SignInScreen need={need} /> : <SignedIn />}</ToastProvider>

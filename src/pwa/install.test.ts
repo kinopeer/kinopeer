@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getInstallMethod, listenForInstallPrompt, promptInstall, resetInstallState, useInstallMethod } from './install'
+import { addLaunchImage, getInstallMethod, listenForInstallPrompt, promptInstall, resetInstallState, useInstallMethod } from './install'
 
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
@@ -87,5 +87,45 @@ describe('install prompt', () => {
     const { result } = renderHook(() => useInstallMethod())
     act(() => void window.dispatchEvent(new Event('appinstalled')))
     expect(result.current).toBeNull()
+  })
+})
+
+describe('addLaunchImage', () => {
+  const link = () => document.querySelector<HTMLLinkElement>('link[rel="apple-touch-startup-image"]')
+  const fills: unknown[][] = []
+
+  // jsdom draws nothing: the stub writes what was drawn into the address.
+  function stubCanvas(context: boolean) {
+    fills.length = 0
+    const drawing = { fillStyle: '', fillRect: (...rect: number[]) => void fills.push([drawing.fillStyle, ...rect]) }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue((context ? drawing : null) as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (this: HTMLCanvasElement) {
+      return `data:image/png;${this.width}x${this.height}`
+    })
+    vi.stubGlobal('screen', { width: 402, height: 874 })
+    vi.stubGlobal('devicePixelRatio', 3)
+  }
+
+  it('draws the image an iPhone keeps for the app’s starts, the size of its screen and as dark as the app (#907)', () => {
+    stubCanvas(true)
+    userAgent(IPHONE)
+    const remove = addLaunchImage()
+    expect(link()?.href).toBe('data:image/png;1206x2622')
+    expect(fills).toEqual([['#0e1113', 0, 0, 1206, 2622]])
+    remove?.()
+    expect(link()).toBeNull()
+  })
+
+  it.each([
+    ['in the installed app', IPHONE, true, true],
+    ['on an iPad, which turns', MAC_SAFARI, false, true],
+    ['on a Mac', MAC_CHROME, false, true],
+    ['where the browser gives no canvas', IPHONE, false, false],
+  ])('draws none %s', (_, agent, standalone, context) => {
+    stubCanvas(context)
+    userAgent(agent, agent === MAC_SAFARI ? 5 : 0)
+    vi.stubGlobal('matchMedia', () => ({ matches: standalone }))
+    addLaunchImage()
+    expect(link()).toBeNull()
   })
 })
