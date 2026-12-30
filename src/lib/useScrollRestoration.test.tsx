@@ -175,6 +175,21 @@ describe('useScrollRestoration', () => {
     view.unmount()
   })
 
+  it('leaves no older position for a reload when the storage stops taking new ones', async () => {
+    const user = userEvent.setup()
+    render(app(true))
+    scrolledTo(180)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(sessionStorage.getItem('kinopeer.scroll:default:/')).toBe('180')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    scrolledTo(500)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sessionStorage.getItem('kinopeer.scroll:default:/')).toBeNull()
+  })
+
   it('works under StrictMode, whose extra effect run must not save the clamped position', async () => {
     const user = userEvent.setup()
     const view = render(<StrictMode>{app(true)}</StrictMode>)

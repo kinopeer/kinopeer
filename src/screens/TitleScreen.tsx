@@ -97,7 +97,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
   const downloads = useTitleTorrents(torrents, type ?? 'movie', valid ? id : 0)
 
   const request = useTitleDetails(valid ? type : undefined, id, language)
-  // Before the jump to the releases below, which has the last word at their address.
+  // Before the jump to the releases below, which would be undone by a restore after it.
   useScrollRestoration(!request.loading)
 
   // Opened from inside the app: go back. Opened from a shared link: there's nothing to go back to.

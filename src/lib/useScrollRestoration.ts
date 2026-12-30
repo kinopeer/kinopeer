@@ -16,7 +16,7 @@ const positions = new Map<string, number>()
  * The name a place in a history entry is kept under: the entry's key and the screen (`screenKeyOf`; a
  * row's page, its path). React Router gives every entry it didn't make the same key (`FIRST_ENTRY`), so
  * the key alone would mix up two screens opened by address (#921), and one address may be another screen
- * in the other layout (a torrent's, a title's releases), which has a scroll of its own.
+ * in the other layout (a torrent's, a title's releases), whose scroll isn't this one's.
  */
 const placeOf = (key: string, screen: string) => `${key}:${screen}`
 
@@ -48,7 +48,13 @@ function savePosition(key: string, y: number): void {
   try {
     sessionStorage.setItem(STORAGE_PREFIX + key, String(y))
   } catch {
-    // Storage is full or blocked: the positions last as long as the page.
+    // Storage is full or blocked: the positions last as long as the page. An older one, kept while the
+    // storage still took them, would come back on a reload in place of where the browser has the page.
+    try {
+      sessionStorage.removeItem(STORAGE_PREFIX + key)
+    } catch {
+      // Blocked: nothing is read from it either.
+    }
   }
 }
 
