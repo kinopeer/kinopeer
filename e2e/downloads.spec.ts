@@ -862,6 +862,34 @@ test.describe('downloads, desktop', () => {
     await expect(page).toHaveScreenshot('desktop-right-click-dark-ru.png')
   })
 
+  // The browser would keep the rows in view where they are by scrolling the page, and a scroll closes a menu.
+  for (const view of ['list', 'grid'] as const) {
+    test(`a right click’s menu stays as a download above the ones in view comes and goes, in the ${view}`, async ({ page }) => {
+      const many = Array.from({ length: 60 }, (_, index) => ({ ...TORRENTS[0]!, hash: `many${index}`, name: `Many.${100 + index}`, tags: '', priority: index + 1 }))
+      const torrents = [...many]
+      await openApp(page, '/', { downloadsView: view, torrents })
+      const link = page.getByRole('link', { name: /Many\.\d+/ })
+      await expect(link).toHaveCount(60)
+      await settle(page)
+      // Its own `scroll` comes with the next frame, and would close the menu.
+      await page.evaluate(() => new Promise((done) => {
+        addEventListener('scroll', () => done(undefined), { once: true })
+        window.scrollTo(0, 1200)
+      }))
+      await page.mouse.click(420, 500, { button: 'right' })
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeVisible()
+      const place = await menu.boundingBox()
+      torrents.shift()
+      await expect(link).toHaveCount(59)
+      await expect(menu).toBeVisible()
+      torrents.unshift(many[0]!)
+      await expect(link).toHaveCount(60)
+      await expect(menu).toBeVisible()
+      expect(await menu.boundingBox()).toEqual(place)
+    })
+  }
+
   // The focus goes back to More, which can be past the window's edge there.
   for (const key of ['Escape', 'Tab']) {
     test(`${key} closes a right click’s menu with the page where it was, on a card partly in view`, async ({ page }) => {

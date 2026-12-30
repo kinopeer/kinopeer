@@ -15,3 +15,9 @@
 .ks-pop:focus-visible {
   outline: none;
 }
+
+/* At a point it stays there while the page changes around it. Otherwise the browser, to keep what's in view in
+   place as the page grows or shrinks above it, would scroll the page, and a scroll closes a popover. */
+html:has(.ks-pop.is-at) {
+  overflow-anchor: none;
+}

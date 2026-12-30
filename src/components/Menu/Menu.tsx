@@ -40,7 +40,7 @@ export function Menu({ anchor, label, onClose, children, footer, align, follow, 
     const menu = ref.current
     const item = menu?.querySelector<HTMLElement>(`${ITEMS}[aria-checked="true"]`) ?? menu?.querySelector<HTMLElement>(ITEMS)
     item?.focus({ preventScroll: true })
-  }, [anchor])
+  }, [anchor, at])
 
   const onKeyDown = (event: KeyboardEvent) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
@@ -85,6 +85,15 @@ describe('Menu', () => {
     const focus = vi.spyOn(open, 'focus')
     await userEvent.tab()
     expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll })
+  })
+
+  it('takes the focus again as it moves to a point, from the anchor whose press took it', async () => {
+    const { rerender } = render(<Harness />)
+    const open = screen.getByRole('button', { name: 'Open' })
+    await userEvent.click(open)
+    act(() => open.focus())
+    rerender(<Harness at={{ x: 500, y: 400 }} />)
+    expect(screen.getByRole('menuitem', { name: 'Pause' })).toHaveFocus()
   })
 
   it('focuses the checked option when it opens', async () => {
