@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getInstallMethod, listenForInstallPrompt, promptInstall, resetInstallState, useInstallMethod } from './install'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addLaunchImage, getInstallMethod, listenForInstallPrompt, promptInstall, resetInstallState, useInstallMethod } from './install'
 
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
@@ -87,5 +87,46 @@ describe('install prompt', () => {
     const { result } = renderHook(() => useInstallMethod())
     act(() => void window.dispatchEvent(new Event('appinstalled')))
     expect(result.current).toBeNull()
+  })
+})
+
+describe('addLaunchImage', () => {
+  const link = () => document.querySelector<HTMLLinkElement>('link[rel="apple-touch-startup-image"]')
+
+  beforeEach(() => {
+    vi.stubGlobal('screen', { width: 402, height: 874 })
+    vi.stubGlobal('devicePixelRatio', 3)
+  })
+  afterEach(() => {
+    link()?.remove()
+    Reflect.deleteProperty(navigator, 'standalone')
+  })
+
+  it.each([
+    ['an iPhone', IPHONE, 5, { standalone: false }],
+    ['an iPhone whose browser doesn’t say if it’s the app', IPHONE, 5, {}],
+    ['an iPad, which says it’s a Mac', MAC_SAFARI, 5, { standalone: false }],
+  ])('gives %s the image it keeps for the app’s starts, the size of its screen and as dark as the app (#907)', (_, agent, touchPoints, says) => {
+    userAgent(agent, touchPoints)
+    Object.assign(navigator, says)
+    addLaunchImage()
+    const [type, image] = link()!.href.split(',')
+    expect(type).toBe('data:image/svg+xml')
+    const svg = new DOMParser().parseFromString(decodeURIComponent(image!), 'image/svg+xml').documentElement
+    expect([svg.getAttribute('width'), svg.getAttribute('height')]).toEqual(['1206', '2622'])
+    expect(svg.innerHTML).toContain('width="100%" height="100%" fill="#0e1113"')
+  })
+
+  it.each([
+    ['in the installed app', IPHONE, true, {}],
+    ['in the installed app, where only iOS’s own flag says so', IPHONE, false, { standalone: true }],
+    ['in Safari on a Mac', MAC_SAFARI, false, {}],
+    ['in a browser that installs no app this way', MAC_CHROME, false, {}],
+  ])('gives none %s', (_, agent, displayMode, says) => {
+    userAgent(agent)
+    Object.assign(navigator, says)
+    vi.stubGlobal('matchMedia', () => ({ matches: displayMode }))
+    addLaunchImage()
+    expect(link()).toBeNull()
   })
 })
