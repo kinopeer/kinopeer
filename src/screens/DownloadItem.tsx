@@ -6,6 +6,7 @@ import { posterUrl } from '../api/tmdb'
 import { Button } from '../components/Button'
 import { Checkbox } from '../components/Checkbox'
 import { IconButton } from '../components/IconButton'
+import type { Point } from '../components/Popover'
 import { Poster } from '../components/Poster'
 import { ProgressBar } from '../components/ProgressBar'
 import { StatusChip } from '../components/StatusChip'
@@ -27,8 +28,8 @@ export interface DownloadItemProps {
   match?: TitleMatch | null
   /** Shows the queue position on the poster; only the queue order makes it meaningful. */
   showQueue?: boolean
-  /** Opens the row's actions, next to the More button on desktop. */
-  onMore: (torrent: Torrent, anchor: HTMLElement) => void
+  /** Opens the row's actions: on desktop next to the More button, or `at` a right click. */
+  onMore: (torrent: Torrent, anchor: HTMLElement, at?: Point) => void
   /** Pauses or resumes it, from a button of its own on desktop. */
   onToggleRunning?: (torrent: Torrent) => void
   /** Pausing or resuming it. */

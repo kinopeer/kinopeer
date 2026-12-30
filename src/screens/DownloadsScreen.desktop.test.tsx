@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as matchesApi from '../api/matches'
 import * as api from '../api/qbittorrent'
 import type { MainData, Torrent } from '../api/qbittorrent'
@@ -10,6 +10,7 @@ import { stubDesktop } from '../lib/stubDesktop'
 import { getSettings, resetSettings, updateSettings } from '../settings/settings'
 import { mainData, searchPage, torrent as fixtureTorrent } from '../test/fixtures'
 import { PassedState, passedState, qbittorrentDown, renderWithRouter, saying } from '../test/render'
+import { POLL_INTERVAL_MS } from '../torrents/pollIntervals'
 import { resetServerMatches } from '../torrents/serverMatches'
 import { type TitleMatch } from '../torrents/titleLookup'
 import { clearTitleMatchCache } from '../torrents/useTitleMatches'
@@ -280,6 +281,84 @@ describe('DownloadsScreen on desktop', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More actions: Andor.S02.1080p' }))
     expect(screen.getByRole('menu', { name: 'More actions: Andor.S02.1080p' })).toBeInTheDocument()
     expect(screen.getAllByRole('menu')).toHaveLength(1)
+  })
+
+  describe('a right click on a download (#908)', () => {
+    const menuOf = (name: string) => screen.getByRole('menu', { name: `More actions: ${name}` })
+    /** The popover the menu is in, which takes the place. */
+    const popoverOf = (name: string) => menuOf(name).parentElement
+    const rightClick = (element: Element, at: { clientX: number; clientY: number }) => {
+      fireEvent.pointerDown(element, { button: 2 })
+      fireEvent.contextMenu(element, { button: 2, ...at })
+    }
+
+    it.each(['list', 'grid'] as const)('opens its More menu at the pointer in the %s, again at the next one, and on another download', async (view) => {
+      updateSettings({ downloadsDesktopView: view })
+      renderScreen()
+      const alien = await screen.findByRole('link', { name: /Alien/ })
+      rightClick(alien, { clientX: 300, clientY: 200 })
+      expect(popoverOf('Alien.Romulus.2024.1080p')).toHaveStyle({ left: '300px', top: '200px' })
+      rightClick(alien, { clientX: 320, clientY: 210 })
+      expect(popoverOf('Alien.Romulus.2024.1080p')).toHaveStyle({ left: '320px', top: '210px' })
+      rightClick(screen.getByRole('link', { name: /Andor/ }), { clientX: 330, clientY: 260 })
+      expect(popoverOf('Andor.S02.1080p')).toHaveStyle({ left: '330px', top: '260px' })
+      expect(screen.getAllByRole('menu')).toHaveLength(1)
+    })
+
+    it.each(['list', 'grid'] as const)('keeps the menu at the pointer on the click Safari ends a Mac’s Ctrl+click with, in the %s', async (view) => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15')
+      updateSettings({ downloadsDesktopView: view })
+      renderScreen()
+      const more = await screen.findByRole('button', { name: 'More actions: Alien.Romulus.2024.1080p' })
+      fireEvent.contextMenu(more, { button: 0, ctrlKey: true, clientX: 300, clientY: 200 })
+      fireEvent.click(more, { ctrlKey: true })
+      expect(popoverOf('Alien.Romulus.2024.1080p')).toHaveStyle({ left: '300px', top: '200px' })
+    })
+
+    it('opens the menu under More again once it was at the pointer', async () => {
+      updateSettings({ downloadsDesktopView: 'list' })
+      renderScreen()
+      rightClick(await screen.findByRole('link', { name: /Alien/ }), { clientX: 300, clientY: 200 })
+      await userEvent.click(screen.getByRole('button', { name: 'More actions: Alien.Romulus.2024.1080p' }))
+      expect(popoverOf('Alien.Romulus.2024.1080p')).not.toHaveStyle({ left: '300px' })
+    })
+
+    it('moves the menu open under More to a right click on More, and More opens it under itself again', async () => {
+      updateSettings({ downloadsDesktopView: 'list' })
+      renderScreen()
+      const more = await screen.findByRole('button', { name: 'More actions: Alien.Romulus.2024.1080p' })
+      await userEvent.click(more)
+      rightClick(more, { clientX: 300, clientY: 200 })
+      expect(popoverOf('Alien.Romulus.2024.1080p')).toHaveStyle({ left: '300px', top: '200px' })
+      await userEvent.click(more)
+      expect(popoverOf('Alien.Romulus.2024.1080p')).not.toHaveStyle({ left: '300px' })
+    })
+
+    it('keeps the menu in its place, for its torrent, as the list changes, until the torrent goes', async () => {
+      updateSettings({ downloadsDesktopView: 'list', downloadsSort: 'name', downloadsSortDescending: false })
+      const others = [torrent('dune', { name: 'Dune.Part.Two.2024' }), torrent('andor', { name: 'Andor.S02.1080p' })]
+      const alien = torrent('alien', { name: 'Alien.Romulus.2024.1080p' })
+      getMainData.mockResolvedValue(mainData([...others, alien]))
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => {
+        // The poll stops on a timer once its screen is gone, else it would go on into the next test.
+        vi.runOnlyPendingTimers()
+        vi.useRealTimers()
+      })
+      const nextPoll = () => act(async () => void (await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)))
+      renderScreen()
+      rightClick(await screen.findByRole('link', { name: /Alien/ }), { clientX: 300, clientY: 200 })
+
+      // One that comes before it moves its row down.
+      getMainData.mockResolvedValue(mainData([...others, alien, torrent('aaa', { name: 'Aaa.2024' })]))
+      await nextPoll()
+      expect(screen.getAllByRole('link')[0]).toHaveTextContent('Aaa.2024')
+      expect(popoverOf('Alien.Romulus.2024.1080p')).toHaveStyle({ left: '300px', top: '200px' })
+
+      getMainData.mockResolvedValue(mainData(others))
+      await nextPoll()
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
   })
 
   it('counts no sort in usage statistics for the order already shown, picked again from the menu (code review)', async () => {
