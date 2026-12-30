@@ -43,7 +43,7 @@ export function ReleasesScreen() {
   const releases = useReleases(details.data)
   const { filters, sort, active, visible, present, counts, resolutionLabel, audioLabel, sourceLabel, optionLabel, updateFilters } = releases
   const [sheetOpen, setSheetOpen] = useState(false)
-  useScrollRestoration(releases.status !== 'loading')
+  useScrollRestoration(releases.status !== 'loading' || details.error !== undefined)
 
   const goBack = () => (isDeepLink(location) ? navigate(`/title/${type}/${id}`) : navigate(-1))
   const name = details.data ? (details.data.type === 'movie' ? details.data.title : details.data.name) : ''

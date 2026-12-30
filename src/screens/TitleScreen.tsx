@@ -100,7 +100,7 @@ export function TitleScreen({ onSessionLost }: TitleScreenProps) {
 
   const request = useTitleDetails(valid ? type : undefined, id, language)
   // Before the jump to the releases below, which has the last word at their address.
-  useScrollRestoration(request.data !== undefined)
+  useScrollRestoration(!request.loading)
 
   // Opened from inside the app: go back. Opened from a shared link: there's nothing to go back to.
   const deepLink = isDeepLink(location)

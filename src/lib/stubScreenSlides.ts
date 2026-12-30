@@ -43,8 +43,8 @@ export function stubScreenSlides({ reducedMotion = false } = {}) {
   }
   return {
     slides,
-    /** Every picture asked for so far is taken: the next screens show. */
-    update: () => act(async () => updates.splice(0).forEach((run) => run())),
+    /** The pictures asked for so far are taken, or the first `count` of them: the next screens show. */
+    update: (count = updates.length) => act(async () => updates.splice(0, count).forEach((run) => run())),
     navigate,
     back: async ({ byBrowser = false } = {}) => {
       const intercept = navigate('traverse', byBrowser)

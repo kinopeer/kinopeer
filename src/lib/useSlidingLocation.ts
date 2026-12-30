@@ -32,8 +32,14 @@ export function useSlidingLocation(enabled: boolean): Location {
   const onMove = useEffectEvent(() => {
     // Changed at once, the screen isn't part of the slide still going: iOS's swipe in the middle of one.
     if (!slide) return running.current?.skipTransition()
-    // A slide still going is skipped by the browser, and its update is run all the same.
-    const transition = document.startViewTransition({ update: () => flushSync(() => setShown(latest.current)), types: [slide] })
+    // A slide still going is skipped by the browser, but its update is run all the same, before the picture
+    // for this one is taken: only the last slide's shows the next screen.
+    const transition = document.startViewTransition({
+      update: () => {
+        if (running.current === transition) flushSync(() => setShown(latest.current))
+      },
+      types: [slide],
+    })
     running.current = transition
     // Skipped (a move that came next, the page hidden), it isn't ready, and that's no error.
     transition.ready.catch(() => {})

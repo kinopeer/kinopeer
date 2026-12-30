@@ -773,6 +773,18 @@ describe('App', () => {
       expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 450)
     })
 
+    it.each([
+      ['a title’s', '/title/movie/693134'],
+      ['its releases’', '/title/movie/693134/releases'],
+    ])('brings %s screen back to its place when TMDB fails, too', async (_, path) => {
+      stubScreenSlides()
+      vi.mocked(tmdb.getMovie).mockRejectedValue(new tmdb.TmdbError('TMDB responded 502', 502))
+      sessionStorage.setItem(`kinopeer.scroll:start:${path}`, '450')
+      const scrollTo = renderInBrowser(path)
+      await screen.findByRole('button', { name: 'Try again' })
+      expect(scrollTo).toHaveBeenCalledWith(0, 450)
+    })
+
     it('opens Downloads at once after a release is added, its message taken out of the address included', async () => {
       const { slides } = stubScreenSlides()
       getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))

@@ -101,6 +101,18 @@ describe('useSlidingLocation', () => {
     expect(slides).toHaveLength(2)
   })
 
+  it('leaves the screen be for the next slide’s picture when the first’s is skipped', async () => {
+    const { update } = stubScreenSlides()
+    render(app())
+    await open('Title')
+    await open('Releases')
+    // The browser runs a skipped slide's update too, before it takes the picture for the one after it.
+    await update(1)
+    expect(shown()).toBe('/search')
+    await update()
+    expect(shown()).toBe('/title/movie/1/releases')
+  })
+
   it('stays where Back led when it came before the picture for the slide was taken', async () => {
     const { update, back } = stubScreenSlides()
     render(app())

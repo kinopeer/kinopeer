@@ -646,7 +646,15 @@ test.describe('a phone’s screens', () => {
   test('take a second tap in the middle of a slide, and end where it led', async ({ page }) => {
     await openPhone(page, '/title/movie/693134', { run: true })
     await page.getByRole('button', { name: 'Найти раздачи' }).click()
-    await page.goBack()
+    await expect.poll(() => slides(page)).toBe(1)
+    // From the page itself, since Playwright's own Back waits for the page, by which time the slide is over.
+    const during = await page.evaluate(() => {
+      const sliding = document.documentElement.matches(':active-view-transition')
+      history.back()
+      return sliding
+    })
+    expect(during).toBe(true)
+    await expect.poll(() => slides(page)).toBe(2)
     await page.goForward()
     await expect(page).toHaveURL(/\/releases$/)
     await expect.poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false)
@@ -658,6 +666,7 @@ test.describe('a phone’s screens', () => {
     await openPhone(page, '/')
     await page.getByRole('link', { name: 'Поиск' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Поиск' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false)
     expect(await slides(page)).toBe(0)
   })
 })
