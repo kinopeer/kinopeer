@@ -61,7 +61,7 @@ On the owner's phone, in Safari on iOS, against Kinopeer Edge built from `main` 
 
 **When:** `src/pwa/**`, `src/sw*.ts`, `public/**`, `index.html`, `server/securityHeaders.ts` or `vite.config*.ts`.
 
-Over HTTPS, Share → Add to Home Screen previews Kinopeer's icon rather than a generic tile (#304) and the installed app still opens. With Safari's Web Inspector open (the phone through the Mac's Develop menu): no "Content Security Policy" error in the console (Safari's own "Refused to apply a stylesheet", one per `<select>` on a page, is expected: SPEC's decision log). A desktop Chromium over plain `http://` also says it ignored the `Cross-Origin-Opener-Policy` header, which applies only over HTTPS: expected too.
+Over HTTPS, Share → Add to Home Screen previews Kinopeer's icon rather than a generic tile (#304) and the installed app still opens: with the system in the light theme, closed in the app switcher and opened again, it starts on a dark screen with no white before the app (#907; iOS takes that image as the app is added, so on an app added anew). With Safari's Web Inspector open (the phone through the Mac's Develop menu): no "Content Security Policy" error in the console (Safari's own "Refused to apply a stylesheet", one per `<select>` on a page, is expected: SPEC's decision log). A desktop Chromium over plain `http://` also says it ignored the `Cross-Origin-Opener-Policy` header, which applies only over HTTPS: expected too.
 
 ### The installed app's icon menu on a Mac
 
