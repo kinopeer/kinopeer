@@ -18,6 +18,17 @@ if (typeof threshold !== 'number' || !(threshold >= 0 && threshold <= 1)) throw 
 // from the folder of the config it runs.
 export const ACTUALS_REPORTER = fileURLToPath(new URL('./scripts/actuals/reporter.ts', import.meta.url))
 
+/** Takes away two ways in which Chromium draws the same page differently from run to run. */
+export const CHROMIUM_ARGS = [
+  // Left to itself, Chromium now and then draws part of a page's text in grayscale instead of LCD.
+  // Two screenshots in CI came out so (#145); what triggers it wasn't found, and a page can't see
+  // it, so a test can't wait it out. Grayscale always.
+  '--disable-lcd-text',
+  // Otherwise a change may redraw only its own part and keep the rest as drawn, and the edge of a
+  // poster's circle came out in one of two ways, depending on when each poster came (#929).
+  '--disable-partial-raster',
+]
+
 /**
  * Screenshot tests (e2e/): the built app in Chromium with every server route mocked. Baselines are
  * rendered on Linux in the Playwright Docker image only (`npm run test:visual`), because fonts render
@@ -51,10 +62,7 @@ export default defineConfig({
     // The service worker would answer requests the tests mock.
     serviceWorkers: 'block',
     trace: 'retain-on-failure',
-    // Left to itself, Chromium now and then draws part of a page's text in grayscale instead of LCD.
-    // Two screenshots in CI came out so (#145); what triggers it wasn't found, and a page can't see
-    // it, so a test can't wait it out. Grayscale always.
-    launchOptions: { args: ['--disable-lcd-text'] },
+    launchOptions: { args: CHROMIUM_ARGS },
   },
   projects: [{ name: 'chromium' }],
   webServer: {
