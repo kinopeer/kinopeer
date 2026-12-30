@@ -255,6 +255,17 @@ describe('useScrollRestoration on a tab’s screen', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  it('leaves the page where it is as a query typed there changes the address, and brings it back there', async () => {
+    const user = userEvent.setup()
+    render(tabApp(true, '/?q=dune'))
+    scrolledTo(300)
+    await user.click(screen.getByRole('link', { name: 'Type' }))
+    expect(scrollTo).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 300)
+  })
+
   it('leaves a fresh link to the tab’s path to the new screen’s top', async () => {
     const user = userEvent.setup()
     saveTabPlace('/', { search: '', y: 640 })
@@ -347,7 +358,7 @@ describe('useScrollRestoration across a reload', () => {
   })
 
   it('doesn’t save a position over the one it hasn’t brought back yet', () => {
-    sessionStorage.setItem('kinopeer.scroll:tab-entry', '2500')
+    sessionStorage.setItem('kinopeer.scroll:tab-entry:/', '2500')
     render(tabEntry(false))
     scrolledTo(80)
     window.dispatchEvent(new Event('pagehide'))
@@ -544,7 +555,7 @@ describe('useScrollRestoration on a document’s first entry', () => {
 
   // React Router names every document's first entry "default", so an earlier document's position is kept under
   // the same name in the session's storage.
-  beforeEach(() => sessionStorage.setItem('kinopeer.scroll:default', '900'))
+  beforeEach(() => sessionStorage.setItem('kinopeer.scroll:default:/', '900'))
 
   it('opens a document loaded afresh at the top, whatever an earlier one left under its first entry', async () => {
     loadedBy('navigate')
@@ -567,6 +578,26 @@ describe('useScrollRestoration on a document’s first entry', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(scrollTo).toHaveBeenCalledWith(0, 300)
   })
+})
+
+// React Router gives every address typed after the WebUI build's `#` the key "default", in one document.
+it('opens a screen typed into the address at the top, whatever another one left under the same key (#921)', () => {
+  function Typed() {
+    useScrollRestoration(true, useLocation().pathname)
+    return null
+  }
+  const at = (path: string) => (
+    <MemoryRouter key={path} initialEntries={[path]} {...ROUTER_OPTIONS}>
+      <Typed />
+    </MemoryRouter>
+  )
+  const { rerender } = render(at('/'))
+  scrolledTo(900)
+  rerender(at('/search'))
+  expect(scrollTo).not.toHaveBeenCalled()
+  scrolledTo(300)
+  rerender(at('/'))
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 900)
 })
 
 describe('useRowScrollRestoration on a document’s first entry', () => {
