@@ -1,10 +1,11 @@
 import type { Locator, Page } from '@playwright/test'
+import { CHROMIUM_ARGS } from '../playwright.config.ts'
 import { expect, test } from './test.ts'
 import { DESKTOP, keepToasts, openApp, settle } from './app.ts'
 import { DUNE, NOW, torrent } from './fixtures.ts'
 
 // Playwright hides scrollbars, where a test below needs them to take up room.
-test.use({ launchOptions: { args: ['--disable-lcd-text'], ignoreDefaultArgs: ['--hide-scrollbars'] } })
+test.use({ launchOptions: { args: CHROMIUM_ARGS, ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 /**
  * Reduced motion, which every test here runs with (playwright.config.ts): asking for less motion
