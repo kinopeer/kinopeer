@@ -255,6 +255,16 @@ describe('useScrollRestoration on a tab’s screen', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
+  it('keeps the place of a new entry the screen stays for', async () => {
+    const user = userEvent.setup()
+    render(tabApp(true))
+    await user.click(screen.getByRole('link', { name: 'Drawer' }))
+    scrolledTo(500)
+    await user.click(screen.getByRole('link', { name: 'Open' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 500)
+  })
+
   it('leaves the page where it is as a query typed there changes the address, and brings it back there', async () => {
     const user = userEvent.setup()
     render(tabApp(true, '/?q=dune'))

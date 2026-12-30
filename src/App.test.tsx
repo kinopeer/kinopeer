@@ -775,6 +775,35 @@ describe('App', () => {
       expect(scrollTo).toHaveBeenCalledWith(0, 450)
     })
 
+    it('counts the screen opened as the address changes, not once its slide starts', async () => {
+      const { update } = stubScreenSlides()
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      renderInBrowser('/')
+      await userEvent.click(await screen.findByRole('link', { name: /Dune\.2021/ }))
+      expect(captureUsage).toHaveBeenLastCalledWith('$pageview', expect.objectContaining({ $pathname: '/torrent/:hash' }))
+      await update()
+    })
+
+    it('changes at once on desktop, and brings the page under a torrent’s drawer back to its place', async () => {
+      stubDesktop()
+      const { slides } = stubScreenSlides()
+      vi.mocked(tmdb.getMovie).mockResolvedValue(duneDetails)
+      getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
+      // A torrent opened over a title, then Settings.
+      const title = { pathname: '/title/movie/693134', search: '', hash: '', state: null, key: 'title' }
+      history.replaceState({ usr: { background: title }, key: 'drawer', idx: 0 }, '', '/torrent/dune')
+      history.pushState(null, '', '/')
+      const scrollTo = renderInBrowser('/settings')
+      history.replaceState({ usr: null, key: 'settings', idx: 1 }, '', '/settings')
+      sessionStorage.setItem('kinopeer.scroll:title:/title/movie/693134', '640')
+      await screen.findByRole('heading', { name: 'Settings', level: 1 })
+      history.back()
+      await screen.findByRole('heading', { name: 'Dune: Part Two', level: 1, hidden: true })
+      expect(slides).toEqual([])
+      expect(window.scrollY).toBe(640)
+      expect(scrollTo).not.toHaveBeenCalledWith(0, 0)
+    })
+
     it('opens Downloads at once after a release is added, its message taken out of the address included', async () => {
       const { slides } = stubScreenSlides()
       getMainData.mockResolvedValue(mainData([torrent('dune', { name: 'Dune.2021.1080p' })]))
