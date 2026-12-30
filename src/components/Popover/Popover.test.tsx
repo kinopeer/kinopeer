@@ -156,6 +156,26 @@ describe('Popover', () => {
     expect(popover.style.top).toBe('204px')
   })
 
+  it('stays where it opened when its anchor moves as the page renders and it doesn’t follow it', async () => {
+    layout({ top: 100, left: 300, width: 80, height: 38 })
+    const { rerender } = render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+    layout({ top: 160, left: 300, width: 80, height: 38 })
+    rerender(<Harness />)
+    expect(screen.getByRole('group', { name: 'Filters' }).style.top).toBe('144px')
+  })
+
+  // How far a page scrolls to a focused button is the browser's: `downloads.spec.ts` sees it stay.
+  it.each([
+    ['without a scroll at a point', { x: 500, y: 400 }, true],
+    ['scrolled to next to the anchor', undefined, false],
+  ])('gives the anchor the focus back on Escape, %s', async (_how, at, preventScroll) => {
+    const { anchor } = await open({ at })
+    const focus = vi.spyOn(anchor, 'focus')
+    await userEvent.keyboard('{Escape}')
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll })
+  })
+
   describe('at a point', () => {
     // 200 × 100, in jsdom's window of 1024 × 768.
     const size = () => layout({ top: 100, left: 300, width: 80, height: 38 })
@@ -177,6 +197,13 @@ describe('Popover', () => {
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1100)
       const { popover } = await open({ at: { x: 500, y: 400 } })
       expect(popover).toHaveStyle({ top: '260px', left: '8px' })
+    })
+
+    it('goes back from the point as far as the near margin', async () => {
+      size()
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(500)
+      const { popover } = await open({ at: { x: 500, y: 508 } })
+      expect(popover).toHaveStyle({ top: '8px' })
     })
 
     it('stays in the window as it grows', async () => {

@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { Menu, MenuDivider, MenuItem, MenuItemRadio, MenuLink } from './Menu'
+import { Menu, MenuDivider, MenuItem, MenuItemRadio, MenuLink, type MenuProps } from './Menu'
 import { ROUTER_OPTIONS } from '../../lib/routerOptions'
 
 // Placement, the click outside, the anchor's toggle and `follow` are Popover's, tested there.
-function Harness({ onPick = vi.fn() }: { onPick?: (item: string) => void }) {
+function Harness({ onPick = vi.fn(), at }: { onPick?: (item: string) => void; at?: MenuProps['at'] }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   return (
     <MemoryRouter {...ROUTER_OPTIONS}>
@@ -15,7 +15,7 @@ function Harness({ onPick = vi.fn() }: { onPick?: (item: string) => void }) {
         Open
       </button>
       {anchor && (
-        <Menu anchor={anchor} label="Actions" onClose={() => setAnchor(null)} footer={<p>Footer</p>}>
+        <Menu anchor={anchor} at={at} label="Actions" onClose={() => setAnchor(null)} footer={<p>Footer</p>}>
           <MenuItem icon="pause" onClick={() => onPick('pause')}>
             Pause
           </MenuItem>
@@ -73,6 +73,18 @@ describe('Menu', () => {
     await userEvent.tab()
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(open).toHaveFocus()
+  })
+
+  it.each([
+    ['without a scroll at a point', { x: 500, y: 400 }, true],
+    ['scrolled to next to the anchor', undefined, false],
+  ])('gives the anchor the focus back on Tab, %s', async (_how, at, preventScroll) => {
+    render(<Harness at={at} />)
+    const open = screen.getByRole('button', { name: 'Open' })
+    await userEvent.click(open)
+    const focus = vi.spyOn(open, 'focus')
+    await userEvent.tab()
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll })
   })
 
   it('focuses the checked option when it opens', async () => {
