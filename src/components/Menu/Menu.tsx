@@ -19,6 +19,8 @@ export interface MenuProps {
   align?: PopoverProps['align']
   /** For an anchor in a sticky bar: the menu follows it on a scroll or a resize instead of closing. */
   follow?: PopoverProps['follow']
+  /** Where a right click was, to open there; the anchor then only takes the focus back. */
+  at?: PopoverProps['at']
   className?: string
 }
 
@@ -30,7 +32,7 @@ const ITEMS = '[role^="menuitem"]:not(:disabled)'
  * arrow keys, Home and End move between items. Tab closes it and returns focus to the anchor; the
  * rest of closing is Popover's.
  */
-export function Menu({ anchor, label, onClose, children, footer, align, follow, className }: MenuProps) {
+export function Menu({ anchor, label, onClose, children, footer, align, follow, at, className }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
 
   // After Popover's own layout effect, so the menu is in place before it takes the focus.
@@ -38,7 +40,7 @@ export function Menu({ anchor, label, onClose, children, footer, align, follow, 
     const menu = ref.current
     const item = menu?.querySelector<HTMLElement>(`${ITEMS}[aria-checked="true"]`) ?? menu?.querySelector<HTMLElement>(ITEMS)
     item?.focus({ preventScroll: true })
-  }, [anchor])
+  }, [anchor, at])
 
   const onKeyDown = (event: KeyboardEvent) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
@@ -59,7 +61,7 @@ export function Menu({ anchor, label, onClose, children, footer, align, follow, 
         break
       case 'Tab':
         onClose()
-        anchor.focus()
+        anchor.focus({ preventScroll: !!at })
         break
       default:
         return
@@ -69,7 +71,7 @@ export function Menu({ anchor, label, onClose, children, footer, align, follow, 
   }
 
   return (
-    <Popover anchor={anchor} onClose={onClose} align={align} follow={follow} className={cx('ks-menu-pop', className)} onKeyDown={onKeyDown}>
+    <Popover anchor={anchor} onClose={onClose} align={align} follow={follow} at={at} className={cx('ks-menu-pop', className)} onKeyDown={onKeyDown}>
       <div ref={ref} role="menu" aria-label={label} className="ks-menu">
         {children}
       </div>

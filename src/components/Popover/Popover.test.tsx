@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { Popover, type PopoverProps } from './Popover'
 
-type Options = Partial<Pick<PopoverProps, 'align' | 'offset' | 'follow'>>
+type Options = Partial<Pick<PopoverProps, 'align' | 'offset' | 'follow' | 'at'>>
 
 // The wrapper takes the focus like the modal dialog a popover can sit in: a click on something that
 // can't take it focuses the nearest ancestor that can.
@@ -154,5 +154,108 @@ describe('Popover', () => {
     layout({ top: 160, left: 300, width: 80, height: 38 })
     rerender(<Harness follow />)
     expect(popover.style.top).toBe('204px')
+  })
+
+  it('stays where it opened when its anchor moves as the page renders and it doesn’t follow it', async () => {
+    layout({ top: 100, left: 300, width: 80, height: 38 })
+    const { rerender } = render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+    layout({ top: 160, left: 300, width: 80, height: 38 })
+    rerender(<Harness />)
+    expect(screen.getByRole('group', { name: 'Filters' }).style.top).toBe('144px')
+  })
+
+  // How far a page scrolls to a focused button is the browser's: `downloads.spec.ts` sees it stay.
+  it.each([
+    ['without a scroll at a point', { x: 500, y: 400 }, true],
+    ['scrolled to next to the anchor', undefined, false],
+  ])('gives the anchor the focus back on Escape, %s', async (_how, at, preventScroll) => {
+    const { anchor } = await open({ at })
+    const focus = vi.spyOn(anchor, 'focus')
+    await userEvent.keyboard('{Escape}')
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll })
+  })
+
+  describe('at a point', () => {
+    // 200 × 100, in jsdom's window of 1024 × 768.
+    const size = () => layout({ top: 100, left: 300, width: 80, height: 38 })
+
+    it.each([
+      ['from the point on', { x: 500, y: 400 }, { left: '500px', top: '400px' }],
+      ['up to the margin at the right and the bottom', { x: 816, y: 660 }, { left: '816px', top: '660px' }],
+      ['back from the point past it', { x: 817, y: 661 }, { left: '617px', top: '561px' }],
+      ['back from a point in the corner', { x: 1023, y: 767 }, { left: '823px', top: '667px' }],
+      ['back from a point near the right edge alone, down from it', { x: 1000, y: 400 }, { left: '800px', top: '400px' }],
+      ['up from a point near the bottom alone, right from it', { x: 500, y: 700 }, { left: '500px', top: '600px' }],
+    ])('opens %s', async (_where, at, place) => {
+      size()
+      const { popover } = await open({ at })
+      expect(popover).toHaveStyle(place)
+    })
+
+    it('goes against the far margin when it fits on neither side, and to the near one when it’s larger than the window', async () => {
+      size()
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(500)
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1100)
+      const { popover } = await open({ at: { x: 500, y: 400 } })
+      expect(popover).toHaveStyle({ top: '260px', left: '8px' })
+    })
+
+    // What the class does, the page not scrolling itself while the list changes, is in `downloads.spec.ts`.
+    it('has the class that keeps the page from scrolling itself, which one next to its anchor has not', async () => {
+      expect((await open({ at: { x: 500, y: 400 } })).popover).toHaveClass('is-at')
+      cleanup()
+      expect((await open()).popover).not.toHaveClass('is-at')
+    })
+
+    it('goes back from the point as far as the near margin', async () => {
+      size()
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(500)
+      const { popover } = await open({ at: { x: 500, y: 508 } })
+      expect(popover).toHaveStyle({ top: '8px' })
+    })
+
+    it('stays in the window as it grows, on the side it opened on, moving only by what doesn’t fit', async () => {
+      size()
+      const at = { x: 500, y: 640 }
+      const { rerender } = render(<Harness at={at} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+      const popover = screen.getByRole('group', { name: 'Filters' })
+      expect(popover).toHaveStyle({ top: '640px' })
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160)
+      rerender(<Harness at={at} />)
+      expect(popover).toHaveStyle({ top: '600px' })
+    })
+
+    it('keeps the side it opened on as it shrinks, its corner at the point', async () => {
+      size()
+      const at = { x: 500, y: 700 }
+      const { rerender } = render(<Harness at={at} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+      const popover = screen.getByRole('group', { name: 'Filters' })
+      expect(popover).toHaveStyle({ top: '600px' })
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50)
+      rerender(<Harness at={at} />)
+      expect(popover).toHaveStyle({ top: '650px' })
+    })
+
+    it('picks the side again at another point', async () => {
+      size()
+      const { rerender } = render(<Harness at={{ x: 500, y: 700 }} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+      rerender(<Harness at={{ x: 500, y: 200 }} />)
+      expect(screen.getByRole('group', { name: 'Filters' })).toHaveStyle({ top: '200px' })
+    })
+
+    it('takes a press on the anchor for one outside, and gives it the focus back on Escape', async () => {
+      const { anchor } = await open({ at: { x: 500, y: 400 } })
+      fireEvent.pointerDown(anchor)
+      expect(screen.queryByRole('group')).not.toBeInTheDocument()
+      await userEvent.click(anchor)
+      await userEvent.click(screen.getByRole('button', { name: 'Inside' }))
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('group')).not.toBeInTheDocument()
+      expect(anchor).toHaveFocus()
+    })
   })
 })

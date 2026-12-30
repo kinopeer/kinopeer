@@ -9,6 +9,7 @@ import { FilterChip } from '../components/FilterChip'
 import { Icon } from '../components/Icon'
 import { IconButton } from '../components/IconButton'
 import { Input } from '../components/Input'
+import type { Point } from '../components/Popover'
 import { PosterCardSkeleton } from '../components/PosterCard'
 import { Segmented } from '../components/Segmented'
 import { SortDirectionButton } from '../components/SortDirectionButton'
@@ -127,6 +128,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
   const actions = useTorrentOverlay(data?.torrents)
   // The More button that opened the actions: on desktop they are a menu next to it.
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null)
+  const [actionsAt, setActionsAt] = useState<Point>()
   const pauseResume = usePauseResume()
   const move = useMoveTorrent({ torrents: data?.torrents, offline, refresh })
   // The selected hashes in selection mode, null outside it.
@@ -230,22 +232,23 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
     setQuery('')
   }
 
-  // On desktop the actions are a menu, and its More button toggles it. Read when clicked, so the
-  // function the rows get never changes.
-  const showActions = (torrent: Torrent, anchor: HTMLElement) => {
-    if (actionsTorrent?.hash === torrent.hash && actionsAnchor === anchor) {
+  // On desktop the actions are a menu: its More button toggles it, a right click always opens it. Read
+  // when clicked, so the function the rows get never changes.
+  const showActions = (torrent: Torrent, anchor: HTMLElement, at?: Point) => {
+    if (!at && actionsTorrent?.hash === torrent.hash && actionsAnchor === anchor) {
       actions.close()
       return
     }
     actions.open(torrent.hash)
     setActionsAnchor(anchor)
+    setActionsAt(at)
   }
   const showActionsRef = useRef(showActions)
   useLayoutEffect(() => {
     showActionsRef.current = showActions
   })
   const openActions = useCallback(
-    (torrent: Torrent, anchor: HTMLElement) => showActionsRef.current(torrent, anchor),
+    (torrent: Torrent, anchor: HTMLElement, at?: Point) => showActionsRef.current(torrent, anchor, at),
     [],
   )
 
@@ -611,6 +614,7 @@ export function DownloadsScreen({ onSessionLost, onSelectingChange }: DownloadsS
             match={matches[actionsTorrent.hash]}
             offline={offline}
             anchor={actionsAnchor}
+            at={actionsAt}
             poster={view === 'list' ? 'w92' : undefined}
             onClose={() => actions.close()}
             onDelete={() => fromMenu((done) => remove.open([actionsTorrent], done))}
