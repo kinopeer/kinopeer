@@ -273,8 +273,7 @@ export function SettingsScreen({ signIn }: SettingsScreenProps) {
   useScrollRestoration(!serverLoad.loading, '/settings')
   // Sent to the switches: the page goes to them once the server's settings have come, since the rows
   // above that read them (Telegram, push, the Live Activity) would push them down after, then the
-  // entry forgets it, so Back, Forward and a reload keep where it was left. A passive effect: App's
-  // new screen at the top is a parent's layout effect, which runs after the screen's own.
+  // entry forgets it, so Back, Forward and a reload keep where it was left.
   const toPrivacy = (location.state as SettingsLocationState | null)?.privacy === true && !serverLoad.loading
   useEffect(() => {
     if (!toPrivacy) return

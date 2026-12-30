@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useNavigationType, type Location } from 'react-router'
 import { onSignInNeed, signInNeed } from './api/auth'
 import { Sidebar, SidebarStatus, type SidebarItem } from './components/Sidebar'
 import { TabBar, type TabBarItem } from './components/TabBar'
@@ -83,7 +83,6 @@ function SignedIn() {
   const background = isDesktop && isTorrentPath(location.pathname) ? backgroundOf(location) : undefined
   const page = background ?? location
   const screenKey = screenKeyOf(page.pathname, isDesktop)
-  useNewScreenAtTop(screenKey, page)
   // The last login with a password typed on the connect screen, perhaps qBittorrent's temporary one
   // (#800), for the offer to set a permanent password, before onboarding's steps. Kinopeer can't
   // tell a temporary password from a permanent one, so the offer is made until it's answered once in
@@ -155,6 +154,8 @@ function SignedIn() {
           <TorrentRequestsProvider>
             <RecheckAfterDeletion />
             <div className="app-shell">
+              {/* Before the screens, so what a screen scrolls to itself as it opens has the last word. */}
+              <NewScreenAtTop screen={screenKey} location={page} />
               {/* Keyed by screen, so a crash on one screen goes away when the user switches tabs. */}
               <ErrorBoundary key={screenKey}>
                 {/* Always given a location, so the screens stay mounted when a drawer opens over them. */}
@@ -223,6 +224,12 @@ function SignedIn() {
         />
       )
   }
+}
+
+/** Opens a new screen at the top (`useNewScreenAtTop`), before the effects of the screens rendered after it. */
+function NewScreenAtTop({ screen, location }: { screen: string; location: Location }) {
+  useNewScreenAtTop(screen, location)
+  return null
 }
 
 /** Says the app was updated when this page is the reload `startUpdateChecks` did for a new version. */

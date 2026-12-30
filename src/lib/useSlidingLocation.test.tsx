@@ -87,6 +87,15 @@ describe('useSlidingLocation', () => {
     expect(slides).toHaveLength(2)
   })
 
+  it('leaves alone a Back the browser says can’t be intercepted, as one to another document', async () => {
+    const { update, back } = stubScreenSlides()
+    render(app())
+    await open('Title')
+    await update()
+    // Chromium throws at an `intercept` there.
+    expect(await back({ canIntercept: false })).not.toHaveBeenCalled()
+  })
+
   it('ends a slide still going when a swipe or a tab changes the screen at once', async () => {
     const { slides, update } = stubScreenSlides()
     render(app())

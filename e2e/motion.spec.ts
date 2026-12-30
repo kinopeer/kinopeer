@@ -529,9 +529,9 @@ test.describe('a phone’s screens', () => {
   test.use({ viewport: { width: WIDTH, height: 500 }, reducedMotion: 'no-preference', hasTouch: true })
   const LIST = Array.from({ length: 40 }, (_, i) => torrent(`t${i}`, { name: `Movie.${i}.2024.1080p-GRPA`, state: 'uploading', progress: 1 }))
 
-  /** Holds every slide as it starts, unless `run` lets them go by themselves. */
-  async function openPhone(page: Page, path: string, { run = false } = {}) {
-    await page.addInitScript((run) => {
+  /** Holds every slide as it starts. */
+  async function openPhone(page: Page, path: string) {
+    await page.addInitScript(() => {
       const start = document.startViewTransition.bind(document)
       const counted = window as unknown as { slides: number; leftAt: number }
       counted.slides = 0
@@ -542,13 +542,13 @@ test.describe('a phone’s screens', () => {
         void transition.ready.then(
           () => {
             counted.slides += 1
-            if (!run) for (const animation of document.getAnimations()) if ((animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition')) animation.pause()
+            for (const animation of document.getAnimations()) if ((animation.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition')) animation.pause()
           },
           () => {},
         )
         return transition
       }
-    }, run)
+    })
     await openApp(page, path, { torrents: LIST })
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await settle(page)
@@ -645,20 +645,16 @@ test.describe('a phone’s screens', () => {
   })
 
   test('take a second tap in the middle of a slide, and end where it led', async ({ page }) => {
-    await openPhone(page, '/title/movie/693134', { run: true })
+    await openPhone(page, '/title/movie/693134')
     await page.getByRole('button', { name: 'Найти раздачи' }).click()
     await expect.poll(() => slides(page)).toBe(1)
-    // From the page itself, since Playwright's own Back waits for the page, by which time the slide is over.
-    const during = await page.evaluate(() => {
-      const sliding = document.documentElement.matches(':active-view-transition')
-      history.back()
-      return sliding
-    })
-    expect(during).toBe(true)
+    // The first slide is held, so Back comes in the middle of it.
+    await page.evaluate(() => history.back())
     await expect.poll(() => slides(page)).toBe(2)
-    await page.goForward()
+    await page.evaluate(() => history.forward())
+    await expect.poll(() => slides(page)).toBe(3)
+    await letGo(page)
     await expect(page).toHaveURL(/\/releases$/)
-    await expect.poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition'))).toBe(false)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Найти раздачи' })).toHaveCount(0)
   })

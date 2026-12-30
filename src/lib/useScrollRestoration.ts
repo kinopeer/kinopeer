@@ -202,7 +202,9 @@ export function useRowScrollRestoration<T extends HTMLElement>(row: string): Ref
  * where the last one was scrolled to. `screen` names what's shown (`screenKeyOf`), at `location`, so a drawer opening
  * over a page or a query typed into the URL leaves it alone. An entry with a place kept is Back's or
  * Forward's, which `useScrollRestoration` brings back, and a tab's link is the screen's own. Not by
- * `useNavigationType()`: an address typed after the WebUI build's `#` is POP too (#921).
+ * `useNavigationType()`: an address typed after the WebUI build's `#` is POP too (#921). Called from beside
+ * the screens and before them, so its scroll comes first: a title opened at its releases goes down to them,
+ * also when a phone turned to the desktop's width opens it.
  */
 export function useNewScreenAtTop(screen: string, { key, state }: Location): void {
   const shown = useRef(screen)

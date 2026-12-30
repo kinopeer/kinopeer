@@ -13,8 +13,8 @@ export interface StubbedSlide {
  * `document.startViewTransition` only keeps what it's given: the browser asks for the next screen once
  * it has a picture of this one, which is `update()`. `navigation` says where the history is by the index
  * React Router keeps in each entry, `navigate()` sends the event every move starts with, and `back()` is
- * the browser's Back whole, `byBrowser` when the browser animates it itself (iOS's swipe); both return the
- * event's `intercept`.
+ * the browser's Back whole, `byBrowser` when the browser animates it itself (iOS's swipe), `canIntercept` false
+ * when it goes to another document's entry, which a page can't intercept; both return the event's `intercept`.
  */
 export function stubScreenSlides({ reducedMotion = false } = {}) {
   const slides: StubbedSlide[] = []
@@ -36,9 +36,9 @@ export function stubScreenSlides({ reducedMotion = false } = {}) {
     return { ready, skipTransition: () => ((slide.skipped = true), skip()) }
   }) as unknown as typeof document.startViewTransition
   onTestFinished(() => void Reflect.deleteProperty(document, 'startViewTransition'))
-  const navigate = (navigationType: string, hasUAVisualTransition = false) => {
+  const navigate = (navigationType: string, { hasUAVisualTransition = false, canIntercept = true } = {}) => {
     const intercept = vi.fn()
-    navigation.dispatchEvent(Object.assign(new Event('navigate'), { navigationType, hasUAVisualTransition, canIntercept: true, intercept }))
+    navigation.dispatchEvent(Object.assign(new Event('navigate'), { navigationType, hasUAVisualTransition, canIntercept, intercept }))
     return intercept
   }
   return {
@@ -46,8 +46,8 @@ export function stubScreenSlides({ reducedMotion = false } = {}) {
     /** The pictures asked for so far are taken, or the first `count` of them: the next screens show. */
     update: (count = updates.length) => act(async () => updates.splice(0, count).forEach((run) => run())),
     navigate,
-    back: async ({ byBrowser = false } = {}) => {
-      const intercept = navigate('traverse', byBrowser)
+    back: async ({ byBrowser = false, canIntercept = true } = {}) => {
+      const intercept = navigate('traverse', { hasUAVisualTransition: byBrowser, canIntercept })
       const moved = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
       await act(async () => {
         history.back()

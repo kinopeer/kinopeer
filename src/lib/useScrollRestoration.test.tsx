@@ -321,6 +321,15 @@ describe('useScrollRestoration on a tab’s screen', () => {
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 300)
   })
 
+  it('saves the place of the query typed last as the page goes away', async () => {
+    const user = userEvent.setup()
+    render(tabApp(true, '/?q=dune'))
+    await user.click(screen.getByRole('link', { name: 'Type' }))
+    scrolledTo(420)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(Object.values(sessionStorage).map(String)).toContain('420')
+  })
+
   it('leaves a fresh link to the tab’s path to the new screen’s top', async () => {
     const user = userEvent.setup()
     saveTabPlace('/', { search: '', y: 640 })
