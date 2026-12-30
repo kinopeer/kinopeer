@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -197,6 +197,13 @@ describe('Popover', () => {
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1100)
       const { popover } = await open({ at: { x: 500, y: 400 } })
       expect(popover).toHaveStyle({ top: '260px', left: '8px' })
+    })
+
+    // What the class does, the page not scrolling itself while the list changes, is in `downloads.spec.ts`.
+    it('has the class that keeps the page from scrolling itself, which one next to its anchor has not', async () => {
+      expect((await open({ at: { x: 500, y: 400 } })).popover).toHaveClass('is-at')
+      cleanup()
+      expect((await open()).popover).not.toHaveClass('is-at')
     })
 
     it('goes back from the point as far as the near margin', async () => {
