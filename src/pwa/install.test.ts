@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addLaunchImage, getInstallMethod, listenForInstallPrompt, promptInstall, resetInstallState, useInstallMethod } from './install'
 
 const IPHONE =
@@ -92,47 +92,33 @@ describe('install prompt', () => {
 
 describe('addLaunchImage', () => {
   const link = () => document.querySelector<HTMLLinkElement>('link[rel="apple-touch-startup-image"]')
-  const fills: unknown[][] = []
 
-  // jsdom has no `standalone`; WebKit has.
-  afterEach(() => void Reflect.deleteProperty(navigator, 'standalone'))
-
-  // jsdom draws nothing: the stub writes what was drawn into the address.
-  function stubCanvas(context: boolean) {
-    fills.length = 0
-    const drawing = { fillStyle: '', fillRect: (...rect: number[]) => void fills.push([drawing.fillStyle, ...rect]) }
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue((context ? drawing : null) as never)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (this: HTMLCanvasElement) {
-      return `data:image/png;${this.width}x${this.height}`
-    })
+  beforeEach(() => {
     vi.stubGlobal('screen', { width: 402, height: 874 })
     vi.stubGlobal('devicePixelRatio', 3)
-  }
+  })
+  afterEach(() => link()?.remove())
 
   it.each([
     ['an iPhone', IPHONE, 5],
     ['an iPad, which says it’s a Mac', MAC_SAFARI, 5],
-  ])('draws the image %s keeps for the app’s starts, the size of its screen and as dark as the app (#907)', (_, agent, touchPoints) => {
-    stubCanvas(true)
+  ])('gives %s the image it keeps for the app’s starts, the size of its screen and as dark as the app (#907)', (_, agent, touchPoints) => {
     userAgent(agent, touchPoints)
-    Object.assign(navigator, { standalone: false })
-    const remove = addLaunchImage()
-    expect(link()?.href).toBe('data:image/png;1206x2622')
-    expect(fills).toEqual([['#0e1113', 0, 0, 1206, 2622]])
-    remove?.()
-    expect(link()).toBeNull()
+    addLaunchImage()
+    const [type, image] = link()!.href.split(',')
+    expect(type).toBe('data:image/svg+xml')
+    const svg = new DOMParser().parseFromString(decodeURIComponent(image!), 'image/svg+xml').documentElement
+    expect([svg.getAttribute('width'), svg.getAttribute('height')]).toEqual(['1206', '2622'])
+    expect(svg.innerHTML).toContain('width="100%" height="100%" fill="#0e1113"')
   })
 
-  // WebKit on a Mac has `navigator.standalone` too.
   it.each([
-    ['in the installed app', IPHONE, true, true],
-    ['in Safari on a Mac', MAC_SAFARI, false, true],
-    ['in a browser that installs no app this way', MAC_CHROME, undefined, true],
-    ['where the browser gives no canvas', IPHONE, false, false],
-  ])('draws none %s', (_, agent, standalone, context) => {
-    stubCanvas(context)
+    ['in the installed app', IPHONE, true],
+    ['in Safari on a Mac', MAC_SAFARI, false],
+    ['in a browser that installs no app this way', MAC_CHROME, false],
+  ])('gives none %s', (_, agent, standalone) => {
     userAgent(agent)
-    Object.assign(navigator, { standalone })
+    vi.stubGlobal('matchMedia', () => ({ matches: standalone }))
     addLaunchImage()
     expect(link()).toBeNull()
   })

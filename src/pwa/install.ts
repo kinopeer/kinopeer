@@ -69,29 +69,21 @@ export function getInstallMethod(): InstallMethod {
 }
 
 /**
- * Gives an iPhone the image it shows while the app on the Home Screen starts, in place of a
- * white screen (#907). iOS keeps one, once, as the app is added, and only one of exactly the screen's
- * size, so the page draws its own rather than ship a file per model. Dark in either theme, as the
+ * Gives an iPhone the image it shows while the app on the Home Screen starts, in place of a white
+ * screen (#907). iOS keeps one, once, as the app is added, and only one of exactly the screen's size,
+ * so the page makes its own rather than ship a file per model. Dark in either theme, as the
  * manifest's `background_color` is: the image outlives a change of theme, and a light one would flash
- * in the dark. An iPad gets one too, untried. Returns how to take it away. Without it the app starts
- * as before.
+ * in the dark. An iPad gets one too, untried. Without it the app starts as before.
  */
-export function addLaunchImage(): (() => void) | undefined {
+export function addLaunchImage(): void {
   if (getInstallMethod() !== 'ios') return
-  const canvas = document.createElement('canvas')
-  canvas.width = screen.width * devicePixelRatio
-  canvas.height = screen.height * devicePixelRatio
-  const context = canvas.getContext('2d')
-  if (!context) return
-  context.fillStyle = THEME_COLORS.dark
-  context.fillRect(0, 0, canvas.width, canvas.height)
+  const size = `width="${screen.width * devicePixelRatio}" height="${screen.height * devicePixelRatio}"`
   const link = document.createElement('link')
   link.rel = 'apple-touch-startup-image'
-  // In the page itself: iOS fetches a linked one in a process of its own, as the touch icon (#304).
-  // Not through toBlob: WebKit encodes there on the main thread too, for as long.
-  link.href = canvas.toDataURL()
+  // In the page itself: iOS fetches a linked one in a process of its own, as the touch icon (#304). SVG,
+  // not a canvas's PNG, whose first drawing and encoding at this size held the app's start up by 60–80 ms.
+  link.href = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><rect width="100%" height="100%" fill="${THEME_COLORS.dark}"/></svg>`)}`
   document.head.append(link)
-  return () => link.remove()
 }
 
 function subscribe(listener: () => void) {
