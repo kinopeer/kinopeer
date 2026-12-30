@@ -39,6 +39,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 - On an iPhone, tapping Save, Move, Download or another button in a sheet with the on-screen keyboard open works on the first tap. Before, that tap could only close the keyboard ([#878](https://github.com/kinopeer/kinopeer/issues/878)).
 - On a phone, a sheet glides up over the on-screen keyboard and back down from where it is. Before, it first leapt the other way by about a quarter of the screen ([#884](https://github.com/kinopeer/kinopeer/issues/884)). A tall sheet no longer jumps up on its way to a field low in it ([#919](https://github.com/kinopeer/kinopeer/issues/919)).
 - A screen opened by typing its address after the `#`, in qBittorrent's Alternative WebUI, opens at the top, or where you left it if you had typed it before. Before, it could open where another screen had been scrolled to ([#921](https://github.com/kinopeer/kinopeer/issues/921)).
+- A title's releases stay in view as a tablet is turned from portrait to landscape. Before, the page could go to its top ([#902](https://github.com/kinopeer/kinopeer/issues/902)).
 
 ## 1.6.0 - 2026-12-25
 
