@@ -1,3 +1,5 @@
+// First: React's scheduler reads what this sets as it loads.
+import './lib/reactScheduling'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/onest'
