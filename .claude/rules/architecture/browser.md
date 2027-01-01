@@ -25,7 +25,7 @@ One source, two builds (`buildTarget` in `vite.config.ts`): `npm run build` into
 
 ## React's scheduling in Safari
 
-React's scheduler wakes itself through one `MessageChannel` for the page's whole life, and WebKit since Safari 26.6 closes every channel a page has when its networking process ends, with no event, so what loads was never drawn again until the page was (#947). `src/lib/reactScheduling.ts` gives WebKit a `setImmediate` over `window.postMessage`, which the scheduler takes before a channel. The scheduler picks its way once, as it loads, so `main.tsx` imports that file first, before anything that imports React. Other browsers keep the channel. The file goes once every iOS Kinopeer supports has [WebKit's fix](https://bugs.webkit.org/show_bug.cgi?id=327470). A `MessageChannel` of our own that outlives one exchange would stop the same way.
+React's scheduler wakes itself through one `MessageChannel` for the page's whole life, and WebKit since Safari 26.6 closes every channel a page has when its networking process ends, with no event, so what loaded was no longer drawn until the page was opened again (#947). `src/lib/reactScheduling.ts` gives WebKit a `setImmediate` over `window.postMessage`, which the scheduler takes before a channel. The scheduler picks its way once, as it loads, so `main.tsx` imports that file first, before anything that imports React. Other browsers keep the channel. When the file can go is said in it. A `MessageChannel` of our own that outlives one exchange would stop the same way.
 
 ## Preferences
 

@@ -11,7 +11,8 @@
  * Only for WebKit, which alone has `GestureEvent`: elsewhere the channel works, and browser extensions
  * that listen to the window's messages would hear each of React's.
  *
- * To remove once every iOS Kinopeer supports has WebKit's fix (https://bugs.webkit.org/show_bug.cgi?id=327470).
+ * To remove once WebKit's fix (https://bugs.webkit.org/show_bug.cgi?id=327470) has shipped on iOS and the
+ * Mac, and hardly anyone is left on a Safari from 26.6 up to that version.
  */
 const WAKE = 'kinopeer.wake'
 
