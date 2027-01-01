@@ -24,6 +24,11 @@ beforeEach(() => {
   vi.resetModules()
   // Node's own, which no browser has.
   vi.stubGlobal('setImmediate', undefined)
+  // jsdom's own calls itself without end where Stryker runs the tests, outside a VM context; the
+  // browser's runs in e2e/smoke/message-channels.smoke.ts.
+  vi.stubGlobal('postMessage', (data: unknown) => {
+    setTimeout(() => window.dispatchEvent(new MessageEvent('message', { data })))
+  })
 })
 
 describe('reactScheduling', () => {
