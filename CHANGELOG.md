@@ -28,6 +28,7 @@ Kinopeer follows [semantic versioning](https://semver.org). Before 1.0, minor ve
 
 ### Fixed
 
+- On an iPhone, what loads shows again after Safari restarts its networking by itself. Before, Search and other screens could stay on their placeholders until Kinopeer was closed and opened again. Seen with iOS 27, and Safari has had the fault since 26.6 ([#947](https://github.com/kinopeer/kinopeer/issues/947)).
 - Force recheck no longer has qBittorrent download again the unticked files you deleted from the disk yourself. Some versions of qBittorrent, 4.6 and 5.2 among them, did so for a torrent downloaded whole ([#889](https://github.com/kinopeer/kinopeer/issues/889)).
 - Force recheck pressed twice within a second or two on one device, or on two for a torrent downloaded whole, no longer asks for a second check during the first, which could leave the torrent checking until it was stopped and started ([#889](https://github.com/kinopeer/kinopeer/issues/889)).
 - The ring on a filled button, such as Save or Delete, that shows it's working is visible: it was nearly the color of the button, in both themes ([#875](https://github.com/kinopeer/kinopeer/issues/875)).

@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/main.tsx"
+  - "src/lib/reactScheduling*"
   - "src/sw*.ts"
   - "src/pwa/**"
   - "src/settings/**"
@@ -21,6 +22,10 @@ paths:
 ## The two builds
 
 One source, two builds (`buildTarget` in `vite.config.ts`): `npm run build` into `dist/`, the app Kinopeer's server serves, and `npm run build:webui` (Vite's mode `webui`) into `dist-webui/public/`, the Alternative WebUI that qBittorrent serves itself, with no Kinopeer server (#360 and its milestone). qBittorrent's Alternative WebUI folder is `dist-webui/`: it serves the files under its `public/` folder, and once signed in those under `private/` first, which the build has none of. A request for `/` that finds no `public/index.html` there is a 500, and from qBittorrent 5.2 (in `qbittorrent-nox`) it also turns the Alternative WebUI off in qBittorrent's settings; any other path that isn't a file is a 500, which is why the routes go after the `#`. Code branches on `__WEBUI__` (`src/webui.d.ts`), a constant the build defines as it does `__APP_VERSION__`, so each bundle drops the other's branch and the server's build doesn't grow for the WebUI; a pure module doesn't read it (`pure-logic.md` → Pure logic), its caller passes in what it needs. The tests run with it false; a test of the WebUI's branch stubs the global (`vi.stubGlobal`) and imports the module again, as `src/lib/appRouter.test.tsx` does. Besides its router (`screens.md` → Routing), it differs in how it reaches the services, what it shows and how it ships (`webui.md` → The WebUI build). CI's `check` job builds both, and the size budget counts the server's.
+
+## React's scheduling in Safari
+
+React's scheduler wakes itself through one `MessageChannel` for the page's whole life, and WebKit since Safari 26.6 closes every channel a page has when its networking process ends, with no event, so what loads was never drawn again until the page was (#947). `src/lib/reactScheduling.ts` gives WebKit a `setImmediate` over `window.postMessage`, which the scheduler takes before a channel. The scheduler picks its way once, as it loads, so `main.tsx` imports that file first, before anything that imports React. Other browsers keep the channel. The file goes once every iOS Kinopeer supports has [WebKit's fix](https://bugs.webkit.org/show_bug.cgi?id=327470). A `MessageChannel` of our own that outlives one exchange would stop the same way.
 
 ## Preferences
 
