@@ -6,7 +6,7 @@
 
 # Build stage: runs on the build machine's own platform, because the output (static files and
 # TypeScript sources) is the same for every target platform.
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -26,7 +26,7 @@ RUN --mount=type=secret,id=sentry_auth_token \
 RUN mkdir /data
 
 # Runtime: Node runs server/*.ts directly (type stripping), so no node_modules are needed.
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 # Edge builds pass the edge worker of Kinopeer's TMDB proxy; empty, the server uses the released
 # versions' (server/main.ts → tmdbProxy). TMDB_PROXY_URL at run time replaces either.
 ARG KINOPEER_TMDB_PROXY=""
